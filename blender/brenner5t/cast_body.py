@@ -629,6 +629,58 @@ for point in ((0.776, -0.200, -0.520), (0.786, 0.412, -0.573), (0.744, 0.419, 0.
 # its edge against them. The source has glass and panels in one surface, so each glass, cast on it, is moved 4 mm
 # in along its own normals here (cast.py's sunk()), before its frame is laid over its edge. The panels' black edges round it are a
 # centimetre deep and close the step.
+
+def spline(points, count):
+    """Clamped cubic B-spline through the two end stations."""
+    a = np.asarray(points, float)
+    a = np.vstack([a[0], a[0], a, a[-1], a[-1]])
+    u = np.linspace(0, len(a)-3, count)
+    i = np.minimum(u.astype(int), len(a)-4)
+    t = (u-i)[:, None]
+    return ((1-t)**3*a[i] + (4-6*t*t+3*t**3)*a[i+1] +
+            (1+3*t+3*t*t-3*t**3)*a[i+2] + t**3*a[i+3])/6
+
+
+def refresh(name):
+    """Use the revised stations for the ray casts that locate the trim too."""
+    mesh = bpy.data.objects[name].data
+    mesh.vertices.foreach_set('co', np.vstack([row[0] for row in CHUNKS[name]]).ravel())
+    mesh.update()
+
+
+def wing_shoulder(name):
+    co, groups, sharp, _, _, shade = CHUNKS[name][0]
+    # At the start of the notch the two rolled sections are only 0.02 mm apart.
+    # Run the second section a little farther towards the lamp, along the existing lip.
+    for a, b in ((30, 31), (420, 421)):
+        assert np.linalg.norm(co[b]-co[a]) < 0.0004 and abs(co[a, 1]+1.67) < 0.003
+        co[b] += 0.084*(co[b+1]-co[b])
+    skin = np.unique(groups[0][0])
+    fixed = np.unique(sharp)
+    old, normals = co.copy(), shade.copy()
+    # Follow the crown into the flatter panel beside the lamp. Fit locally in
+    # height and length, keeping the arch and the lamp's measured border.
+    curve = spline([(0.65, 0), (0.82, 0.63), (1.20, 0.82), (1.58, 1), (1.76, 0.76)], 80)
+    for i in skin:
+        x, y, h = old[i]
+        weight = np.interp(-y, *curve.T) * np.clip(min(h-0.034, 0.293-h)/0.052, 0, 1)
+        if not weight or abs(x) < 0.77:
+            continue
+        u, v = ((old[skin, 1:] - old[i, 1:]) / [0.105, 0.040]).T
+        w = np.exp(-0.5*(u*u+v*v)) * np.clip((normals[skin]@normals[i]-0.64)/0.32, 0, 1)
+        basis = np.column_stack([np.ones_like(u), u, v, u*u, v*v, u*v])
+        data = np.column_stack([old[skin, 0], normals[skin]])
+        fit = np.linalg.lstsq(basis*w[:, None], data*w[:, None], rcond=0.001)[0][0]
+        if i not in fixed:
+            co[i, 0] += weight*np.clip(fit[0]-x, -0.0015, 0.0015)
+        vec = normals[i] + weight*(fit[1:]-normals[i])
+        shade[i] = vec/np.linalg.norm(vec)
+    refresh(name)
+
+
+for suffix in ('_L', '_R'):
+    wing_shoulder('body_wing' + suffix)
+
 sunk(('body_screen', 'body_backlight'))
 tree = rested(dict.fromkeys(o for o in made if o.name.startswith('body')))
 parts = {}
@@ -649,6 +701,46 @@ def blender(points):
     """Car points (x left, y up, z forward) as Blender's."""
     p = np.atleast_2d(np.asarray(points, float))
     return np.column_stack([p[:, 0], -p[:, 2], p[:, 1]])
+
+
+def rocker(side, tag):
+    """Continue the lower fold past the door to the rear wheel opening."""
+    name = 'body_sill' + tag
+    co, groups, _, _, _, shade = CHUNKS[name][0]
+    skin = np.unique(groups[0][0])
+    x, back, up = co[skin].T
+    # Spline stations in mm, from the door seal to the return under the floor.
+    h, width = spline([(200, 779), (208, 780), (220, 786), (238, 796),
+                       (246, 798), (253, 798), (260, 795), (267, 785)], 96).T
+    fade = np.clip((-up-0.207)/0.025, 0, 1)
+    # Keep both measured shut lines fixed, easing into the new profile.
+    fade *= np.clip((0.505 - abs(back))/0.15, 0, 1)
+    target = np.interp(-1000*up, h, width)/1000 - 0.004*back
+    move = np.clip(target-abs(x), -0.0015, 0.0015)
+    co[skin, 0] += side * fade * move
+    slope = np.interp(-1000*up, [200, 245, 267], [0.50, 0.18, -0.34])
+    tangent = np.column_stack([np.full(len(x), side), np.full(len(x), 0.004), slope])
+    shade[skin] = tangent / np.linalg.norm(tangent, axis=1, keepdims=True)
+    refresh(name)
+
+    # The quarter ends higher than the door. Close the exposed step with a
+    # tapered painted return, starting inside the existing folded edge.
+    sections = []
+    stations = spline([(-0.519, 0.792, -0.225), (-0.536, 0.794, -0.237),
+                                 (-0.69, 0.791, -0.239), (-0.94, 0.790, -0.236),
+                                 (-1.048, 0.793, -0.233)], 80)
+    for z in np.linspace(stations[0, 0], stations[-1, 0], 14):
+        outer, top = [np.interp(-z, -stations[:, 0], axis) for axis in stations.T[1:]]
+        sections.append(blender([(side*x, y, z) for x, y in
+                                 [(outer-0.009, top), (outer-0.001, -0.245),
+                                  (outer-0.002, -0.253), (outer-0.011, -0.265),
+                                  (outer-0.024, -0.267), (outer-0.025, top)]]))
+    points, bands, ends = skinned(sections)
+    put('body_quarter'+tag, 'paint', points, [f for band in bands[:4] for f in band] + ends)
+
+
+for side, tag in ((1, '_L'), (-1, '_R')):
+    rocker(side, tag)
 
 
 CAR = np.column_stack([source.co[:, 0], source.co[:, 2], -source.co[:, 1]])  # the source's points as car (x, y, z)
@@ -722,27 +814,69 @@ PLACES = [j for j in range(len(central)) if rear[j] and min(central[j, 1], centr
           and max(central[j, 1], central[(j + 1) % len(central), 1]) < central[:, 1].max() - FRAME]
 SPANS = [k for k in range(len(STATIONS) - 1) if STATIONS[k] >= 0.85 and STATIONS[k + 1] <= 0.955]
 for side, tag in ((1, '_L'), (-1, '_R')):
-    points, bands, ends = skinned(blender(housing.reshape(-1, 3) * [side, 1, 1]).reshape(len(STATIONS), -1, 3))
+    rings = blender(housing.reshape(-1, 3) * [side, 1, 1]).reshape(len(STATIONS), -1, 3)
+    points, bands, ends = skinned(rings)
+    # Round off the outer cap. A fan along its straight rim lost a triangle
+    # after rounding to the exporter's local millimetres.
+    count = rings.shape[1]
+    ends = [f for f in ends if max(f) < count]
+    tip = len(points)
+    centre = rings[-1].mean(axis=0) + (side*0.003, 0, 0)
+    points = np.vstack([points, centre])
+    rim_ids = np.arange(tip-count, tip)
+    for a, b in zip(rim_ids, np.roll(rim_ids, -1)):
+        tri = (a, b, tip)
+        ends.append(tri if np.cross(points[b]-points[a], centre-points[a])[0]*side > 0 else tri[::-1])
     glass = [f for j in PLACES for k in SPANS for f in bands[j][2 * k:2 * k + 2]]
     black = [f for j, band in enumerate(bands) for k in range(len(STATIONS) - 1) for f in band[2 * k:2 * k + 2]
              if j not in PLACES or k not in SPANS]
     put('mirror' + tag, None, points, {'black': black + ends, 'glass': glass}, measured=True)
-    # The mirror's foot: a black rod from the door's window frame out into the housing.
-    put('mirror' + tag, 'black', *rod(blender((side * 0.76, 0.44, 0.29))[0], blender((side * 0.84, 0.44, 0.29))[0], 0.02, 6))
+    # A tapered mirror stalk with a wide, flush pad at the door.
+    neck = []
+    for x, y, z, radius in spline([(0.752, 0.435, 0.292, 0.028), (0.778, 0.434, 0.291, 0.025),
+                                   (0.801, 0.430, 0.288, 0.016), (0.820, 0.440, 0.286, 0.016),
+                                   (0.839, 0.446, 0.284, 0.025)], 7):
+        turn = np.arange(10)*np.pi/5
+        neck.append(blender([(side*x, y+radius*np.cos(t), z+radius*1.35*np.sin(t)) for t in turn]))
+    points, bands, ends = skinned(neck)
+    put('mirror'+tag, 'black', points, [f for band in bands for f in band] + ends)
 
 
-def across_car(name, colour, view, line, bar):
-    """A bar laid on the car's left half and its mirror image on the right."""
-    points, faces, edges = laid(tree, view, line, *bar)
+def paired(name, colour, geometry):
+    points, faces, edges = geometry
     put(name, colour, points, faces, edges)
-    put(name, colour, points * [-1, 1, 1], [f[::-1] for f in faces], edges)
+    put(name, colour, points*[-1, 1, 1], [f[::-1] for f in faces], edges)
 
 
 for side, tag in ((1, '_L'), (-1, '_R')):
-    # The door handle: a black bar where the source's handle lies.
-    put('body_door' + tag, 'black', *laid(tree, 'side', [(-0.515, 0.318), (-0.305, 0.318)], (-0.012, 0.012), 0.012, side))
-    # The row of vent slots along the quarter panel's shoulder, behind the quarter window: one black bar.
-    put('body_quarter' + tag, 'black', *laid(tree, 'side', [(-2.18, 0.412), (-1.635, 0.412)], (-0.011, 0.011), 0.002, side))
+    # Black surround with a recessed finger cup, a raised pull and a short lock barrel.
+    door = 'body_door' + tag
+    shell = rested([bpy.data.objects[door]])
+    for z, h, radius, profile, power in (
+            (-0.410, 0.317, (0.109, 0.025),
+             [(1, -0.007, 'black'), (1, 0.004, 'black'), (0.88, 0.008, 'dark'),
+              (0.76, 0.004, 'black'), (0, 0.003, 'black')], 6),
+            (-0.391, 0.324, (0.079, 0.0105),
+             [(0.8, 0.002, 'black'), (1, 0.014, 'dark'), (0.9, 0.018, 'black'),
+              (0, 0.019, 'black')], 5),
+            (-0.496, 0.316, (0.012, 0.012),
+             [(1, 0.002, 'black'), (1, 0.012, 'black'), (0.68, 0.013, 'chrome'),
+              ((0.18, 0.41), 0.015, 'black'), (0, 0.012, 'black')], 2)):
+        hit, normal, _, _ = shell.ray_cast(Vector((2*side, -z, h)), Vector((-side, 0, 0)))
+        put(door, None, *cast_lamp.unit(hit, normal, (0, 0, 1), radius, profile, power=power, sides=8 if power == 2 else 16))
+    # Three rows of narrow pressed slots behind the quarter glass. Leave painted
+    # bridges between the six groups and rake their ends with the C-pillar.
+    quarter = rested([bpy.data.objects['body_quarter' + tag]])
+    for row in range(3):
+        y = 0.398 + row*0.012
+        path = spline([(-2.166, y-0.002), (-2.03, y), (-1.84, y+0.001),
+                       (-1.64-row*0.011, y+0.002)], 61)
+        stations = np.linspace(path[0, 0], path[-1, 0], 7)
+        for start, end in zip(stations[:-1], stations[1:]):
+            z = np.linspace(start+0.003, end-0.003, 4)
+            segment = np.column_stack([z, np.interp(z, *path.T)])
+            put('body_quarter' + tag, 'black', *laid(quarter, 'side', segment,
+                                                      (-0.0045, 0.0045), 0.0025, side, follow=0.0007))
     # The bonnet's vents, where the source has them: the louvred grille as a black field with three painted
     # slats across it, and the row of slots behind it as a black bar.
     put('body_bonnet', 'black', *laid(tree, 'top', [(side * 0.205, 0.972), (side * 0.405, 0.972)], (-0.078, 0.078), 0.002))
@@ -756,10 +890,21 @@ for side, tag in ((1, '_L'), (-1, '_R')):
         zs = np.linspace(start, end, 5)
         line = np.column_stack([zs, np.interp(zs, [-1.2, -0.5, 0.1, 0.4, 0.8], [0.082, 0.0865, 0.081, 0.077, 0.073])])
         put(name + tag, 'black', *laid(tree, 'side', line, (-0.004, 0.004), 0.002, side, sink=0.003, follow=0.002))
-# The red reflectors in the rear bumper's corners, upright, where the source has a slot for each.
-points, faces, edges = laid(tree, REAR_BUMPER_VIEW, [(0.79, 0.05), (0.79, -0.062)], (-0.012, 0.012), 0.003)
-put('body_bumper_rear', 'fog', points, faces, edges)
-put('body_bumper_rear', 'fog', points * [-1, 1, 1], [f[::-1] for f in faces], edges)
+# A narrow black bead turns the corner under the rear shelf. Fit the
+# rectangular reflectors on the rear face, below the two outer lamp fields.
+rear_shell = rested([bpy.data.objects['body_bumper_rear']])
+line = spline([(0, 0.058), (0.54, 0.058), (0.78, 0.057), (0.95, 0.055), (1.21, 0.053)], 32)
+paired('body_bumper_rear', 'black', laid(rear_shell, REAR_BUMPER_VIEW, line, (-0.006, 0.006),
+                                         0.0035, half=True, follow=0.0007))
+# A single bevelled section keeps the red face clear of its own bezel.
+hit, normal, _, _ = rear_shell.ray_cast(Vector((0.623, 3, 0.011)), Vector((0, -1, 0)))
+reflector_frame = [(1, -0.007, 'dark'), (1, 0.003, 'black'),
+                   ((0.94, 0.80), 0.006, 'fog'), ((0.91, 0.70), 0.009, 'fog'), (0, 0.010, 'fog')]
+points, fields = cast_lamp.unit(hit, normal, (0, 0, 1), (0.062, 0.021), reflector_frame, sides=20, power=7)
+put('body_bumper_rear', None, points, fields)
+put('body_bumper_rear', None, points*[-1, 1, 1],
+    {colour: [f[::-1] for f in faces] for colour, faces in fields.items()})
+
 # The windows' black frames, as on photographs: a band over each glass's edge, against the panel beside the glass
 # and level with it (laid()'s `level`: the frame is anchored on the sheet metal, the user 2026-12-04; laid on
 # the glass, 1.5 mm proud of it, it was out of sight along the belt, where the glass lies 2 cm deep). 22 mm wide
@@ -790,6 +935,12 @@ for name, wide, lines in SCREENS:
     path = path[path[:, 0] > 1e-6]
     path = np.vstack([path[:1] * [0, 1]] * whole + [path, path[-1:] * [0, 1]])
     points, faces, edges = laid(tree, 'top', path, (-wide, 0.007), 0.0, half=whole, sink=0.003, follow=0.002, level=0.006)
+    if not whole:
+        # The two windscreen mouldings touch along the centre plane.
+        # Keep the lower end cap only, leaving no coincident interior faces.
+        points[-4:, 0] = 0
+        faces = [f for f in faces if min(f) < len(points)-4]
+        edges = [e for e in edges if min(e) < len(points)-4]
     put(name, 'black', points, faces, edges)
     put(name, 'black', points * [-1, 1, 1], [f[::-1] for f in faces], edges)
 # The notch between the front bumper's top and the lamps, the grille and the wings' front ends over it, 2 cm high
@@ -872,10 +1023,68 @@ for side in (1, -1):
     wall = solid(points, [(k, k + 1, n + k + 1, n + k) for k in range(n - 1)] + [(0, n, 2 * n)]
                  + [(corner, 2 * n - 3, 2 * n - 2), (corner, 2 * n - 2, 2 * n - 1)], np.array([side * 0.6, 2.15, 0.5]))
     put('body_bootlid', 'paint', points, wall, measured=True)
-# The grille's ribs: seven plain dark bars across it, from the car's middle out to each headlamp (the source has
-# about twice as many, finer, and a badge, which is left off).
-for y in (0.07, 0.0925, 0.115, 0.1375, 0.16, 0.1825, 0.205):
-    across_car('body_grille', 'dark', 'front', [(0.0, y), (0.35, y)], ((-0.004, 0.004), 0.006))
+def indicator_bowl():
+    """Follow the curved cover all the way around the front bumper."""
+    lift, flat, _ = frame(BUMPER_VIEW, 1)
+    co, groups, *_ = CHUNKS['blinker_L'][0]
+    for name in ('blinker_L', 'blinker_R'):
+        surfaces = CHUNKS[name][0][1]
+        faces, _, lip = surfaces[0]
+        surfaces[0] = (faces, 'lens', lip)
+    edge = co[cast_lamp.edge([tuple(f) for f in groups[0][0]])]
+    uv, depth = flat(edge)
+    centre = (uv.min(0) + uv.max(0))/2
+    if np.sum(uv[:, 0]*np.roll(uv[:, 1], -1)-uv[:, 1]*np.roll(uv[:, 0], -1)) < 0:
+        uv, depth = uv[::-1], depth[::-1]
+    n = len(uv)
+    rings = [lift(centre + scale*(uv-centre), depth-offset) for scale, offset in
+             [(1, 0.001), (0.945, 0.004), (0.84, 0.008), (0.53, 0.019), (0.30, 0.023)]]
+    vertices = np.vstack([*rings, lift(centre[None], np.array([depth.mean()-0.012]))])
+    fields = {}
+    for j, tint in enumerate(('black', 'amber', 'amber', 'amber')):
+        for i in range(n):
+            a, b = j*n+i, j*n+(i+1)%n
+            fields.setdefault(tint, []).extend([(a, b, b+n), (a, b+n, a+n)])
+    fields['amber'].extend((4*n+i, 4*n+(i+1)%n, 5*n) for i in range(n))
+    put('blinker_L', None, vertices, fields)
+    put('blinker_R', None, vertices*[-1, 1, 1], {k: [f[::-1] for f in fs] for k, fs in fields.items()})
+
+
+indicator_bowl()
+
+
+# Horizontal flutes on the dark panel stop short of the plate recess.
+deck = rested([bpy.data.objects['body_bootlid']])
+for height in np.linspace(0.152, 0.348, 15):
+    inner = 0.313 if height > 0.195 else 0
+    line = [(x, height) for x in np.linspace(inner, 0.636, 8)]
+    if inner:
+        paired('body_bootlid', 'dark', laid(deck, 'rear', line, (-0.003, 0.003), 0.003, follow=0.0007))
+    else:
+        # Form both halves from the same stations without an internal cap.
+        points, faces, edges = laid(deck, 'rear', line, (-0.003, 0.003), 0.003,
+                                   half=True, follow=0.0007)
+        tip = len(points)-4
+        cap = solid(points, [tuple(range(tip, tip+4))], points[:4].mean(axis=0))
+        paired('body_bootlid', 'dark', (points, faces+cap, edges))
+
+# Continuous narrow horizontal ribs with a small reveal behind each lip.
+grille = rested([bpy.data.objects['body_grille']])
+for height in np.linspace(0.062, 0.214, 13):
+    ends = 0.351 if height < 0.2 else 0.346
+    path = [(x, height) for x in np.linspace(0, ends, 6)]
+    points, faces, edges = laid(grille, 'front', path, (-0.003, 0.003),
+                               0.010, half=True, follow=0.00055)
+    # Close only the exposed end. The inner end meets its mirror.
+    tip = len(points)-4
+    cap = solid(points, [tuple(range(tip, tip+4))], points[:4].mean(axis=0))
+    paired('body_grille', 'dark', (points, faces+cap, edges))
+front_shell = rested([bpy.data.objects['body_bumper_front']])
+line = spline([(0, -0.003), (0.32, -0.003), (0.55, -0.004),
+               (0.75, -0.004), (0.91, -0.006)], 20)
+paired('body_bumper_front', 'black', laid(front_shell, BUMPER_VIEW, line, (-0.008, 0.008),
+                                           0.004, half=True, follow=0.0005))
+
 # The wipers, seen from above, where the source has them, parked across the screen's foot: each a blade with a
 # thin arm from its pivot. And the rear screen's, a part of its own.
 for blade, pivot in ((((-0.62, 0.672), (-0.05, 0.668)), (-0.10, 0.70)), (((0.02, 0.668), (0.655, 0.678)), (0.52, 0.70))):
@@ -887,9 +1096,10 @@ put('wiper_rear', 'black', *laid(tree, 'top', [(0.02, -2.07), (-0.36, -2.03)], (
 # back over the rear screen, as high over the source's roof and glass as its own is, seen from above.
 put('body_roof', 'black', *rod(blender((0.0, 0.866, -1.165))[0], blender((0.0, 0.886, -1.225))[0], 0.012, 5))
 put('body_roof', 'black', *rod(blender((0.0, 0.880, -1.21))[0], blender((0.0, 0.945, -1.58))[0], 0.005, 5))
-# The number plates, loose parts: blank plates (no text: the car is fictional) in the recesses the source has for
-# them, in the front bumper's face and in the boot lid's.
-depth = max(tree.ray_cast(Vector((x, -3, -0.068)), Vector((0, 1, 0)))[0].y * -1 for x in (-0.15, 0.0, 0.15))
+
+
+# The front plate sits directly over the bumper crease.
+depth = 1.998
 corners = blender([(x, y, depth + out) for out in (-0.02, 0.006) for x in (-0.25, 0.25) for y in (-0.123, -0.013)])
 BOX = [(0, 1, 3, 2), (4, 5, 7, 6), (0, 1, 5, 4), (2, 3, 7, 6), (0, 2, 6, 4), (1, 3, 7, 5)]
 put('plate_front', 'plate', corners, solid(corners, BOX, corners.mean(axis=0)))
@@ -945,9 +1155,65 @@ for side in (1, -1):
         assert not np.isnan(at).any() and np.ptp(at) < 0.04, (place_s, place_y, at)
         corners = np.array([(u, v) for v in place_y for u in place_s])
         points = np.vstack([lift(corners, at), lift(corners, at - 0.04)]) * [side, 1, 1]
-        slab = solid(points, [(0, 1, 3, 2), (0, 1, 5, 4), (2, 3, 7, 6), (0, 2, 6, 4), (1, 3, 7, 5)], points[4:].mean(axis=0))
+        # Adjacent spans of the horizontal bar share a cross section. Omit
+        # internal caps, including the two mirrored caps on the centre plane.
+        crossbar = place_y == (-0.192, -0.178)
+        surfaces = [(0, 1, 3, 2), (0, 1, 5, 4), (2, 3, 7, 6)]
+        if not crossbar and place_s[0] > 0:
+            surfaces.append((0, 2, 6, 4))
+        if not crossbar or place_s[1] == ends[-1]:
+            surfaces.append((1, 3, 7, 5))
+        slab = solid(points, surfaces, points[4:].mean(axis=0))
         put('body_bumper_front', 'paint', points, slab, [(0, 1), (1, 3), (3, 2), (2, 0)])
 
+
+# Continue the two black throats round the chin. Sample the painted shell in
+# unrolled coordinates, then loft the recessed backs and the three raised lips
+# together. Each return closes into the bumper just before the arch.
+def chin_returns():
+    lift, flat, facing = frame(BUMPER_VIEW, 1)
+    profile = [(-140, -3), (-144, 9), (-148, 12), (-151, 6), (-174, 6),
+               (-178, 15), (-192, 15), (-196, 4), (-218, 4), (-222, 11),
+               (-225, 7), (-230, -4)]
+    controls = []
+    for u in np.linspace(0.682, 1.014, 18):
+        uv = np.array([(u, y/1000) for y, _ in profile])
+        hits = [front_shell.ray_cast(Vector(p), Vector(-n))[0] for p, n in zip(lift(uv, 1), facing(uv))]
+        valid = [j for j, hit in enumerate(hits) if hit is not None]
+        assert len(valid) >= 8, (u, valid)
+        depth = flat(np.array([hits[j] for j in valid]))[1]
+        controls.append([u, *np.interp(uv[:, 1][::-1], uv[valid, 1][::-1], depth[::-1])[::-1]])
+    curve = spline(controls, 160).T
+    rings = []
+    for u in np.linspace(0.644, 0.961, 23):
+        taper = np.clip((0.961-u)/0.024, 0, 1)
+        uv = np.array([(u, (-185 + (y+185)*(0.89+0.11*taper))/1000) for y, _ in profile])
+        at = np.array([np.interp(u, curve[0], row) for row in curve[1:]])
+        at = np.interp(uv[:, 1], np.array(profile[::-1])[:, 0]/1000, at[::-1])
+        depth = at + np.array(profile)[:, 1]*0.001*taper - 0.008*(1-taper)
+        # Clear the rounded lip at the old end of the opening.
+        depth[1:4] += np.array([0.004, 0.008, 0.009]) * np.clip((0.71-u)/0.045, 0, 1)
+        rings.append(lift(uv, depth))
+    points, bands, _ = skinned(rings)
+    fields = {'black': [], 'paint': []}
+    for i, faces in enumerate(bands[:-1]):
+        colour = 'black' if i in (2, 3, 4, 6, 7, 8) else 'paint'
+        fields[colour].extend(faces)
+    put('body_bumper_front', None, points, fields)
+    put('body_bumper_front', None, points*[-1, 1, 1],
+        {colour: [f[::-1] for f in faces] for colour, faces in fields.items()})
+
+
+chin_returns()
+# Small amber repeater ahead of the wheel, just above the bumper joint.
+wing_shell = rested([bpy.data.objects['body_wing_L']])
+seat, axis, _, _ = wing_shell.ray_cast(Vector((1.1, -1.525, 0.076)), Vector((-1, 0, 0)))
+repeater = [(1, -0.005, 'black'), (1, 0.003, 'dark'), ((0.94, 0.84), 0.005, 'amber'),
+            ((0.87, 0.74), 0.010, 'amber'), (0, 0.012, 'amber')]
+points, fields = cast_lamp.unit(seat, axis, (0, 0, 1), (0.046, 0.018), repeater, sides=16, power=5)
+put('body_wing_L', None, points, fields)
+put('body_wing_R', None, points*[-1, 1, 1],
+    {colour: [f[::-1] for f in faces] for colour, faces in fields.items()})
 
 # The car's underside, laid out for four-wheel drive with a five-cylinder engine lengthwise ahead of the front
 # axle: a flat black floor 6 cm above the body's lower edge; over each wheel half a barrel 5 cm clear of the tyre,
@@ -1036,6 +1302,41 @@ for colour, radius, sides, start, end in (('chrome', 0.034, 10, -2.10, -2.37), (
 # inner end and a large rounded-box one beside it, each a reflector bowl that lights with the headlights and a shield on
 # its bulb, over a plate that glows a little too ('diffuser'), as on the Kvarn. The glass is measured as a plane fitted to the left lamp's points, its outline
 # is the edge of its faces; the rim stands just behind its farthest-back point. The right lamp is the left's mirror image.
+# The top and bottom rails run from the grille round the corner glass.
+# Shrink the actual panes first so the bowls below are fitted to the new aperture.
+for tag in ('_L', '_R'):
+    name = 'headlight' + tag
+    for co, groups, _, _, _, normals in CHUNKS[name]:
+        pane_edge = cast_lamp.edge([tuple(f) for f in groups[0][0]])
+        old = co.copy()
+        co[:, 2] = 0.137 + (co[:, 2]-0.137)*0.78
+        normals[:, 2] /= 0.78
+        normals /= np.maximum(1e-10, np.linalg.norm(normals, axis=1, keepdims=True))
+        for upper in (False, True):
+            rail = [i for i in pane_edge if (old[i, 2] > 0.221 if upper else old[i, 2] < 0.055)]
+            rail.sort(key=lambda i: abs(co[i, 0]))
+            outside = old[rail].copy()
+            outside[:, 2] += 0.002 if upper else -0.002
+            offset = outside.copy()
+            offset[:, 2] = 0
+            offset[:, 1] += 1.65
+            offset[:, 0] = np.sign(outside[:, 0])*np.maximum(0.008, abs(outside[:, 0])-0.69)
+            offset /= np.linalg.norm(offset, axis=1, keepdims=True)
+            points = np.vstack([outside + offset*0.003, co[rail]+offset*0.005,
+                                co[rail]-offset*0.009, outside-offset*0.009])
+            n = len(rail)
+            faces = []
+            for j in range(3):
+                for i in range(n-1):
+                    a = j*n+i
+                    quad = (a, a+1, a+n+1, a+n)
+                    faces += solid(points, [quad], points[[i, i+n, i+2*n, i+3*n]].mean(axis=0))
+            put(name, 'black', points, faces, [(i, i+1) for i in range(n, 2*n-1)])
+    # Black divider between the clear front panel and the return round the wing.
+    sign = 1 if tag == '_L' else -1
+    put(name, 'black', *box((sign*0.715, sign*0.725), (-1.818, -1.796), (0.064, 0.210), top=True))
+    refresh(name)
+
 head = bpy.data.objects['headlight_L']
 glass = [tuple(p.vertices) for p in head.data.polygons if p.material_index == head.data.materials.find('lens')]
 head_points = np.array([head.matrix_world @ v.co for v in head.data.vertices])
@@ -1096,6 +1397,186 @@ for name, (kept, by_colour, edges) in parts.items():
         part['joins'] = 0  # a part of its own: it shares no seam
 for name in ('body_floor', 'wipers', 'wiper_rear', 'exhaust', 'wheel'):
     bpy.data.objects[name]['lopsided'] = 1  # not the same on the car's two sides: the check asks no mirror image of it
+
+def bumper_crease():
+    """Stamp the belt behind the plate and from each lamp pocket to the arch."""
+    from mathutils.geometry import delaunay_2d_cdt
+
+    mesh = bpy.data.objects['body_bumper_front'].data
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    shade = bm.verts.layers.float_vector['shade']
+    lift, flat, _ = frame(BUMPER_VIEW, 1)
+    uv = flat(np.array([v.co for v in bm.verts]))[0]*1000
+    # Cut a band out of the painted skin only. Keep the lamp walls, folded
+    # edges, upper moulding and the lip of the cooling slots in place.
+    patch = {f for f in bm.faces if not mesh.attributes['lip'].data[f.index].value
+             and min(v.co.z for v in f.verts) < -0.035 and max(v.co.z for v in f.verts) > -0.123}
+    boundary = [e for e in {e for f in patch for e in f.edges}
+                if sum(f in patch for f in e.link_faces) == 1]
+    verts = sorted({v for e in boundary for v in e.verts}, key=lambda v: v.index)
+    index = {v: i for i, v in enumerate(verts)}
+    edges = [(index[e.verts[0]], index[e.verts[1]]) for e in boundary]
+    coords = [Vector(uv[v.index]) for v in verts]
+    footprint = BVHTree.FromPolygons([(*p, 0) for p in uv], [[v.index for v in f.verts] for f in patch])
+    mat = next(iter(patch)).material_index
+    bmesh.ops.delete(bm, geom=list(patch), context='FACES')
+
+    # Unrolled distance, depth above the bumper guide at the top and bottom
+    # of the band (mm). The break runs between the lamps and resumes beyond.
+    centre = [(0, 178, 154), (140, 176, 152), (240, 172, 146),
+              (330, 160, 137), (440, 145, 123), (529, 132, 112)]
+    flank = [(812, 36, 16), (839, 22, 6), (884, 13, 1),
+             (934, 18, 5), (1020, 31, 14), (1120, 41, 24), (1210, 48, 34)]
+    for stations, run in ((centre, np.linspace(-523, 523, 29)),
+                          (flank, np.linspace(816, 1196, 15)),
+                          (flank, np.linspace(-1196, -816, 15))):
+        curve = spline(stations, 160).T
+
+        def section(s):
+            upper, lower = [np.interp(abs(s), curve[0], row) for row in curve[1:]]
+            fade = np.clip((1210-abs(s))/45, 0, 1)
+            belt = upper-2
+            step = belt-8*fade
+            return [(-38, upper), (-66, belt+0.6*fade), (-69, belt),
+                    (-73, belt-6.5*fade), (-76, step), (-100, step*0.68+lower*0.32),
+                    (-118, lower)]
+
+        def point(s, i):
+            y, depth = section(s)[i]
+            return Vector(lift(np.array([[s, y]])/1000, depth/1000)[0])
+
+        prev = {}
+        for s in run:
+            for i, (y, _) in enumerate(section(s)):
+                if footprint.ray_cast((s, y, 1), (0, 0, -1))[0] is None:
+                    continue
+                v = bm.verts.new(point(s, i))
+                along = point(s+1, i)-point(s-1, i)
+                lo, hi = max(0, i-1), min(6, i+1)
+                down = point(s, hi)-point(s, lo)
+                if i == 4:
+                    down = point(s, 5)-point(s, 4)
+                v[shade] = down.cross(along).normalized()
+                if i in prev and 1 <= i <= 4:
+                    edges.append((prev[i], len(verts)))
+                prev[i] = len(verts)
+                verts.append(v)
+                coords.append(Vector((s, y)))
+    out = delaunay_2d_cdt(coords, sorted(edges), [], 0, 1e-5)
+    assert len(out[0]) == len(verts)
+    mapped = [verts[ids[0]] for ids in out[3]]
+    for tri in out[2]:
+        c = sum((out[0][i] for i in tri), Vector((0, 0)))/3
+        if footprint.ray_cast((*c, 1), (0, 0, -1))[0] is not None:
+            f = bm.faces.new([mapped[i] for i in tri])
+            f.material_index = mat
+            f.smooth = True
+    bm.normal_update()
+    assert all(v.link_faces and all(e.is_contiguous for e in v.link_edges) for v in verts[len(index):])
+    bm.to_mesh(mesh)
+    bm.free()
+    mesh.update()
+
+
+bumper_crease()
+
+
+# Longitudinal stations in mm: distance from the origin, root (x, height),
+# outer tangent (x, height). The stamped shelf narrows into the adjacent panels.
+FRONT_SHELF = [(608, 861, 237, 867, 229), (705, 855, 249, 882, 240),
+               (870, 845, 259, 897, 247), (1035, 836, 260, 898, 247),
+               (1260, 826, 252, 885, 238), (1450, 817, 238, 864, 224),
+               (1600, 811, 219, 842, 206), (1705, 801, 195, 819, 184),
+               (1730, 800, 180, 808, 174)]
+
+
+REAR_SHELF = [(618, 860, 250, 865, 244), (735, 856, 267, 878, 257),
+              (950, 853, 282, 890, 271), (1200, 846, 287, 899, 274),
+              (1430, 841, 291, 902, 277), (1630, 834, 290, 892, 276),
+              (1840, 824, 284, 871, 271), (2040, 813, 273, 844, 262),
+              (2145, 807, 259, 818, 252)]
+
+
+def pressing(name, side, sections, fore):
+    """Retriangulate only the shoulder between the original perimeter and wheel lip."""
+    from mathutils.geometry import delaunay_2d_cdt
+
+    mesh = bpy.data.objects[name].data
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    shade = bm.verts.layers.float_vector['shade']
+    skin = {f for f in bm.faces if not mesh.attributes['lip'].data[f.index].value}
+    samples = spline(sections, 301).T
+    start, stop = samples[0, 0], samples[0, -1]
+
+    def profile(d):
+        a, h, b, k = [np.interp(d, samples[0], row) for row in samples[1:]]
+        r = min(5, (b-a)*0.28)
+        return [(a-3, h+12), (a, h+2), (a+r, h-1), (b-r, k+1),
+                (b, k-1), (b+2, k-7), (b+2, k-28),
+                (b+3, k-51), (b+4, k-62)]
+
+    def uv(v):
+        return Vector((-fore*v.co.y*1000, v.co.z*1000))
+
+    def inside(v):
+        d, z = uv(v)
+        if v.co.x*side < 0.72 or not start-12 < d < stop+12:
+            return False
+        row = profile(d)
+        return row[-1][1]-16 < z < row[0][1]+23 and all(f in skin for f in v.link_faces)
+
+    remove = {v for v in bm.verts if inside(v)}
+    patch = {f for v in remove for f in v.link_faces}
+    border = sorted({v for f in patch for v in f.verts} - remove, key=lambda v: v.index)
+    idx = {v: i for i, v in enumerate(border)}
+    edges = [(idx[e.verts[0]], idx[e.verts[1]]) for e in {e for f in patch for e in f.edges}
+             if sum(f in patch for f in e.link_faces) == 1]
+    # The projection of the old triangles defines the exact extent, including concave ends.
+    footprint = BVHTree.FromPolygons([(*uv(v), 0) for v in bm.verts],
+                                      [[v.index for v in f.verts] for f in patch])
+    mat = next(iter(patch)).material_index
+    bmesh.ops.delete(bm, geom=list(remove), context='VERTS')
+    verts = border[:]
+    prev = {}
+    for d in np.linspace(start, stop, round((stop-start)/48)+1):
+        row = profile(d)
+        for j, (x, z) in enumerate(row):
+            along = np.subtract(profile(d+1)[j], profile(d-1)[j])
+            across = np.subtract(row[min(j+1, len(row)-1)], row[max(0, j-1)])
+            if j in (2, 3):
+                across = np.subtract(row[3], row[2])
+            dx, dz = across
+            n = Vector((-side*dz, fore*(dx*along[1]-dz*along[0])/2, dx)).normalized()
+            if j >= 6 and footprint.ray_cast((d, z, 1), (0, 0, -1))[0] is None:
+                continue
+            v = bm.verts.new(Vector((side*x, -fore*d, z))*0.001)
+            v[shade] = n
+            if j < 6 and j in prev:
+                edges.append((prev[j], len(verts)))
+            prev[j] = len(verts)
+            verts.append(v)
+    out = delaunay_2d_cdt([uv(v) for v in verts], sorted(edges), [], 0, 1e-5)
+    assert len(out[0]) == len(verts), name
+    mapped = [verts[ids[0]] for ids in out[3]]
+    for tri in out[2]:
+        c = sum((out[0][i] for i in tri), Vector((0, 0)))/3
+        if footprint.ray_cast((*c, 1), (0, 0, -1))[0] is not None:
+            f = bm.faces.new([mapped[i] for i in (tri[::-1] if side*fore > 0 else tri)])
+            f.material_index = mat
+            f.smooth = True
+    bm.normal_update()
+    assert all(v.link_faces and all(e.is_contiguous for e in v.link_edges) for v in verts[len(border):])
+    bm.to_mesh(mesh)
+    bm.free()
+    mesh.update()
+
+
+for side, tag in ((1, '_L'), (-1, '_R')):
+    pressing('body_wing' + tag, side, FRONT_SHELF, 1)
+    pressing('body_quarter' + tag, side, REAR_SHELF, -1)
+
 # The loose parts have their origins in their middles, as the game wants them (a lamp glows on the side its origin
 # lies on); the wheel's is on its axle.
 for name, middle in (('wheel', SOURCE), ('exhaust', (0.43, -0.25, -2.1))):

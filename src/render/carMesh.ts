@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { Fn, If, abs, attribute, color, float, frontFacing, fwidth, length, luminance, max, mix, mx_noise_float, mx_worley_noise_vec2, normalView, normalWorld, positionLocal, positionViewDirection, positionWorld, reflectVector, select, sin, smoothstep, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, If, abs, attribute, color, float, frontFacing, fwidth, length, luminance, max, mix, mx_noise_float, mx_worley_noise_vec2, normalView, normalWorld, positionLocal, positionViewDirection, positionWorld, reflectVector, select, sin, smoothstep, texture, transformNormalToView, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { LAMP_BROKEN, type Car, type DamageState } from '../physics/car';
 import type { DamageEvent } from '../physics/collision';
 import type { SurfaceId } from '../physics/surfaces';
@@ -621,6 +621,19 @@ function soraRearLens(data: ModelData, base: THREE.Node<'color'>, point: THREE.N
   return select(red, ruby, select(clear, glass, base)) as THREE.Node<'color'>;
 }
 
+// Horizontal prisms moulded into the smoked cover, aligned with the rear panel.
+function brennerLens(data: ModelData, base: THREE.Node<'color'>, point: THREE.Node<'vec3'>) {
+  const phase = point.y.sub(0.152).div(0.014);
+  const ribs = sin(phase.mul(2 * Math.PI)).mul(smoothstep(0.16, 0.5, fwidth(phase)).oneMinus());
+  const mat = attribute('mat', 'float');
+  const red = abs(mat.sub(data.materials.indexOf('tail'))).lessThan(0.5);
+  const x = abs(point.x).sub(0.70).div(0.042);
+  const y = point.y.sub(0.20).div(0.049);
+  const cup = smoothstep(0.12, 1, length(vec2(x, y))).oneMinus();
+  const tint = select(red, cup.mul(0.57).add(0.29), 0.90);
+  return base.mul(tint).mul(ribs.mul(0.26).add(1)) as unknown as THREE.Node<'color'>;
+}
+
 /** Volpe's fluted lenses and the cross-hatched reflector beside the brake lamp.
  * Use rest coordinates so the pattern follows the lamp when it bends or falls off. */
 function volpeLens(data: ModelData, base: THREE.Node<'color'>, point: THREE.Node<'vec3'>) {
@@ -1019,6 +1032,25 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, b: Body
     if (clearIndicator) {
       material.colorNode = kazeIndicator(data, material.colorNode as THREE.Node<'color'>, p.add(vec3(...part.at)));
     }
+    const brennerCorner = b === brenner5t && name.startsWith('blinker');
+    if (brennerCorner) {
+      // The amber insert wraps around the corner. Filter the moulded prisms at distance.
+      const point = p.add(vec3(...part.at));
+      const u = abs(point.x).sub(0.761).mul(0.68).sub(point.z.sub(1.86).mul(0.73));
+      const v = point.y.add(0.058);
+      const bulb = smoothstep(0.1, 1, length(vec2(u.div(0.067), v.div(0.035)))).oneMinus();
+      const flutes = sin(u.mul(1100)).mul(smoothstep(0.001, 0.003, fwidth(u)).oneMinus());
+      const rows = sin(v.mul(820)).mul(smoothstep(0.001, 0.004, fwidth(v)).oneMinus());
+      const amber = abs(attribute('mat', 'float').sub(data.materials.indexOf('amber'))).lessThan(0.5);
+      // The textured lens diffuses the hard lighting steps across the facets of its bowl.
+      const axis = vec3(side === 0 ? 0.41 : -0.41, 0.06, 1).normalize();
+      material.normalNode = select(amber, transformNormalToView(axis), normalView);
+      // Only part of a cast shadow reaches the bowl through the fluted cover.
+      material.receivedShadowNode = (shadow = vec4(1)) => mix(shadow, vec4(1), select(amber, 0.48, 0));
+      const tint = vec3(1.14, 0.29, 0.012).mul(bulb.mul(0.78).add(0.87));
+      material.colorNode = select(amber, tint.mul(flutes.mul(0.18).add(rows.mul(0.12)).add(1)), material.colorNode as THREE.Node<'color'>) as THREE.Node<'color'>;
+      if (material.occlusion) material.occlusion = select(amber, max(material.occlusion, 0.82), material.occlusion);
+    }
     if (mesaCorner) {
       const silver = abs(attribute('mat', 'float').sub(data.materials.indexOf('chrome'))).lessThan(0.5);
       material.silver = select(silver, SILVERED, 0);
@@ -1049,6 +1081,7 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, b: Body
       if (name.startsWith('taillight')) {
         if (b === volpeTurbo) lens = volpeLens(data, base, point);
         if (b === soraRally) lens = soraRearLens(data, base, point);
+        if (b === brenner5t) lens = brennerLens(data, base, point);
         if (b === kaze18r) lens = kazeLens(data, base, point);
       }
       const [lampDirt, thick, veil] = muddy(lens, point);
@@ -1084,8 +1117,8 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, b: Body
     const detail = new DeformablePart(g, material, PANEL_SIDE, new THREE.Vector3(...part.at));
     detail.mesh.name = name;
     detail.mesh.position.set(...part.at);
-    const glass = clearIndicator ? ['reverse'] : b === soraRally && name.startsWith('blinker') ? ['lens'] : indicator ? ['amber'] : front || mesaCorner || (mesa && rear) ? [data.materials.includes('lens') ? 'lens' : 'lamp'] : rear ? REAR_GLASS : null;
-    const cover = glass ? lensCover(g, data, glass, rear ? -1 : 1, b === soraRally && name.startsWith('taillight'), clearIndicator || (b === kaze18r && name.startsWith('taillight'))) : null;
+    const glass = clearIndicator ? ['reverse'] : brennerCorner || (b === soraRally && name.startsWith('blinker')) ? ['lens'] : indicator ? ['amber'] : front || mesaCorner || (mesa && rear) ? [data.materials.includes('lens') ? 'lens' : 'lamp'] : rear ? REAR_GLASS : null;
+    const cover = glass ? lensCover(g, data, glass, rear ? -1 : 1, brennerCorner || (b === soraRally && name.startsWith('taillight')), clearIndicator || (b === kaze18r && name.startsWith('taillight'))) : null;
     if (cover && mesa) cover.material = mesaCover(mesaCorner, side === 0 ? 1 : -1, rear);
     if (cover) detail.mesh.add(cover);
     if (cover && decor.headTape && name.startsWith('headlight')) detail.mesh.add(headTape(cover.geometry, mounts.headTape === 'largest'));
