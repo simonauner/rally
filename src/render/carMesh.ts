@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { Fn, If, abs, attribute, color, float, frontFacing, fwidth, length, luminance, max, mix, mx_noise_float, mx_worley_noise_vec2, normalView, normalWorld, positionLocal, positionViewDirection, positionWorld, reflectVector, select, sin, smoothstep, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, If, abs, atan, attribute, color, float, frontFacing, fwidth, length, luminance, max, mix, mx_noise_float, mx_worley_noise_vec2, normalView, normalWorld, positionLocal, positionViewDirection, positionWorld, reflectVector, select, sin, smoothstep, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { LAMP_BROKEN, type Car, type DamageState } from '../physics/car';
 import type { DamageEvent } from '../physics/collision';
 import type { SurfaceId } from '../physics/surfaces';
@@ -544,6 +544,41 @@ const COVER = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: f
   COVER.opacityNode = reflected;
 }
 
+// The pop-up's round glass has broader horizontal bands across the bulb.
+// A little light scatters over the shield, but leaves the bezel dark.
+function namiHeadlamp(data: ModelData, material: GlazedMaterial, point: THREE.Node<'vec3'>, glow: FloatUniform) {
+  const field = (name: string) => abs(attribute('mat', 'float').sub(data.materials.indexOf(name))).lessThan(0.5);
+  const u = abs(point.x).sub(0.486);
+  const v = point.y.sub(0.283);
+  const radius = length(vec2(u, v));
+  const unlit = field('lamp').and(glow.equal(0));
+  const shield = field('chrome').and(radius.lessThan(0.024));
+  const fine = smoothstep(0.001, 0.004, max(fwidth(u), fwidth(v))).oneMinus();
+  const ribs = sin(u.mul(880)).mul(0.17).add(sin(v.mul(525)).mul(0.13));
+  const sky = smoothstep(-0.027, 0.014, v).mul(-0.61).add(1.21);
+  const ring = smoothstep(0.044, 0.065, radius).mul(0.36);
+  const reflector = vec3(0.82, 0.91, 1).mul(sky.add(ring)).mul(ribs.mul(fine).add(1));
+  material.colorNode = select(unlit, reflector, material.colorNode as THREE.Node<'color'>) as THREE.Node<'color'>;
+  if (material.occlusion) material.occlusion = select(unlit, max(material.occlusion, 0.88), material.occlusion);
+  if (material.silver) material.silver = select(unlit, 0.28, material.silver);
+  const halo = vec3(1, 0.82, 0.51).mul(glow).mul(2.1);
+  material.emissiveNode = (material.emissiveNode as THREE.Node<'vec3'>).add(select(shield, halo, vec3(0)));
+}
+
+// The Roadster's turn signal has a clear fluted lens over an amber bulb.
+// Unroll the nose on the same radius as FRONT_VIEW in the body cast.
+function namiIndicator(data: ModelData, base: THREE.Node<'color'>, point: THREE.Node<'vec3'>) {
+  const lens = abs(attribute('mat', 'float').sub(data.materials.indexOf('amber'))).lessThan(0.5);
+  const u = atan(abs(point.x).sub(0.35).div(point.z.sub(1.45))).mul(0.37).add(0.35);
+  const v = point.y.sub(0.0825);
+  const bulb = length(vec2(u.sub(0.502).div(0.049), v.div(0.047)));
+  const glass = mix(vec3(0.52, 0.63, 0.8), vec3(1.2, 0.49, 0.07), smoothstep(0.54, 1.18, bulb).oneMinus());
+  const ribs = sin(u.mul(1220).sub(v.mul(160))).mul(smoothstep(0.001, 0.003, fwidth(u)).oneMinus());
+  const bands = sin(v.mul(240)).mul(smoothstep(0.003, 0.012, fwidth(v)).oneMinus());
+  const light = ribs.mul(0.38).add(bands.mul(0.17)).add(1).mul(smoothstep(0.018, 0.036, abs(v)).mul(-0.45).add(1));
+  return select(lens, glass.mul(light), base) as THREE.Node<'color'>;
+}
+
 // The amber lens wraps around the bumper. Measure across the bend so the
 // moulded prisms keep their spacing along the outer edge.
 function volpeIndicator(data: ModelData, base: THREE.Node<'color'>, point: THREE.Node<'vec3'>) {
@@ -573,6 +608,28 @@ function volpeRepeater(data: ModelData, base: THREE.Node<'color'>, point: THREE.
   const glint = smoothstep(0.001, 0.004, abs(v.sub(0.01))).oneMinus();
   const lens = tint.mul(ribs.add(1)).add(vec3(0.85, 0.62, 0.3).mul(glint)).mul(rim.mul(-0.56).add(1));
   return select(amber, lens, base) as THREE.Node<'color'>;
+}
+
+/** Unroll the Nami cover using the same cylinder as REAR_VIEW in cast_body.py. */
+function namiRearLens(data: ModelData, base: THREE.Node<'color'>, point: THREE.Node<'vec3'>) {
+  const mat = attribute('mat', 'float');
+  const field = (name: string) => abs(mat.sub(data.materials.indexOf(name))).lessThan(0.5);
+  const x = atan(abs(point.x).sub(0.35).div(point.z.negate().sub(1.5))).mul(0.33).add(0.35);
+  const y = point.y.sub(0.212);
+  const detail = smoothstep(0.0035, 0.0007, max(fwidth(x), fwidth(y)));
+  const ribs = sin(x.mul(1750)).mul(0.26).add(sin(y.mul(1350)).mul(0.21)).mul(detail).add(1);
+  const radius = length(vec2(x.sub(0.425).div(0.84), y));
+  const ring = smoothstep(0.009, 0, abs(radius.sub(0.043)));
+  const ruby = vec3(0.39, 0.005, 0.016).mul(ring.mul(0.58).add(0.42));
+  const bands = sin(y.mul(325)).mul(0.18).mul(detail).add(1);
+  const silver = vec3(base.r, base.g, base.b).mul(vec3(0.39, 0.64, 1.25))
+    .mul(smoothstep(0.034, 0.015, radius).mul(0.62).add(0.38)).mul(bands);
+  const bowl = length(vec2(x.sub(0.573).div(1.1), y.add(0.004)));
+  const amber = vec3(0.34, 0.076, 0.003).mul(smoothstep(0.046, 0, bowl).mul(0.91).add(0.09));
+  const centre = smoothstep(0.052, 0, max(abs(x.sub(0.496)), abs(y).mul(0.8)));
+  const backing = vec3(0.048, 0.001, 0.005).add(vec3(0.28, 0.002, 0.006).mul(centre));
+  return select(field('tail'), ruby.mul(ribs), select(field('reverse'), silver.mul(ribs),
+    select(field('amber'), amber.mul(ribs), select(field('smoked'), backing.mul(ribs), base)))) as THREE.Node<'color'>;
 }
 
 /** Prismatic ribs and reflector cups across the curved Sora II rear lens. */
@@ -898,6 +955,15 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, b: Body
   const painted = carbon ? (select(isCarbon(), decorated(carbonWeave(p), carbon.decals, DECAL_KEY), lacquered) as THREE.Node<'color'>) : lacquered;
   const panelMaterial = modelMaterial(data, paint, dirt, stopGlow.mul(BRAKE_GLOW), painted, undefined, { brake: stopGlow });
   panelMaterial.finish = decor.finish;
+  if (b === nami16) {
+    // The boot lid's brake lens has a smoked, ribbed face even in daylight.
+    // Only tint its surface. The brake circuit supplies the light behind it.
+    const stop = abs(attribute('mat', 'float').sub(data.materials.indexOf('tail'))).lessThan(0.5);
+    const detail = smoothstep(0.003, 0.0007, max(fwidth(p.x), fwidth(p.y)));
+    const ribs = sin(p.x.mul(1570)).mul(0.23).add(sin(p.y.mul(1860)).mul(0.19)).mul(detail);
+    const smoked = vec3(0.094, 0.014, 0.016).mul(ribs.add(1));
+    panelMaterial.colorNode = select(stop, color(smoked), panelMaterial.colorNode as THREE.Node<'color'>);
+  }
   // On the glass, under its dirt and its cracks.
   const stickers = glass && onGlass(glass, p);
   if (stickers) {
@@ -974,6 +1040,7 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, b: Body
     const side = part.at[0] > 0 ? 0 : 1;
     const front = /^(head|fog)light/.test(name);
     const rear = /^(taillight|reverse)/.test(name);
+    const namiTail = b === nami16 && name.startsWith('taillight');
     if (front) addLens(g, data, ['lamp', 'reverse'], 1);
     if (rear) addLens(g, data, ['tail', ...CLEAR], -1);
     else if (!front) addLens(g, data, ['tail'], -1); // a brake light in a loose part, such as one in the wing
@@ -983,13 +1050,15 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, b: Body
       ? modelMaterial(data, paint, dirt, tailGlow, coat, undefined, front ? { head: lampGlow[side], warmth: b.lampWarmth, clear: b.clearLamps } : { brake: brakeGlow[side], reverse: reverseGlow[side] })
       : modelMaterial(data, paint, dirt, stopGlow.mul(BRAKE_GLOW), coat, flapColour && ['paint', flapColour], { brake: stopGlow });
     material.finish = flapColour ? 'matte' : decor.finish;
-    const indicator = b === volpeTurbo && name.startsWith('blinker');
+    const indicator = (b === volpeTurbo || b === nami16) && name.startsWith('blinker');
     if (indicator) {
-      material.colorNode = volpeIndicator(data, material.colorNode as THREE.Node<'color'>, p.add(vec3(...part.at)));
+      const shade = b === nami16 ? namiIndicator : volpeIndicator;
+      material.colorNode = shade(data, material.colorNode as THREE.Node<'color'>, p.add(vec3(...part.at)));
     }
     if (front || rear) {
       // The lamps get the body's dirt where they sit, and shine dimmer through it.
       const point = p.add(vec3(...part.at));
+      if (b === nami16 && name.startsWith('headlight')) namiHeadlamp(data, material, point, lampGlow[side]);
       if (b === soraRally && name.startsWith('headlight')) soraHeadlamp(data, material, point, lampGlow[side]);
       if (b === volpeTurbo && front) {
         const bowl = abs(attribute('mat', 'float').sub(data.materials.indexOf('lamp'))).lessThan(0.5);
@@ -1000,7 +1069,8 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, b: Body
       }
       const base = material.colorNode as THREE.Node<'color'>;
       const tailUnit = name.startsWith('taillight');
-      const lens = tailUnit && b === volpeTurbo ? volpeLens(data, base, point)
+      const lens = namiTail ? namiRearLens(data, base, point)
+        : tailUnit && b === volpeTurbo ? volpeLens(data, base, point)
         : tailUnit && b === soraRally ? soraRearLens(data, base, point) : base;
       const [lampDirt, thick, veil] = muddy(lens, point);
       material.colorNode = lampDirt;
@@ -1035,8 +1105,8 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, b: Body
     const detail = new DeformablePart(g, material, PANEL_SIDE, new THREE.Vector3(...part.at));
     detail.mesh.name = name;
     detail.mesh.position.set(...part.at);
-    const glass = b === soraRally && name.startsWith('blinker') ? ['lens'] : indicator ? ['amber'] : front ? [data.materials.includes('lens') ? 'lens' : 'lamp'] : rear ? REAR_GLASS : null;
-    const cover = glass ? lensCover(g, data, glass, rear ? -1 : 1, b === soraRally && name.startsWith('taillight')) : null;
+    const glass = namiTail || (b === soraRally && name.startsWith('blinker')) ? ['lens'] : indicator ? ['amber'] : front ? [data.materials.includes('lens') ? 'lens' : 'lamp'] : rear ? REAR_GLASS : null;
+    const cover = glass ? lensCover(g, data, glass, rear ? -1 : 1, namiTail || (b === soraRally && name.startsWith('taillight'))) : null;
     if (cover) detail.mesh.add(cover);
     if (cover && decor.headTape && name.startsWith('headlight')) detail.mesh.add(headTape(cover.geometry, mounts.headTape === 'largest'));
     details.add(detail.mesh);
