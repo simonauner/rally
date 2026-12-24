@@ -580,17 +580,19 @@ const REAR_GLASS = ['tail', 'reverse', 'smoked', 'smoked_reverse', 'tinted', 'am
  * The cover over the glass (the `glass` materials) of a lamp that faces `facing` (1 forward, -1 back), on the lamp's own
  * vertices so it follows its dents and comes off with it.
  */
-function lensCover(g: THREE.BufferGeometry, data: ModelData, glass: string[], facing: 1 | -1): THREE.Mesh | null {
+function lensCover(g: THREE.BufferGeometry, data: ModelData, glass: string[], facing: 1 | -1, wrapAround = false): THREE.Mesh | null {
   const lamps = glass.map((name) => data.materials.indexOf(name));
   // A clear lens is drawn only as this cover, so it reaches further round the corner than the glass that is also drawn.
   const clear = glass.includes('lens');
+  // Kaze’s rear lens curves around the quarter panel up to its black seal.
+  const threshold = wrapAround ? 0 : clear ? 0.6 : 1.5;
   const mat = g.getAttribute('mat');
   const normal = g.getAttribute('normal');
   const index = g.getIndex()!;
   const faces: number[] = [];
   for (let t = 0; t < index.count; t += 3) {
     const corners = [index.getX(t), index.getX(t + 1), index.getX(t + 2)];
-    if (corners.every((i) => lamps.includes(mat.getX(i))) && corners.reduce((z, i) => z + normal.getZ(i), 0) * facing > (clear ? 0.6 : 1.5)) faces.push(...corners);
+    if (corners.every((i) => lamps.includes(mat.getX(i))) && corners.reduce((z, i) => z + normal.getZ(i), 0) * facing > threshold) faces.push(...corners);
   }
   if (!faces.length) return null;
   const cover = new THREE.BufferGeometry();
@@ -985,7 +987,7 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, b: Body
     detail.mesh.name = name;
     detail.mesh.position.set(...part.at);
     const glass = indicator ? ['amber'] : front ? [data.materials.includes('lens') ? 'lens' : 'lamp'] : rear ? REAR_GLASS : null;
-    const cover = glass ? lensCover(g, data, glass, rear ? -1 : 1) : null;
+    const cover = glass ? lensCover(g, data, glass, rear ? -1 : 1, b === kaze18r && name.startsWith('taillight')) : null;
     if (cover) detail.mesh.add(cover);
     if (cover && decor.headTape && name.startsWith('headlight')) detail.mesh.add(headTape(cover.geometry, mounts.headTape === 'largest'));
     details.add(detail.mesh);
