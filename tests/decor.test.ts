@@ -5,6 +5,8 @@
  */
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
+import { uniform } from 'three/tsl';
+import { buildLightBar } from '../src/render/carMesh';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { isCareerState, type CareerState } from '../src/account/protocol';
 import { carClass } from '../src/career/carClass';
@@ -128,6 +130,54 @@ for (const model of CARS) {
     geometry.dispose();
   }
   panels.forEach((p) => p.geometry.dispose());
+  material.dispose();
+}
+
+// The roof bar is available on every car. Check both soles against the actual
+// exported roof, including its crown and the raised air intakes on the rally cars.
+for (const model of CARS) {
+  const file = model.body === 'kvarn240Turbo' ? 'kvarn240' : model.body;
+  const data = ((await import(`../src/render/models/${file}.ts`)) as Record<string, ModelData>)[file]!;
+  const bar = buildLightBar(model.body, uniform(1));
+  bar.updateMatrixWorld();
+  const [rail, left, right, ...lamps] = bar.children as THREE.Mesh[];
+  const beam = new THREE.Box3().setFromObject(rail!);
+  const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+  const panels = data.parts.filter((p) => p.name.startsWith('body') || p.name === 'antenna').map((p) => {
+    const mesh = new THREE.Mesh(partGeometry(p), material);
+    mesh.position.set(...p.at);
+    mesh.updateMatrixWorld();
+    return mesh;
+  }).filter((m) => new THREE.Box3().setFromObject(m).max.y > beam.min.y - 0.15);
+  for (const foot of [left!, right!]) {
+    const box = new THREE.Box3().setFromObject(foot);
+    assert.ok(beam.intersectsBox(box), `${model.body}: a foot misses the rail`);
+    for (let i = 0; i <= 4; i++) for (let j = 0; j <= 8; j++) {
+      // Stay just inside the edges to avoid missing a triangle on a shared edge.
+      const x = THREE.MathUtils.lerp(box.min.x + 0.00001, box.max.x - 0.00001, i / 4);
+      const z = THREE.MathUtils.lerp(box.min.z + 0.00001, box.max.z - 0.00001, j / 8);
+      const below = new THREE.Raycaster(new THREE.Vector3(x, box.min.y - 0.01, z), new THREE.Vector3(0, 1, 0));
+      const above = new THREE.Raycaster(new THREE.Vector3(x, beam.max.y, z), new THREE.Vector3(0, -1, 0));
+      const sole = below.intersectObject(foot)[0]!.point.y;
+      const roof = above.intersectObjects(panels)[0]!.point.y;
+      assert.ok(roof >= sole && roof - sole < 0.006, `${model.body}: roof overlap ${(roof - sole) * 1000} mm at ${x}, ${z}`);
+    }
+  }
+  // Require clearance over the entire footprint, including between the feet.
+  const clearance = [rail!, ...lamps].map((m) => new THREE.Box3().setFromObject(m).expandByScalar(0.01));
+  const triangle = new THREE.Triangle();
+  for (const panel of panels) {
+    const index = panel.geometry.index!;
+    const position = panel.geometry.getAttribute('position');
+    for (let i = 0; i < index.count; i += 3) {
+      triangle.setFromAttributeAndIndices(position, index.getX(i), index.getX(i + 1), index.getX(i + 2));
+      triangle.a.add(panel.position);
+      triangle.b.add(panel.position);
+      triangle.c.add(panel.position);
+      if (clearance.some((box) => box.intersectsTriangle(triangle))) assert.fail(`${model.body}: roof too close to rail or lamps`);
+    }
+    panel.geometry.dispose();
+  }
   material.dispose();
 }
 

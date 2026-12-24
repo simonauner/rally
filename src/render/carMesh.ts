@@ -1333,24 +1333,62 @@ function buildUnderbody(b: BodyShape, wheels: WheelDef[], frontShare: number, ex
   return g;
 }
 
-/** A black bar with four round lamps across the front of the roof. */
-function buildLightBar(b: BodyShape, glow: FloatUniform) {
+/** Measured on the exported roofs in millimetres. Heights run from the inner
+ * to the outer corner of each 40 × 80 mm foot, rear edge first. The last three
+ * bars sit behind the roof intake, with room for the lamp housings. */
+interface LightBarMount {
+  x: number;
+  z: number;
+  underside: number;
+  roof: [rearInner: number, rearOuter: number, frontInner: number, frontOuter: number];
+}
+
+const kvarnBar: LightBarMount = { x: 480, z: -10, underside: 874, roof: [834, 830, 824, 819] };
+const LIGHT_BAR_MOUNTS: Record<CarModel['body'], LightBarMount> = {
+  kvarn240: kvarnBar,
+  kvarn240Turbo: kvarnBar,
+  ljung1600: { x: 440, z: -50, underside: 884, roof: [848, 842, 838, 834] },
+  corbeauGt: { x: 430, z: -230, underside: 873, roof: [827, 822, 820, 814] },
+  nami16: { x: 390, z: -90, underside: 776, roof: [728, 724, 721, 715] },
+  kaze18r: { x: 430, z: -302, underside: 814, roof: [775, 771, 760, 755] },
+  bayern3: { x: 435, z: 0, underside: 945, roof: [885, 883, 880, 876] },
+  henryTurbo4x4: { x: 480, z: -220, underside: 780, roof: [742, 740, 738, 734] },
+  hoshi4wd: { x: 480, z: -230, underside: 827, roof: [782, 773, 771, 763] },
+  soraTurbo: { x: 475, z: -160, underside: 888, roof: [844, 838, 833, 825] },
+  arashiTurbo: { x: 440, z: -250, underside: 871, roof: [825, 819, 815, 809] },
+  volpeTurbo: { x: 440, z: 50, underside: 831, roof: [798, 794, 787, 783] },
+  brenner5t: { x: 485, z: -180, underside: 896, roof: [850, 842, 845, 837] },
+  soraRally: { x: 455, z: -435, underside: 1012, roof: [944, 941, 939, 935] },
+  henryHatch: { x: 425, z: -340, underside: 982, roof: [942, 939, 939, 936] },
+  corbeauRally: { x: 440, z: -405, underside: 963, roof: [922, 918, 917, 912] },
+};
+
+/** A level bar with four round lamps and two feet fitted to the roof. */
+export function buildLightBar(body: CarModel['body'], glow: FloatUniform) {
   const g = new THREE.Group();
-  const w = b.cabinHalfX * 1.5;
-  const y = b.roof + 0.07;
-  // Just behind the windscreen's top edge, where the roof is flat.
-  const z = b.screen[1] - 0.12;
+  const w = BODIES[body].cabinHalfX * 1.5;
+  const mount = LIGHT_BAR_MOUNTS[body];
+  const y = mount.underside / 1000;
+  const z = mount.z / 1000;
   const housing = new THREE.MeshToonNodeMaterial({ color: BLACK });
   const lens = new THREE.MeshToonNodeMaterial();
   lens.colorNode = select(glow.greaterThan(0), color(BLACK), unlitLamp(true));
   lens.emissiveNode = litLamp(HEADLIGHT).mul(glow);
   const bar = new THREE.Mesh(new THREE.BoxGeometry(w, 0.05, 0.06), housing);
-  bar.position.set(0, y - 0.03, z);
+  bar.position.set(0, y + 0.025, z);
   g.add(bar);
-  // Two feet down onto the roof.
-  for (const x of [-0.42, 0.42]) {
-    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.06, 0.08), housing);
-    foot.position.set(x * w, y - 0.07, z);
+  for (const side of [-1, 1]) {
+    // Seat the bottom 2 mm into the roof and the top 5 mm into the rail.
+    const geometry = new THREE.BoxGeometry(0.04, 0.01, 0.08);
+    const pos = geometry.getAttribute('position');
+    for (let i = 0; i < pos.count; i++) {
+      if (pos.getY(i) > 0) continue;
+      const corner = (pos.getZ(i) > 0 ? 2 : 0) + (pos.getX(i) * side > 0 ? 1 : 0);
+      pos.setY(i, (mount.roof[corner]! - 2 - mount.underside) / 1000);
+    }
+    geometry.computeVertexNormals();
+    const foot = new THREE.Mesh(geometry, housing);
+    foot.position.set(side * mount.x / 1000, y, z);
     g.add(foot);
   }
   const can = new THREE.CylinderGeometry(0.085, 0.075, 0.1, 20).rotateX(Math.PI / 2);
@@ -1359,9 +1397,9 @@ function buildLightBar(b: BodyShape, glow: FloatUniform) {
   face.setAttribute('lens', new THREE.Float32BufferAttribute(Array.from({ length: at.count }, (_, i) => [at.getX(i) / 0.075, at.getY(i) / 0.075, 0.075, 0.075]).flat(), 4));
   for (const x of [-0.375, -0.125, 0.125, 0.375]) {
     const pot = new THREE.Mesh(can, housing);
-    pot.position.set(x * w, y + 0.04, z + 0.02);
+    pot.position.set(x * w, y + 0.095, z + 0.02);
     const glass = new THREE.Mesh(face, lens);
-    glass.position.set(x * w, y + 0.04, z + 0.071);
+    glass.position.set(x * w, y + 0.095, z + 0.071);
     g.add(pot, glass);
   }
   g.traverse((o) => (o.castShadow = true));
@@ -1571,7 +1609,7 @@ export class CarMesh {
       bumper.target.position.set(s * tailLightX, b.bumperY[1], b.tail);
       this.group.add(spot, spot.target, bumper, bumper.target);
     });
-    if (car.params.lightBar) this.group.add((this.lightBar = buildLightBar(b, this.barGlow)));
+    if (car.params.lightBar) this.group.add((this.lightBar = buildLightBar(model.body, this.barGlow)));
     for (let i = 0; i < 4; i++) {
       const w = modelWheel(built.wheel, car.params.wheels[i]!.mount[0] > 0, built.caliper, car.params.wheels[i]!.front, built.disc);
       // In the same light as the body, or they look sunlit on a car that stands in the trees' shade.
