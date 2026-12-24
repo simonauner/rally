@@ -54,3 +54,22 @@ export function kazeFogLens(data: ModelData, base: Node<'color'>, point: Node<'v
   const red = abs(attribute('mat', 'float').sub(data.materials.indexOf('fog'))).lessThan(0.5);
   return select(red, lens, base) as Node<'color'>;
 }
+
+/** Silvered bowls under the moving glass reflection. Only the inner pair
+ * has vertical flutes. Fade them before they alias at driving distance. */
+export function kazeHeadlamp(point: Node<'vec3'>) {
+  const x = abs(point.x);
+  const outer = x.greaterThan(0.525);
+  const u = x.sub(select(outer, 0.609, 0.442));
+  const v = point.y.sub(select(outer, 0.108, 0.103));
+  const r = length(vec2(u.div(select(outer, 0.070, 0.067)), v.div(select(outer, 0.055, 0.053))));
+  const silver = mix(vec3(1.25, 1.33, 1.42), vec3(0.36, 0.43, 0.56), smoothstep(-0.02, 0.015, v));
+  const phase = u.mul(1180);
+  const ribs = sin(phase).mul(0.32).add(sin(phase.mul(2)).mul(0.12));
+  const fine = smoothstep(0.001, 0.0026, fwidth(u)).oneMinus();
+  const reflector = silver.mul(select(outer, 1, ribs.mul(fine).add(1)));
+  const glass = mix(vec3(0.09, 0.14, 0.22), vec3(0.54, 0.69, 0.85), smoothstep(0.12, 0.47, r));
+  const spot = length(vec2(u.add(0.009), v.sub(0.009).mul(1.7)));
+  const glint = smoothstep(0.001, 0.012, spot).oneMinus();
+  return color(select(outer.and(r.lessThan(0.48)), glass.add(glint.mul(0.65)), reflector));
+}

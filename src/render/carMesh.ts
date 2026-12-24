@@ -18,7 +18,7 @@ import { ljung1600 } from './bodies/ljung1600';
 import { corbeauGt } from './bodies/corbeauGt';
 import { nami16 } from './bodies/nami16';
 import { kaze18r } from './bodies/kaze18r';
-import { kazeFogLens, kazeLens } from './kazeLens';
+import { kazeFogLens, kazeHeadlamp, kazeLens } from './kazeLens';
 import { brenner5t } from './bodies/brenner5t';
 import { volpeTurbo } from './bodies/volpeTurbo';
 import { hoshi4wd } from './bodies/hoshi4wd';
@@ -945,6 +945,12 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, b: Body
         const reflector = name.startsWith('foglight') ? volpeFoglamp(point) : volpeHeadlamp(point);
         material.colorNode = select(unlit, reflector, material.colorNode as THREE.Node<'color'>);
         if (material.occlusion) material.occlusion = select(unlit, max(material.occlusion, 0.84), material.occlusion);
+      }
+      if (b === kaze18r && name.startsWith('headlight')) {
+        const bowl = abs(attribute('mat', 'float').sub(data.materials.indexOf('lamp'))).lessThan(0.5);
+        const unlit = bowl.and(lampGlow[side].equal(0));
+        material.colorNode = select(unlit, kazeHeadlamp(point), material.colorNode as THREE.Node<'color'>);
+        if (material.occlusion) material.occlusion = select(unlit, max(material.occlusion, 0.86), material.occlusion);
       }
       const base = material.colorNode as THREE.Node<'color'>;
       let lens = base;
