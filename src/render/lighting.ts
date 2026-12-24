@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { cameraPosition, cos, cubeTexture, dot, faceDirection, float, Fn, fog, fract, frameId, interleavedGradientNoise, max, mix, mx_fractal_noise_float, normalView, positionLocal, positionView, positionViewDirection, positionWorld, rangeFogFactor, renderGroup, screenCoordinate, select, sin, smoothstep, time, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { cameraPosition, cos, cubeTexture, dot, faceDirection, float, Fn, fog, frameId, fwidth, interleavedGradientNoise, max, mix, mx_fractal_noise_float, normalView, positionLocal, positionView, positionViewDirection, positionWorld, rangeFogFactor, renderGroup, screenCoordinate, select, sin, smoothstep, time, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
 import { LAMP_BROKEN, type Car } from '../physics/car';
 import type { Light } from '../physics/stage';
@@ -182,9 +182,14 @@ function roomAt(way: THREE.Node<'vec3'>, blur: THREE.Node<'float'>): THREE.Node<
   const up = local.y;
   const onCeiling = local.xz.mul(roomMirror.height.div(up.max(0.05)));
   const across = select(roomMirror.across.greaterThan(0.5), onCeiling.y, onCeiling.x);
-  const away = fract(across.sub(roomMirror.offset).div(roomMirror.spacing).add(0.5)).sub(0.5).abs().mul(roomMirror.spacing);
-  const soft = blur.mul(0.06).add(0.04);
-  const strip = smoothstep(soft.add(0.12), 0.12, away);
+  // How much of what a pixel sees is strip, its edges softened by the blur. Where the car's shape squeezes the ceiling into
+  // a few pixels, as along the grille's edge, the rows even out in it: narrower than a pixel they crawled.
+  const row = across.sub(roomMirror.offset).div(roomMirror.spacing);
+  const wide = blur.mul(0.06).add(0.04).div(roomMirror.spacing).add(fwidth(row));
+  const half = blur.mul(0.03).add(0.14).div(roomMirror.spacing);
+  /** The strips' summed width from row 0 to `at`, in rows. */
+  const lit = (at: THREE.Node<'float'>) => at.round().mul(half).mul(2).add(at.sub(at.round()).clamp(half.negate(), half));
+  const strip = lit(row.add(wide.mul(0.5))).sub(lit(row.sub(wide.mul(0.5)))).div(wide);
   const ceiling = smoothstep(0.2, 0.55, up);
   const reach = smoothstep(9, 4, onCeiling.length());
   const walls = mix(vec3(0.05, 0.05, 0.055), vec3(0.28, 0.29, 0.3), smoothstep(-0.05, 0.05, up));
