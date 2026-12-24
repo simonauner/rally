@@ -632,6 +632,35 @@ function mesaCover(corner: boolean, side: number, rear: boolean) {
   return cover;
 }
 
+// The same material slot marks the indicator face on these cast models.
+// Distances run along the glass, including the return around the corner.
+// Centre, tangent and half extents in metres for each amber reflector.
+const indicatorFrames = {
+  ljung1600: [0.67, -0.059, 1.75, 1, 0, 0.067, 0.012],
+  corbeauGt: [0.73, 0.118, 1.426, 0.53, 0.85, 0.066, 0.07],
+  bayern3: [0.575, -0.074, 1.953, 0.94, 0.34, 0.084, 0.032],
+  hoshi4wd: [0.706, -0.083, 1.78, 0.707, 0.707, 0.082, 0.031],
+} as const;
+
+function castIndicator(body: keyof typeof indicatorFrames, data: ModelData, base: THREE.Node<'color'>, point: THREE.Node<'vec3'>) {
+  const x = abs(point.x);
+  const y = point.y;
+  const z = point.z;
+  const rib = (d: THREE.Node<'float'>, pitch: number) => {
+    const phase = d.div(pitch);
+    return sin(phase.mul(2 * Math.PI)).mul(smoothstep(0.18, 0.5, fwidth(phase)).oneMinus());
+  };
+  const [cx, cy, cz, dx, dz, w, h] = indicatorFrames[body];
+  const u = x.sub(cx).mul(dx).sub(z.sub(cz).mul(dz));
+  const v = y.sub(cy);
+  const radius = length(vec2(u.div(w), v.div(h)));
+  const reflector = smoothstep(0.17, 1.17, radius).oneMinus().mul(0.65).add(0.28);
+  const grid = rib(u, 0.005).mul(0.18).add(rib(v, 0.008).mul(0.075)).add(1);
+  const tint = body === 'hoshi4wd' ? vec3(0.61, 0.105, 0.007) : vec3(0.96, 0.165, 0.006);
+  const amber = abs(attribute('mat', 'float').sub(data.materials.indexOf('amber'))).lessThan(0.5);
+  return select(amber, color(tint.mul(reflector).mul(grid)), base);
+}
+
 // Diagonal distance follows the Sora bumper from the fog cover to the wing.
 function turboIndicator(data: ModelData, base: THREE.Node<'color'>, point: THREE.Node<'vec3'>) {
   const amber = abs(attribute('mat', 'float').sub(data.materials.indexOf('amber'))).lessThan(0.5);
@@ -1337,6 +1366,8 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, body: C
       const silver = abs(attribute('mat', 'float').sub(data.materials.indexOf('chrome'))).lessThan(0.5);
       material.silver = select(silver, SILVERED, 0);
     }
+    const castCorner = name.startsWith('blinker') && (body === 'ljung1600' || body === 'corbeauGt' || body === 'bayern3' || body === 'hoshi4wd');
+    if (castCorner) material.colorNode = castIndicator(body, data, material.colorNode as THREE.Node<'color'>, p.add(vec3(...part.at)));
     const indicator = (b === volpeTurbo || b === soraTurbo || b === nami16) && name.startsWith('blinker');
     if (b === soraTurbo && name.startsWith('mirror_')) {
       const glass = abs(attribute('mat', 'float').sub(data.materials.indexOf('glass'))).lessThan(0.5);
@@ -1413,9 +1444,9 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, body: C
     const detail = new DeformablePart(g, material, PANEL_SIDE, new THREE.Vector3(...part.at));
     detail.mesh.name = name;
     detail.mesh.position.set(...part.at);
-    const glass = clearIndicator ? ['reverse'] : namiTail || brennerCorner || (b === soraRally && name.startsWith('blinker')) ? ['lens'] : indicator ? ['amber'] : front || mesaCorner || (mesa && rear) ? [data.materials.includes('lens') ? 'lens' : 'lamp'] : rear ? REAR_GLASS : null;
+    const glass = clearIndicator ? ['reverse'] : namiTail || brennerCorner || (b === soraRally && name.startsWith('blinker')) ? ['lens'] : indicator || castCorner ? ['amber'] : front || mesaCorner || (mesa && rear) ? [data.materials.includes('lens') ? 'lens' : 'lamp'] : rear ? REAR_GLASS : null;
     const arashiTail = b === arashiTurbo && name.startsWith('taillight');
-    const cover = glass ? lensCover(g, data, arashiTail ? ['lens', 'tail', 'reflector', 'amber'] : glass, rear ? -1 : 1, namiTail || brennerCorner || ((b === soraRally || b === soraTurbo) && name.startsWith('taillight')), clearIndicator || (b === kaze18r && name.startsWith('taillight'))) : null;
+    const cover = glass ? lensCover(g, data, arashiTail ? ['lens', 'tail', 'reflector', 'amber'] : glass, rear ? -1 : 1, namiTail || brennerCorner || ((b === soraRally || b === soraTurbo) && name.startsWith('taillight')), castCorner || clearIndicator || (b === kaze18r && name.startsWith('taillight'))) : null;
     if (cover && mesa) cover.material = mesaCover(mesaCorner, side === 0 ? 1 : -1, rear);
     if (cover) detail.mesh.add(cover);
     if (cover && decor.headTape && name.startsWith('headlight')) detail.mesh.add(headTape(cover.geometry, mounts.headTape === 'largest'));

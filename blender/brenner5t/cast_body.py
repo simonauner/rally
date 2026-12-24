@@ -60,6 +60,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from cast import (CHUNKS, Source, banded, box, built, chained, collection, crossing, joined, laid, met, panel,  # noqa: E402
                   reference, rested, rod, seam, skinned, solid, sunk, turned)
 import cast_lamp  # noqa: E402
+from wipers import parked_wipers  # noqa: E402
 from cast_part import delivered  # noqa: E402
 from patch import frame, load  # noqa: E402
 from cast_tyre import TYRE_STEPS, tyre_cuts, tyre_section  # noqa: E402
@@ -1085,12 +1086,7 @@ line = spline([(0, -0.003), (0.32, -0.003), (0.55, -0.004),
 paired('body_bumper_front', 'black', laid(front_shell, BUMPER_VIEW, line, (-0.008, 0.008),
                                            0.004, half=True, follow=0.0005))
 
-# The wipers, seen from above, where the source has them, parked across the screen's foot: each a blade with a
-# thin arm from its pivot. And the rear screen's, a part of its own.
-for blade, pivot in ((((-0.62, 0.672), (-0.05, 0.668)), (-0.10, 0.70)), (((0.02, 0.668), (0.655, 0.678)), (0.52, 0.70))):
-    blade = np.array(blade)
-    put('wipers', 'black', *laid(tree, 'top', blade, (-0.012, 0.012), 0.02))
-    put('wipers', 'black', *laid(tree, 'top', [np.array(pivot), blade.mean(axis=0)], (-0.006, 0.006), 0.028))
+# The rear wiper is a separate loose part.
 put('wiper_rear', 'black', *laid(tree, 'top', [(0.02, -2.07), (-0.36, -2.03)], (-0.012, 0.012), 0.02))
 # The aerial, in the roof's part: a black rod from its foot on the roof's rear end, on the car's middle, leaning
 # back over the rear screen, as high over the source's roof and glass as its own is, seen from above.
@@ -1395,7 +1391,7 @@ for name, (kept, by_colour, edges) in parts.items():
                  np.concatenate([np.full(len(p), not measured) for p, measured in kept]), False)
     if part.get('joins') is None:
         part['joins'] = 0  # a part of its own: it shares no seam
-for name in ('body_floor', 'wipers', 'wiper_rear', 'exhaust', 'wheel'):
+for name in ('body_floor', 'wiper_rear', 'exhaust', 'wheel'):
     bpy.data.objects[name]['lopsided'] = 1  # not the same on the car's two sides: the check asks no mirror image of it
 
 def bumper_crease():
@@ -1584,7 +1580,7 @@ for name, middle in (('wheel', SOURCE), ('exhaust', (0.43, -0.25, -2.1))):
     part.data.transform(Matrix.Translation(-at))
     part.location = at
 for name in ('headlight_L', 'headlight_R', 'taillight_L', 'taillight_R', 'blinker_L', 'blinker_R', 'foglight_L',
-             'foglight_R', 'wipers', 'wiper_rear', 'mirror_L', 'mirror_R', 'plate_front', 'plate_rear'):
+             'foglight_R', 'wiper_rear', 'mirror_L', 'mirror_R', 'plate_front', 'plate_rear'):
     part = bpy.data.objects[name]
     co = np.array([v.co for v in part.data.vertices])
     at = Vector((co.min(axis=0) + co.max(axis=0)) / 2)
@@ -1606,6 +1602,9 @@ wheel.data.attributes['bridged'].data.foreach_set('value', [True] * len(wheel.da
 # The other three wheels, to look at only: the game puts its own copies of 'wheel' where the car's physics has
 # them, so these are outside the collection 'Export'.
 delivered(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'parts'))
+# Two parallel arms, as on the white coupe. The outer blade follows
+# the fall of the lower moulding towards the pillar.
+parked_wipers(((-535, 457), (-515, 481), (23, 512)), ((48, 486), (63, 508), (655, 470)))
 for x, y, z in ((-FRONT[0], *FRONT[1:]), BACK, (-BACK[0], *BACK[1:])):
     copy = bpy.data.objects.new('wheel_ref', bpy.data.objects['wheel'].data)
     copy.location, copy.scale = Vector(blender((x, y, z))[0]), (1 if x > 0 else -1, 1, 1)
