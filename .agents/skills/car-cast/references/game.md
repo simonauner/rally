@@ -89,9 +89,9 @@ how the car drives.
 
 ## Trying it in the game
 
-1. Start the dev server with the Browser pane's preview: an uncommitted `.claude/launch.json` running
-   `npm run dev -- --port <free port> --strictPort`. Check the port is free with `lsof` first; other worktrees run
-   the same command. Leave the server running when you are done.
+1. Start `npm run dev -- --host 127.0.0.1 --port <free port> --strictPort` in the intended
+   worktree. Check the car name, variant, wheels and options after loading.
+
 2. Open `http://localhost:<port>/?webgl&unlock`. A WebGPU canvas does not show in a headless screenshot; `?webgl`
    does. `?unlock` opens every car.
 3. Testbana → step to the car with the arrows in the chooser. The car turns slowly: take a few screenshots
@@ -100,8 +100,7 @@ how the car drives.
 5. Read the console for errors. "Unknown material", "the panel's origin must be at the car's origin" and "has
    no tyre" are the model's; WebGPU errors about a texture of size 0 come from the pane being
    hidden at load and are not.
-6. Ask the user to crash it and to look at it in WebGPU (without `?webgl`). You cannot drive into a tree by
-   pressing keys, and they will want to see it themselves anyway.
+6. If testing damage, use the crash page on a separate fresh load. Check WebGPU when available.
 
 Say in the report which of these you did.
 
@@ -111,6 +110,12 @@ every time (`crash.html`, dev server only; the camera looks at the car's middle,
 - `crash.html?webgl&car=<name>&cam=0,0.9,5.4,24&lamps`: the front, lit.
 - `...&cam=2.4,0.8,3.6,22`: a front corner; `...&cam=-2.4,0.9,-4.2,22` a rear one.
 - the same with `&leak`: magenta inside the car's outline is a line of sight through it.
+
+Wait for the car to load and render at least two complete update/render frames after each load or
+car change. In `CarMesh.update()` the first frame draws the sockets to compile their shaders, which
+can hide lit reflectors. Confirm the image is stable. Compare `&leak` with `&leak=lined` from the
+same angle and distinguish silhouette changes from interior openings. Verify actual lighting and
+camera settings in the current crash page. The lamps switch alone does not establish a night scene.
 
 Keep each round's pictures: the next round's are held against them, and the user gets before and after side by side.
 
@@ -167,10 +172,11 @@ same weekly challenge. To release it, take it out of the condition and give it t
 
 Outside the repo, keep four files where the user keeps the car's reference material, named without the real
 car's name: the prepared source (the joined one, if a part came from a second source), the built file with the
-source in it, the check's report, and the comparison picture. Update them when the build changes, and tell the
+source in it, the check's report, and the comparison picture. Keep the matched game images and review reports beside them. Update them when the build changes, and tell the
 user where they are.
 
 ```bash
+# Only for a rebuild with an existing game model.
 git show <commit before the cast>:blender/<carId>/<carId>.blend > $S/old.blend
 $B -b --factory-startup --disable-autoexec -P blender/cast_compare.py -- <folder>/<carId>_comparison.png \
    "<Car>: tre modeller, samma kameror i varje kolumn" \

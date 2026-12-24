@@ -1,0 +1,4 @@
+interface:
+  display_name: "Rallybil i 3D"
+  short_description: "Granska och förbättra bilmodeller mot referensfoton"
+  default_prompt: "Använd $rally-car-review för att jämföra bilen eller en vald detalj med referensfoton och visa närbilder från spelvyn."

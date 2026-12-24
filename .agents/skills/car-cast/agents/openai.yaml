@@ -1,0 +1,6 @@
+interface:
+  display_name: "Bygg en rallybil i 3D"
+  short_description: "Bygg från Blender och jämför spelbilen med referensfoton"
+  default_prompt: "Använd $car-cast för att bygga en ny spelbil från Blender-modellen och följ $rally-car-review under hela bygget."
+policy:
+  allow_implicit_invocation: true
