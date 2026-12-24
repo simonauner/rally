@@ -1458,6 +1458,13 @@ delivered(parts_dir)
 if os.path.isfile(os.path.join(parts_dir, 'body_bootlid.blend')):
     for side in ('L', 'R'):
         bpy.data.objects.remove(bpy.data.objects['body_fairing_' + side], do_unlink=True)
+# The delivered lamps keep the cast lamps' origin, 2 m in front of them: the game scales a lamp's socket about it.
+for name in ('taillight_L', 'taillight_R', 'taillight_L@rally', 'taillight_R@rally'):
+    part = bpy.data.objects[name]
+    co = np.array([v.co for v in part.data.vertices])
+    middle = Vector((co.min(axis=0) + co.max(axis=0)) / 2)
+    part.data.transform(Matrix.Translation(-middle))
+    part.location += middle
 shown = reference(source)
 finish('body_screen', 'body_floor')
 bpy.ops.wm.save_as_mainfile(filepath=args[1])
