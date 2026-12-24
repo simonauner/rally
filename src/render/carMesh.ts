@@ -544,6 +544,30 @@ const COVER = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: f
   COVER.opacityNode = reflected;
 }
 
+// Mesa's pressed glass sits over the silvered bowls. The corner lens has
+// fine cross prisms, the headlamp broader vertical flutes. Fade each axis
+// separately when its pitch approaches two pixels.
+function mesaCover(corner: boolean, side: number, rear: boolean) {
+  const cover = COVER.clone();
+  const u = positionLocal.x.mul(side * (corner ? 0.66 : 0.97)).sub(positionLocal.z.mul(corner ? 0.75 : 0.24));
+  const v = positionLocal.y.sub(positionLocal.z.mul(corner ? 0.06 : 0.25));
+  function flute(distance: THREE.Node<'float'>, pitch: number) {
+    const phase = distance.div(pitch);
+    const resolved = smoothstep(0.18, 0.5, fwidth(phase)).oneMinus();
+    return sin(phase.mul(2 * Math.PI)).mul(resolved);
+  }
+  const vertical = flute(u, corner ? 0.0045 : 0.009);
+  const rows = flute(v, corner ? 0.005 : 0.021);
+  const ridges = vertical.mul(corner ? 0.19 : 0.52).add(rows.mul(corner ? 0.78 : 0.09));
+  const scatter = rear ? vertical.mul(0.022).add(rows.mul(0.006)).add(0.030) : ridges.mul(0.16).add(corner ? 0.20 : 0.14);
+  const glint = ridges.max(0).pow(4).mul(rear ? 0.05 : 0.13);
+  const transmitted = scatter.oneMinus();
+  cover.colorNode = (COVER.colorNode as THREE.Node<'vec3'>).mul(transmitted)
+    .add(vec3(0.51, 0.56, 0.62).mul(scatter)).add(glint);
+  cover.opacityNode = (COVER.opacityNode as THREE.Node<'float'>).mul(transmitted).add(scatter);
+  return cover;
+}
+
 // The amber lens wraps around the bumper. Measure across the bend so the
 // moulded prisms keep their spacing along the outer edge.
 function volpeIndicator(data: ModelData, base: THREE.Node<'color'>, point: THREE.Node<'vec3'>) {
@@ -972,6 +996,9 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, b: Body
       continue;
     }
     const side = part.at[0] > 0 ? 0 : 1;
+    // Mesa uses the silvered bowl shader under a separate fluted cover.
+    const mesa = b === henryTurbo4x4;
+    const mesaCorner = mesa && name.startsWith('blinker');
     const front = /^(head|fog)light/.test(name);
     const rear = /^(taillight|reverse)/.test(name);
     if (front) addLens(g, data, ['lamp', 'reverse'], 1);
@@ -980,10 +1007,14 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, b: Body
     // The model's own mud flaps, in the colour chosen for them.
     const flapColour = name.startsWith('flap_') && decor.mudflaps !== undefined ? new THREE.Color(decor.mudflaps) : undefined;
     const material = front || rear
-      ? modelMaterial(data, paint, dirt, tailGlow, coat, undefined, front ? { head: lampGlow[side], warmth: b.lampWarmth, clear: b.clearLamps } : { brake: brakeGlow[side], reverse: reverseGlow[side] })
+      ? modelMaterial(data, paint, dirt, tailGlow, coat, undefined, front ? { head: lampGlow[side], warmth: b.lampWarmth, clear: b.clearLamps || mesa } : { brake: brakeGlow[side], reverse: reverseGlow[side] })
       : modelMaterial(data, paint, dirt, stopGlow.mul(BRAKE_GLOW), coat, flapColour && ['paint', flapColour], { brake: stopGlow });
     material.finish = flapColour ? 'matte' : decor.finish;
     const indicator = b === volpeTurbo && name.startsWith('blinker');
+    if (mesaCorner) {
+      const silver = abs(attribute('mat', 'float').sub(data.materials.indexOf('chrome'))).lessThan(0.5);
+      material.silver = select(silver, SILVERED, 0);
+    }
     if (indicator) {
       material.colorNode = volpeIndicator(data, material.colorNode as THREE.Node<'color'>, p.add(vec3(...part.at)));
     }
@@ -1035,8 +1066,9 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, b: Body
     const detail = new DeformablePart(g, material, PANEL_SIDE, new THREE.Vector3(...part.at));
     detail.mesh.name = name;
     detail.mesh.position.set(...part.at);
-    const glass = b === soraRally && name.startsWith('blinker') ? ['lens'] : indicator ? ['amber'] : front ? [data.materials.includes('lens') ? 'lens' : 'lamp'] : rear ? REAR_GLASS : null;
+    const glass = b === soraRally && name.startsWith('blinker') ? ['lens'] : indicator ? ['amber'] : front || mesaCorner || (mesa && rear) ? [data.materials.includes('lens') ? 'lens' : 'lamp'] : rear ? REAR_GLASS : null;
     const cover = glass ? lensCover(g, data, glass, rear ? -1 : 1, b === soraRally && name.startsWith('taillight')) : null;
+    if (cover && mesa) cover.material = mesaCover(mesaCorner, side === 0 ? 1 : -1, rear);
     if (cover) detail.mesh.add(cover);
     if (cover && decor.headTape && name.startsWith('headlight')) detail.mesh.add(headTape(cover.geometry, mounts.headTape === 'largest'));
     details.add(detail.mesh);
