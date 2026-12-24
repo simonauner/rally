@@ -18,7 +18,7 @@ import { ljung1600 } from './bodies/ljung1600';
 import { corbeauGt } from './bodies/corbeauGt';
 import { nami16 } from './bodies/nami16';
 import { kaze18r } from './bodies/kaze18r';
-import { kazeLens } from './kazeLens';
+import { kazeFogLens, kazeLens } from './kazeLens';
 import { brenner5t } from './bodies/brenner5t';
 import { volpeTurbo } from './bodies/volpeTurbo';
 import { hoshi4wd } from './bodies/hoshi4wd';
@@ -946,6 +946,7 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, b: Body
       }
       const base = material.colorNode as THREE.Node<'color'>;
       let lens = base;
+      if (b === kaze18r && name === 'foglight') lens = kazeFogLens(data, base, point);
       if (name.startsWith('taillight')) {
         if (b === volpeTurbo) lens = volpeLens(data, base, point);
         if (b === kaze18r) lens = kazeLens(data, base, point);

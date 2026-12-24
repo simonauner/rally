@@ -41,3 +41,16 @@ export function kazeLens(data: ModelData, base: Node<'color'>, point: Node<'vec3
   const lens = color(vec3(base.r, base.g, base.b).mul(tint).mul(pattern).mul(gain));
   return select(field('black'), base, lens) as Node<'color'>;
 }
+
+/** Twin bright reflector pockets under the red cover of the unlit rear fog lamp. */
+export function kazeFogLens(data: ModelData, base: Node<'color'>, point: Node<'vec3'>) {
+  const x = point.x.add(0.516);
+  const y = point.y.add(0.044);
+  const radius = length(vec2(abs(x).sub(0.042).div(0.023), y.div(0.025)));
+  const pockets = smoothstep(0.04, 1.15, radius).oneMinus();
+  const detail = smoothstep(0.0007, 0.003, max(fwidth(x), fwidth(y))).oneMinus();
+  const facets = sin(x.mul(1180)).mul(0.22).add(sin(y.mul(1500)).mul(0.15));
+  const lens = base.mul(pockets.mul(1.7).add(0.74)).mul(facets.mul(detail).add(1));
+  const red = abs(attribute('mat', 'float').sub(data.materials.indexOf('fog'))).lessThan(0.5);
+  return select(red, lens, base) as Node<'color'>;
+}
