@@ -32,8 +32,10 @@ it follow.
 With --game the car is also saved as hoshi4wd.blend next to this script: the same without the source, with the
 other three wheels in 'Reference', where blender/render.py looks for them. That file is the game's model, exported
 with blender/export.py as every car's is. It is built, not edited: what is changed in it by hand is lost when it
-is built again, so change the car here. The finished rear panels, exhaust, rear wiper, tail lamps and wings come from parts/ after
-the loose parts have been centred. Both variants share the same hatch and its brake light. The low wing
+is built again, so change the car here. The finished panels, lights, grilles, front plate, exhaust, wipers and wings
+come from parts/ after the loose parts have been centred. The delivered bonnet omits the cast vent.
+The road trim adds a rounded side scoop and the rally trim adds a central louvred intake.
+Both trims use the same four functioning headlamps. Both variants share the same hatch and its brake light. The low wing
 has swept feet (img-wing-detail-low-wing.JPG) and an open span (img-rear-low-wing.jpg). The road car has a parked rear wiper and painted garnish. The rally car has a high wing,
 smoked tail lamps and a dark garnish (img-rear-2.jpg).
 The model it replaced was a lighter export of the same source, converted
@@ -1443,7 +1445,7 @@ place_brakes(blender, BRAKE, WHEEL, bpy.data.objects['wheel'])
 parts_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'parts')
 # The garnish and road wiper are fixed panels in car coordinates. Loose trim
 # variants use the original part's pivot for damage and detachment.
-for name in ('body_garnish', 'body_garnish@rally', 'body_rear_wiper@road'):
+for name in ('body_garnish', 'body_garnish@rally', 'body_rear_wiper@road', 'body_scoop@road', 'body_scoop@rally'):
     collection('Export').objects.link(bpy.data.objects.new(name, bpy.data.meshes.new(name)))
 for name in ('wing', 'taillight_L', 'taillight_R'):
     original = bpy.data.objects[name]
