@@ -26,6 +26,7 @@ from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from finish_mesh import finish  # noqa: E402
 from cast import (Source, banded, box, built, collection, crossing, joined, laid, met, panel,  # noqa: E402
                   reference, rested, rod, seam, sheet, skinned, solid, sunk, turned)
 from patch import frame  # noqa: E402
@@ -1764,6 +1765,7 @@ fair_valance()
 fair_quarters()
 fair_bumper()
 shown = reference(source)
+finish('body_screen', 'body_roof', 'body_bumper_rear')
 bpy.ops.wm.save_as_mainfile(filepath=args[1])
 if GAME:  # the car's own file: without the source, which stays out of the repository
     bpy.data.objects.remove(shown)

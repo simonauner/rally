@@ -213,7 +213,8 @@ def checked(panels, tree, source, joins):
             for f in tris[lip].tolist():
                 for v in f:
                     beside.setdefault(v, set()).update(f)
-            for v in np.unique(rim):
+            rim_points = set(rim.ravel())
+            for v in sorted(rim_points):
                 f = np.clip(((co[v] - p0) * (p1 - p0)).sum(axis=1) / np.maximum(((p1 - p0)**2).sum(axis=1), 1e-12), 0, 1)
                 q = p0 + f[:, None] * (p1 - p0)
                 d = np.linalg.norm(q - co[v], axis=1)
@@ -221,8 +222,14 @@ def checked(panels, tree, source, joins):
                     gap.append(d.min())
                     flush.append(abs((q[d.argmin()] - co[v]) @ normals[v] / np.linalg.norm(normals[v])))
                     at.append(co[v])
-                    low.append(min(beside[v] - set(np.unique(rim).tolist()), key=lambda u: np.linalg.norm(co[u] - co[v])))
-            if not gap:
+                    ends = beside[v] - rim_points
+                    if not ends:
+                        # Keep checking the rest of the car, but never pass a
+                        # seam whose rolled edge has no measurable depth.
+                        say(False, f'{a_name} at {b_name}', f'seam: no inner edge at {car(co[v])}')
+                    else:
+                        low.append(min(ends, key=lambda u: np.linalg.norm(co[u] - co[v])))
+            if not low:
                 continue
             edge = BVHTree.FromPolygons(other.tolist(), other_tris[other_lip].tolist())
             closed = np.array([edge.find_nearest(Vector(co[v]))[3] for v in low])

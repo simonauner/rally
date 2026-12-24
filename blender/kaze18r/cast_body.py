@@ -63,6 +63,7 @@ from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from wipers import parked_wipers  # noqa: E402
 from cast import (Source, banded, box, built, chained, collection, crossing, joined, laid, met, panel, reference,  # noqa: E402
                   rested, rod, seam, sheet, skinned, solid, sunk, turned)
 from outline import rounded_rect  # noqa: E402
@@ -1198,11 +1199,6 @@ for side, tag in ((1, '_L'), (-1, '_R')):
                                           (-0.002, 0.002), 0.001, side, closed=True))
     put('body_door' + tag, 'paint', *laid(tree, 'side', np.array(HANDLE) + [(-0.07, -0.004), (0.07, -0.004)], (-0.012, 0.012),
                                           0.006, side))
-# The wipers, where the source has them, seen from above (a map of its heights, 1 mm a pixel): two bars each side
-# of the car's middle, an arm and a blade, lying along the windscreen's foot.
-for line, wide, proud in (([(-0.425, 0.60), (0.095, 0.578)], 0.012, 0.015), ([(-0.495, 0.522), (-0.43, 0.55), (-0.11, 0.565)], 0.009, 0.018),
-                          ([(0.165, 0.59), (0.42, 0.555), (0.57, 0.485)], 0.012, 0.015), ([(0.165, 0.645), (0.30, 0.622), (0.42, 0.56)], 0.007, 0.022)):
-    put('wipers', 'black', *laid(tree, 'top', line, (-wide, wide), proud))
 # The number plates, loose parts: blank plates (no text: the car is fictional), 52 by 12 cm. The front one stands
 # where the front bumper's model has it, on its face over the air intake; the rear one in its recess in the bumper,
 # 12 mm off the floor.
@@ -1460,7 +1456,7 @@ for f in lower:
 bmesh.ops.reverse_faces(under, faces=lower)
 under.to_mesh(bpy.data.objects['wing'].data)
 under.free()
-for name in ('body_floor', 'body_bumper_rear', 'foglight', 'wipers', 'exhaust', 'wheel'):
+for name in ('body_floor', 'body_bumper_rear', 'foglight', 'exhaust', 'wheel'):
     bpy.data.objects[name]['lopsided'] = 1  # not the same on the car's two sides: the check asks no mirror image of it
 # The loose parts have their origins in their middles, as the game wants them (a lamp glows on the side its origin
 # lies on); the wheel's is its own middle.
@@ -1468,7 +1464,7 @@ for name, middle in (('wheel', WHEEL), ('exhaust', (EXHAUST[0], EXHAUST[1], -2.2
     part, at = bpy.data.objects[name], Vector(blender(middle)[0])
     part.data.transform(Matrix.Translation(-at))
     part.location = at
-for name in ('headlight_L', 'headlight_R', 'blinker_L', 'blinker_R', 'taillight_L', 'taillight_R', 'foglight', 'wipers',
+for name in ('headlight_L', 'headlight_R', 'blinker_L', 'blinker_R', 'taillight_L', 'taillight_R', 'foglight',
              'mirror_L', 'mirror_R', 'wing', 'plate_front', 'plate_rear', 'flap_front_L', 'flap_front_R', 'flap_rear_L', 'flap_rear_R'):
     part = bpy.data.objects[name]
     co = np.array([v.co for v in part.data.vertices])
@@ -1497,6 +1493,7 @@ for x, y, z in ((-FRONT[0], *FRONT[1:]), BACK, (-BACK[0], *BACK[1:])):
     collection('Show').objects.link(copy)
 place_brakes(blender, BRAKE, WHEEL, bpy.data.objects['wheel'])
 shown = reference(source)
+parked_wipers(((-478, 365), (-435, 379), (90, 385)), ((157, 369), (155, 384), (556, 372)))
 bpy.ops.wm.save_as_mainfile(filepath=args[1])
 if GAME:  # the car's own file: without the source, which stays out of the repository
     bpy.data.objects.remove(shown)

@@ -1,0 +1,99 @@
+import type { Node } from 'three/webgpu';
+import { abs, attribute, fwidth, length, max, select, sin, smoothstep, vec2, vec3 } from 'three/tsl';
+import type { CarModel } from '../physics/params';
+import type { ModelData } from './models/model';
+
+// The pressed ribs disappear before their pitch falls below two pixels.
+function ribs(distance: Node<'float'>, pitch: number) {
+  const phase = distance.div(pitch);
+  return sin(phase.mul(2 * Math.PI)).mul(smoothstep(0.18, 0.5, fwidth(phase)).oneMinus());
+}
+
+/** Reflector centres measured in the assembled car's rest frame. The light
+ * sources, reversing lamps and brake circuits still use the model's fields. */
+export function rearOptics(body: CarModel['body'], trim: string | undefined, data: ModelData, base: Node<'color'>, p: Node<'vec3'>) {
+  const x = abs(p.x);
+  const y = p.y;
+  const field = (name: string) => abs(attribute('mat', 'float').sub(data.materials.indexOf(name))).lessThan(0.5);
+  const cup = (u: number, v: number, w: number, h: number) =>
+    smoothstep(0.1, 1.15, length(vec2(x.sub(u).div(w), y.sub(v).div(h)))).oneMinus();
+  let gain: Node<'float'>;
+  switch (body) {
+    case 'kvarn240':
+    case 'kvarn240Turbo': {
+      // The clear centre and the amber corner sit above the chrome strip.
+      const centre = select(x.lessThan(0.475), 0.41, select(x.lessThan(0.605), 0.54, 0.682));
+      const row = select(y.lessThan(0.12), 0.073, 0.166);
+      const bowl = length(vec2(x.sub(centre).div(0.079), y.sub(row).div(0.052)));
+      gain = smoothstep(0.12, 1.18, bowl).oneMinus().mul(0.96).add(0.34).mul(ribs(y, 0.007).mul(0.22).add(1));
+      break;
+    }
+    case 'henryTurbo4x4': {
+      // The clear reversing chamber and the red fog lamp sit between the
+      // smoked inner panel and the main reflector, behind a separate cover.
+      const tail = cup(0.667, 0.129, 0.063, 0.064);
+      const fog = cup(0.581, 0.128, 0.032, 0.065);
+      const clear = cup(0.517, 0.112, 0.041, 0.052);
+      const inner = cup(0.412, 0.111, 0.069, 0.049);
+      const outer = cup(0.742, 0.108, 0.031, 0.047);
+      const smoked = max(inner, outer).mul(1.7).add(0.42);
+      const red = max(tail, fog.mul(0.64)).mul(1.14).add(0.33);
+      const rgb = vec3(base.r, base.g, base.b);
+      const silver = rgb.mul(vec3(0.94, 1.18, 1.32)).mul(clear.mul(4.4).add(0.37));
+      const dark = rgb.mul(vec3(0.8, 1.15, 1.26)).mul(smoked);
+      const ruby = rgb.mul(vec3(1, 0.36, 0.5)).mul(red);
+      const backing = select(field('smoked_reverse'), silver, select(field('smoked'), dark, ruby));
+      return select(field('black').or(field('lens')), base, backing) as Node<'color'>;
+    }
+    case 'bayern3': {
+      const lower = max(cup(0.449, 0.215, 0.066, 0.043), cup(0.552, 0.215, 0.064, 0.047));
+      const upper = cup(0.552, 0.28, 0.071, 0.05);
+      const end = max(cup(0.35, 0.238, 0.046, 0.082), cup(0.75, 0.23, 0.066, 0.062));
+      const flutes = ribs(x.add(p.z.mul(0.4)), 0.006).mul(0.24).add(ribs(y, 0.009).mul(0.18));
+      gain = max(end, max(lower, upper)).mul(1.08).add(0.35).mul(flutes.add(1));
+      break;
+    }
+    case 'ljung1600': {
+      const upper = max(cup(0.659, 0.355, 0.083, 0.054), cup(0.571, 0.354, 0.05, 0.062));
+      const lower = max(cup(0.522, 0.251, 0.041, 0.052), cup(0.679, 0.245, 0.069, 0.055));
+      gain = max(upper, lower).mul(0.93).add(0.39).mul(ribs(y, 0.008).mul(0.21).add(1));
+      break;
+    }
+    case 'corbeauGt': {
+      const red = cup(0.609, 0.151, 0.062, 0.038);
+      const amber = cup(0.716, 0.116, 0.067, 0.054);
+      const clear = cup(0.58, 0.09, 0.034, 0.048);
+      gain = max(max(red, amber), clear).mul(1.18).add(0.29).mul(ribs(y, 0.009).mul(0.14).add(1));
+      break;
+    }
+    case 'hoshi4wd': {
+      const red = max(cup(0.377, 0.283, 0.052, 0.073), cup(0.537, 0.282, 0.065, 0.073));
+      const corner = cup(0.707, 0.28, 0.125, 0.086);
+      const pattern = ribs(x.add(p.z.mul(0.7)), 0.007).mul(0.29).add(ribs(y, 0.006).mul(0.15));
+      gain = max(red, corner).mul(1.25).add(0.33).mul(pattern.add(1));
+      if (trim === 'rally') gain = select(field('tinted'), gain.mul(0.28), gain);
+      break;
+    }
+    case 'henryHatch': {
+      // The tall lamp runs up the sloping pillar. Follow it in depth as well as height.
+      const u = x.sub(0.59).add(y.sub(0.659).mul(0.32));
+      const v = y.add(p.z.add(1.748).mul(0.24));
+      const centre = select(field('amber'), 0.594, 0.747);
+      const radius = length(vec2(u.div(0.063), v.sub(centre).div(0.079)));
+      const bowl = smoothstep(0.04, 0.51, radius).mul(smoothstep(0.57, 1.08, radius).oneMinus());
+      gain = bowl.mul(0.82).add(0.55).mul(ribs(v, 0.009).mul(0.29).add(1));
+      break;
+    }
+    case 'corbeauRally': {
+      const upper = cup(0.655, 0.396, 0.109, 0.05);
+      const lower = cup(0.69, 0.336, 0.095, 0.045);
+      gain = max(upper, lower).mul(1.27).add(0.41).mul(ribs(y, 0.007).mul(0.24).add(1));
+      break;
+    }
+    default:
+      return base;
+  }
+  const tint = select(field('reverse'), vec3(0.86, 0.99, 1.2), select(field('amber'), vec3(0.84, 0.59, 0.36), vec3(1, 0.66, 0.72)));
+  const glass = vec3(base.r, base.g, base.b).mul(tint).mul(gain);
+  return select(field('black').or(field('chrome')), base, glass) as Node<'color'>;
+}

@@ -35,6 +35,8 @@ from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from finish_mesh import finish  # noqa: E402
+from wipers import parked_wipers  # noqa: E402
 from cast import (Source, box, built, chained, collection, crossing, joined, laid, met, panel,  # noqa: E402,F401
                   reference, rested, rod, seam, sheet, skinned, solid, sunk, turned)
 from patch import frame, inside, load  # noqa: E402,F401
@@ -908,14 +910,6 @@ cut = crossing(lower, up)
 assert cut, "the tailgate glass's lower edge does not meet its side"
 across_car('body_bootlid', 'rear', np.vstack([lower[:cut[0] + 1], [p for p in up[cut[2] + 1:] if p[1] < 0.775]]), back=False)
 
-# The wipers, seen from the front, car (x, y), where the source has them (read off a map of its colours straight
-# from the front): parked along the screen's foot, both pointing to the car's right, each a thin arm from its pivot
-# and a wider blade. They are laid after the windscreen's moulding and on it.
-on_rubbers = rested(dict.fromkeys(o for o in made if o.name.startswith('body')), more=rubbers)
-for arm, blade in (([(-0.36, 0.497), (-0.51, 0.51)], [(-0.655, 0.516), (-0.37, 0.503)]),
-                   ([(0.33, 0.492), (-0.03, 0.519)], [(-0.26, 0.523), (0.20, 0.512)])):
-    put('wipers', 'black', *laid(on_rubbers, 'front', arm, (-0.007, 0.007), 0.022))
-    put('wipers', 'black', *laid(on_rubbers, 'front', blade, (-0.012, 0.012), 0.012))
 
 # On the tailgate, where the source has them (off a map of its colours in the rear's unrolled view): the handle
 # strip across it, a black bar 6.5 cm high and 3 cm proud; under it the number plate, 38 by 10.5 cm, a plain flat
@@ -1292,7 +1286,7 @@ for name, (kept, by_colour, edges) in parts.items():
                  np.concatenate([np.full(len(p), not measured) for p, measured in kept]), False)
     if part.get('joins') is None:
         part['joins'] = 0  # a part of its own: it shares no seam
-for name in ('body_floor', 'wipers', 'exhaust', 'wheel', 'caliper'):
+for name in ('body_floor', 'exhaust', 'wheel', 'caliper'):
     bpy.data.objects[name]['lopsided'] = 1  # not the same on the car's two sides: the check asks no mirror image of it
 # The loose parts have their origins in their middles, as the game wants them; the wheel's and the caliper's are on
 # the axle.
@@ -1300,7 +1294,7 @@ wheel, caliper = bpy.data.objects['wheel'], bpy.data.objects['caliper']
 for part in (wheel, caliper):
     part.data.transform(Matrix.Translation(-Vector(blender(WHEEL)[0])))
     part.location = Vector(blender(WHEEL)[0])
-for name in ('headlight_L', 'headlight_R', 'taillight_L', 'taillight_R', 'reverse_L', 'reverse_R', 'wing', 'wipers',
+for name in ('headlight_L', 'headlight_R', 'taillight_L', 'taillight_R', 'reverse_L', 'reverse_R', 'wing',
              'mirror_L', 'mirror_R', 'antenna', 'exhaust'):
     part = bpy.data.objects[name]
     co = np.array([v.co for v in part.data.vertices])
@@ -1316,6 +1310,8 @@ for x, y, z in ((-WHEEL[0], *WHEEL[1:]), REAR, (-REAR[0], *REAR[1:])):
         collection('Show').objects.link(copy)
 delivered(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'parts'))
 shown = reference(source)
+finish('wheel')
+parked_wipers(((-347, 500), (-338, 518), (-629, 517)), ((322, 501), (240, 520), (-303, 528)))
 bpy.ops.wm.save_as_mainfile(filepath=args[1])
 if GAME:  # the car's own file: without the source, which stays out of the repository
     bpy.data.objects.remove(shown)

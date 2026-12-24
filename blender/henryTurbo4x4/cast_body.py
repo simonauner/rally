@@ -46,6 +46,7 @@ from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from finish_mesh import finish  # noqa: E402
 from cast import (Source, box, built, collection, crossing, fitted, joined, laid, met, panel, reference,  # noqa: E402
                   rested, rod, seam, sheet, skinned, solid, turned)
 import cast_lamp  # noqa: E402
@@ -1912,6 +1913,7 @@ for x, z in ((-WHEEL[0], WHEEL[2]), (REAR[0], REAR[2]), (-REAR[0], REAR[2])):
     collection('Show').objects.link(copy)
 place_brakes(blender, BRAKE, WHEEL, bpy.data.objects['wheel'], SHRINK)
 shown = reference(source)
+finish('body_floor', 'body_screen')
 bpy.ops.wm.save_as_mainfile(filepath=args[1])
 if GAME:  # the car's own file: without the source, which stays out of the repository
     bpy.data.objects.remove(shown)

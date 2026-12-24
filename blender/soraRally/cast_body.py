@@ -45,6 +45,8 @@ from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import rim as wheel_rim  # noqa: E402
+from finish_mesh import finish  # noqa: E402
+from wipers import parked_wipers  # noqa: E402
 from cast import (CHUNKS, GAP, Source, box, built, collection, crossing, joined, knit, laid, met, panel, reference,  # noqa: E402
                   rested, rod, seam, skinned, solid, sunk, turned)
 from cast_lamp import together, unit  # noqa: E402
@@ -1740,27 +1742,20 @@ for name, edge in (('body_screen', ('screen_edge', 'screen_lower')),
                                    half=True, sink=0.003, follow=0.002, level=0.006)
     put(name, 'black', points, faces, ends)
     put(name, 'black', points * [-1, 1, 1], [f[::-1] for f in faces], ends)
-# The wipers, a loose part, seen from above, where the source has them (read off a map of its heights): both point
-# to the car's right, the left one from a pivot under the left half of the screen, the right one from one near the
-# middle out to the pillar's foot. Each an arm and, over its outer three fifths, a wider blade.
-for pivot, tip in (((0.45, 0.825), (-0.245, 0.743)), ((-0.28, 0.87), (-0.70, 0.715))):
-    pivot, tip = np.array(pivot), np.array(tip)
-    put('wipers', 'black', *laid(tree, 'top', [pivot, tip], (-0.007, 0.007), 0.03))
-    put('wipers', 'black', *laid(tree, 'top', [pivot + 0.4 * (tip - pivot), tip], (-0.014, 0.014), 0.022))
 for name, (kept, by_colour, edges) in parts.items():
     part = built(name, np.vstack([p for p, _ in kept]),
                  [(faces, colour, not measured) for (colour, measured), faces in by_colour.items()], edges,
                  np.concatenate([np.full(len(p), not measured) for p, measured in kept]), False)
     if part.get('joins') is None:
         part['joins'] = 0  # a part of its own: it shares no seam
-for name in ('body_floor', 'wipers', 'exhaust', 'wheel', 'caliper'):
+for name in ('body_floor', 'exhaust', 'wheel', 'caliper'):
     bpy.data.objects[name]['lopsided'] = 1  # not the same on the car's two sides: the check asks no mirror image of it
 # The loose parts have their origins in their middles, as the game wants them; the wheel's is on its axle.
 wheel, caliper = bpy.data.objects['wheel'], bpy.data.objects['caliper']
 for part in (wheel, caliper):
     part.data.transform(Matrix.Translation(-Vector(blender(AXLE)[0])))
     part.location = Vector(blender(AXLE)[0])
-for name in ('headlight_L', 'headlight_R', 'blinker_L', 'blinker_R', 'taillight_L', 'taillight_R', 'wing', 'wipers', 'mirror_L', 'mirror_R', 'flap_front_L', 'flap_front_R', 'flap_rear_L', 'flap_rear_R', 'antenna', 'exhaust'):
+for name in ('headlight_L', 'headlight_R', 'blinker_L', 'blinker_R', 'taillight_L', 'taillight_R', 'wing', 'mirror_L', 'mirror_R', 'flap_front_L', 'flap_front_R', 'flap_rear_L', 'flap_rear_R', 'antenna', 'exhaust'):
     part = bpy.data.objects[name]
     co = np.array([v.co for v in part.data.vertices])
     at = Vector((co.min(axis=0) + co.max(axis=0)) / 2)
@@ -1801,6 +1796,8 @@ for x, y, z in ((-FRONT[0], *FRONT[1:]), BACK, (-BACK[0], *BACK[1:])):
         copy.location, copy.scale = Vector(blender((x, y, z))[0]), (1 if x > 0 else -1, -1 if part is caliper and z < 0 else 1, 1)
         collection('Show').objects.link(copy)
 shown = reference(source)
+finish('body_intake', 'body_screen', 'body_backlight', 'body_roof', 'wheel')
+parked_wipers(((452, 506), (375, 530), (-205, 550)), ((-276, 524), (-238, 540), (-634, 504)))
 bpy.ops.wm.save_as_mainfile(filepath=args[1])
 if GAME:  # the car's own file: without the source, which stays out of the repository
     rebuild_bonnet()

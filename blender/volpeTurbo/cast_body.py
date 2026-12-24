@@ -62,6 +62,8 @@ from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from finish_mesh import finish  # noqa: E402
+from wipers import parked_wipers  # noqa: E402
 from cast import (DEPTH, GAP, OVER, Source, box, built, collection, joined, knit, laid, met, panel, reference, rested, rod,  # noqa: E402
                   seam, skinned, solid, sunk, thinned, turned)
 from volpeTurbo.headlights import fit_headlights  # noqa: E402
@@ -1304,13 +1306,6 @@ low = np.vstack([(0.0, low[np.argmin(low[:, 0]), 1]), low[np.argsort(low[:, 0])]
 points, faces, _ = laid(tree, 'top', low, (-0.046, -0.004), 0.002, half=True)
 put('body_cowl', 'black', points, faces)
 put('body_cowl', 'black', points * [-1, 1, 1], [f[::-1] for f in faces])
-# The wipers, seen from above, PLACED on the glass along the windscreen's foot, 2 cm inside its drawn edge, as the
-# source's lie (it has them as lumps that cannot be told apart): each a thin arm with a wider, lower blade along
-# its outer three fifths.
-for pivot, tip in (((0.55, 0.715), (0.08, 0.778)), ((0.0, 0.778), (-0.48, 0.735))):
-    pivot, tip = np.array(pivot), np.array(tip)
-    put('wipers', 'black', *laid(tree, 'top', [pivot, tip], (-0.007, 0.007), 0.03))
-    put('wipers', 'black', *laid(tree, 'top', [pivot + 0.4 * (tip - pivot), tip], (-0.014, 0.014), 0.022))
 # The gap over each bumper's upper face, under the lower edge of the panel over it (on the source an open slit along
 # the wings): a black wall behind it, from under the upper face to just behind the panel's edge (higher, it came
 # out through the widened arch). Along the flanks it stands 8 mm inside the wing's surface; the rear one runs on
@@ -1561,7 +1556,7 @@ for name, (kept, by_colour, edges) in parts.items():
                  np.concatenate([np.full(len(p), not measured) for p, measured in kept]), False)
     if part.get('joins') is None:
         part['joins'] = 0  # a part of its own: it shares no seam
-for name in ('body_floor', 'wipers', 'exhaust', 'wheel'):
+for name in ('body_floor', 'exhaust', 'wheel'):
     bpy.data.objects[name]['lopsided'] = 1  # not the same on the car's two sides: the check asks no mirror image of it
 # The loose parts have their origins in their middles, as the game wants them (a lamp glows on the side its origin
 # lies on); the wheel's is its own middle.
@@ -1570,7 +1565,7 @@ for name, middle in (('wheel', HUB), ('exhaust', (EXHAUST[0], -0.27, -1.93))):
     part.data.transform(Matrix.Translation(-at))
     part.location = at
 for name in ('headlight_L', 'headlight_R', 'taillight_L', 'taillight_R', 'blinker_L', 'blinker_R', 'foglight_L',
-             'foglight_R', 'reverse_L', 'reverse_R', 'wipers', 'mirror_L', 'mirror_R', 'wing', 'plate_front',
+             'foglight_R', 'reverse_L', 'reverse_R', 'mirror_L', 'mirror_R', 'wing', 'plate_front',
              'plate_rear'):
     part = bpy.data.objects[name]
     co = np.array([v.co for v in part.data.vertices])
@@ -1593,6 +1588,8 @@ delivered(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'parts'))
 bpy.data.objects['body_bumper_rear']['lopsided'] = 1  # cut out round the exhaust, on one side only
 bpy.data.objects['body_tailgate']['lopsided'] = 1  # the same surface on both sides (within 1.4 mm), its triangles laid differently
 shown = reference(source)
+finish('body_floor')
+parked_wipers(((540, 357), (505, 378), (52, 394)), ((0, 382), (6, 392), (-474, 377)))
 bpy.ops.wm.save_as_mainfile(filepath=args[1])
 if GAME:  # the car's own file: without the source, which stays out of the repository
     refine()

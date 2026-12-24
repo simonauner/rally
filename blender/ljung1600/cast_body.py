@@ -49,6 +49,7 @@ import numpy as np
 from mathutils import Matrix, Vector
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from wipers import parked_wipers  # noqa: E402
 from cast import (Source, box, built, collection, crossing, joined, laid, panel, reference,  # noqa: E402
                   rested, rod, seam, sheet, skinned, solid, sunk, turned)
 from patch import frame, load  # noqa: E402
@@ -684,12 +685,6 @@ for side, tag in ((1, '_L'), (-1, '_R')):
     put('body_door' + tag, 'black', *laid(tree, 'side', flat['side'](seams['door_glass'])[0], *SIDE, side, closed=True,
                                           level=0.010))
 
-# The wipers, seen from the front, car (x, y), where the source has them: both point to the car's right, from a
-# pivot at the screen's foot. Each is a thin arm with a wider, lower blade along its outer three fifths.
-for pivot, tip in (((-0.045, 0.428), (-0.66, 0.462)), ((0.57, 0.415), (-0.02, 0.462))):
-    pivot, tip = np.array(pivot), np.array(tip)
-    put('wipers', 'black', *laid(tree, 'front', [pivot, tip], (-0.007, 0.007), 0.03))
-    put('wipers', 'black', *laid(tree, 'front', [pivot + 0.4 * (tip - pivot), tip], (-0.014, 0.014), 0.022))
 
 # The door mirrors, loose parts as in the game, measured on the source as sections along the mirror, from the
 # door outwards. A section is the housing's front face seen from the front (a dome that rounds back to an edge
@@ -951,7 +946,7 @@ for name, (kept, by_colour, edges) in parts.items():
                  np.concatenate([np.full(len(p), not measured) for p, measured in kept]), False)
     if part.get('joins') is None:
         part['joins'] = 0  # a part of its own: it shares no seam
-for name in ('body_floor', 'wipers', 'exhaust', 'wheel'):
+for name in ('body_floor', 'exhaust', 'wheel'):
     bpy.data.objects[name]['lopsided'] = 1  # not the same on the car's two sides: the check asks no mirror image of it
 # The loose parts have their origins in their middles, as the game wants them; the wheel's is its own middle.
 for name, middle in (('wheel', WHEEL), ('exhaust', (EXHAUST[0], -0.26, -1.9)), ('mirror_L', (0.86, 0.43, 0.27)),
@@ -971,7 +966,7 @@ def centred(*names):
         part.location += at
 
 
-centred('headlight_L', 'headlight_R', 'taillight_L', 'taillight_R', 'blinker_L', 'blinker_R', 'wipers')
+centred('headlight_L', 'headlight_R', 'taillight_L', 'taillight_R', 'blinker_L', 'blinker_R')
 # The rim, as blender/rim.py measures the source's on circles round the axle: its face at each radius, how much of
 # each circle is spoke, and from that one spoke repeated, with the hub, the lip, the barrel and a plate behind.
 # The source's rim has 17 spokes (the strongest count round its windows) and is open right through between them,
@@ -990,6 +985,7 @@ for x, y, z in ((-WHEEL[0], *WHEEL[1:]), REAR, (-REAR[0], *REAR[1:])):
 place_brakes(blender, BRAKE, WHEEL, bpy.data.objects['wheel'])
 centred('blinker_L', 'blinker_R')  # moved to the bumper's face with their origins left in its sides
 shown = reference(source)
+parked_wipers(((-45, 437), (-126, 454), (-645, 444)), ((565, 418), (484, 439), (-92, 453)))
 bpy.ops.wm.save_as_mainfile(filepath=args[1])
 if GAME:  # the car's own file: without the source, which stays out of the repository
     bpy.data.objects.remove(shown)

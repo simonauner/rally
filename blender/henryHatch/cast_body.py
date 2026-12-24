@@ -49,11 +49,15 @@ from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import rim as wheel_rim  # noqa: E402
-from cast import (CHUNKS, GAP, Source, box, built, collection, crossing, joined, knit, laid, met, panel, reference,  # noqa: E402
+from wipers import parked_wipers  # noqa: E402
+from finish_mesh import finish  # noqa: E402
+from cast import (CHUNKS, COLOURS, GAP, Source, box, built, collection, crossing, joined, knit, laid, met, panel, reference,  # noqa: E402
                   rested, rod, seam, skinned, solid, sunk, turned)
 import cast_lamp  # noqa: E402
 import cast_part  # noqa: E402
 from patch import frame  # noqa: E402
+
+COLOURS['intercooler'] = (0.12, 0.13, 0.14, 1)
 
 args = sys.argv[sys.argv.index('--') + 1:]
 GAME = '--game' in args
@@ -496,13 +500,13 @@ for a, i, b, j in (('door_top', -1, 'roof_side', 0), ('door_rear', -1, 'roof_sid
 # The bonnet, seen from above: its left half, from the middle of its rear edge, which ends 12 mm before the gutter's
 # floor and goes 3 cm down to it, out to the wing, forwards along the shut line to the headlamp, in along the lamp
 # to the grille's corner and along the brink over the grille, where its edge goes 2 cm down, back to the middle.
-# Its vent is an opening whose edge goes 2 cm down, and what is in it a flat black floor in the same part, at the
+# Its vent is an opening whose edge goes 2 cm down, and what is in it a recessed wire screen in the same part, at the
 # depth of the source's trough: the mesh in the opening on the car this one is modelled on (the user's photos).
 made = panel(Even(source), seams, 'body_bonnet', 'paint', 'top',
              [('bonnet_rear', 0.012, 0.03), 'bonnet_side', '-lamp_edge', ('-bonnet_front', 0.0, 0.02), [(0.0, 2.05), (0.0, 1.0)]],
              mirror=True, without=['cap', 'jets'], openings=[['vent']], sunk=0.02, tolerance=0.0008, limit=1800)
 for side in (seams, {'vent': seams['vent'] * [-1, 1, 1]}):
-    made += panel(Even(source), side, 'body_bonnet', 'black', 'top', ['vent'], order=1, lowest=True, rolled=False,
+    made += panel(Even(source), side, 'body_bonnet', 'intercooler', 'top', ['vent'], order=1, lowest=True, rolled=False,
                   joins=False, limit=30)
 # A door from the sill's line to the roof, seen from the side, with the painted frame round its window and the
 # glass in the opening, in the same part.
@@ -585,10 +589,10 @@ made += panel(Even(source), seams, 'body_bumper_front', 'paint', FRONT_VIEW,
               ['bumper_low', '~-arch_front_low', '-bumper_top', ('-grille_low', 0.0, 0.014), [(0.0, 0.2), (0.0, 0.03)],
                ('intake_edge', 0.0, 0.05), [(0.0, -0.1), (0.0, -0.26)]], mirror=True, without=['front_plate', 'bolts'],
               openings=[['duct']], sunk=0.03, tolerance=0.0008, limit=2500)
-# The grille and the air intake: each a flat black floor at the depth of what the source has in the opening.
+# Recessed grille backing and lower intake screen at the depth of the source openings.
 made += panel(source, seams, 'body_grille', 'black', FRONT_VIEW, ['bonnet_front', '-grille_low', [(0.0, 0.1), (0.0, 0.3)]],
               mirror=True, order=1, lowest=True, rolled=False, joins=False, limit=40)
-made += panel(source, seams, 'body_intake', 'black', FRONT_VIEW, ['intake_edge', [(0.0, -0.2), (0.0, 0.1)]],
+made += panel(source, seams, 'body_intake', 'intercooler', FRONT_VIEW, ['intake_edge', [(0.0, -0.2), (0.0, 0.1)]],
               mirror=True, order=1, lowest=True, rolled=False, without=['front_plate'], joins=False, limit=40)
 # A headlamp's clear lens, in the same view, in two pieces that meet bare along a placed line (the source's lens is
 # one smooth skin, and one piece of it folds over at the corner): from the grille's corner out along the bonnet to
@@ -1070,6 +1074,23 @@ for y in np.linspace(-0.105, 0.04, 6):
     both('body_intake', 'dark', *laid(tree, FRONT_VIEW, [(0.0, y), (end, y)], (-0.004, 0.004), 0.01))
 for y in (0.188, 0.206):
     both('body_grille', 'dark', *laid(tree, FRONT_VIEW, [(0.0, y), (0.32, y)], (-0.003, 0.003), 0.008))
+# The upper diamond mesh sits at the mouth, just behind the bonnet lip.
+# The deep cast recess alone exposes the engine bay when viewed from above.
+# Extend the mesh under both returns and close its ends behind the headlamps.
+def grille_screen():
+    xs = np.linspace(-0.41, 0.41, 23)
+    profile = np.array(MEASURED['bonnet_front'][1])
+    top = np.interp(abs(xs), *profile.T) - 0.012
+    lower = 2.003 - 0.155 * xs**2
+    rings = [[(x, -z, y) for z, y in ((back, 0.265), (front, 0.157),
+                                      (front - 0.012, 0.157), (back - 0.012, 0.265))]
+             for x, back, front in zip(xs, top, lower)]
+    points, bands, ends = skinned(rings)
+    edges = [(i, i + 4) for i in range(len(points) - 4)]
+    put('body_grille', None, points, {'intercooler': bands[0], 'black': sum(bands[1:], ends)}, edges)
+
+
+grille_screen()
 # The number plates, loose parts: blank plates (no text: the car is fictional) where the source has them, under the
 # air intake and on the tailgate under its ledge.
 for name, view, at, end in (('plate_rear', 'rear', (0.0, 0.415), -1), ('plate_front', 'front', (0.0, -0.1745), 1)):
@@ -1274,6 +1295,42 @@ def headlamp(path, name):
 
 headlamp(os.path.splitext(args[0])[0] + '-headlamp.blend', 'headlight_L')
 
+# The paired bonnet catches and washer jets in the front detail photo. Use
+# the cast skin for both height and slope so the bases sit flush on the crown.
+def bonnet_hardware(x, z, jet=False):
+    at, normal, _, _ = tree.ray_cast(Vector((x, -z, 2)), Vector((0, 0, -1)))
+    axis = np.array(normal)
+    along = np.cross(axis, [1, 0, 0])
+    along /= np.linalg.norm(along)
+    across = np.cross(along, axis)
+
+    def pin(start, end, radius, colour, sides=8):
+        both('body_bonnet', colour, *rod(np.asarray(at) + start, np.asarray(at) + end, radius, sides))
+
+    if jet:
+        pin(-0.003 * axis, 0.008 * axis, 0.009, 'black')
+        return
+    pin(-0.004 * axis, 0.003 * axis, 0.024, 'black', 12)
+    pin(0.002 * axis, 0.006 * axis, 0.019, 'chrome', 12)
+    pin(0.005 * axis, 0.021 * axis, 0.007, 'dark')
+    # A bent retaining clip through the pin, with a finger loop to the inside.
+    loop = [(14, 0), (-31, 0), (-40, 6), (-35, 13), (-21, 12), (-8, 6), (9, 6)]
+    path = [0.015 * axis + (u * across + v * along) * 0.001 for u, v in loop]
+    # Sweep one continuous wire through the bends, without end caps at each joint.
+    steps = np.diff(path, axis=0)
+    steps /= np.linalg.norm(steps, axis=1)[:, None]
+    tangent = np.vstack([steps[0], steps[:-1] + steps[1:], steps[-1]])
+    tangent /= np.linalg.norm(tangent, axis=1)[:, None]
+    turn = np.arange(6) * math.pi / 3
+    rings = np.array([q + 0.002 * (np.cos(turn)[:, None] * axis + np.sin(turn)[:, None] * np.cross(t, axis))
+                      for q, t in zip(path, tangent)])
+    points, bands, ends = skinned(rings)
+    both('body_bonnet', 'chrome', points, sum(bands, ends))
+
+
+bonnet_hardware(0.401, 1.754)
+bonnet_hardware(0.19, 1.13, jet=True)
+
 # Small things laid on the panels as plain bars, where the source has them (each panel is carried on under its own).
 for side, tag in ((1, '_L'), (-1, '_R')):
     # The door handle, a painted bar in the pocket the source's lies in.
@@ -1288,15 +1345,6 @@ for side, tag in ((1, '_L'), (-1, '_R')):
 line = np.array([q for q in MEASURED['screen_edge'][1] if q[0] > 1e-6])
 points, faces, ends = laid(tree, 'top', np.vstack([(0.0, line[0][1]), line]), (-0.007, 0.018), 0.0, sink=0.003, follow=0.002, level=-0.006)
 both('body_screen', 'black', points, faces, ends)
-# The wipers, a loose part, seen from above. PLACED after the user's photo of the car's front: both lie along the
-# screen's foot and point to the car's right, the left one from a pivot under the left half of the screen, the
-# right one from one right of the middle out towards the pillar's foot. Each an arm and, over its outer three
-# fifths, a wider blade.
-_foot = np.array(MEASURED['screen_lower'][1])
-for pivot, tip in ((0.30, -0.24), (-0.20, -0.62)):
-    pivot, tip = (np.array((x, np.interp(abs(x), _foot[:, 0], _foot[:, 1]) - back)) for x, back in ((pivot, 0.012), (tip, 0.045)))
-    put('wipers', 'black', *laid(tree, 'top', [pivot, tip], (-0.007, 0.007), 0.03))
-    put('wipers', 'black', *laid(tree, 'top', [pivot + 0.4 * (tip - pivot), tip], (-0.014, 0.014), 0.022))
 for name, (kept, by_colour, edges) in parts.items():
     part = built(name, np.vstack([p for p, _ in kept]),
                  [(faces, colour, not measured) for (colour, measured), faces in by_colour.items()], edges,
@@ -1305,7 +1353,7 @@ for name, (kept, by_colour, edges) in parts.items():
         part['joins'] = 0  # a part of its own: it shares no seam
 for name in ('headlight_L', 'headlight_R'):
     bpy.data.objects[name]['occlusion_floor'] = 1.0  # lit through its clear lens: no baked shading (headlamp(), above)
-for name in ('body_floor', 'wipers', 'exhaust', 'wheel', 'mirror_L', 'body_bumper_rear'):
+for name in ('body_floor', 'exhaust', 'wheel', 'mirror_L', 'body_bumper_rear'):
     bpy.data.objects[name]['lopsided'] = 1  # not the same on the car's two sides: the check asks no mirror image of it
 
 # The car in the size of the car it is modelled on, 4.152 x 1.770 x 1.420 m (the user, 2026-12-21). The source has
@@ -1341,7 +1389,7 @@ FRONT, BACK = ((FRONT[0] * SIZE[0] / BUILT[0], *FRONT[1:]), (BACK[0] * SIZE[0] /
 wheel = bpy.data.objects['wheel']
 wheel.data.transform(Matrix.Translation(-Vector(blender(AXLE)[0])))
 wheel.location = Vector(blender(AXLE)[0])
-for name in ('headlight_L', 'headlight_R', 'taillight_L', 'taillight_R', 'rearfog_L', 'rearfog_R', 'wing', 'wipers', 'mirror_L',
+for name in ('headlight_L', 'headlight_R', 'taillight_L', 'taillight_R', 'rearfog_L', 'rearfog_R', 'wing', 'mirror_L',
              'flap_front_L', 'flap_front_R', 'flap_rear_L', 'flap_rear_R', 'exhaust', 'plate_front', 'plate_rear'):
     part = bpy.data.objects[name]
     co = np.array([v.co for v in part.data.vertices])
@@ -1385,6 +1433,8 @@ for x, y, z in ((-FRONT[0], *FRONT[1:]), BACK, (-BACK[0], *BACK[1:])):
 cast_part.delivered(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'parts'))
 shown = reference(source)
 resize(shown)
+parked_wipers(((290, 519), (215, 544), (-216, 548)), ((-206, 523), (-249, 549), (-602, 547)))
+finish('body_screen', 'body_grille', 'body_intake', 'headlight_L', 'headlight_R', 'wheel')
 bpy.ops.wm.save_as_mainfile(filepath=args[1])
 if GAME:  # the car's own file: without the source, which stays out of the repository
     bpy.data.objects.remove(shown)

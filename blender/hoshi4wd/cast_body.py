@@ -58,6 +58,7 @@ from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from finish_mesh import finish  # noqa: E402
 from cast import (DEPTH, GAP, OVER, Source, banded, box, built, collection, crossing, joined, knit, laid, met, panel, reference,  # noqa: E402
                   rested, rod, seam, sheet, skinned, solid, sunk, turned)
 from cast_part import delivered  # noqa: E402
@@ -1458,6 +1459,7 @@ if os.path.isfile(os.path.join(parts_dir, 'body_bootlid.blend')):
     for side in ('L', 'R'):
         bpy.data.objects.remove(bpy.data.objects['body_fairing_' + side], do_unlink=True)
 shown = reference(source)
+finish('body_screen', 'body_floor')
 bpy.ops.wm.save_as_mainfile(filepath=args[1])
 if GAME:  # the car's own file: without the source, which stays out of the repository
     bpy.data.objects.remove(shown)
