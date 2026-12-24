@@ -18,6 +18,7 @@ import { ljung1600 } from './bodies/ljung1600';
 import { corbeauGt } from './bodies/corbeauGt';
 import { nami16 } from './bodies/nami16';
 import { kaze18r } from './bodies/kaze18r';
+import { kazeLens } from './kazeLens';
 import { brenner5t } from './bodies/brenner5t';
 import { volpeTurbo } from './bodies/volpeTurbo';
 import { hoshi4wd } from './bodies/hoshi4wd';
@@ -944,7 +945,11 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, b: Body
         if (material.occlusion) material.occlusion = select(unlit, max(material.occlusion, 0.84), material.occlusion);
       }
       const base = material.colorNode as THREE.Node<'color'>;
-      const lens = b === volpeTurbo && name.startsWith('taillight') ? volpeLens(data, base, point) : base;
+      let lens = base;
+      if (name.startsWith('taillight')) {
+        if (b === volpeTurbo) lens = volpeLens(data, base, point);
+        if (b === kaze18r) lens = kazeLens(data, base, point);
+      }
       const [lampDirt, thick, veil] = muddy(lens, point);
       material.colorNode = lampDirt;
       material.emissiveNode = (material.emissiveNode as THREE.Node<'vec3'>).mul(thick.sub(veil).mul(0.6).oneMinus().max(0.2));

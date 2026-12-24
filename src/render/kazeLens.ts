@@ -1,0 +1,43 @@
+import type { Node } from 'three/webgpu';
+import { abs, attribute, color, fwidth, length, max, mix, select, sin, smoothstep, vec2, vec3 } from 'three/tsl';
+import type { ModelData } from './models/model';
+
+/** Colour of the moulded prisms behind Kaze's continuous glossy cover.
+ * Rest coordinates keep the pattern attached when the lamp is damaged. */
+export function kazeLens(data: ModelData, base: Node<'color'>, point: Node<'vec3'>) {
+  const mat = attribute('mat', 'float');
+  const field = (name: string) => abs(mat.sub(data.materials.indexOf(name))).lessThan(0.5);
+  const clear = field('reverse').or(field('tinted'));
+  const amber = field('amber');
+  const insert = field('tail');
+  const x = abs(point.x);
+  const y = point.y;
+  // Follow the turn of the lens around the quarter panel.
+  const u = x.add(smoothstep(0.54, 0.74, x).mul(point.z.add(2.39)).mul(0.42));
+  const footprint = max(fwidth(u), fwidth(y));
+  const fine = smoothstep(0.00055, 0.0024, footprint).oneMinus();
+  const coarse = smoothstep(0.001, 0.0038, footprint).oneMinus();
+  const ribs = sin(u.mul(1120)).mul(0.23).mul(coarse);
+  const rows = sin(y.mul(1740)).mul(0.16).mul(fine);
+  const facets = sin(u.add(y).mul(1520)).mul(sin(u.sub(y).mul(1520))).mul(0.52).mul(fine);
+  const grid = select(clear, ribs.mul(0.4).add(rows.mul(0.5)), ribs.add(rows));
+  const red = x.sub(0.44).abs().div(0.113).pow(4).add(y.sub(0.265).abs().div(0.037).pow(4));
+  const chamber = smoothstep(0.8, 1.06, red).oneMinus();
+  const rim = smoothstep(0.5, 0.94, red).mul(smoothstep(0.94, 1.6, red).oneMinus());
+  const flutes = rows.add(ribs.mul(0.32));
+  const texture = mix(grid.mul(0.63), flutes, chamber);
+  const pattern = select(insert.or(x.greaterThan(0.714)), facets, select(clear.or(amber), grid, texture)).add(1);
+
+  const centre = select(clear, 0.251, select(amber, 0.649, 0.405));
+  const width = select(clear, 0.057, select(amber, 0.079, 0.097));
+  const radius = length(vec2(x.sub(centre).div(width), y.sub(0.257).div(0.043)));
+  const bowl = smoothstep(0.05, 1.15, radius).oneMinus();
+  // A rounded patch of retroreflective facets occupies the outer end of the red chamber.
+  const patch = x.sub(0.494).abs().div(0.043).pow(4).add(y.sub(0.265).abs().div(0.026).pow(4));
+  const returnLight = smoothstep(0.74, 1.15, patch).oneMinus().mul(0.42).add(0.24);
+  const redGain = bowl.mul(1.1).add(0.73).sub(chamber.mul(0.31)).add(rim.mul(0.48));
+  const gain = select(insert, returnLight, select(clear.or(amber), bowl.mul(0.82).add(0.34), redGain));
+  const tint = select(clear, vec3(0.65, 0.73, 0.92), select(amber, vec3(1, 0.69, 0.48), vec3(1, 0.55, 0.68)));
+  const lens = color(vec3(base.r, base.g, base.b).mul(tint).mul(pattern).mul(gain));
+  return select(field('black'), base, lens) as Node<'color'>;
+}
