@@ -72,6 +72,16 @@ from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from soraTurbo.bootlid import rebuild_bootlid  # noqa: E402
+from soraTurbo.quarters import rebuild_quarters  # noqa: E402
+from soraTurbo.rear_apron import rebuild_apron  # noqa: E402
+from soraTurbo.rear_bumper import rebuild_bumper  # noqa: E402
+from soraTurbo.spoiler import rebuild_spoiler  # noqa: E402
+from soraTurbo.wings import rebuild_wings  # noqa: E402
+from soraTurbo.polish import polish  # noqa: E402
+from soraTurbo.finishing import finish as finish_trim  # noqa: E402
+from soraTurbo.front_bumper import rebuild_front_bumper, rebuild_indicators  # noqa: E402
+from soraTurbo.taillights import fair_corners, rebuild_taillights  # noqa: E402
 from cast import (Source, banded, box, built, collection, crossing, joined, laid, met, panel,  # noqa: E402
                   reference, rested, rod, seam, sheet, skinned, solid, sunk, turned)
 from cast_lamp import outline, together, unit  # noqa: E402
@@ -1565,6 +1575,11 @@ for part in (wheel, *(bpy.data.objects[name] for name in BRAKE)):
     part.data.attributes['lip'].data.foreach_set('value', [True] * len(part.data.polygons))  # none of it is a cast surface
     part.data.attributes['bridged'].data.foreach_set('value', [True] * len(part.data.vertices))
 delivered(PARTS)
+rebuild_bootlid()
+rebuild_quarters()
+rebuild_taillights()
+fair_corners()
+rebuild_apron()
 # The other three wheels, to look at only: the game puts its own copies of 'wheel' where the car's physics has
 # them, so these are outside the collection 'Export'.
 for x, y, z in ((-FRONT[0], *FRONT[1:]), BACK, (-BACK[0], *BACK[1:])):
@@ -1582,6 +1597,13 @@ closed('body_bumper_rear', ['body_quarter_L', 'body_quarter_R', 'body_bootlid'])
 rear, plate_rear = bpy.data.objects['body_bumper_rear'], bpy.data.objects['plate_rear']
 floor = max(rear.ray_cast(Vector((x, 3, -0.10)), Vector((0, -1, 0)))[1].y for x in (-0.12, 0.0, 0.12))
 plate_rear.location.y += floor + 0.006 - max((plate_rear.matrix_basis @ v.co).y for v in plate_rear.data.vertices)
+rebuild_bumper()
+rebuild_spoiler()
+rebuild_wings()
+rebuild_front_bumper()
+rebuild_indicators()
+finish_trim()
+polish()
 shown = reference(source)
 bpy.ops.wm.save_as_mainfile(filepath=args[1])
 if GAME:  # the car's own file: without the source, which stays out of the repository
