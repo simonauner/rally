@@ -18,7 +18,7 @@ import { ljung1600 } from './bodies/ljung1600';
 import { corbeauGt } from './bodies/corbeauGt';
 import { nami16 } from './bodies/nami16';
 import { kaze18r } from './bodies/kaze18r';
-import { kazeFogLens, kazeHeadlamp, kazeLens } from './kazeLens';
+import { kazeFogLens, kazeHeadlamp, kazeIndicator, kazeDrivingLens, kazeLens } from './kazeLens';
 import { brenner5t } from './bodies/brenner5t';
 import { volpeTurbo } from './bodies/volpeTurbo';
 import { hoshi4wd } from './bodies/hoshi4wd';
@@ -867,7 +867,8 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, b: Body
     // The spots a shade darker than the film, not black: thicker mud of the same colour.
     return [color(mix(mix(filmed, dirt.color.mul(dirt.dark.mul(-0.25).add(1)), specks), dirt.color.mul(dirt.dark.mul(-0.15).add(1)), blotches)), soiled.mul(2).add(veil).add(blotches).add(specks), veil];
   };
-  const panelBase = panelMaterial.colorNode as THREE.Node<'color'>;
+  const panelColour = panelMaterial.colorNode as THREE.Node<'color'>;
+  const panelBase = b === kaze18r ? kazeDrivingLens(data, panelColour, p) : panelColour;
   panelMaterial.clean = panelBase;
   const [panelDirt, thick, veil] = muddy(b === volpeTurbo ? volpeRepeater(data, panelBase, p) : panelBase, p);
   panelMaterial.colorNode = cracked(panelDirt, p, cracks);
@@ -933,6 +934,10 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, b: Body
       : modelMaterial(data, paint, dirt, stopGlow.mul(BRAKE_GLOW), coat, flapColour && ['paint', flapColour], { brake: stopGlow });
     material.finish = flapColour ? 'matte' : decor.finish;
     const indicator = b === volpeTurbo && name.startsWith('blinker');
+    const clearIndicator = b === kaze18r && name.startsWith('blinker');
+    if (clearIndicator) {
+      material.colorNode = kazeIndicator(data, material.colorNode as THREE.Node<'color'>, p.add(vec3(...part.at)));
+    }
     if (indicator) {
       material.colorNode = volpeIndicator(data, material.colorNode as THREE.Node<'color'>, p.add(vec3(...part.at)));
     }
@@ -992,8 +997,8 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, b: Body
     const detail = new DeformablePart(g, material, PANEL_SIDE, new THREE.Vector3(...part.at));
     detail.mesh.name = name;
     detail.mesh.position.set(...part.at);
-    const glass = indicator ? ['amber'] : front ? [data.materials.includes('lens') ? 'lens' : 'lamp'] : rear ? REAR_GLASS : null;
-    const cover = glass ? lensCover(g, data, glass, rear ? -1 : 1, b === kaze18r && name.startsWith('taillight')) : null;
+    const glass = clearIndicator ? ['reverse'] : indicator ? ['amber'] : front ? [data.materials.includes('lens') ? 'lens' : 'lamp'] : rear ? REAR_GLASS : null;
+    const cover = glass ? lensCover(g, data, glass, rear ? -1 : 1, clearIndicator || (b === kaze18r && name.startsWith('taillight'))) : null;
     if (cover) detail.mesh.add(cover);
     if (cover && decor.headTape && name.startsWith('headlight')) detail.mesh.add(headTape(cover.geometry, mounts.headTape === 'largest'));
     details.add(detail.mesh);

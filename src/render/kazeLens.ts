@@ -73,3 +73,31 @@ export function kazeHeadlamp(point: Node<'vec3'>) {
   const glint = smoothstep(0.001, 0.012, spot).oneMinus();
   return color(select(outer.and(r.lessThan(0.48)), glass.add(glint.mul(0.65)), reflector));
 }
+
+/** Clear front indicator. Project along the corner so the prism spacing
+ * stays readable around the side. The amber bulb sits in the inner bay. */
+export function kazeIndicator(data: ModelData, base: Node<'color'>, point: Node<'vec3'>) {
+  const clear = abs(attribute('mat', 'float').sub(data.materials.indexOf('reverse'))).lessThan(0.5);
+  const u = abs(point.x).sub(point.z).add(1.08).mul(0.73);
+  const v = point.y.add(0.098);
+  const bulb = smoothstep(0.009, 0.057, length(vec2(u, v.mul(1.8)))).oneMinus();
+  const ribs = sin(u.mul(1430)).mul(smoothstep(0.001, 0.003, fwidth(u)).oneMinus());
+  const rows = sin(v.mul(650)).mul(smoothstep(0.002, 0.005, fwidth(v)).oneMinus());
+  const silver = mix(vec3(0.49, 0.57, 0.69), vec3(0.81, 0.26, 0.033), bulb);
+  const shade = smoothstep(0.016, 0.03, abs(v)).mul(0.55).oneMinus();
+  const light = rows.mul(0.53).add(ribs.mul(0.18)).add(1).mul(shade);
+  return select(clear, color(silver.mul(light)), base);
+}
+
+/** The two clear auxiliary lights are part of the front bumper. */
+export function kazeDrivingLens(data: ModelData, base: Node<'color'>, point: Node<'vec3'>) {
+  const clear = abs(attribute('mat', 'float').sub(data.materials.indexOf('reverse'))).lessThan(0.5);
+  const u = abs(point.x).sub(0.366);
+  const v = point.y.add(0.118);
+  const r = length(vec2(u, v));
+  const fine = smoothstep(0.001, 0.004, fwidth(u)).oneMinus();
+  const facets = sin(u.mul(1190)).mul(0.32).add(sin(v.mul(920)).mul(0.15));
+  const bowl = smoothstep(0.012, 0.032, r).mul(0.45).oneMinus();
+  const lens = vec3(1.12, 1.21, 1.35).mul(bowl).mul(facets.mul(fine).add(1));
+  return select(clear.and(point.z.greaterThan(1.7)).and(r.lessThan(0.034)), color(lens), base);
+}
