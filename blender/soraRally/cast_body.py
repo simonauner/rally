@@ -48,6 +48,19 @@ import rim as wheel_rim  # noqa: E402
 from cast import (CHUNKS, GAP, Source, box, built, collection, crossing, joined, knit, laid, met, panel, reference,  # noqa: E402
                   rested, rod, seam, skinned, solid, sunk, turned)
 from cast_lamp import together, unit  # noqa: E402
+from soraRally.bonnet import rebuild_bonnet  # noqa: E402
+from soraRally.bootlid import rebuild_bootlid  # noqa: E402
+from soraRally.bumper import rebuild_bumper  # noqa: E402
+from soraRally.bumper_sides import rebuild_bumper_sides  # noqa: E402
+from soraRally.front_bumper import join_front_lip, join_intake_walls, rebuild_front_bumper  # noqa: E402
+from soraRally.front_ducts import rebuild_front_ducts  # noqa: E402
+from soraRally.grille import rebuild_grille  # noqa: E402
+from soraRally.indicators import rebuild_indicators  # noqa: E402
+from soraRally.wings import rebuild_wings  # noqa: E402
+from soraRally.outlet import rebuild_outlet  # noqa: E402
+from soraRally.quarters import rebuild_quarters  # noqa: E402
+from soraRally.rear_flares import rebuild_rear_flares  # noqa: E402
+from soraRally.taillights import rebuild_taillights  # noqa: E402
 from patch import frame, load  # noqa: E402
 
 args = sys.argv[sys.argv.index('--') + 1:]
@@ -1465,7 +1478,7 @@ for name, edge, ys, half, proud in (('body_grille', 'grille_edge', np.linspace(0
         both(name, 'dark', *laid(tree, FRONT_VIEW, [(0.0, y), (end, y)], (-half, half), proud))
 
 # A headlamp, the loose part. The car's source has only a smooth lens where the headlamp is; the lamp itself is a
-# second source, a model of the unit alone (a black shell with two round lamps deep in it, each in its own tunnel,
+# second source, a model of the unit alone (a black shell with two round lamps in it, each in its own tunnel,
 # and a pocket over them; 3,000 triangles with a texture): <source>-headlamp.blend beside the source, as it came.
 # It is used as it is, its own triangles, and not cast: it is light already and its tunnels are no surface a view
 # sees. It is the car's left unit in the car's own frame, its lamps looking straight ahead, and is put in the
@@ -1627,19 +1640,27 @@ def headlamp(path, opening):
     print(f'headlamp: its face is turned {yaw(face):.0f} degrees out and the opening {yaw(lens):.0f}; scaled {scale:.4f}, its edge moved '
           f'{np.linalg.norm(moved, axis=1).mean() * 1000:.0f} mm on to the opening (at most {np.linalg.norm(moved, axis=1).max() * 1000:.0f}); '
           f'{keep.sum()} of its {len(tris)} triangles kept')
+    # Two narrow facets under the outer bowl collapse at millimetre precision.
+    # Shift their shared point inwards before reflecting the housing.
+    lower = np.linalg.norm(co - [.6913, -1.7251, .0842], axis=1) < .0005
+    co[lower, 0] -= .0008
     return together((co[used], {'black': [tuple(new[tri]) for tri in tris[keep]]}), *units)
 
 
 # What stands in each tunnel, the inner lamp's first: (its size against the tunnel's end, its sections, its sides).
 # A section is (its radius as a share, how far in front of the tunnel's end, the colour on to the next).
+# The carbon shell has no common clear cover. Each projector has its own
+# convex glass, rolled rim and a short sleeve overlapping the old tunnel.
+LAMP_GLASS = (1.0, [(0.92, .020, 'lens'), (.66, .024, 'lens'), (0., .027, 'lens')], 32)
+LAMP_RIM = [(1.08, -.008, 'black'), (1.04, .016, 'dark'), (.98, .020, 'chrome'),
+            (.91, .020, 'chrome'), (.86, .016, 'dark'), (.84, .012, 'chrome')]
 LAMPS = (
-    ((1.0, [(1.12, 0.006, 'black'), (1.0, -0.004, 'chrome'), (0.84, -0.009, 'black'), (0.8, -0.044, 'black'), (0.6, -0.044, 'chrome'),
-            (0.55, -0.036, 'lamp'), (0.36, -0.022, 'lamp'), (0.0, -0.016, 'lamp')], 24),
-     (1.0, [(1.0, -0.003, 'lens'), (0.0, -0.003, 'lens')], 24)),
-    ((1.0, [(1.12, 0.006, 'black'), (1.0, -0.004, 'chrome'), (0.84, -0.009, 'dark'), (0.81, -0.015, 'lamp'), (0.5, -0.038, 'lamp'),
-            (0.0, -0.044, 'lamp')], 24),
-     (0.25, [(1.0, -0.024, 'chrome'), (0.75, -0.03, 'chrome'), (0.0, -0.03, 'chrome')], 12),
-     (1.0, [(1.0, -0.003, 'lens'), (0.0, -0.003, 'lens')], 24)),
+    ((1., LAMP_RIM + [(.72, .005, 'black'), (.66, .005, 'chrome'), (.61, .009, 'lamp'),
+                      (.42, .015, 'lamp'), (0., .019, 'lamp')], 32), LAMP_GLASS),
+    ((1., LAMP_RIM + [(.79, .010, 'lamp'), (.63, .000, 'lamp'), (.38, -.008, 'lamp'),
+                      (0., -.012, 'lamp')], 32),
+     (.18, [(1., -.009, 'dark'), (1., .004, 'chrome'), (.76, .007, 'chrome'), (0., .009, 'chrome')], 16),
+     LAMP_GLASS),
 )
 lamp = headlamp(os.path.splitext(args[0])[0] + '-headlamp.blend', seams['lamp_lens'])
 put('headlight_L', None, *lamp)
@@ -1782,6 +1803,21 @@ for x, y, z in ((-FRONT[0], *FRONT[1:]), BACK, (-BACK[0], *BACK[1:])):
 shown = reference(source)
 bpy.ops.wm.save_as_mainfile(filepath=args[1])
 if GAME:  # the car's own file: without the source, which stays out of the repository
+    rebuild_bonnet()
+    rebuild_bootlid()
+    rebuild_quarters()
+    rebuild_rear_flares()
+    rebuild_taillights()
+    rebuild_bumper()
+    rebuild_grille()
+    rebuild_front_bumper()
+    rebuild_front_ducts()
+    join_front_lip()
+    join_intake_walls()
+    rebuild_indicators()
+    rebuild_wings()
+    rebuild_outlet()
+    rebuild_bumper_sides()
     bpy.data.objects.remove(shown)
     for copy in list(collection('Show').objects):
         collection('Reference').objects.link(copy)

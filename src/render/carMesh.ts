@@ -312,6 +312,7 @@ const PALETTE: Record<string, THREE.Color> = {
   smoked_reverse: new THREE.Color(0x3a302e), // the reversing lamp behind a smoked lens
   tinted: new THREE.Color(0xe0bcb8), // a clear lens tinted faintly red, such as an indicator's in a red tail lamp
   plate: PLATE,
+  yellow_plate: new THREE.Color(0xffbf22),
   gold: new THREE.Color(0xc9a243),
   rubber: new THREE.Color(0x3a3a3a),
   white: new THREE.Color(0xf2f2ee),
@@ -450,6 +451,31 @@ function volpeFoglamp(point: THREE.Node<'vec3'>) {
   return silver.mul(strips.mul(ribs.mul(0.82).add(1)).add(1)) as unknown as THREE.Node<'color'>;
 }
 
+/** The recessed Sora II projector and faceted main beam share a carbon housing. */
+function soraHeadlamp(data: ModelData, material: GlazedMaterial, point: THREE.Node<'vec3'>, glow: FloatUniform) {
+  const field = (name: string) => abs(attribute('mat', 'float').sub(data.materials.indexOf(name))).lessThan(0.5);
+  const x = abs(point.x);
+  const shell = field('black');
+  const unlit = field('lamp').and(glow.equal(0));
+  const fabric = carbonWeave(vec3(x.sub(point.z.mul(0.52)), point.y, point.y).mul(5.4));
+  const crown = smoothstep(0.15, 0.21, point.y).mul(smoothstep(0.24, 0.2, point.y));
+  const carbon = mix(color(0x313943), fabric, 0.58).mul(crown.mul(0.42).add(1));
+  const outer = x.greaterThan(0.607);
+  const u = x.sub(select(outer, 0.664, 0.551));
+  const v = point.y.sub(select(outer, 0.121, 0.118));
+  const r = length(vec2(u, v)).div(select(outer, 0.034, 0.025));
+  const facets = sin(u.mul(470)).mul(0.32).add(sin(v.mul(360)).mul(0.14));
+  const detail = smoothstep(0.007, 0.001, max(fwidth(u), fwidth(v)));
+  const silver = vec3(0.87, 0.93, 1).mul(facets.mul(detail).add(1));
+  const cup = silver.mul(mix(1.42, 0.17, smoothstep(-0.013, 0.009, v))).mul(smoothstep(1.12, 0.75, r));
+  const spot = smoothstep(0.012, 0.002, length(vec2(u.add(0.006), v.sub(0.009))));
+  const projector = vec3(0.045, 0.095, 0.17).add(spot.mul(1.65)).add(smoothstep(0.54, 0.98, r).mul(0.52));
+  const base = material.colorNode as THREE.Node<'color'>;
+  material.colorNode = select(shell, carbon, select(unlit, select(outer, cup, projector), base)) as THREE.Node<'color'>;
+  if (material.occlusion) material.occlusion = max(material.occlusion, select(shell, 0.38, 0.92));
+  if (material.silver) material.silver = select(unlit, 0.32, material.silver);
+}
+
 /** Volpe's round halogen lamps have a closely fluted outer lens and a broader
  * clear band across the inner driving light. Keep the pattern on the bowl in
  * rest coordinates and let the existing cover supply the moving reflections. */
@@ -549,6 +575,27 @@ function volpeRepeater(data: ModelData, base: THREE.Node<'color'>, point: THREE.
   return select(amber, lens, base) as THREE.Node<'color'>;
 }
 
+/** Prismatic ribs and reflector cups across the curved Sora II rear lens. */
+function soraRearLens(data: ModelData, base: THREE.Node<'color'>, point: THREE.Node<'vec3'>) {
+  const mat = attribute('mat', 'float');
+  const red = abs(mat.sub(data.materials.indexOf('tail'))).lessThan(0.5);
+  const clear = abs(mat.sub(data.materials.indexOf('reverse'))).lessThan(0.5);
+  // Project along the lens, including the section wrapping onto the flank.
+  const x = abs(point.x).sub(0.583).mul(0.8).add(point.z.add(2.142).mul(0.6));
+  const y = point.y;
+  const detail = smoothstep(0.0045, 0.001, max(fwidth(x), fwidth(y)));
+  const ribs = sin(y.mul(1142)).mul(0.32).add(sin(x.mul(1745)).mul(0.06)).mul(detail).add(1);
+  const cup = (u: number, v: number, w: number, h: number) =>
+    smoothstep(1.15, 0.05, length(vec2(x.sub(u).div(w), y.sub(v).div(h))));
+  const lower = max(max(cup(-0.15, 0.271, 0.058, 0.06), cup(-0.046, 0.27, 0.064, 0.058)),
+    max(cup(0.069, 0.274, 0.074, 0.058), cup(0.185, 0.287, 0.065, 0.075)));
+  const upper = cup(0.192, 0.388, 0.079, 0.081);
+  const ruby = base.mul(max(lower, upper).mul(1.32).add(0.16)).mul(ribs);
+  const silver = max(cup(-0.082, 0.369, 0.075, 0.055), cup(0.051, 0.381, 0.095, 0.061));
+  const glass = vec3(base.r, base.g, base.b).mul(vec3(0.94, 1.13, 1.6)).mul(silver.mul(0.96).add(0.22)).mul(ribs);
+  return select(red, ruby, select(clear, glass, base)) as THREE.Node<'color'>;
+}
+
 /** Volpe's fluted lenses and the cross-hatched reflector beside the brake lamp.
  * Use rest coordinates so the pattern follows the lamp when it bends or falls off. */
 function volpeLens(data: ModelData, base: THREE.Node<'color'>, point: THREE.Node<'vec3'>) {
@@ -579,7 +626,7 @@ const REAR_GLASS = ['tail', 'reverse', 'smoked', 'smoked_reverse', 'tinted', 'am
  * The cover over the glass (the `glass` materials) of a lamp that faces `facing` (1 forward, -1 back), on the lamp's own
  * vertices so it follows its dents and comes off with it.
  */
-function lensCover(g: THREE.BufferGeometry, data: ModelData, glass: string[], facing: 1 | -1): THREE.Mesh | null {
+function lensCover(g: THREE.BufferGeometry, data: ModelData, glass: string[], facing: 1 | -1, wrap = false): THREE.Mesh | null {
   const lamps = glass.map((name) => data.materials.indexOf(name));
   // A clear lens is drawn only as this cover, so it reaches further round the corner than the glass that is also drawn.
   const clear = glass.includes('lens');
@@ -589,7 +636,7 @@ function lensCover(g: THREE.BufferGeometry, data: ModelData, glass: string[], fa
   const faces: number[] = [];
   for (let t = 0; t < index.count; t += 3) {
     const corners = [index.getX(t), index.getX(t + 1), index.getX(t + 2)];
-    if (corners.every((i) => lamps.includes(mat.getX(i))) && corners.reduce((z, i) => z + normal.getZ(i), 0) * facing > (clear ? 0.6 : 1.5)) faces.push(...corners);
+    if (corners.every((i) => lamps.includes(mat.getX(i))) && (wrap || corners.reduce((z, i) => z + normal.getZ(i), 0) * facing > (clear ? 0.6 : 1.5))) faces.push(...corners);
   }
   if (!faces.length) return null;
   const cover = new THREE.BufferGeometry();
@@ -755,6 +802,13 @@ function modelMaterial(data: ModelData, paint: THREE.Color, dirt: Dirt, tail: TH
   const colorOf = (name: string): THREE.Node<'color'> => {
     if (name === face?.[0]) return color(face[1]);
     if (name === 'paint') return painted;
+    if (name === 'intercooler') {
+      // Fine corrugated fins between the modelled horizontal rails.
+      const rest = attribute('rest', 'vec3');
+      const detail = float(1).sub(smoothstep(0.001, 0.005, fwidth(rest.x)));
+      const fins = sin(rest.x.mul(785).add(sin(rest.y.mul(524)).mul(1.8)));
+      return color(color(0x51555a).mul(fins.mul(detail).mul(0.74).add(0.85)));
+    }
     if (name === 'shade') return color(paint.clone().multiplyScalar(0.72));
     const c = PALETTE[name];
     if (!c) throw new Error(`Unknown material in the car model: ${name}`);
@@ -936,6 +990,7 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, b: Body
     if (front || rear) {
       // The lamps get the body's dirt where they sit, and shine dimmer through it.
       const point = p.add(vec3(...part.at));
+      if (b === soraRally && name.startsWith('headlight')) soraHeadlamp(data, material, point, lampGlow[side]);
       if (b === volpeTurbo && front) {
         const bowl = abs(attribute('mat', 'float').sub(data.materials.indexOf('lamp'))).lessThan(0.5);
         const unlit = bowl.and(lampGlow[side].equal(0));
@@ -944,7 +999,9 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, b: Body
         if (material.occlusion) material.occlusion = select(unlit, max(material.occlusion, 0.84), material.occlusion);
       }
       const base = material.colorNode as THREE.Node<'color'>;
-      const lens = b === volpeTurbo && name.startsWith('taillight') ? volpeLens(data, base, point) : base;
+      const tailUnit = name.startsWith('taillight');
+      const lens = tailUnit && b === volpeTurbo ? volpeLens(data, base, point)
+        : tailUnit && b === soraRally ? soraRearLens(data, base, point) : base;
       const [lampDirt, thick, veil] = muddy(lens, point);
       material.colorNode = lampDirt;
       material.emissiveNode = (material.emissiveNode as THREE.Node<'vec3'>).mul(thick.sub(veil).mul(0.6).oneMinus().max(0.2));
@@ -978,8 +1035,8 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, b: Body
     const detail = new DeformablePart(g, material, PANEL_SIDE, new THREE.Vector3(...part.at));
     detail.mesh.name = name;
     detail.mesh.position.set(...part.at);
-    const glass = indicator ? ['amber'] : front ? [data.materials.includes('lens') ? 'lens' : 'lamp'] : rear ? REAR_GLASS : null;
-    const cover = glass ? lensCover(g, data, glass, rear ? -1 : 1) : null;
+    const glass = b === soraRally && name.startsWith('blinker') ? ['lens'] : indicator ? ['amber'] : front ? [data.materials.includes('lens') ? 'lens' : 'lamp'] : rear ? REAR_GLASS : null;
+    const cover = glass ? lensCover(g, data, glass, rear ? -1 : 1, b === soraRally && name.startsWith('taillight')) : null;
     if (cover) detail.mesh.add(cover);
     if (cover && decor.headTape && name.startsWith('headlight')) detail.mesh.add(headTape(cover.geometry, mounts.headTape === 'largest'));
     details.add(detail.mesh);
@@ -1556,8 +1613,8 @@ export class CarMesh {
       tip.divideScalar(outlet.length);
       const follow: { obj: THREE.Object3D; at: THREE.Vector3 }[] = [];
       const kind = car.params.exhaust?.tip;
-      // Volpe's works exhaust already includes its oval competition tip.
-      if (kind && !(model.body === 'volpeTurbo' && kind === 'race')) {
+      // These works cars already have their competition outlets in the model.
+      if (kind && !(kind === 'race' && (model.body === 'volpeTurbo' || model.body === 'soraRally'))) {
         // The outlet's radius, so the tailpipe fits over the factory pipe.
         let r = 0;
         for (let i = 0; i < pos.count; i++) {
