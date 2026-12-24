@@ -8,8 +8,8 @@
 
 import { DurableObject } from 'cloudflare:workers';
 import { accountIdFor, isDriverName, isRecordKey, isRunTime, isSecret, MAX_BODY_BYTES, replaces, sanitize, weekOf, type AccountData, type BoardEntry, type BoardGhost, type BoardResponse, type BoardRun, type LeadsResponse, type Stamped, type SyncResponse, type WeeklyResponse } from '../../src/account/protocol';
-import { boardStage, checkBoardRun } from '../../src/career/board';
-import { CLASS_RULES } from '../../src/career/carClass';
+import { boardRules, boardStage, checkBoardRun } from '../../src/career/board';
+import { currentCarName } from '../../src/career/career';
 import { tierOf } from '../../src/career/career';
 import { checkRun, weeklyChallenge } from '../../src/career/weekly';
 import { isStageId } from '../../src/custom/protocol';
@@ -191,7 +191,7 @@ export class Board extends DurableObject<Env> {
             now,
             now,
             run.parts ? JSON.stringify(run.parts) : null,
-            run.parts ? CLASS_RULES : null,
+            run.rules ?? null,
           );
       }
       const top = sql.exec<{ name: string; time: number; car: string; at: number }>('SELECT name, time, car, set_at AS at FROM runs ORDER BY time LIMIT ?', TOP).toArray() satisfies BoardEntry[];
@@ -477,7 +477,7 @@ async function handle(request: Request, env: Env): Promise<unknown> {
       if (verdict !== 'ok') throw new HttpError(422, verdict);
       // Only what was checked is stored.
       const r = body.run as BoardRun;
-      run = { name: r.name, time: r.time, car: r.car, splits: r.splits, ghost: { hz: r.ghost.hz, frames: r.ghost.frames }, ...(r.parts && { parts: r.parts }) };
+      run = { name: r.name, time: r.time, car: r.car, splits: r.splits, ghost: { hz: r.ghost.hz, frames: r.ghost.frames }, ...(r.parts && { parts: r.parts, rules: boardRules(currentCarName(r.car), found.tier, r)! }) };
     }
     const board = await env.BOARDS.get(env.BOARDS.idFromName(body.key as string)).board(body.key as string, await accountIdFor(secret), run);
     if (board === 'too-often') throw new HttpError(429, 'too-often');

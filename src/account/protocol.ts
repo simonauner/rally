@@ -527,7 +527,7 @@ export type BoardRequest = { key: string; run?: BoardRun };
  * A run for the leaderboard: the record with its ghost and car, and the name to show. `parts` is what was on the car: the
  * server works its class out from them, and a run without any (older games, cars as sold by rule) is one in the model's own class.
  */
-export type BoardRun = { name: string; time: number; splits: number[]; car: string; ghost: { hz: number; frames: number[] }; parts?: Record<string, number> };
+export type BoardRun = { name: string; time: number; splits: number[]; car: string; ghost: { hz: number; frames: number[] }; parts?: Record<string, number>; rules?: number };
 export type BoardResponse = { top: BoardEntry[]; count: number; you: { place: number; time: number } | null };
 /** Why the server refused a run or a read; sent as `error` with status 400, 404, 422 or 429. */
 export const BOARD_ERRORS = ['unknown-stage', 'bad-run', 'too-fast', 'bad-trace', 'too-often'] as const;

@@ -1401,7 +1401,7 @@ async function main() {
       if (weekly || party) void recordOutside({ mode: weekly ? 'weekly' : 'party', stage: stage.def.name, car: car.params.name, time: timer.time, before: null, after: damageAtFinish });
       // The autopilot's time is not the driver's: never saved or synced.
       const record = !autopilot && (!best || timer.time < best.time);
-      if (counts) submitted = submitRun(stage.def, tier, { time: timer.time, splits: [...timer.splits], car: car.params.name, ghost: recorder.data(), parts: runBuild(spec).parts }, record);
+      if (counts) submitted = submitRun(stage.def, tier, { time: timer.time, splits: [...timer.splits], car: car.params.name, ghost: recorder.data(), ...runBuild(spec) }, record);
       if (record) {
         best = { time: timer.time, splits: [...timer.splits], ghost: recorder.data(), car: car.params.name, ...(counts && runBuild(spec)) };
         saveRecord(stage.def, tier, best);

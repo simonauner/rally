@@ -4,7 +4,7 @@ import { isCareerState, sanitize, CAREER_KEY, type CareerState, type HistoryEntr
 import { builtTiers, carClass, CLASS_LIMITS, CLASS_RULES, entryTiers, raceSpec } from '../src/career/carClass';
 import { applyUpgrades, CAR_PRICES, carWith, clash, fittedLevels, isWorks, levelsOf, newCareer, ownsPart, removePart, salePrice, tierOf, upgradesFor, type Tier } from '../src/career/career';
 import { bestPlace, championshipPrize, CHAMPIONSHIPS, finishedCount, isProgress, newProgress, raceRivals, raceTier, withFinish, withWin } from '../src/career/championship';
-import { classOf, easyFitted, goalsFor, leavesGoal, maxPoints, movedUp, setGoal, settled, suggestFitted, takeFitted, takePrevious } from '../src/career/classChoice';
+import { classOf, easyFitted, goalsFor, leavesGoal, maxPoints, classMove, setGoal, settled, suggestFitted, takeFitted, takePrevious } from '../src/career/classChoice';
 import { fitBuild, isRaceSpec, runBuild, saveBuild } from '../src/career/garage';
 import { standings } from '../src/career/rivals';
 import { factory } from './classBuilds';
@@ -29,17 +29,26 @@ const off = (c: CareerState, car: string, fitted: Record<string, string>) => Obj
 // 1. The suggestion.
 {
   const at141 = garage(LJUNG, ['airfilter', 'rallytyres']);
-  const c = garage(LJUNG, ['airfilter', 'rallytyres', 'stripped']);
+  const c = garage(LJUNG, ['airfilter', 'rallytyres', 'cams', 'exhaust', 'racecat', 'stripped']);
   const fitted = suggestFitted(c, LJUNG, 1)!;
-  check('suggestion: the Ljung only needs its interior back', classOf(at141, LJUNG).points === 141 && classOf(c, LJUNG).points === 146 && same(off(c, LJUNG, fitted), ['stripped']) && classOf(done(takeFitted(c, LJUNG, fitted)), LJUNG).tier === 1, `141, 146, off: ${off(c, LJUNG, fitted)}`);
+  check('suggestion: the Ljung only needs its interior back', classOf(at141, LJUNG).points === 141 && classOf(c, LJUNG).points === 160 && same(off(c, LJUNG, fitted), ['stripped']) && classOf(done(takeFitted(c, LJUNG, fitted)), LJUNG).tier === 1, `141, 160, off: ${off(c, LJUNG, fitted)}`);
   check('suggestion: none for a car already there, or below its own class', suggestFitted(at141, LJUNG, 1) === null && suggestFitted(garage('Kaze 1.8 R', ['gravelslicks']), 'Kaze 1.8 R', 1) === null, 'null');
 
   const keep = suggestFitted(c, LJUNG, 1, ['interior'])!;
   check('suggestion: the interior kept, something else goes', keep['interior'] === 'stripped' && off(c, LJUNG, keep).length > 0 && classOf(done(takeFitted(c, LJUNG, keep)), LJUNG).tier === 1, `off: ${off(c, LJUNG, keep)}`);
   check('suggestion: none when everything is kept', suggestFitted(c, LJUNG, 1, Object.keys(c.garage[LJUNG]!.fitted)) === null, 'null');
 
+  const turbo = garage(GL, ['turbokit']);
+  const stock = garage(GL, []);
+  check('power alone leaves the goal', leavesGoal(setGoal(stock, GL, 1), GL, turbo) === 2 && classOf(turbo, GL).points < CLASS_LIMITS[2], 'GL turbo');
+  check('power alone: remove the turbo, or no suggestion when kept', same(suggestFitted(turbo, GL, 1), {}) && suggestFitted(turbo, GL, 1, ['turbokit']) === null, 'GL turbo');
+
   const slicks = garage(ARASHI, ['gravelslicks']);
-  check('suggestion: the Arashi on gravel slicks', classOf(garage(ARASHI, []), ARASHI).points === 210 && classOf(slicks, ARASHI).points === 241 && classOf(slicks, ARASHI).tier === 4 && same(suggestFitted(slicks, ARASHI, 3), {}), '210 to 241, back to 210');
+  check('suggestion: the Arashi on gravel slicks', classOf(garage(ARASHI, []), ARASHI).points === 210 && classOf(slicks, ARASHI).points === 226 && classOf(slicks, ARASHI).tier === 3 && suggestFitted(slicks, ARASHI, 3) === null, '210 to 226, still in class 3');
+
+  slicks.garage[ARASHI]!.classSeen = 4;
+  const acknowledged = settled(slicks, ARASHI);
+  check('rules 3: announce a lower class once without touching parts', same(classMove(slicks, ARASHI), { from: 4, to: 3 }) && !classMove(acknowledged, ARASHI) && same(fittedLevels(slicks, ARASHI), fittedLevels(acknowledged, ARASHI)), '4 to 3');
 
   // Every road car with every part, to each class below: reaches it with owned parts that go together, and no fewer changes do.
   const wrong: string[] = [];
@@ -75,13 +84,13 @@ const off = (c: CareerState, car: string, fitted: Record<string, string>) => Obj
       if (fewer(full.garage[car]!.fitted, 0, n - 1)) wrong.push(`${car} to ${goal} with fewer than ${n}`);
     }
   }
-  check('suggestion: every full build, to every class below it', !wrong.length && tried > 8, wrong.join(', ') || `${tried} suggestions, up to three changes shown to be the fewest; at most ${Math.round(slowest)} ms with a part kept`);
+  check('suggestion: every full build, to every class below it', !wrong.length && tried === 11, wrong.join(', ') || `${tried} suggestions, up to three changes shown to be the fewest; at most ${Math.round(slowest)} ms with a part kept`);
 
 }
 
 // 2. Taking it, and going back.
 {
-  let c = garage(LJUNG, ['airfilter', 'rallytyres', 'stripped']);
+  let c = garage(LJUNG, ['airfilter', 'rallytyres', 'cams', 'exhaust', 'racecat', 'stripped']);
   c = done(saveBuild(c, LJUNG, 'Grus'));
   const row: HistoryEntry = { at: 1, kind: 'championship', name: CHAMPIONSHIPS[0]!.name, car: LJUNG, tier: 2, place: 1, amount: 100 };
   c = { ...c, history: [row] };
@@ -104,15 +113,15 @@ const off = (c: CareerState, car: string, fitted: Record<string, string>) => Obj
 // 3. The class to stay in, its edges, and being told.
 {
   const c = setGoal(garage(LJUNG, ['airfilter', 'rallytyres']), LJUNG, 1);
-  const over = { ...c, garage: { [LJUNG]: { ...c.garage[LJUNG]!, ...carWith(LJUNG, ['airfilter', 'rallytyres', 'stripped']) } } };
+  const over = { ...c, garage: { [LJUNG]: { ...c.garage[LJUNG]!, ...carWith(LJUNG, ['airfilter', 'rallytyres', 'cams', 'exhaust', 'racecat', 'stripped']) } } };
   check('goal: leaving is told, staying is not', leavesGoal(c, LJUNG, over) === 2 && leavesGoal(c, LJUNG, c) === null && leavesGoal(setGoal(c, LJUNG, null), LJUNG, over) === null, 'class 2');
   const left = settled(over, LJUNG);
-  check('goal: left on purpose, it is gone and not told again', left.garage[LJUNG]!.stayIn === undefined && movedUp(left, LJUNG) === null, 'cleared');
+  check('goal: left on purpose, it is gone and not told again', left.garage[LJUNG]!.stayIn === undefined && classMove(left, LJUNG) === null, 'cleared');
   const home = settled(done(removePart(left, LJUNG, 'stripped')), LJUNG);
   check('goal: back in its own class, a new move is told again', home.garage[LJUNG]!.classSeen === undefined, 'class 1');
-  check('goal: the most points are one under the next limit', ([1, 2, 3] as const).every((k) => maxPoints(k) === CLASS_LIMITS[(k + 1) as 2 | 3 | 4] - 1) && maxPoints(4) === null, '144, 165, 229, none');
-  check('goal: from the class it is in', same(goalsFor(over, LJUNG), [2, 3]) && same(goalsFor(garage(ARASHI, ['gravelslicks']), ARASHI), []), 'class 4 has none');
-  check('told: a car above its own class, once', same(movedUp(over, LJUNG), { from: 1, to: 2 }) && movedUp(c, LJUNG) === null, '1 to 2');
+  check('goal: the most points are one under the next limit', ([1, 2, 3] as const).every((k) => maxPoints(k) === CLASS_LIMITS[(k + 1) as 2 | 3 | 4] - 1) && maxPoints(4) === null, '159, 184, 249, none');
+  check('goal: from the class it is in', same(goalsFor(over, LJUNG), [2, 3]) && same(goalsFor(garage(ARASHI, ['gravelslicks']), ARASHI), [3]) && same(goalsFor(garage(ARASHI, ['gravelslicks', 'boost', 'stripped', 'intercooler', 'intake', 'lightweight']), ARASHI), []), 'class 4 has none');
+  check('told: a car above its own class, once', same(classMove(over, LJUNG), { from: 1, to: 2 }) && classMove(c, LJUNG) === null, '1 to 2');
   const saved = done(fitBuild(done(saveBuild(over, LJUNG, 'Full')), LJUNG, 'Full'));
   check('goal: a saved build counts too', leavesGoal(c, LJUNG, saved) === 2, 'class 2');
 
@@ -138,14 +147,14 @@ const off = (c: CareerState, car: string, fitted: Record<string, string>) => Obj
   // As the garage's page asks for it: the full Arashi in class 4 with no class chosen.
   const all = garage(ARASHI, upgradesFor(ARASHI).map((u) => u.id));
   const [free, held] = [all, setGoal(all, ARASHI, 4)].map((c) => classOf(done(takeFitted(c, ARASHI, easyFitted(c, ARASHI)!)), ARASHI));
-  check('easy: in the car\'s own class, unless another is chosen', free!.points === 208 && free!.tier === 3 && held!.tier === 4, `${free!.points} points in class ${free!.tier}, ${held!.points} in class ${held!.tier}`);
+  check('easy: keeps the tyres when they fit the original class', free!.points === 224 && free!.tier === 3 && same(free, held), `${free!.points} points in class ${free!.tier}, ${held!.points} in class ${held!.tier}`);
   check('easy: nothing to offer an original car or a works car', easyFitted(garage(GL, []), GL, 1) === null && easyFitted(garage('Hoshi 2.0 4WD Rally', []), 'Hoshi 2.0 4WD Rally', 4) === null, 'null');
 }
 
 // 5. Frozen at entry: the same rivals, prize and class after a reload and a rebuild.
 {
   const def = CHAMPIONSHIPS[0]!;
-  const c = garage(LJUNG, ['airfilter', 'rallytyres', 'stripped']);
+  const c = garage(LJUNG, ['airfilter', 'rallytyres', 'cams', 'exhaust', 'racecat', 'stripped']);
   const spec = raceSpec(LJUNG, fittedLevels(c, LJUNG));
   check('entry: the car as it stands', spec.tier === 2 && spec.rules === CLASS_RULES && isRaceSpec(spec) && builtTiers(c).has(2) && entryTiers(c, def).includes(2), `class ${spec.tier}, rules ${spec.rules}`);
   const p = newProgress(def, LJUNG, 7, 'hard', spec);

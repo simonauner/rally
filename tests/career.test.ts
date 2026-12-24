@@ -822,7 +822,7 @@ const OLD = { money: START_MONEY };
     `${fair.time.toFixed(0)} s in a class 1 car`,
   );
   // A car built up runs in the class its parts give it, and in no other. What it says its class is counts for nothing.
-  const quick = { ...fair, car: 'Ljung 1600 S', parts: { airfilter: 1, rallytyres: 1, stripped: 1 } };
+  const quick = { ...fair, car: 'Ljung 1600 S', parts: { airfilter: 1, rallytyres: 1, cams: 1, exhaust: 1, racecat: 1, stripped: 1 } };
   check(
     'board: a built car in the class its parts give',
     checkBoardRun(stage, 2, quick) === 'ok' &&
@@ -833,7 +833,7 @@ const OLD = { money: START_MONEY };
       checkBoardRun(stage, 2, { ...quick, parts: { ...quick.parts, nonsense: 1 } }) === 'bad-run' &&
       checkBoardRun(stage, 2, { ...quick, parts: { ...quick.parts, stripped: 9 } }) === 'bad-run' &&
       checkBoardRun(stage, 2, { ...quick, parts: 'all' }) === 'bad-run',
-    '146 points in class 2, 141 in class 1',
+    '160 points in class 2, 141 in class 1',
   );
   // A whole special stage is recorded at 10 Hz; the trace still has TRACE_HZ samples a second.
   const whole = FULL_STAGES[0]!;

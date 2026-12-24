@@ -9,7 +9,7 @@ import type { PartView } from '../carSelect';
 import { CARS, type CarbonPanel, type CarModel, type CarParams } from '../physics/params';
 import { carSpecs, HARD_STOPS_MAX, type CarSpecs } from '../physics/specs';
 import { t } from '../i18n';
-import { powerToWeight } from './carClass';
+import { peakHp } from './carClass';
 import {
   adjustUpgrade,
   applyUpgrades,
@@ -280,7 +280,7 @@ const hp = t('hk', 'hp');
 
 /** Every number a part can move, each shown only for the places where it differs. */
 export const STATS: Stat[] = [
-  { id: 'power', unit: hp, more: true, scale: [0, 450], of: (p) => (powerToWeight(p) * p.mass) / 1000 },
+  { id: 'power', unit: hp, more: true, scale: [0, 450], of: peakHp },
   { id: 'torque', unit: 'Nm', more: true, scale: [0, 600], of: (p) => Math.max(...p.engine.curveNm) },
   { id: 'mass', unit: 'kg', more: false, scale: [1600, 700], of: (p) => p.mass },
   { id: 'shift', unit: 'ms', more: false, scale: [300, 0], of: (p) => p.gearbox.shiftTime * 1000 },

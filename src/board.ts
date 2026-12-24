@@ -140,6 +140,6 @@ async function sendPending() {
       setPending(key, null);
       continue;
     }
-    await submitRun(stage, p.tier, { time: r.time, splits: r.splits, car: r.car, ghost: r.ghost, ...(r.parts && { parts: r.parts }) }, true);
+    await submitRun(stage, p.tier, { time: r.time, splits: r.splits, car: r.car, ghost: r.ghost, ...(r.parts && { parts: r.parts, rules: r.rules }) }, true);
   }
 }

@@ -131,7 +131,7 @@ import {
 import { byLine, cash, commit, countUp, list, modelIn, nameOf, nextReward, ownedModels, percent, raceModel, poor, priceHtml } from "./menuParts";
 import { workshop } from "./garageMenu";
 import { builtTiers, entryTiers, raceSpec } from "./carClass";
-import { classOf, movedUp } from "./classChoice";
+import { classOf, classMove } from "./classChoice";
 import { suggestClass, tellMoved } from "./classMenu";
 import type { RaceSpec } from "./garage";
 
@@ -1504,7 +1504,10 @@ async function pickClass(def: ChampionshipDef, pick: Pick, showCar: ShowCar, sta
       const why = !open(k)
         ? `${unlockHint(career, def, k)}${tierUnlocked(career, k) ? "" : ` ${t(`eller bygg en bil till klass ${k}`, `or build a car up to class ${k}`)}`}`
         : owned(k)
-          ? carsIn(career, k).map((car) => `${car}, ${classOf(career, car).points} ${t("poäng", "points")}`).join("<br>")
+          ? carsIn(career, k).map((car) => {
+              const { points, hp } = classOf(career, car);
+              return `${car}, ${points} ${t("poäng", "points")} · ${hp} ${t("hk", "hp")}`;
+            }).join("<br>")
           : down
             ? t("Ingen bil byggd för klassen: se förslag för en du har", "No car built for the class: see a suggestion for one you have")
             : t("Ingen bil i klassen: köp en först", "No car in the class: buy one first");
@@ -1574,9 +1577,9 @@ async function pickClass(def: ChampionshipDef, pick: Pick, showCar: ShowCar, sta
       difficultyPicked = true;
       focus = ready ? k : "go";
     } else {
-      // A car that has moved up is told of here, where it matters: in the class it left or the one it is in now.
+      // A car that has changed class is told of here, where it matters: in the class it left or the one it is in now.
       for (const car of Object.keys(loadCareer().career.garage)) {
-        const moved = movedUp(loadCareer().career, car);
+        const moved = classMove(loadCareer().career, car);
         if (moved && (moved.from === k || moved.to === k)) await inGarage(showCar, car, (room, show) => tellMoved(car, room, show));
       }
       if (!owned(k)) await carFor(k, pick, showCar);
