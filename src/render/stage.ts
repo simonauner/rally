@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { abs, attribute, BRDF_Lambert, cameraPosition, cameraViewMatrix, color, diffuseColor, float, luminance, materialColor, max, mix, mx_cell_noise_float, mx_noise_float, normalView, normalViewGeometry, normalWorldGeometry, positionView, positionViewDirection, positionWorld, reflect, sin, smoothstep, step, texture, time, vec2, vec3, vec4, vertexColor } from 'three/tsl';
+import { abs, attribute, BRDF_Lambert, cameraPosition, cameraViewMatrix, color, cos, diffuseColor, float, luminance, materialColor, max, mix, mx_cell_noise_float, mx_noise_float, normalView, normalViewGeometry, normalWorldGeometry, positionLocal, positionView, positionViewDirection, positionWorld, reflect, sin, smoothstep, step, texture, time, uniform, vec2, vec3, vec4, vertexColor } from 'three/tsl';
 import { DECK_EDGE, FENCE_OFFSET, isMeadow, STAGE_CORRIDOR, standHeight, START_S, STREAM_STRAIGHT, type Landmark, type Stage, type Stream } from '../physics/stage';
 import { lite } from '../quality';
 import { rng } from '../physics/rng';
@@ -309,8 +309,8 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
 
   // Start and finish gantry (graphics only, no collision)
   const postMat = new THREE.MeshToonMaterial({ color: 0x2b2b2b });
-  const bannerMats = [0x2e7d32, 0xc62828].map((color) => new THREE.MeshToonMaterial({ color }));
-  const lineMat = new THREE.MeshToonMaterial({ color: 0xf5f5f5 });
+  const bannerMats = GATE_COLORS.map((color) => new THREE.MeshToonMaterial({ color }));
+  for (const line of gateLines) line.at.value.w = -1;
   (stage.def.loop ? [] : [START_S, stage.finish]).forEach((s, n) => {
     const p = sideOf(s);
     const hw = stage.project(p.x, p.z).width / 2 + 0.8;
@@ -324,9 +324,9 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
     const banner = new THREE.Mesh(new THREE.BoxGeometry(hw * 2 + 0.25, 0.9, 0.15), bannerMats[n]);
     banner.position.y = 4.6;
     gate.add(banner);
-    const line = new THREE.Mesh(new THREE.BoxGeometry(hw * 2 - 1.4, 0.02, 0.4), lineMat);
-    line.position.y = 0.01;
-    gate.add(line);
+    gateLines[n]!.at.value.set(p.x, p.z, p.heading, hw - 0.7);
+    // White wouldn't show on snow: there the line is dyed in the gantry's colour.
+    gateLines[n]!.paint.value.setHex(stage.def.winter ? GATE_COLORS[n]! : LINE_COLOR);
     gate.position.set(p.x, y, p.z);
     gate.rotation.y = p.heading;
     gate.traverse((o) => (o.castShadow = true));
@@ -1885,6 +1885,25 @@ const rainRings = (p: THREE.Node<'vec2'>): THREE.Node<'vec2'> => {
   return out.div(far.add(0.02)).mul(wave).mul(smoothstep(1, 0.4, life)).mul(smoothstep(0, 0.1, life));
 };
 
+/** The start's and the finish's gantry. */
+const GATE_COLORS = [0x2e7d32, 0xc62828];
+/** How wide the start and finish lines are along the road (m). */
+const GATE_LINE = 0.4;
+/** The start and finish lines of the stage built last: `at` = x, z, heading and half length (m), negative where there is none. */
+const gateLines = GATE_COLORS.map(() => ({ at: uniform(new THREE.Vector4(0, 0, 0, -1)), paint: uniform(new THREE.Color()) }));
+
+/** `base` with the start and finish lines painted on it, so they follow the ground however it slopes; some of its grain shows through. */
+function paintGateLines(base: THREE.Node<'vec3'>): THREE.Node<'vec3'> {
+  return gateLines.reduce<THREE.Node<'vec3'>>((ground, { at, paint }) => {
+    const to = positionLocal.xz.sub(at.xy);
+    const along = abs(to.x.mul(sin(at.z)).add(to.y.mul(cos(at.z))));
+    const across = abs(to.x.mul(cos(at.z)).sub(to.y.mul(sin(at.z))));
+    const aa = along.fwidth().mul(0.7).max(0.01);
+    const line = smoothstep(aa.add(GATE_LINE / 2), aa.negate().add(GATE_LINE / 2), along).mul(step(across, at.w));
+    return mix(ground, paint, line.mul(0.85));
+  }, base);
+}
+
 /**
  * Vertex-coloured ground that gets wet in rain (`wetness`): darker, with a thin film that mirrors the sky at grazing
  * angles and pools with hard edges where the `wet` attribute plus a noise passes a threshold.
@@ -1922,7 +1941,7 @@ class WetMaterial extends THREE.MeshToonNodeMaterial {
   override setupDiffuseColor(builder: THREE.NodeBuilder): void {
     super.setupDiffuseColor(builder);
     const ground = this.ground();
-    if (ground) diffuseColor.rgb.assign(ground);
+    diffuseColor.rgb.assign(paintGateLines(ground ?? diffuseColor.rgb));
     // The whole road is soaked; only the standing water differs between the tracks and the rest.
     // Wet snow stays lighter than wet gravel; the slush gathers in the wheel tracks.
     diffuseColor.rgb.mulAssign(mix(1, mix(WET_DARK, SLUSH_DARK, slush), this.water().div(ROAD_WATER).min(1)));
