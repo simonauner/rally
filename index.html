@@ -215,6 +215,9 @@
       #menu h1 { margin: 0; font-size: var(--fs-xxl); font-weight: 900; font-style: italic; letter-spacing: 0.04em; color: var(--text); -webkit-text-stroke: var(--outline) #000; paint-order: stroke fill; text-shadow: 0 2px 4px #000a; }
       /* Its slanted corner starts over the buttons' own. */
       #menu .wordmark { display: block; width: min(100%, calc(var(--fs-xxl) * 6.6)); aspect-ratio: 568 / 138; margin: 0 0 2px -4px; filter: drop-shadow(0 2px 4px #000a); }
+      /* The way to the page (showMenu's path): in the panel's top padding, so the heading stands where it does on the other pages. */
+      #menu .path { display: none; }
+      @media (min-width: 1100px) and (min-height: 700px) { #menu .path { display: block; height: 16px; margin-top: -16px; font: 600 var(--fs-xs)/16px var(--display); letter-spacing: 0.12em; text-transform: uppercase; color: var(--text); -webkit-text-stroke: 3px #000; paint-order: stroke fill; } }
       /* A stage's rally (and which stage of how many) on a line of its own above its name. */
       #menu h1 small.rally { display: block; font-size: var(--fs-l); -webkit-text-stroke-width: var(--outline); }
       /* The stage browser's arrows on either side of the stage's name (career/menus.ts). */
@@ -986,6 +989,7 @@
          upper-case labels over large values; slanted yellow chips; yellow for what is yours. */
       #menu { --display: 'Barlow Condensed', system-ui, sans-serif; }
       #menu .chip { display: inline-block; padding: 1px 10px; font: 800 var(--fs-s)/1.4 var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--on-pick); background: var(--pick); transform: var(--skew); -webkit-text-stroke: 0; text-shadow: none; white-space: nowrap; }
+      #menu h1 > .chip { margin-left: 14px; font-size: var(--fs-m); vertical-align: middle; }
       #menu h1 small.rally .chip { margin-left: 14px; font-size: var(--fs-m); vertical-align: 3px; }
       #menu .body:has(> :is(.facts, .more, .placing, .result)):not(:has(> .stagemap)), #menu .body:has(> #party-lobby) { border-top: 3px solid var(--pick); }
       #menu .note-line { margin-top: 8px; font-size: var(--fs-s); color: var(--text); }

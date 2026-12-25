@@ -73,6 +73,8 @@ export type ShowMenu = <T>(opts: MenuOptions<T>) => Promise<T>;
 
 export interface MenuOptions<T> {
   title: string;
+  /** The pages above this one, from the top, small over the heading on a large screen. For pages at least two steps in; the garage's have `crumbs`. */
+  path?: string[];
   subtitle?: string;
   /** Free text below the heading (HTML), e.g. the controls list. */
   body?: string;
@@ -396,6 +398,7 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
   const body = opts.body ? `<div class="body">${opts.body}</div>` : '';
   const panels = `${opts.heading ? `<div class="heading">${opts.heading}</div>` : ''}
     <div class="panel">
+      ${opts.path ? `<div class="path">${opts.path.join(' / ')}</div>` : ''}
       ${backUp ? `<div class="title-row"><h1>${opts.title}</h1>${row(opts.items[last]!, last)}${opts.items.map((it, i) => (it.up && i !== last ? row(it, i) : '')).join('')}</div>` : `<h1>${opts.title}</h1>`}
       ${opts.subtitle ? `<div class="subtitle">${opts.subtitle}</div>` : ''}
       ${opts.tabs ? `<div class="page-tabs" role="tablist">${opts.tabs.map((x, i) => `<span role="tab" data-tab="${i}" aria-selected="${x.on}"><b>${x.label}</b></span>`).join('')}</div>` : ''}

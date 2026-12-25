@@ -823,7 +823,8 @@ async function company(c: Company) {
   const offer = sponsorOffers(career).includes(c);
   const left = finishesLeft(career, name);
   const choice = await showMenu<"sign" | "decline" | "end" | "back">({
-    title: `<small class="rally">${t("Sponsor", "Sponsor")}</small>${name}`,
+    title: name,
+    path: [t("Karriär", "Career"), t("Sponsorer", "Sponsors")],
     side: true,
     hero: true,
     heroImage: SPONSORS_IMAGE,
@@ -876,6 +877,7 @@ async function mainCompany(c: Company, showCar: ShowCar) {
   for (;;) {
     const choice = await showMenu<string>({
       title: name,
+      path: [t("Karriär", "Career"), t("Sponsorer", "Sponsors")],
       side: true,
       hero: true,
       carView: true,
@@ -1454,12 +1456,11 @@ async function browseLegs(def: ChampionshipDef) {
   const n = def.legs.length;
   let leg = 0;
   // Arrows as in the car picker; no <button> since showMenu turns every button in the menu into a menu item.
-  // The heading names the stage as on the other stage screens, with the arrows on either side of its name.
+  // The heading is the stage alone, with the arrows on either side of its name: the championship is in the path.
   const titleHtml = () => {
     const name = def.legs[leg]!;
-    const stage = stageByName(name);
     const arrowed = n > 1 ? `<span class="leg-nav">${stepArrow("data-leg", -1)}${tn(name)}${stepArrow("data-leg", 1)}</span>` : tn(name);
-    return stage ? stageTitle(stage, def, leg, arrowed) : arrowed;
+    return `${arrowed}<span class="chip">${t("Etapp", "Stage")} ${leg + 1}/${n}</span>`;
   };
   const bodyHtml = () => {
     const stage = stageByName(def.legs[leg]!);
@@ -1490,6 +1491,7 @@ async function browseLegs(def: ChampionshipDef) {
   menu.addEventListener("click", click);
   const left = showMenu({
     title: titleHtml(),
+    path: [t("Karriär", "Career"), t("Mästerskap", "Championships"), tn(def.name)],
     side: true,
     hero: true,
     // The choices (here only Back) at the right of the stage's panel, as on the other pages about a stage.
@@ -1551,6 +1553,7 @@ async function pickClass(def: ChampionshipDef, pick: Pick, showCar: ShowCar, pho
     const row = (value: Choice, label: string, detail?: string) => ({ label, detail, title: "", note: ready ? card : about(shown), value });
     const k: Choice = await showMenu<Choice>({
       title: tn(def.name),
+      path: [t("Karriär", "Career"), t("Mästerskap", "Championships")],
       side: true,
       hero: true,
       heroImage: CHAMPIONSHIP_IMAGES[def.id],
@@ -1614,7 +1617,7 @@ async function pickClass(def: ChampionshipDef, pick: Pick, showCar: ShowCar, pho
         const moved = classMove(loadCareer().career, car);
         if (moved && (moved.from === k || moved.to === k)) await inGarage(showCar, car, (room, show) => tellMoved(car, room, show));
       }
-      if (!owned(k)) await carFor(k, pick, showCar);
+      if (!owned(k)) await carFor(def, k, pick, showCar);
       if (!owned(k)) continue;
       fresh = tier === undefined ? "difficulty" : undefined;
       lastTier = tier = k;
@@ -1647,13 +1650,14 @@ async function inGarage(showCar: ShowCar, car: string, page: (room: Showroom, sh
 }
 
 /** A class without a car built for it: a suggestion for one built past it, or the dealer. */
-async function carFor(tier: Tier, pick: Pick, showCar: ShowCar) {
+async function carFor(def: ChampionshipDef, tier: Tier, pick: Pick, showCar: ShowCar) {
   // A car in a championship is locked, but then no other can be entered either.
   const down = tooHigh(loadCareer().career, tier);
   const choice = !down.length
     ? "dealer"
     : await showMenu<string>({
         title: tierLabel(tier),
+        path: [t("Karriär", "Career"), t("Mästerskap", "Championships"), tn(def.name)],
         side: true,
         hero: true,
         heroImage: classImage(tier),
