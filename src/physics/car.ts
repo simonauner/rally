@@ -13,6 +13,8 @@ export interface Input {
   brake: number;
   /** -1..1, left positive. */
   steer: number;
+  /** Last steering input came from a key, including while it unwinds. */
+  keySteer?: boolean;
   handbrake: number;
   /** Clutch down (manual) or neutral (automatic), e.g. revving on the start line; leaving it puts an automatic in drive. */
   neutral?: boolean;
@@ -469,12 +471,26 @@ export class Car {
     const caster = this.assists.caster * (1 - fwdGasCut) * (1 - closing);
     const driverAngle = input.steer * lock + (frontTravel * caster * slideShare - returnDamping) * (1 - Math.abs(input.steer));
     let target = driverAngle;
+    // A short tap can leave a rear-driven car rotating under power. Dampen only
+    // excess yaw, yielding to deliberate lock and handbrake turns.
+    const damping = p.steer.keyYawDamping;
+    let keyDamping = 0;
+    if (damping && input.keySteer && p.frontShare === 0 && this.forwardSpeed > 4 && input.handbrake <= 0.1) {
+      // Keep short taps precise. Ease off smoothly from 7° to 13° of body slip
+      // so the yaw damper and caster together don't snap a drift straight.
+      const t = Math.min(1, Math.max(0, (Math.abs(beta) * 180 / Math.PI - 7) / 6));
+      const slide = t * t * (3 - 2 * t);
+      keyDamping = (damping.grip + (damping.slide - damping.grip) * slide) * (1 - input.steer ** 2);
+    }
+    const yawDamping = Math.max(this.assists.steerAssist, keyDamping);
     if (this.assists.steerAssist > 0 && v > 4) {
       // Point the front wheels in the direction of travel while the driver steers: helps in a slide. With the hands
       // loose the caster already does.
       // Only the slide beyond normal cornering slip (~5° at the grip limit), or it steers out of every corner.
       const slide = Math.sign(beta) * Math.max(0, Math.abs(beta) - BETA_GRIP);
       target += clamp(slide, 0.3) * Math.abs(input.steer) * this.assists.steerAssist;
+    }
+    if (yawDamping > 0 && v > 4) {
       // Yaw damper: counter-steers when the car rotates faster than the driver steers (or grip allows), but fades out as
       // the tail swings past straight behind (±0.03 rad). Without that it kept counter-steering a slide that was already
       // over and threw the car into one the other way.
@@ -483,7 +499,7 @@ export class Car {
       const excess = yaw - wanted;
       const tailOut = -beta * Math.sign(yaw);
       const fade = Math.max(0, Math.min(1, (tailOut + 0.03) / 0.06));
-      if (excess * yaw > 0) target -= clamp(excess * 0.3, 0.35) * fade * this.assists.steerAssist;
+      if (excess * yaw > 0) target -= clamp(excess * 0.3, 0.35) * fade * yawDamping;
     }
     // Towards the direction of travel the caster pulls the wheels along, so they turn at the centring rate: back to
     // straight on a straight, and all the way into a countersteer in a slide.

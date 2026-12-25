@@ -689,6 +689,56 @@ const loggedSlide = (surface: 'gravel' | 'asphalt') => {
   check('a key tap keeps its heading', turned < -0.05 && kept > 0.9, `turned ${((-turned * 180) / Math.PI).toFixed(1)}°, kept ${(kept * 100).toFixed(0)} % (expected > 90)`);
 }
 
+// Full throttle at 80 km/h. A slightly longer key press should turn the car
+// a little further, without the tail carrying a short tap into a long slide.
+for (const model of CARS.filter((m) => m.make().frontShare === 0)) {
+  const turn = (frames: number, fixed = false) => {
+    const params = model.make();
+    const damping = params.steer.keyYawDamping!;
+    if (fixed) params.steer.keyYawDamping = { ...damping, slide: damping.grip };
+    const car = new Car(params, new FlatWorld('gravel'));
+    const yaw: number[] = [];
+    let peakSlip = 0;
+    let yawDrop = 0;
+    const speed = 80 / 3.6;
+    car.reset(0, 0, 0, speed);
+    Object.assign(car.assists, { steerAssist: 0, tc: false, spinLimit: keySpinLimit(0) });
+    let steer = 0;
+    // 60 Hz keyboard sampling, four physics steps per frame. Hold the entry
+    // speed during the half-second that loads the drivetrain.
+    for (let frame = -30; frame < 210; frame++) {
+      if (frame < 0) car.vel.z = speed;
+      steer = frame >= 0 && frame < frames
+        ? Math.min(1, steer + 5 / (1 + car.speed / 20) / 60)
+        : Math.max(0, steer - 7 / 60);
+      const throttle = Math.min(1, (frame + 31) * 4 / 60);
+      for (let i = 0; i < 4; i++) {
+        car.step(DT, { ...idle, throttle, steer, keySteer: true });
+        if (frame < frames) continue;
+        peakSlip = Math.max(peakSlip, Math.abs(Math.atan2(car.lateralSpeed, car.forwardSpeed)) * 180 / Math.PI);
+        // Largest fall in yaw rate over 100 ms after letting go.
+        const rate = car.angVel.y * 180 / Math.PI;
+        yaw.push(rate);
+        if (yaw.length > 24) yawDrop = Math.max(yawDrop, yaw.shift()! - rate);
+      }
+    }
+    return { course: Math.atan2(car.vel.x, car.vel.z) * 180 / Math.PI, peakSlip, yawDrop };
+  };
+  const turns = [9, 12, 15, 18].map((frames) => turn(frames).course);
+  check(
+    model.make().name + ' steering key taps give progressive turns',
+    turns[0]! > 2 && turns[3]! < 22 && turns.every((a, i) => !i || (a > turns[i - 1]! && a - turns[i - 1]! < 8)),
+    turns.map((a) => a.toFixed(1) + '°').join(', '),
+  );
+  const before = turn(36, true);
+  const after = turn(36);
+  check(
+    model.make().name + ' catches a sustained slide progressively',
+    after.yawDrop < before.yawDrop * 0.8 && after.peakSlip > 13 && Math.abs(after.peakSlip - before.peakSlip) < 2,
+    `yaw drop ${before.yawDrop.toFixed(1)} → ${after.yawDrop.toFixed(1)}°/s, peak slip ${before.peakSlip.toFixed(1)} → ${after.peakSlip.toFixed(1)}°`,
+  );
+}
+
 // 5a1g. A handbrake turn in the front-driven Ljung with keys: left and the handbrake at 83 km/h, then the keys let go on
 // full throttle. The car goes on in the direction it was turned to; with the full caster its pulling front wheels turned
 // it back until it kept less than 20°.

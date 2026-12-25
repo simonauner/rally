@@ -46,7 +46,14 @@ export interface CarParams {
     cooling: number;
     fadeTemp: number;
   };
-  steer: { maxAngle: number; speedRef: number; rate: number; centerRate: number };
+  steer: {
+    maxAngle: number;
+    speedRef: number;
+    rate: number;
+    centerRate: number;
+    /** 0..1 yaw damping as a steering key returns to centre. Tuned with full-throttle taps on gravel. */
+    keyYawDamping?: { grip: number; slide: number };
+  };
   /**
    * `cdA` is the drag area (drag coefficient × frontal area, m²): the original's published coefficient times its
    * frontal area. No maker gives the area, so it is 0.83 of the original's width × height where no test has measured
@@ -154,7 +161,7 @@ export function kvarn240(): CarParams {
       bumpStopK: 300000,
     },
     brake: { total: 4600, bias: 0.65, handbrake: 3500, capacity: 1, cooling: 1, fadeTemp: 400 },
-    steer: { maxAngle: 0.52, speedRef: 26, rate: 1.8, centerRate: 3.2 },
+    steer: { maxAngle: 0.52, speedRef: 26, rate: 1.8, centerRate: 3.2, keyYawDamping: { grip: 0.4, slide: 0.11 } },
     // shortcut: no figure is published for the original, which is quoted at 0.40-0.47 × some 2.05 m²; this is the
     // middle. Set it when a measured figure turns up.
     aero: { cdA: 0.88, rho: 1.2 },
@@ -193,6 +200,7 @@ export function kvarn240Turbo(): CarParams {
     ...p,
     susp: { ...p.susp, bump: 2550, rebound: 4000, arbFront: 12500, arbRear: 9000 },
     name: 'Kvarn 240 Turbo',
+    steer: { ...p.steer, keyYawDamping: { grip: 0.6, slide: 0.16 } },
     mass: 1310,
     inertia: boxInertia(1310, 4.82, 1.71, 1.43, 0.8),
     engine: {
@@ -391,7 +399,7 @@ export function nami16(): CarParams {
       bumpStopK: 250000,
     },
     brake: { total: 3800, bias: 0.66, handbrake: 2800, capacity: 1, cooling: 1.1, fadeTemp: 420 },
-    steer: { maxAngle: 0.57, speedRef: 26, rate: 2.2, centerRate: 3.6 },
+    steer: { maxAngle: 0.57, speedRef: 26, rate: 2.2, centerRate: 3.6, keyYawDamping: { grip: 0.35, slide: 0.09 } },
     aero: { cdA: 0.62, rho: 1.2 }, // the original's 0.38 × 1.64 m², with the soft top up: none is published with the hardtop
     diff: { lock: 0.1, preload: 20 },
     frontShare: 0,
@@ -545,7 +553,7 @@ function bayern3(): CarParams {
       bumpStopK: 300000,
     },
     brake: { total: 5200, bias: 0.62, handbrake: 3600, capacity: 1, cooling: 1, fadeTemp: 400 },
-    steer: { maxAngle: 0.55, speedRef: 26, rate: 2.1, centerRate: 3.5 },
+    steer: { maxAngle: 0.55, speedRef: 26, rate: 2.1, centerRate: 3.5, keyYawDamping: { grip: 0.95, slide: 0.21 } },
     // The original's 0.33 × 1.89 m².
     aero: { cdA: 0.62, rho: 1.2, rearClA: 0.15 }, // a low wing on the boot lid
     // A 25 % limited-slip diff, as the original's.

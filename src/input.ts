@@ -13,7 +13,7 @@ export class Controls {
   private brake = 0;
   private steer = 0;
   /** What the steering last came from; a centred input keeps the source it had. */
-  steerSource: 'keys' | 'pad' | 'touch' = 'keys';
+  steerSource: 'keys' | 'pad' | 'touch' | null = null;
   /** What the throttle last came from, the same way. */
   throttleSource: 'keys' | 'pad' | 'touch' = 'keys';
   /** The gamepad's driving controls in use, which don't come as keys. */
@@ -114,6 +114,6 @@ export class Controls {
     const steerRate = !out ? 7 : this.steerSource === 'keys' ? 5 / (1 + speed / 20) : 5;
     this.steer += Math.max(-steerRate * dt, Math.min(steerRate * dt, steerT - this.steer));
 
-    return { throttle: this.throttle, brake: this.brake, steer: this.steer, handbrake };
+    return { throttle: this.throttle, brake: this.brake, steer: this.steer, keySteer: this.steerSource === 'keys', handbrake };
   }
 }
