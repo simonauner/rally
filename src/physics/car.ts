@@ -3,7 +3,7 @@ import { collide, type DamageEvent } from './collision';
 import { Drivetrain, splitDiff } from './drivetrain';
 import type { CarParams, LightBarMode } from './params';
 import { TYRE_GRIP, TYRE_SURFACES, type SurfaceId } from './surfaces';
-import { slideThrottleFloor } from './fwdKeys';
+import { cornerLift, slideThrottleFloor } from './fwdKeys';
 import { gripOf } from './weather';
 import { tyreForce, type TyreOut } from './tires';
 import type { World } from './world';
@@ -223,6 +223,7 @@ export class Car {
   tcFactor = 1;
   assistedThrottle = 0;
   private holdSecondTime = 0;
+  private keyLift = 0;
   absActive = false;
   /** Brake disc temperature (°C), shared by all four; hard braking heats them, speed cools them. */
   brakeTemp = BRAKE_AMBIENT;
@@ -282,6 +283,7 @@ export class Car {
     this.steerAngle = 0;
     this.tcFactor = 1;
     this.holdSecondTime = 0;
+    this.keyLift = 0;
     this.drivetrain.reset();
     // Pick a gear that suits the speed, so a teleport at speed doesn't start in first.
     const gb = p.gearbox;
@@ -626,6 +628,9 @@ export class Car {
     else if (handbraking) this.holdSecondTime = 2.4;
     else this.holdSecondTime = Math.max(brakePedal > 0.1 ? 0.45 : 0, this.holdSecondTime - dt);
 
+    const cornerKeys = frontKeys && input.keySteer && !handbraking && !input.neutral && this.holdSecondTime === 0;
+    if (!cornerKeys) this.keyLift = 0;
+
     // Traction control: limit the throttle when the driven wheels' combined slip (longitudinal + lateral) reaches peak grip,
     // otherwise wheelspin eats up the lateral grip and the rear steps out. The cut comes at once and lets go over a tenth of
     // a second, as the ABS's does: let go at once, a strong rear-driven car's full torque spins the wheels within one step
@@ -654,12 +659,19 @@ export class Car {
         // In a hairpin a front-driven car's inner wheel slips past the limit while the outer one, which carries the weight,
         // barely does. Going by the inner wheel left a tenth of the throttle, so there the wheel that spins least decides.
         const spin = !spins.length ? 0 : p.frontShare === 1 ? Math.min(...spins) : Math.max(...spins);
+        if (cornerKeys) {
+          // Smooth the response to tyre slip. Keep the driver's pedal for the automatic.
+          const lift = spins.length === 2 ? cornerLift(input.steer, v, beta, spin) * (p.keyCornerLift ?? 0) : 0;
+          this.keyLift += (lift - this.keyLift) * Math.min(1, dt / 0.05);
+        }
+        let factor = 1 - this.keyLift;
         if (spin > this.assists.spinLimit) {
           const floor = frontKeys && !handbraking && !input.neutral
             ? slideThrottleFloor(beta, p.tyre, this.world.weather, wheels[0]!.surface, wheels[1]!.surface)
             : 0;
-          gas *= Math.max(0.1, floor, 1 - (spin - this.assists.spinLimit));
+          factor = Math.min(factor, Math.max(0.1, floor, 1 - (spin - this.assists.spinLimit)));
         }
+        gas *= factor;
       }
     }
     this.tcActive = this.tcFactor < 1;

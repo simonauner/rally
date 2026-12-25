@@ -13,3 +13,14 @@ export function slideThrottleFloor(beta: number, tyre: TyreType, weather: Weathe
   }
   return 0;
 }
+
+const unit = (x: number) => Math.min(1, Math.max(0, x));
+
+/** Save some front grip for turning when both wheels are spinning. Leave small
+ * corrections, slow hairpins and the pull out of an established slide alone. */
+export function cornerLift(steer: number, speed: number, beta: number, spin: number) {
+  const turn = unit((Math.abs(steer) - 0.2) / 0.5);
+  const rolling = unit((speed - 12) / 4);
+  const grip = unit((0.18 - Math.abs(beta)) / 0.1);
+  return turn * rolling * grip * unit((spin - 0.55) / 0.55);
+}

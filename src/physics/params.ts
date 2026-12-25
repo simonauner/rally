@@ -72,6 +72,8 @@ export interface CarParams {
   rearDiff?: DiffParams;
   /** Fraction of the drive torque sent to the front axle (0 = rear-wheel drive). */
   frontShare: number;
+  /** Most throttle to ease off when steering a front-driven car on keys, as a fraction. */
+  keyCornerLift?: number;
   /** Centre diff for four-wheel drive; without it the torque is split fixed by frontShare. */
   centerDiff?: DiffParams;
   engine: EngineParams;
@@ -259,6 +261,7 @@ export function ljung1600(): CarParams {
     aero: { cdA: 0.65, rho: 1.2 }, // the original's 0.34 × 1.89 m²
     diff: { lock: 0.1, preload: 20 },
     frontShare: 1,
+    keyCornerLift: 0.06,
     engine: {
       idleRpm: 900,
       limiterRpm: 6600,
@@ -331,6 +334,7 @@ export function corbeauGt(): CarParams {
     aero: { cdA: 0.6, rho: 1.2 }, // the original's 0.34 × 1.78 m²
     diff: { lock: 0.1, preload: 20 },
     frontShare: 1,
+    keyCornerLift: 0.16,
     engine: {
       idleRpm: 900,
       limiterRpm: 6900,
@@ -479,6 +483,7 @@ export function kaze18r(): CarParams {
     // A helical diff: locks with the torque, so it pulls harder on the wild cam.
     diff: { lock: 0.4, preload: 30 },
     frontShare: 1,
+    keyCornerLift: 0.22,
     engine: {
       idleRpm: 900,
       limiterRpm: 8600,

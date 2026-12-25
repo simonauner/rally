@@ -66,6 +66,8 @@ export class Drivetrain {
   rpm = 1000;
   autoShift = true;
   shiftTimer = 0;
+  /** Time for wheel speed to settle after an automatic upshift under power. */
+  private upshiftGrace = 0;
   /** Throttle after assists, for the HUD. */
   limiterCut = false;
   /** Torque at the drive shaft (Nm), for HUD/debugging. */
@@ -96,6 +98,7 @@ export class Drivetrain {
     this.gear = 1;
     this.rpm = this.engine.idleRpm;
     this.shiftTimer = 0;
+    this.upshiftGrace = 0;
     this.boost = 0;
     this.kickdownArmed = false;
   }
@@ -114,12 +117,14 @@ export class Drivetrain {
     if (this.gear < this.gearbox.ratios.length && this.shiftTimer <= 0) {
       this.gear = this.gear <= 0 ? 1 : this.gear + 1;
       this.shiftTimer = this.gearbox.shiftTime;
+      this.upshiftGrace = this.autoShift ? this.shiftTimer + 0.4 : 0;
       this.kickdownArmed = false;
     }
   }
 
   shiftDown() {
     if (this.gear > 1 && this.shiftTimer <= 0) {
+      this.upshiftGrace = 0;
       this.gear -= 1;
       this.shiftTimer = this.gearbox.shiftTime * 0.6;
     }
@@ -145,8 +150,14 @@ export class Drivetrain {
 
     if (this.shiftTimer > 0) this.shiftTimer -= dt;
     if (pedal < 0.5) this.kickdownArmed = true;
+    if (this.upshiftGrace > 0) {
+      this.upshiftGrace = this.autoShift && pedal > 0.8 && !declutch ? this.upshiftGrace - dt : 0;
+    }
 
     if (this.autoShift && !holdSecond && !declutch && !airborne && this.gear >= 1 && this.shiftTimer <= 0) {
+      // Wheelspin can disappear as the clutch opens in a turn. Allow a small
+      // dip below the usual threshold, but still downshift if the engine bogs.
+      const downshiftAt = this.downshiftRpm(this.gear) - (this.upshiftGrace > 0 ? 250 : 0);
       // Upshift only if the car's speed is enough for the next gear; rpm from wheelspin would otherwise trigger an
       // upshift that the downshift below takes straight back, and the gearbox hunts 1-2 when launching on snow.
       if (
@@ -158,7 +169,7 @@ export class Drivetrain {
         this.shiftUp();
       // Downshift even when the clutch slips and holds the revs up while the wheels have nearly stopped,
       // e.g. after wheelspin on a steep snowy hill; otherwise the car gets stuck in a high gear.
-      else if (Math.min(this.rpm, shaftRpmIn) < this.downshiftRpm(this.gear) && this.gear > 1) this.shiftDown();
+      else if (Math.min(this.rpm, shaftRpmIn) < downshiftAt && this.gear > 1) this.shiftDown();
       // Kickdown: when the driver floors the throttle the gearbox shifts down if the rpm in the gear below lands well
       // under the upshift rpm, so it doesn't immediately shift up again.
       else if (

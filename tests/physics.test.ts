@@ -1,5 +1,5 @@
 import { Matrix4, Quaternion, Vector3 } from 'three';
-import { slideThrottleFloor } from '../src/physics/fwdKeys';
+import { cornerLift, slideThrottleFloor } from '../src/physics/fwdKeys';
 import { Car, GLASS_BROKEN, keySpinLimit, LAMP_BROKEN } from '../src/physics/car';
 import { arashiTurbo, CARS, corbeauGt, kvarn240, kvarn240Turbo, henryGrpA, ljung1600, kaze18r, henryTurbo4x4, nami16, type CarParams } from '../src/physics/params';
 import { Drivetrain, splitDiff } from '../src/physics/drivetrain';
@@ -1964,6 +1964,59 @@ for (const model of CARS) {
   d.shiftTimer = 0;
   d.update(DT, 1, omega, 1);
   check('kickdown', held === 4 && kicked === 3 && d.gear === 4, `part throttle ${held}, floored ${kicked}, without lift ${d.gear}`);
+}
+
+// When the front tyres regain grip, the Kaze can fall just under the
+// downshift threshold as third engages. A real loss of speed must still shift.
+{
+  const p = kaze18r();
+  const afterShift = (dip: number, pedal: number, seconds: number) => {
+    const d = new Drivetrain(p.engine, p.gearbox);
+    d.gear = 2;
+    d.shiftUp();
+    const omega = (d.downshiftRpm(3) - dip) * Math.PI / (30 * d.totalRatio(3));
+    for (let t = 0; t < p.gearbox.shiftTime + seconds; t += DT) d.update(DT, pedal, omega, pedal);
+    return d.gear;
+  };
+  check('automatic tolerates only a brief, shallow dip under power',
+    afterShift(150, 1, 0.1) === 3 && afterShift(150, 1, 0.5) === 2 &&
+    afterShift(400, 1, 0.1) === 2 && afterShift(150, 0, 0.1) === 2,
+    'downshift on sustained low revs, a deep dip or a lift');
+}
+
+// Full throttle from rest, then half a second on a steering key. Compare with
+// the same steering trace from a stick while keeping the throttle key down.
+{
+  const corner = (p: CarParams, speed: number, keySteer: boolean) => {
+    const car = new Car(p, new FlatWorld('gravel'));
+    Object.assign(car.assists, { steerAssist: 0, tc: false, spinLimit: keySpinLimit(p.frontShare) });
+    let steer = 0;
+    let down = 0;
+    let frame = -1;
+    for (let i = 0; i < 1800 && frame < 210; i++) {
+      if (frame < 0 && car.speed >= speed / 3.6) frame = 0;
+      steer = frame >= 0 && frame < 30 ? Math.min(1, steer + 5 / (1 + car.speed / 20) / 60) : Math.max(0, steer - 7 / 60);
+      for (let j = 0; j < 4; j++) {
+        const gear = car.drivetrain.gear;
+        car.step(DT, { ...idle, throttle: Math.min(1, (i + 1) / 15), steer, keySteer });
+        if (car.drivetrain.gear < gear) down++;
+      }
+      if (frame >= 0) frame++;
+    }
+    return { course: Math.atan2(car.vel.x, car.vel.z) * 180 / Math.PI, speed: car.speed * 3.6, down };
+  };
+  for (const make of [ljung1600, corbeauGt, kaze18r]) {
+    const a = corner(make(), 60, false);
+    const b = corner(make(), 60, true);
+    check(make().name + ' saves front grip with keys', b.course > a.course && b.speed > a.speed - 1,
+      `${a.course.toFixed(2)}° → ${b.course.toFixed(2)}°, ${b.speed.toFixed(1)} km/h`);
+  }
+  for (const [make, speeds] of [[corbeauGt, [40, 42]], [kaze18r, [50, 52, 79, 80, 81]]] as const) {
+    check(make().name + ' no shift hunting in corners', speeds.every((s) => !corner(make(), s, true).down), speeds.join(', ') + ' km/h');
+  }
+  check('no corner lift in a hairpin, slide, small correction or without spin',
+    !cornerLift(1, 10, 0, 2) && !cornerLift(1, 20, 0.3, 2) && !cornerLift(0.1, 20, 0, 2) && !cornerLift(1, 20, 0, 0),
+    'keep drive available');
 }
 
 // 16a2. Launch on snow with the wrong tyres: wheelspin must not make the gearbox hunt between first and second.
