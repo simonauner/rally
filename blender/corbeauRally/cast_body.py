@@ -23,7 +23,8 @@ shorter than the original, as the source has it. The ground is at y = -0.44.
 Beside <source.blend> lie the three models of details, as they came: <source>-wheel.blend, <source>-wing.blend and
 <source>-bumper.blend. The finished lamps, bumpers, front wings, rear quarters, sills, doors,
 mirrors, bonnet, tailgate, rear wing, windscreen, roof and aerial live in parts/.
-delivered() in blender/cast_part.py loads them over the base parts below.
+delivered() in blender/cast_part.py loads them over the base parts below. panels.py then shapes the
+shoulders, door mouldings, handles, mirrors, quarter joints, bumpers, hatch and rear wing.
 """
 
 import os
@@ -42,6 +43,7 @@ from cast import (Source, box, built, chained, collection, crossing, joined, lai
 from patch import frame, inside, load  # noqa: E402,F401
 import cast_lamp  # noqa: E402,F401
 from cast_part import delivered  # noqa: E402
+from corbeauRally.panels import refine  # noqa: E402
 
 args = sys.argv[sys.argv.index('--') + 1:]
 GAME = '--game' in args
@@ -1275,10 +1277,28 @@ for colour, radius, sides, start, end in RODS:
 # The loose part 'exhaust', whose rearmost point the game takes as the outlet: the rear silencer behind the left
 # rear wheel and the tail pipe, which the source has 8 cm across with its end at (0.445, -0.186, -2.065), on the
 # car's left only, in the rear bumper's black lower part, with a black bore.
-EXHAUST = (0.445, -0.186)
 put('exhaust', 'dark', *box((0.30, 0.60), (1.74, 1.96), (-0.255, -0.13), top=True))
-for colour, radius, sides, start, end in (('chrome', 0.04, 12, -1.94, -2.065), ('black', 0.032, 12, -2.04, -2.067)):
-    put('exhaust', colour, *rod(blender((*EXHAUST, start))[0], blender((*EXHAUST, end))[0], radius, sides))
+
+
+def exhaust_tip():
+    # Turn the lip back into the bore. The silencer closes the back of the pipe.
+    sides = 24
+    angle = np.arange(sides)*2*np.pi/sides
+    rings, faces = [], {'chrome': [], 'dark': [], 'black': []}
+    for depth, radius, colour in [(1.952, .039, None), (2.059, .039, 'chrome'),
+                                  (2.065, .037, 'chrome'), (2.065, .034, 'chrome'),
+                                  (2.061, .032, 'dark'), (1.961, .032, 'black')]:
+        start = len(rings)*sides
+        rings.append(np.column_stack([.445+radius*np.cos(angle), np.full(sides, depth), -.186+radius*np.sin(angle)]))
+        if colour:
+            for j in range(sides):
+                a, b = start+j, start+(j+1) % sides
+                faces[colour].append((a-sides, a, b, b-sides))
+    faces['black'].append(tuple(reversed(range(start, start+sides))))
+    put('exhaust', None, np.vstack(rings), faces)
+
+
+exhaust_tip()
 
 for name, (kept, by_colour, edges) in parts.items():
     part = built(name, np.vstack([p for p, _ in kept]),
@@ -1309,6 +1329,7 @@ for x, y, z in ((-WHEEL[0], *WHEEL[1:]), REAR, (-REAR[0], *REAR[1:])):
         copy.location, copy.scale = Vector(blender((x, y, z))[0]), (1 if x > 0 else -1, -1 if part is caliper and z < 0 else 1, 1)
         collection('Show').objects.link(copy)
 delivered(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'parts'))
+refine()
 shown = reference(source)
 finish('wheel')
 parked_wipers(((-347, 500), (-338, 518), (-629, 517)), ((322, 501), (240, 520), (-303, 528)))
