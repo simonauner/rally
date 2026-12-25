@@ -28,6 +28,8 @@ async function photograph(renderer: THREE.WebGPURenderer, model: CarModel): Prom
     try {
       mesh.addTo(scene);
       mesh.update();
+      // Again: the first update leaves the dark holes behind the lamps showing, for a first frame that compiles them.
+      mesh.update();
       mesh.group.traverse((object) => {
         if (object instanceof THREE.Light) object.visible = false;
       });
@@ -65,11 +67,15 @@ async function photograph(renderer: THREE.WebGPURenderer, model: CarModel): Prom
 
 interface Photo { key: string; blob: Blob }
 
-// One replaceable photo per model. Missing or disabled storage only costs a redraw.
+// One replaceable photo per model. Raise the version when the photos themselves change: the old ones are then dropped.
+// Missing or disabled storage only costs a redraw.
 function openCache(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open('rally-garage-photos', 1);
-    request.onupgradeneeded = () => request.result.createObjectStore('photos');
+    const request = indexedDB.open('rally-garage-photos', 2);
+    request.onupgradeneeded = ({ oldVersion }) => {
+      if (oldVersion) request.result.deleteObjectStore('photos');
+      request.result.createObjectStore('photos');
+    };
     request.onerror = () => reject(request.error);
     request.onsuccess = () => {
       request.result.onversionchange = () => {
