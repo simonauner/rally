@@ -1146,7 +1146,7 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
 
   let pick: 'pick' | 'compare' | 'back' | 'specs';
   let focus: typeof pick = 'pick';
-  /** Which way the Jämför row goes: on with Enter, either way with its arrows. */
+  /** Which way the Jämför row goes: on with Enter, either way with ← → and its arrows. */
   let compareStep: 1 | -1 = 1;
   for (;;) {
     const page: Promise<typeof pick> = showMenu<typeof pick>({
@@ -1157,7 +1157,7 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
       hero: true,
       stepper: cars.length > 1 ? { label: t('byter bil', 'changes car'), step } : undefined,
       body: bodyHtml(cars[current]!),
-      // Stacked: ← → are for browsing the cars. Köp, the last of them, is where it opens.
+      // Stacked: ← → are for browsing the cars, and for the Jämför row's value while it is highlighted. Köp, the last of them, is where it opens.
       items: [
         ...(others().length ? [{ ...compareRow(), step: (d: 1 | -1) => (compareStep = d), value: 'compare' as const }] : []),
         { label: specifications, value: 'specs' },

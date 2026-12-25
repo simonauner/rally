@@ -59,7 +59,7 @@ interface MenuItem<T> {
   /**
    * A row that steps through values (a setting): ← and →, or a click on an element with `data-step` (-1 or 1) in its
    * detail (stepValue, onOff), call this with the direction and then choose the row as usual. On a page with a `stepper`
-   * ← and → are the page's, and only the click steps.
+   * ← and → are the row's only while it is highlighted and shows its ‹ and ›.
    */
   step?: (d: -1 | 1) => void;
 }
@@ -116,7 +116,7 @@ export interface MenuOptions<T> {
   over?: 'paused' | 'running';
   /** A hero menu's picture for a page whose choices have none, e.g. the achievements with only Tillbaka. */
   heroImage?: string;
-  /** What ← → do on a hero page instead of browsing its tabs (then ↑ ↓ browse), e.g. change the stage shown. */
+  /** What ← → do on a hero page instead of browsing its tabs (then ↑ ↓ browse), e.g. change the stage shown; on a row showing ‹ and › they change its value instead (MenuItem.step). */
   stepper?: { label: string; step: (d: 1 | -1) => void };
   /** Pages side by side under the heading, one of them this one: ← and →, or a click, give the value of another. For pages whose choices stand in a column (`carView`). */
   tabs?: { label: string; value: T; on: boolean }[];
@@ -459,6 +459,8 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
   // The keys that work here, under the choices, by how the page lies; Esc only where it goes back.
   // After the caller's own turn, which may fill the body (the controls list).
   const inward = !!opts.crumbs?.length;
+  /** On a page with a `stepper`: ← and → change the highlighted row's value, as it shows ‹ and › (a row's can come and go). */
+  const rowSteps = () => !!opts.items[sel]?.step && !!buttons[sel]?.querySelector('[data-step]');
   const drawHint = () => {
     const hint = el.querySelector('.keyhint');
     if (!hint) return;
@@ -469,7 +471,7 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
     hint.innerHTML = [
       browse && `${caps(browse)} ${t('bläddra', 'browse')}`,
       !browse && scroller() && `${caps(['ArrowUp', 'ArrowDown'])} ${t('rulla', 'scroll')}`,
-      opts.stepper && `${caps(['ArrowLeft', 'ArrowRight'])} ${opts.stepper.label}`,
+      opts.stepper && `${caps(['ArrowLeft', 'ArrowRight'])} ${rowSteps() ? t('ändra', 'change') : opts.stepper.label}`,
       opts.tabs && `${caps(['ArrowLeft', 'ArrowRight'])} ${t('byt flik', 'change tab')}`,
       !onlyBack && `${caps(inward ? ['ArrowRight', 'Enter'] : ['Enter'])} ${t('välj', 'select')}`,
       !opts.stepper && opts.items.some((it) => it.step) && `${caps(['ArrowLeft', 'ArrowRight'])} ${t('ändra', 'change')}`,
@@ -568,7 +570,7 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
       if (hadStops !== ownStops().length > 0) drawHint();
     }
     opts.onSelect?.(opts.items[sel]!.value);
-    if (opts.compare) drawHint();
+    if (opts.compare || opts.stepper) drawHint();
   };
   const first = Math.max(0, opts.items.findIndex((it) => it.value === opts.initial));
   if (opts.scroll && itemsEl) itemsEl.scrollTop = opts.scroll.top;
@@ -791,11 +793,14 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
         if (!toStop(e.shiftKey ? -1 : 1)) step(e.shiftKey ? -1 : 1);
       }
       else if (sidewaysKey && toCard(e.code === 'ArrowLeft' || e.code === 'KeyA' ? -1 : 1, true)) return;
-      else if (!opts.stepper && opts.items[sel]!.step && sidewaysKey) {
+      else if (sidewaysKey && (opts.stepper ? rowSteps() : opts.items[sel]!.step)) {
         opts.items[sel]!.step!(e.code === 'ArrowLeft' || e.code === 'KeyA' ? -1 : 1);
         done(opts.items[sel]!.value, opts.items[sel]);
       }
-      else if (opts.stepper && sidewaysKey) opts.stepper.step(e.code === 'ArrowLeft' || e.code === 'KeyA' ? -1 : 1);
+      else if (opts.stepper && sidewaysKey) {
+        opts.stepper.step(e.code === 'ArrowLeft' || e.code === 'KeyA' ? -1 : 1);
+        drawHint();
+      }
       else if (leftChoice() >= 0 && !sideways() && (e.code === 'ArrowLeft' || e.code === 'KeyA')) select(leftChoice());
       else if (opts.items[sel]!.left && (e.code === 'ArrowRight' || e.code === 'KeyD')) select(beforeLeft);
       else if (inward && (e.code === 'ArrowLeft' || e.code === 'KeyA')) done(opts.cancel!);
