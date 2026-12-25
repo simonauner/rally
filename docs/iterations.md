@@ -242,6 +242,14 @@ The trees shade the ground mist. At night the road posts and trees interrupt the
 This 1280 × 720 WebGPU capture uses the chase camera at
 `fog.html?at=1500&camera=chase&light=dawn&weather=clear&wind=0&depth=3&ground=1.5`.
 
+## 32. Spray and dust that follow the tyre and the air, 25 Dec
+
+![Dust drawn together behind the Sora](iterations/32-spray-and-wake.jpg)
+
+The dust from the rear wheels is drawn in behind the car into one rolling cloud, where it used to lie in two stripes. Water in a ford goes
+out to the sides, and mud flies in arcs off the tread. This 1280 × 720 WebGPU capture is a frame of the far chase camera on the test track,
+as the autopilot drives `?testbana&autopilot&car=Sora`; a parked car throws no dust.
+
 ## How the pictures were taken
 
 Pictures 1–25 each show a checkout of the commit named above, run on the dev server and photographed in headless Chrome with
