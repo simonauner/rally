@@ -9,6 +9,7 @@ export const hoshi4wd: BodyShape = {
   halfX: 0.89,
   bottom: -0.27,
   nose: 1.991,
+  bonnetLipY: 0.04,
   tail: -2.362,
   belt: 0.42,
   roof: 0.82,

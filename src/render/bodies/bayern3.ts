@@ -9,6 +9,7 @@ export const bayern3: BodyShape = {
   halfX: 0.875,
   bottom: -0.32,
   nose: 2.04,
+  bonnetLipY: 0.24,
   tail: -2.401,
   belt: 0.4,
   roof: 0.925,

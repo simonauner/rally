@@ -9,6 +9,7 @@ export const kvarn240: BodyShape = {
   halfX: 0.854,
   bottom: -0.292,
   nose: 2.07,
+  bonnetLipY: 0.27,
   tail: -2.75,
   belt: 0.41,
   roof: 0.876,

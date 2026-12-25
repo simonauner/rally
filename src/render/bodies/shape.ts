@@ -12,6 +12,8 @@ export interface BodyShape {
   /** Front and rear edge of the bodywork. */
   nose: number;
   tail: number;
+  /** Height of the leading edge of the bonnet above the origin, for rain on the nose. */
+  bonnetLipY?: number;
   /** The belt line, straight from hood to boot lid. */
   belt: number;
   roof: number;
