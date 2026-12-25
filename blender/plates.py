@@ -100,5 +100,9 @@ def fit_plates(car, objects):
                 bm.faces.new((back[i-1], back[i], front[i], front[i-1])).material_index = black
             back = front
         bm.faces.new(front).material_index = white
+        if car == 'brenner5t':
+            # At the Brenner's local origins adjacent corner samples round
+            # onto one line in mm. Fan both caps from their centres.
+            bmesh.ops.poke(bm, faces=[f for f in bm.faces if len(f.verts) > 4])
         bm.to_mesh(mesh)
         bm.free()

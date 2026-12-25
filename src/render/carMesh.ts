@@ -20,6 +20,7 @@ import { ljung1600 } from './bodies/ljung1600';
 import { corbeauGt } from './bodies/corbeauGt';
 import { nami16 } from './bodies/nami16';
 import { kaze18r } from './bodies/kaze18r';
+import { brennerHeadlamp, brennerTail } from './brennerOptics';
 import { bayernHeadlamp } from './bayernOptics';
 import { hatchBumperLens, rearOptics } from './rearOptics';
 import { kazeFogLens, kazeHeadlamp, kazeIndicator, kazeDrivingLens, kazeLens } from './kazeLens';
@@ -809,19 +810,6 @@ function soraRearLens(data: ModelData, base: THREE.Node<'color'>, point: THREE.N
   return select(red, ruby, select(clear, glass, base)) as THREE.Node<'color'>;
 }
 
-// Horizontal prisms moulded into the smoked cover, aligned with the rear panel.
-function brennerLens(data: ModelData, base: THREE.Node<'color'>, point: THREE.Node<'vec3'>) {
-  const phase = point.y.sub(0.152).div(0.014);
-  const ribs = sin(phase.mul(2 * Math.PI)).mul(smoothstep(0.16, 0.5, fwidth(phase)).oneMinus());
-  const mat = attribute('mat', 'float');
-  const red = abs(mat.sub(data.materials.indexOf('tail'))).lessThan(0.5);
-  const x = abs(point.x).sub(0.70).div(0.042);
-  const y = point.y.sub(0.20).div(0.049);
-  const cup = smoothstep(0.12, 1, length(vec2(x, y))).oneMinus();
-  const tint = select(red, cup.mul(0.57).add(0.29), 0.90);
-  return base.mul(tint).mul(ribs.mul(0.26).add(1)) as unknown as THREE.Node<'color'>;
-}
-
 /** Coupe lens with paired reflector bars and a recessed clear reversing window. */
 function turboRearLens(data: ModelData, base: THREE.Node<'color'>, point: THREE.Node<'vec3'>) {
   const mat = attribute('mat', 'float');
@@ -1259,7 +1247,8 @@ function modelMaterial(data: ModelData, paint: THREE.Color, dirt: Dirt, tail: TH
  * is only on a car with that career part among `fitted`, where it takes the plain part's place too (worn()). The rim is a
  * model of its own, `rimData`, seated with its lip where the car's own rim has it, or `rimOut` m further out.
  */
-function buildModel(data: ModelData, rimData: ModelData, rimOut: number, body: CarModel['body'], b: BodyShape, wheelZ: Range, paint: THREE.Color, lampGlow: LampGlow, tailGlow: FloatUniform, brakeGlow: LampGlow, stopGlow: FloatUniform, reverseGlow: LampGlow, decals: THREE.Texture, carbon: { parts: ModelData['parts']; decals: THREE.Texture } | undefined, pod: boolean, wing: boolean, fitted: readonly string[], dirt: Dirt, cracks: GlassCracks, rims?: THREE.Color, decor: Decor = {}, glass: GlassDecals | null = null, extras: ReturnType<typeof extraParts> = [], mounts: Mounts = {}) {
+function buildModel(data: ModelData, rimData: ModelData, rimOut: number, model: CarModel, b: BodyShape, wheelZ: Range, paint: THREE.Color, lampGlow: LampGlow, tailGlow: FloatUniform, brakeGlow: LampGlow, stopGlow: FloatUniform, reverseGlow: LampGlow, decals: THREE.Texture, carbon: { parts: ModelData['parts']; decals: THREE.Texture } | undefined, pod: boolean, wing: boolean, fitted: readonly string[], dirt: Dirt, cracks: GlassCracks, rims?: THREE.Color, decor: Decor = {}, glass: GlassDecals | null = null, extras: ReturnType<typeof extraParts> = [], mounts: Mounts = {}) {
+  const { body } = model;
   // Decals on the paint: the sides below the belt line, the hood, the boot lid and the roof.
   const p = attribute('rest', 'vec3');
   const side = abs(p.x).greaterThan(0.7).and(p.y.lessThan(b.belt));
@@ -1267,11 +1256,39 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, body: C
   const roof = p.y.greaterThan(b.roof - 0.08);
   const decorated = (base: THREE.Node<'color'>, tex: THREE.Texture, key: THREE.Color) => roofDecals(bodyDecals(base, p, side, b, tex, key), p.x, p.z, roof, b, tex, key);
   const coat = decor.finish === 'metallic' ? metallic(paint) : color(paint);
-  const lacquered = decorated(coat, decals, paint);
+  let lacquered: THREE.Node<'color'> = decorated(coat, decals, paint);
+  const wrap = model.livery?.().rearWrap;
+  if (b === brenner5t && wrap !== undefined) {
+    // quattro-side and quattro-side-2. The two diagonal cuts meet inside
+    // the quarter glass. The lower edge runs through the fuel cap centre.
+    const rear = p.z.negate();
+    const cut = max(p.y.sub(0.33).mul(1.05).add(1.26), p.y.sub(0.55).mul(1.22).add(1.49));
+    // Follow the deck down under the wing feet, leaving the blade in body colour.
+    const foot = abs(p.x).greaterThan(0.64).and(abs(p.x).lessThan(0.699));
+    const deck = select(foot, p.z.add(2.1).mul(0.46).add(0.531), 0.55);
+    const upper = select(rear.lessThan(2.03), 0.74, deck);
+    const edge = max(cut.sub(rear), float(0.329).sub(p.y));
+    const width = fwidth(edge).mul(0.5).max(0.0001);
+    const band = smoothstep(width.negate(), width, edge);
+    lacquered = select(p.y.lessThan(upper), color(mix(color(wrap), lacquered, band)), lacquered);
+  }
   // Under the decals, the dirt and the clear coat, as the paint is.
   const painted = carbon ? (select(isCarbon(), decorated(carbonWeave(p), carbon.decals, DECAL_KEY), lacquered) as THREE.Node<'color'>) : lacquered;
   const panelMaterial = modelMaterial(data, paint, dirt, stopGlow.mul(BRAKE_GLOW), painted, undefined, { brake: stopGlow });
   panelMaterial.finish = decor.finish;
+  if (b === brenner5t) {
+    // The smoked repeater catches the sky along its upper bevel.
+    const mat = attribute('mat', 'float');
+    const bezel = mat.equal(data.materials.indexOf('dark'));
+    const lens = mat.equal(data.materials.indexOf('black')).or(bezel);
+    const u = abs(p.z.sub(1.55));
+    const v = p.y.sub(0.13);
+    const repeater = lens.and(u.lessThan(0.027)).and(abs(v).lessThan(0.017)).and(abs(p.x).greaterThan(0.82));
+    const glint = smoothstep(0.001, 0.006, abs(v.sub(0.011))).oneMinus();
+    const reflection = mirroredRoundCar(reflectVector, float(1)).mul(glint.mul(0.18).add(0.055));
+    const base = panelMaterial.colorNode as THREE.Node<'color'>;
+    panelMaterial.colorNode = select(repeater, color(base.rgb.add(reflection)), base);
+  }
   if (b === nami16) {
     // The boot lid's brake lens has a smoked, ribbed face even in daylight.
     // Only tint its surface. The brake circuit supplies the light behind it.
@@ -1407,10 +1424,16 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, body: C
     const castCorner = name.startsWith('blinker') && (body === 'ljung1600' || body === 'corbeauGt' || body === 'bayern3' || body === 'hoshi4wd');
     if (castCorner) material.colorNode = castIndicator(body, data, material.colorNode as THREE.Node<'color'>, p.add(vec3(...part.at)));
     const indicator = (b === volpeTurbo || b === soraTurbo || b === nami16) && name.startsWith('blinker');
-    if (b === soraTurbo && name.startsWith('mirror_')) {
+    if ((b === soraTurbo || b === brenner5t) && name.startsWith('mirror_')) {
       const glass = abs(attribute('mat', 'float').sub(data.materials.indexOf('glass'))).lessThan(0.5);
       const reflection = mirroredRoundCar(reflectVector, float(0.8)).mul(vec3(0.76, 0.87, 0.96));
       material.colorNode = select(glass, color(reflection), material.colorNode as THREE.Node<'color'>);
+      if (b === brenner5t && material.occlusion) material.occlusion = select(glass, 1, material.occlusion);
+    }
+    if (b === brenner5t && name === 'exhaust') {
+      // The transverse silencer is dull steel. Only the twin tips are polished.
+      const base = material.colorNode as THREE.Node<'vec3'>;
+      material.colorNode = select(p.x.add(part.at[0]).lessThan(0.20), base.mul(vec3(0.48, 0.41, 0.34)), base);
     }
     if (indicator) {
       const lensTint = b === nami16 ? namiIndicator : b === soraTurbo ? turboIndicator : volpeIndicator;
@@ -1433,6 +1456,14 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, body: C
         const reflector = name.startsWith('foglight') ? volpeFoglamp(point) : volpeHeadlamp(point);
         material.colorNode = select(unlit, reflector, material.colorNode as THREE.Node<'color'>);
         if (material.occlusion) material.occlusion = select(unlit, max(material.occlusion, 0.84), material.occlusion);
+      }
+      if (b === brenner5t && name.startsWith('headlight')) {
+        const optics = brennerHeadlamp(data, point);
+        const bowl = abs(attribute('mat', 'float').sub(data.materials.indexOf('lamp'))).lessThan(0.5);
+        const unlit = bowl.and(lampGlow[side].equal(0)).or(optics.corner);
+        material.colorNode = select(unlit, optics.unlit, material.colorNode as THREE.Node<'color'>);
+        material.emissiveNode = (material.emissiveNode as THREE.Node<'vec3'>).mul(select(bowl, optics.glow, select(optics.surround, optics.scatter, 1)));
+        if (material.occlusion) material.occlusion = select(unlit, max(material.occlusion, 0.85), material.occlusion);
       }
       if ((b === kaze18r || b === bayern3) && name.startsWith('headlight')) {
         const bowl = abs(attribute('mat', 'float').sub(data.materials.indexOf('lamp'))).lessThan(0.5);
@@ -1458,7 +1489,11 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, body: C
         if (b === volpeTurbo) lens = volpeLens(data, base, point);
         if (b === soraTurbo) lens = turboRearLens(data, base, point);
         if (b === soraRally) lens = soraRearLens(data, base, point);
-        if (b === brenner5t) lens = brennerLens(data, base, point);
+        if (b === brenner5t) {
+          const optics = brennerTail(data, base, point, tailGlow);
+          lens = optics.color;
+          material.emissiveNode = (material.emissiveNode as THREE.Node<'vec3'>).mul(optics.gain);
+        }
         if (b === kaze18r) lens = kazeLens(data, base, point);
       }
       const [lampDirt, thick, veil] = muddy(lens, point);
@@ -1496,7 +1531,7 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, body: C
     detail.mesh.position.set(...part.at);
     const glass = clearIndicator ? ['reverse'] : namiTail || brennerCorner || (b === soraRally && name.startsWith('blinker')) ? ['lens'] : indicator || castCorner ? ['amber'] : front || mesaCorner || (mesa && rear) ? [data.materials.includes('lens') ? 'lens' : 'lamp'] : rear ? REAR_GLASS : null;
     const arashiTail = b === arashiTurbo && name.startsWith('taillight');
-    const cover = glass ? lensCover(g, data, arashiTail ? ['lens', 'tail', 'reflector', 'amber'] : glass, rear ? -1 : 1, namiTail || brennerCorner || ((mesa || b === soraRally || b === soraTurbo) && name.startsWith('taillight')), castCorner || clearIndicator || (b === kaze18r && name.startsWith('taillight'))) : null;
+    const cover = glass ? lensCover(g, data, arashiTail ? ['lens', 'tail', 'reflector', 'amber'] : glass, rear ? -1 : 1, namiTail || brennerCorner || (b === brenner5t && rear) || ((mesa || b === soraRally || b === soraTurbo) && name.startsWith('taillight')), castCorner || clearIndicator || (b === kaze18r && name.startsWith('taillight'))) : null;
     if (cover && mesa) cover.material = mesaCover(mesaCorner, side === 0 ? 1 : -1, rear);
     if (cover) detail.mesh.add(cover);
     if (cover && decor.headTape && name.startsWith('headlight')) detail.mesh.add(headTape(cover.geometry, mounts.headTape === 'largest'));
@@ -2020,7 +2055,7 @@ export class CarMesh {
     if (panels.length) this.carbonDecals = decalTexture(b, wheelZ, DECAL_KEY, number, model.sponsors?.() ?? [], model.livery?.());
     this.glass = glassDecals(decor, mounts, car.params.name.split(' ')[0]!);
     const tier = tierOf(car.params.name);
-    const built = buildModel(data, rimData, rimOf(model) === model.body ? 0 : (RIM_OUT[rimOf(model)] ?? 0), model.body, b, wheelZ, c, this.lampGlow, this.tailGlow, this.brakeGlow, this.stopGlow, this.reverseGlow, decals, this.carbonDecals ? { parts: panels, decals: this.carbonDecals } : undefined, tier >= 2, !!car.params.roofWing, car.params.fitted ?? [], this.dirt, this.cracks, model.rims === undefined ? undefined : new THREE.Color(model.rims), decor, this.glass, extraParts(data, mounts, decor), mounts);
+    const built = buildModel(data, rimData, rimOf(model) === model.body ? 0 : (RIM_OUT[rimOf(model)] ?? 0), model, b, wheelZ, c, this.lampGlow, this.tailGlow, this.brakeGlow, this.stopGlow, this.reverseGlow, decals, this.carbonDecals ? { parts: panels, decals: this.carbonDecals } : undefined, tier >= 2, !!car.params.roofWing, car.params.fitted ?? [], this.dirt, this.cracks, model.rims === undefined ? undefined : new THREE.Color(model.rims), decor, this.glass, extraParts(data, mounts, decor), mounts);
     const clear = CLEAR.map((name) => data.materials.indexOf(name));
     this.reverseIn = ['taillight', 'reverse'].find((part) => built.bending.some(({ mesh }) => mesh.name === `${part}_L` && mesh.geometry.getAttribute('mat').array.some((m) => clear.includes(m))));
     this.parts = built.panels;
@@ -2066,7 +2101,11 @@ export class CarMesh {
       for (let i = 1; i < pos.count; i++) if (pos.getZ(i) < pos.getZ(rearmost)) rearmost = i;
       const tip = new THREE.Vector3();
       const outlet: number[] = [];
+      // The Brenner's local origin lies between the two adjacent outlets.
+      // Track the outer one so the flame follows a bore even after a hit.
+      const twin = model.body === 'brenner5t' && car.params.exhaust?.tip === 'race';
       for (let i = 0; i < pos.count; i++) {
+        if (twin && pos.getX(i) < 0) continue;
         if (pos.getZ(i) > pos.getZ(rearmost) + 0.02 || Math.abs(pos.getX(i) - pos.getX(rearmost)) > 0.15) continue;
         tip.x += pos.getX(i);
         tip.y += pos.getY(i);
@@ -2077,7 +2116,7 @@ export class CarMesh {
       const follow: { obj: THREE.Object3D; at: THREE.Vector3 }[] = [];
       const kind = car.params.exhaust?.tip;
       // These works cars already have their competition outlets in the model.
-      if (kind && !(kind === 'race' && (model.body === 'volpeTurbo' || model.body === 'soraRally'))) {
+      if (kind && !twin && !(kind === 'race' && (model.body === 'volpeTurbo' || model.body === 'soraRally'))) {
         // The outlet's radius, so the tailpipe fits over the factory pipe.
         let r = 0;
         for (let i = 0; i < pos.count; i++) {

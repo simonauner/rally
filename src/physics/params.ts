@@ -1190,6 +1190,8 @@ export interface LiveryShape {
 /** A works livery: a base paint with bands along the sides, stripes over the top and a title sponsor. */
 export interface Livery {
   paint: number;
+  /** Contrasting boot and lower C-pillars on the Brenner works car. */
+  rearWrap?: number;
   /**
    * Bands along the sides, from `from` to `to` (fractions of the length from the nose, default the whole car). `top` and
    * `bottom` are fractions of the side from the belt line (0) to the sill (1) at the start; at the end the band sits
@@ -1320,6 +1322,7 @@ const VOLPE_WORKS: Livery = {
   sponsor: { name: 'ROSSETTO', fg: '#14234f', bg: '#ffffff' },
 };
 const BRENNER_WORKS: Livery = {
+  rearWrap: 0x191b20,
   paint: 0xf2f2ee,
   bands: [{ color: '#d0141c', top: 0.52, bottom: 0.85, rise: 0.25 }, { color: '#d9a520', top: 0.44, bottom: 0.49, rise: 0.25 }],
   stripes: [{ color: '#d0141c', x: 0.22, w: 0.1 }, { color: '#d0141c', x: -0.22, w: 0.1 }],
