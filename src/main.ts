@@ -43,7 +43,7 @@ import type { BoardGhost } from './account/protocol';
 import { ghostChoice, submitRun, takeLeads, weeklyLeadLost, type Submitted } from './board';
 import { boardKey } from './career/board';
 import { BOARD_RESULT_PENDING, showBoardResult, stageBoardMenu, toastLostLeads } from './boardMenu';
-import { forcedFogKind, forcedLightning, forcedWeather, isTyre, lightBarOn, pickTyre } from './tyreMenu';
+import { forcedFogKind, forcedLightning, forcedWeather, isTyre, stageLights, pickTyre } from './tyreMenu';
 import { SURFACES, type TyreType } from './physics/surfaces';
 import { aheadOnRoad, championshipById, legWeather, tierUnlocked, type CarDamage, type ChampionshipProgress, type ChampionshipDef } from './career/championship';
 import { GhostRecorder, sampleGhost } from './physics/ghost';
@@ -510,7 +510,8 @@ async function main() {
   // ?ljus=day|dawn|dusk|night (dev server only) lights the stage as at that time, to see a change in every light.
   const forcedLight = import.meta.env.DEV ? query.get('ljus') : null;
   if (forcedLight && forcedLight in LIGHTS) stageDef = { ...stageDef, light: forcedLight as keyof typeof LIGHTS };
-  const lightBar = !!model.make().lightBar && lightBarOn(stageDef);
+  const mount = model.make().lightBar && champ?.damage?.lightBar !== 1 ? stageLights(stageDef) : 'off';
+  const lightBar = mount !== 'off';
   carRoom?.close();
   // The slow-GPU tip (gpuNotice.ts) is for the menus only.
   document.body.classList.add('racing');
@@ -619,6 +620,7 @@ async function main() {
   const car = new Car(model.make(), stage);
   if (tyre) car.params.tyre = tyre;
   car.params.lightBar = lightBar;
+  car.lightMount = mount;
   // Neither assist is offered: the caster (set per frame from the steering source) is what makes keys drivable.
   car.assists.steerAssist = 0;
   car.assists.tc = false;
@@ -627,7 +629,7 @@ async function main() {
   // ?dirt=1.5 (dev server only) starts dirty, as after that much driving on the stage (CarMesh.soil).
   if (import.meta.env.DEV && query.has('dirt')) carMesh.soil(Number(query.get('dirt')), stage.def.winter ? 'snow' : 'gravel', wetRoad(weather));
   const log = driveLog({ car: car.params.name, tyre: car.params.tyre, frontShare: car.params.frontShare, mass: car.params.mass, upgrades: entered?.parts ?? (stageDef === TEST_TRACK ? fittedLevels(loadCareer().career, car.params.name) : null), stage: stage.def.name, weather });
-  const headlights = light.headlights || rainLamps ? new Headlights() : null;
+  const headlights = light.headlights || rainLamps || lightBar ? new Headlights() : null;
   if (headlights) scene.add(headlights.group);
   // By day without rain the lamps are never on (setLamps below), so their glow on the ground never lights.
   if (!headlights) carMesh.dropTailGlow();
@@ -830,13 +832,15 @@ async function main() {
     car.drivetrain.powerFactor = 1;
     car.lamps = [0, 0];
     car.glass = [0, 0, 0, 0];
+    car.lightBarDamage = 0;
     carMesh.repair();
     car.wingLost = false;
   };
   place(spawn, false);
   // The championship's damage carries over from the previous stage, with the hits that made its dents.
-  const readDamage = (): CarDamage => ({ body: { ...car.damage }, wheels: car.wheels.map((w) => w.damage), powerFactor: car.drivetrain.powerFactor, lamps: [...car.lamps], lost: carMesh.lost(), hits: carMesh.hitLog() });
+  const readDamage = (): CarDamage => ({ body: { ...car.damage }, wheels: car.wheels.map((w) => w.damage), powerFactor: car.drivetrain.powerFactor, lamps: [...car.lamps], lightBar: car.lightBarDamage, lost: carMesh.lost(), hits: carMesh.hitLog() });
   if (champ?.damage) {
+    car.lightBarDamage = champ.damage.lightBar ?? 0;
     Object.assign(car.damage, champ.damage.body);
     car.wheels.forEach((w, i) => (w.damage = champ!.damage!.wheels[i] ?? 0));
     car.drivetrain.powerFactor = champ.damage.powerFactor;
@@ -1520,7 +1524,7 @@ async function main() {
     stepAside(frameDt);
     perf?.lap(t('scen', 'scene'));
     sun.position.set(car.pos.x + light.sunOffset[0], car.pos.y + light.sunOffset[1], car.pos.z + light.sunOffset[2]);
-    headlights?.update(car, carMesh.lampWarmth);
+    headlights?.update(car, carMesh.lampWarmth, carMesh.frontBeam);
     // In reverse the pedals swap: the brake key is the throttle (Car.step).
     const reversing = car.drivetrain.gear < 0;
     carMesh.setLamps(!!headlights, car.lamps, (reversing ? input.throttle : input.brake) > 0.05, reversing);

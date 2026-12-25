@@ -128,7 +128,7 @@ export const EN_NAMES: Record<string, string> = {
   Hasplåt: 'Sump guard',
   'Förstärkta fälgar': 'Reinforced rims',
   'Lätta fälgar': 'Light wheels',
-  Ljusramp: 'Light bar',
+  Extraljus: 'Auxiliary lights',
   Takvinge: 'Roof wing',
   Bakluckevinge: 'Boot lid wing',
   'Programmerbar motorstyrning': 'Programmable ECU',

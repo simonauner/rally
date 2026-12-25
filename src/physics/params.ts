@@ -2,6 +2,8 @@ import type { Lang } from './pacenotes';
 import type { DiffParams, EngineParams, GearboxParams } from './drivetrain';
 import type { TyreType } from './surfaces';
 
+export type LightBarMode = 'off' | 'roof' | 'front';
+
 export interface WheelDef {
   /** Mount in the body's local coordinates (x left, y up, z forward, origin at the centre of mass). */
   mount: [number, number, number];
@@ -77,7 +79,7 @@ export interface CarParams {
    * ground (a sump guard), `wheels` for the wheel nearest any hit (reinforced rims).
    */
   protection?: { ground?: number; wheels?: number };
-  /** A light bar on the roof (a career part); it shines while the roof is whole, so a front hit doesn't put it out. */
+  /** Auxiliary lights powered on. The physical mount stays on the car when switched off. */
   lightBar?: boolean;
   /** A bought wing, over the rear window or on the boot lid (a career part): the car's 'roofwing' part is put on. Its downforce is `aero.rearClA`. */
   roofWing?: boolean;

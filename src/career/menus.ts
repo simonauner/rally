@@ -17,7 +17,7 @@ import { browsedTitle, factTile, pickStage, showStagePage, stagePreviewHtml, war
 import { stageBoardMenu } from "../boardMenu";
 import { rollWeather, type Weather } from "../physics/weather";
 import type { TyreType } from "../physics/surfaces";
-import { forcedWeather, lightBarOn, pickTyre } from "../tyreMenu";
+import { forcedWeather, stageLights, pickTyre } from "../tyreMenu";
 import {
   awaitsFirstCar,
   carriesDeals,
@@ -1717,6 +1717,7 @@ const PART_NAMES: Record<RepairPart, string> = {
   wheels: t("hjulen", "the wheels"),
   engine: t("motorn", "the engine"),
   lamps: t("strålkastarna", "the headlights"),
+  lightBar: t("extraljusen", "the auxiliary lights"),
 };
 
 const pct = (x: number) => `${Math.round(x * 100)} %`;
@@ -1736,6 +1737,7 @@ function damageHtml(d: CarDamage, tier: Tier) {
     tile("body", tn("Kaross"), worstBody > 0 ? pct(worstBody) : t("hel", "intact"), sides.join(" · ")),
     tile("wheels", t("Hjul", "Wheels"), worstWheel > 0 ? pct(worstWheel) : t("hela", "intact"), worstWheel > 0 ? t("värsta hjulet", "worst wheel") : ""),
     tile("engine", tn("Motor"), pct(d.powerFactor), t("effekt", "power")),
+    hurt.lightBar ? tile("lightBar", tn("Extraljus"), d.lightBar === 1 ? t("tappade", "lost") : pct(d.lightBar!)) : "",
     tile("lamps", t("Strålkastare", "Headlights"), lampStatus(d.lamps ?? [0, 0])),
   ].join("")}</div>`;
 }
@@ -2042,7 +2044,7 @@ async function beforeLeg(
     // After the first stage's start the car is the one entered, whatever the garage has.
     const spec = pausable ? loadChampionship()?.spec : undefined;
     const model = (spec && raceModel(spec)) ?? ownedModels(loadCareer().career).find((m) => nameOf(m) === car)!;
-    const tyre = await pickTyre(nextStage!, weather, model, true, leg, def, room, spec?.parts);
+    const tyre = await pickTyre(nextStage!, weather, model, true, leg, def, room, spec?.parts, damage.lightBar === 1);
     if (!tyre) return null;
     room?.close();
     return { damage, later: false as const, weather, tyre };
@@ -2055,8 +2057,9 @@ async function beforeLeg(
   }
   for (;;) {
     // The tent keeps the light of the stage just driven, but the car is made ready for the next one.
-    if (nextStage) room?.lightBar(lightBarOn(nextStage));
+    if (nextStage) room?.lightBar(stageLights(nextStage));
     // With the sponsors' discounts; 0 exactly when nothing is damaged.
+    const replace = damage.lightBar === 1;
     const quotes = repairQuotes(loadCareer().career, damage, car);
     const cost = Object.values(quotes).reduce((sum, q) => sum + q.price, 0);
     if (!atService) {
@@ -2115,26 +2118,26 @@ async function beforeLeg(
       hero: true,
       carView: true,
       backWithItems: true,
-      body: `${message}${damageHtml(damage, tierOf(car))}${cost > 0 ? `<div class="prize cost"><small>${t("Att laga allt", "Repairing everything")}</small><b>${formatMoney(cost)}</b></div>` : `<div class="note-line">${t("Bilen är hel.", "The car is intact.")}</div>`}`,
+      body: `${message}${damageHtml(damage, tierOf(car))}${cost > 0 ? `<div class="prize cost"><small>${t("Totalt", "Total")}</small><b>${formatMoney(cost)}</b></div>` : `<div class="note-line">${t("Bilen är hel.", "The car is intact.")}</div>`}`,
       items: [
         ...(broken.length > 1
           ? [
               {
-                label: t("Laga allt", "Repair everything"),
+                label: replace ? t("Laga allt och köp ny ramp", "Repair all and buy new lights") : t("Laga allt", "Repair everything"),
                 detail: formatMoney(cost),
                 value: "all" as const,
                 denied: () => money < cost && poor(cost),
-                confirm: () => t(`Laga allt för ${formatMoney(cost)}?`, `Repair everything for ${formatMoney(cost)}?`),
+                confirm: () => replace ? t(`Laga allt och köp en ny ljusramp för ${formatMoney(cost)}?`, `Repair all and buy new lights for ${formatMoney(cost)}?`) : t(`Laga allt för ${formatMoney(cost)}?`, `Repair everything for ${formatMoney(cost)}?`),
               },
             ]
           : []),
         ...broken.map((k) => ({
-          label: `${t("Laga", "Repair")} ${PART_NAMES[k]}`,
+          label: replace && k === "lightBar" ? t("Köp ny ljusramp", "Buy new auxiliary lights") : `${t("Laga", "Repair")} ${PART_NAMES[k]}`,
           detail: priceHtml(quotes[k]),
           note: byLine(loadCareer().career, quotes[k]).slice(3) || undefined,
           value: k,
           denied: () => money < parts[k] && poor(parts[k]),
-          confirm: () => t(`Laga ${PART_NAMES[k]} för ${formatMoney(parts[k])}?`, `Repair ${PART_NAMES[k]} for ${formatMoney(parts[k])}?`),
+          confirm: () => replace && k === "lightBar" ? t(`Köp en ny ljusramp för ${formatMoney(parts[k])}?`, `Buy new auxiliary lights for ${formatMoney(parts[k])}?`) : t(`Laga ${PART_NAMES[k]} för ${formatMoney(parts[k])}?`, `Repair ${PART_NAMES[k]} for ${formatMoney(parts[k])}?`),
         })),
         {
           label: cost > 0 ? t("Kör vidare utan att laga", "Drive on without repairing") : t("Kör nästa etapp", "Drive the next stage"),
@@ -2170,7 +2173,7 @@ async function beforeLeg(
       const progress = loadChampionship();
       if (progress) saveChampionship({ ...progress, damage: repairCost(damage) === 0 ? null : damage, repairs: (progress.repairs ?? 0) + price });
       room?.repair(fix);
-      message = `<div class="ahead">${c === "all" ? t("Lagad", "Repaired") : `${t("Lagade", "Repaired")} ${PART_NAMES[c]}`} ${t("för", "for")} ${formatMoney(price)}.</div>`;
+      message = `<div class="ahead">${replace && fix.includes("lightBar") ? t("Ny ramp monterad", "New lights fitted") : c === "all" ? t("Lagad", "Repaired") : `${t("Lagade", "Repaired")} ${PART_NAMES[c]}`} ${t("för", "for")} ${formatMoney(price)}.</div>`;
       continue;
     }
     const s = await start();

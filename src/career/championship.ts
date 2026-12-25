@@ -8,7 +8,7 @@ import { devUnlock } from '../dev';
 import type { CareerState } from '../account/protocol';
 import { t } from '../i18n';
 import type { DamageState } from '../physics/car';
-import { currentCarName, quote, WORKSHOP_RATE, type Quote, CAR_PRICES, TIER_PACE, TIER_PRIZE, tierOf, TIERS, type Tier } from './career';
+import { currentCarName, quote, upgradesFor, LIGHT_BAR_PRICE, WORKSHOP_RATE, type Quote, CAR_PRICES, TIER_PACE, TIER_PRIZE, tierOf, TIERS, type Tier } from './career';
 import { isRaceSpec, type RaceSpec } from './garage';
 import { isRival, newRivals, raceLeg, standings, type Rival } from './rivals';
 import { mix, rng } from '../physics/rng';
@@ -274,6 +274,8 @@ export interface CarDamage {
   powerFactor: number;
   /** Headlight damage [left, right], 0..1. Missing in progress saved before the lamps. */
   lamps?: number[];
+  /** Stored separately from the body so changing mounts cannot undo damage. 1 means lost. */
+  lightBar?: number;
   /** Names of the model parts that have come off. Missing in progress saved before they were kept. */
   lost?: string[];
   /** The hits that dented the body (CarMesh.hitLog), to draw the same dents again. Missing in progress saved before they were kept. */
@@ -441,15 +443,16 @@ export function aheadOnRoad(p: ChampionshipProgress): { name: string; time: numb
   return order.slice(0, order.indexOf('Du')).map((name) => ({ name, time: raced.find((v) => v.name === name)!.times[p.leg]! }));
 }
 
-export type RepairPart = 'body' | 'wheels' | 'engine' | 'lamps';
+export type RepairPart = 'body' | 'wheels' | 'engine' | 'lamps' | 'lightBar';
 
-/** What it costs to repair each part: body, wheels, engine and headlights. Rounded to 50 kr. */
-export function partCosts(d: CarDamage, tier: Tier = 1): Record<RepairPart, number> {
+/** Full loss costs the price of a new kit. Repairing the original costs up to 40% of that. */
+export function partCosts(d: CarDamage, tier: Tier = 1, kitPrice: number = LIGHT_BAR_PRICE[tier === 1 ? 1 : 2]): Record<RepairPart, number> {
   const round = (kr: number) => Math.round(kr / 50) * 50 * WORKSHOP_RATE[tier];
   return {
     body: round((d.body.front + d.body.rear + d.body.left + d.body.right + d.body.roof) * 1500),
     wheels: round(d.wheels.reduce((a, b) => a + b, 0) * 800),
     engine: round((1 - d.powerFactor) * 4000),
+    lightBar: d.lightBar === 1 ? kitPrice : Math.round((d.lightBar ?? 0) * kitPrice * 0.4 / 50) * 50,
     lamps: round((d.lamps ?? []).reduce((a, b) => a + b, 0) * 600),
   };
 }
@@ -459,20 +462,24 @@ export function partCosts(d: CarDamage, tier: Tier = 1): Record<RepairPart, numb
  * repairCost, which no deal changes.
  */
 export function repairQuotes(career: CareerState, d: CarDamage, car: string): Record<RepairPart, Quote> {
-  const c = partCosts(d, tierOf(car));
+  const part = d.lightBar ? upgradesFor(car).find((u) => u.slot === 'lightbar') : undefined;
+  const c = partCosts(d, tierOf(car), part?.price);
   const q = (repair: RepairPart) => quote(career, car, { repair }, c[repair]);
-  return { body: q('body'), wheels: q('wheels'), engine: q('engine'), lamps: q('lamps') };
+  // A lost kit is a purchase with the original part's price and sponsor, including on works cars.
+  const lightBar = d.lightBar === 1 && part ? quote(career, car, { part }, part.price) : q('lightBar');
+  return { body: q('body'), wheels: q('wheels'), engine: q('engine'), lamps: q('lamps'), lightBar };
 }
 
 /** What it costs to repair everything. */
 export function repairCost(d: CarDamage, tier: Tier = 1): number {
   const c = partCosts(d, tier);
-  return c.body + c.wheels + c.engine + c.lamps;
+  return c.body + c.wheels + c.engine + c.lamps + c.lightBar;
 }
 
 /** The damage after one part is repaired; the rest is as before. */
 export function repairPart(d: CarDamage, part: RepairPart): CarDamage {
   // The headlights are a repair of their own: a lost one stays lost.
+  if (part === 'lightBar') return { ...d, lightBar: 0 };
   if (part === 'body') return { ...d, body: { front: 0, rear: 0, left: 0, right: 0, roof: 0 }, lost: d.lost?.filter((name) => name.startsWith('headlight')), hits: [] };
   if (part === 'wheels') return { ...d, wheels: d.wheels.map(() => 0) };
   if (part === 'engine') return { ...d, powerFactor: 1 };
@@ -502,6 +509,7 @@ export function isProgress(value: unknown): value is ChampionshipProgress {
   const d = p.damage;
   const parts = d && d.body ? [d.body.front, d.body.rear, d.body.left, d.body.right, d.body.roof] : [];
   const lamps = d.lamps === undefined ? [] : Array.isArray(d.lamps) && d.lamps.length === 2 ? d.lamps : [NaN];
+  if (d.lightBar !== undefined && !(Number.isFinite(d.lightBar) && d.lightBar >= 0 && d.lightBar <= 1)) return false;
   if (d.lost !== undefined && !(Array.isArray(d.lost) && d.lost.every((name) => typeof name === 'string'))) return false;
   if (d.hits !== undefined && !(Array.isArray(d.hits) && d.hits.every((h) => Array.isArray(h) && h.length === 8 && h.every(Number.isFinite)))) return false;
   return parts.length === 5 && [...parts, ...(Array.isArray(d.wheels) ? d.wheels : [NaN]), d.powerFactor, ...lamps].every((x) => Number.isFinite(x) && x >= 0 && x <= 1);

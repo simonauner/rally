@@ -1,7 +1,7 @@
 import { Quaternion, Vector3 } from 'three';
 import { collide, type DamageEvent } from './collision';
 import { Drivetrain, splitDiff } from './drivetrain';
-import type { CarParams } from './params';
+import type { CarParams, LightBarMode } from './params';
 import { TYRE_GRIP, TYRE_SURFACES, type SurfaceId } from './surfaces';
 import { slideThrottleFloor } from './fwdKeys';
 import { gripOf } from './weather';
@@ -230,6 +230,15 @@ export class Car {
   private torque = new Vector3();
   private lastVel = new Vector3();
 
+  /** The mount stays put when the driver switches the lamps off. One kit, regardless of mount. */
+  lightMount: LightBarMode;
+  /** 0 intact, LAMP_BROKEN dark, 1 detached and awaiting replacement. */
+  lightBarDamage = 0;
+
+  get auxiliaryIntensity() {
+    return this.params.lightBar && this.lightMount !== 'off' && this.lightBarDamage < LAMP_BROKEN ? 1 - 0.6 * this.lightBarDamage : 0;
+  }
+
   params: CarParams;
 
   constructor(
@@ -237,6 +246,7 @@ export class Car {
     public world: World,
   ) {
     this.params = params = levelled(params);
+    this.lightMount = params.lightBar ? 'roof' : 'off';
     this.wheels = params.wheels.map(() => new WheelState());
     this.drivetrain = new Drivetrain(params.engine, params.gearbox);
     const b = params.body;
@@ -286,6 +296,7 @@ export class Car {
       for (const w of this.wheels) w.damage = 0;
       this.drivetrain.powerFactor = 1;
       this.lamps = [0, 0];
+      this.lightBarDamage = 0;
       this.glass = [0, 0, 0, 0];
     }
     this.updateWheelGeometry();
@@ -324,9 +335,14 @@ export class Car {
     const b = this.params.body;
     const lz = local.z - (b.centerZ ?? 0);
     const front0 = d.front;
-    if (lz > b.halfZ * 0.6) d.front = Math.min(1, d.front + scale);
+    const frontHit = lz > b.halfZ * 0.6;
+    const roofHit = Math.abs(lz) <= b.halfZ * 0.6 && local.y > b.topY * 0.8;
+    if ((frontHit && this.lightMount === 'front') || (roofHit && this.lightMount === 'roof')) {
+      this.lightBarDamage = Math.min(1, this.lightBarDamage + scale);
+    }
+    if (frontHit) d.front = Math.min(1, d.front + scale);
     else if (lz < -b.halfZ * 0.6) d.rear = Math.min(1, d.rear + scale);
-    else if (local.y > b.topY * 0.8) d.roof = Math.min(1, d.roof + scale);
+    else if (roofHit) d.roof = Math.min(1, d.roof + scale);
     else if (local.x > 0) d.left = Math.min(1, d.left + scale);
     else d.right = Math.min(1, d.right + scale);
     // Corner damage that affects the wheels: the nearest wheel takes damage.

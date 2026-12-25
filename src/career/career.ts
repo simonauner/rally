@@ -86,6 +86,7 @@ export const tierLabel = (tier: Tier) => `${t('Klass', 'Class')} ${tier} · ${TI
 export const TIER_PACE: Record<Tier, number> = { 1: 1, 2: 0.96, 3: 0.92, 4: 0.88 };
 export const TIER_PRIZE: Record<Tier, number> = { 1: 1, 2: 1.5, 3: 2, 4: 3 };
 
+export const LIGHT_BAR_PRICE = { 1: 2500, 2: 5000 } as const;
 /** The parts catalogue the car takes: the 240 Turbo keeps the amateur parts it had before it moved up to class 2. */
 const partSet = (car: string): 1 | 2 => (tierOf(car) === 1 || car === 'Kvarn 240 Turbo' ? 1 : 2);
 
@@ -642,9 +643,9 @@ export const UPGRADES: Upgrade[] = [
     slot: 'lightbar',
     sponsor: { name: 'Nattljus', fg: '#f2d22e', bg: '#1b1b1b' },
     group: 'Kaross',
-    name: 'Ljusramp',
-    price: 2500,
-    effect: t('Fyra extraljus på taket. Släcks bara av takskador, inte när fronten krockas', 'Four extra lamps on the roof. Only roof damage knocks them out, not a crash at the front'),
+    name: 'Extraljus',
+    price: LIGHT_BAR_PRICE[1],
+    effect: t('Välj tak eller front inför varje etapp. En tappad ramp måste ersättas i service.', 'Choose roof or front before each stage. Lost lights must be replaced at service.'),
     apply: (p) => {
       p.lightBar = true;
     },
@@ -2037,9 +2038,9 @@ export const UPGRADES: Upgrade[] = [
     slot: 'lightbar',
     sponsor: { name: 'Nattljus', fg: '#f2d22e', bg: '#1b1b1b' },
     group: 'Kaross',
-    name: 'Ljusramp',
-    price: 5000,
-    effect: t('Fyra extraljus på taket. Släcks bara av takskador, inte när fronten krockas', 'Four extra lamps on the roof. Only roof damage knocks them out, not a crash at the front'),
+    name: 'Extraljus',
+    price: LIGHT_BAR_PRICE[2],
+    effect: t('Välj tak eller front inför varje etapp. En tappad ramp måste ersättas i service.', 'Choose roof or front before each stage. Lost lights must be replaced at service.'),
     apply: (p) => {
       p.lightBar = true;
     },

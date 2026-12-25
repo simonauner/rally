@@ -5,7 +5,8 @@ import { Fn, If, abs, atan, attribute, color, float, frontFacing, fwidth, length
 import { LAMP_BROKEN, type Car, type DamageState } from '../physics/car';
 import type { DamageEvent } from '../physics/collision';
 import type { SurfaceId } from '../physics/surfaces';
-import type { CarModel, Decor, ExhaustTip, WheelDef } from '../physics/params';
+import { buildFrontLights, FRONT_LIGHTS } from './frontLights';
+import type { CarModel, Decor, ExhaustTip, LightBarMode, WheelDef } from '../physics/params';
 import { wetRoad } from '../physics/weather';
 import { rng } from '../physics/rng';
 import { tierOf } from '../career/career';
@@ -1788,7 +1789,13 @@ function zoneHits(b: BodyShape): Record<keyof DamageState, Hit[]> {
 }
 
 /** A detail that comes loose when the body under it has been dented in, and then falls to the ground. */
-interface Detail {
+interface FallingPart {
+  mesh: THREE.Object3D;
+  vel: THREE.Vector3;
+  spin: THREE.Vector3;
+}
+
+interface Detail extends FallingPart {
   mesh: THREE.Mesh;
   /** Dents the mesh along with the body for as long as it stays on. */
   part: DeformablePart;
@@ -1799,8 +1806,6 @@ interface Detail {
   loose: boolean;
   /** A lamp sits in a hole in the body: a dark copy, pushed in a little, left in its place once it is gone, so you don't see into the car. */
   socket?: THREE.Mesh;
-  vel: THREE.Vector3;
-  spin: THREE.Vector3;
 }
 
 /** How much less a body panel dents from a hit straight from the side (DeformablePart's `side`). */
@@ -2156,6 +2161,14 @@ const LIGHT_BAR_MOUNTS: Record<CarModel['body'], LightBarMount> = {
   corbeauRally: { x: 440, z: -405, underside: 963, roof: [922, 918, 917, 912] },
 };
 
+function auxiliaryLens(glow: FloatUniform, front = false) {
+  const lens = new THREE.MeshToonNodeMaterial();
+  const reflector = unlitLamp(true);
+  lens.colorNode = select(glow.greaterThan(0), color(BLACK), front ? color(reflector.mul(1.7)) : reflector);
+  lens.emissiveNode = litLamp(HEADLIGHT, vec3(1), false, attribute('lens', 'vec4').xy.length()).mul(glow);
+  return lens;
+}
+
 /** A level bar with four round lamps and two feet fitted to the roof. */
 export function buildLightBar(body: CarModel['body'], glow: FloatUniform) {
   const g = new THREE.Group();
@@ -2164,9 +2177,7 @@ export function buildLightBar(body: CarModel['body'], glow: FloatUniform) {
   const y = mount.underside / 1000;
   const z = mount.z / 1000;
   const housing = new THREE.MeshStandardNodeMaterial({ color: 0x34383b, roughness: 0.52 });
-  const lens = new THREE.MeshToonNodeMaterial();
-  lens.colorNode = select(glow.greaterThan(0), color(BLACK), unlitLamp(true));
-  lens.emissiveNode = litLamp(HEADLIGHT, vec3(1), false, attribute('lens', 'vec4').xy.length()).mul(glow);
+  const lens = auxiliaryLens(glow);
   const railHeight = 0.03;
   const bar = new THREE.Mesh(new RoundedBoxGeometry(w, railHeight, 0.06, 1, 0.005), housing);
   bar.position.set(0, y + railHeight / 2, z);
@@ -2228,11 +2239,13 @@ export class CarMesh {
   /** How warm this car's headlamps' light is (BodyShape.lampWarmth), for Headlights.update. */
   readonly lampWarmth: number;
   private lampGlow: LampGlow = [uniform(0), uniform(0)];
-  /** The roof light bar's lenses; only on cars with the bar. */
+  /** Both sets of lenses follow the same power switch and damage. */
   private barGlow: FloatUniform = uniform(0.5);
   private lightBar?: THREE.Group;
+  private frontLights?: THREE.Group;
+  private droppedLights?: FallingPart;
   private removableAerial?: THREE.Mesh;
-  /** The light bar as chosen for the next stage (fitLightBar), on the roof or off whatever the light. */
+  /** The light bar as chosen for the next stage (fitLightBar), independent of the headlights. */
   private barChoice?: boolean;
   /** The tail lights' red glow: always on, brighter with the headlights and much brighter under braking. */
   private tailGlow: FloatUniform = uniform(0.9);
@@ -2290,7 +2303,7 @@ export class CarMesh {
 
   constructor(
     private car: Car,
-    model: CarModel,
+    private readonly model: CarModel,
     crew = true,
   ) {
     const c = new THREE.Color(model.paint);
@@ -2498,7 +2511,8 @@ export class CarMesh {
       this.lightBar = buildLightBar(model.body, this.barGlow);
       this.group.add(this.lightBar);
       this.removableAerial = this.parts.find((p) => p.mesh.name === REMOVABLE_AERIAL)?.mesh;
-      this.showLightBar(true);
+      if (car.lightMount === 'front') this.fitLightBar('front');
+      else this.showLightBar(true);
     }
     for (let i = 0; i < 4; i++) {
       const w = modelWheel(built.wheel, car.params.wheels[i]!.mount[0] > 0, built.caliper, car.params.wheels[i]!.front, built.disc);
@@ -2555,6 +2569,7 @@ export class CarMesh {
    */
   applyDamage(events: DamageEvent[], fall = true, detach = true) {
     if (events.length === 0) return;
+    if (fall && this.car.lightBarDamage === 1) this.shedLights();
     for (const e of events) {
       this.record(e);
       if (e.kind === 'object') this.lastHit = e.local.clone();
@@ -2633,6 +2648,8 @@ export class CarMesh {
 
   /** Every dent smoothed out and every detail back on, but for those still `lost` (a repair not paid for). */
   repair(lost: string[] = []) {
+    this.droppedLights?.mesh.removeFromParent();
+    this.droppedLights = undefined;
     this.recorded.clear();
     for (const p of this.parts) p.reset();
     for (const d of this.details) {
@@ -2670,16 +2687,44 @@ export class CarMesh {
   }
 
   private showLightBar(visible: boolean) {
-    if (this.lightBar) this.lightBar.visible = visible;
-    if (this.removableAerial) this.removableAerial.visible = !visible;
+    const front = this.car.lightMount === 'front';
+    const mounted = visible && this.car.lightBarDamage < 1;
+    if (this.lightBar) this.lightBar.visible = mounted && !front;
+    if (this.frontLights) this.frontLights.visible = mounted && front;
+    if (this.removableAerial) this.removableAerial.visible = !this.lightBar?.visible;
   }
 
-  /** Puts the car's light bar on the roof or takes it off, its lamp with it: the setup's choice for the next stage, seen in the service tent. */
-  fitLightBar(on?: boolean) {
+  /** Select the physical kit. Switching power with L leaves it mounted. */
+  fitLightBar(mode?: LightBarMode) {
     if (!this.lightBar) return;
-    this.barChoice = on;
-    if (on !== undefined) this.showLightBar(on);
-    this.car.params.lightBar = on ?? true;
+    this.barChoice = mode === undefined ? undefined : mode !== 'off';
+    this.car.lightMount = mode ?? 'roof';
+    this.car.params.lightBar = mode !== 'off';
+    if (mode === 'front' && !this.frontLights) {
+      this.frontLights = buildFrontLights(this.model.body, new THREE.Color(this.model.paint), auxiliaryLens(this.barGlow, true));
+      this.group.add(this.frontLights);
+    }
+    this.showLightBar(mode !== 'off');
+  }
+
+  get frontBeam() {
+    return this.car.lightMount === 'front' ? FRONT_LIGHTS[this.model.body] : undefined;
+  }
+
+  private shedLights() {
+    const bar = this.car.lightMount === 'front' ? this.frontLights : this.lightBar;
+    if (!bar?.visible || this.droppedLights || !this.group.parent) return;
+    // Rotate about the detached kit's own centre, not the car's origin.
+    const copy = bar.clone();
+    const mesh = new THREE.Group();
+    mesh.position.copy(new THREE.Box3().setFromObject(copy).getCenter(new THREE.Vector3()));
+    copy.position.sub(mesh.position);
+    mesh.add(copy);
+    this.group.updateMatrixWorld();
+    mesh.applyMatrix4(this.group.matrixWorld);
+    this.fallen.add(mesh);
+    this.droppedLights = { mesh, vel: this.car.vel.clone().add(new THREE.Vector3(0, 1, 0)), spin: new THREE.Vector3(3, 1, 2) };
+    this.showLightBar(false);
   }
 
   /** The lamps' glass: the headlamps lit with the headlights `on` unless broken, the tail lights always. */
@@ -2687,8 +2732,7 @@ export class CarMesh {
     lamps.forEach((l, i) => (this.lampGlow[i]!.value = !on || l >= LAMP_BROKEN ? 0 : 1 - 0.6 * l));
     // Unchosen, fitted only with the lights on, so the garage puts it on the roof when its lights go out.
     this.showLightBar(this.barChoice ?? on);
-    const roof = this.car.damage.roof;
-    this.barGlow.value = !this.car.params.lightBar || roof >= LAMP_BROKEN ? 0 : 1 - 0.6 * roof;
+    this.barGlow.value = this.car.auxiliaryIntensity;
     // The lens glows with the headlights on and brighter under braking, always below 2 where the hot core starts
     // (modelMaterial), so it stays a deep red in the dark and sunlight on top doesn't wash it out to pink.
     this.tailGlow.value = braking ? BRAKE_GLOW : on ? 1.0 : 0.9;
@@ -2754,7 +2798,7 @@ export class CarMesh {
   }
 
   /** Loose detail: falls, bounces a little on the ground and slides to a standstill. */
-  private fallStep(d: Detail, dt: number) {
+  private fallStep(d: FallingPart, dt: number) {
     const m = d.mesh;
     d.vel.y -= 9.81 * dt;
     m.position.addScaledVector(d.vel, dt);
@@ -2846,6 +2890,7 @@ export class CarMesh {
     const now = performance.now();
     const dt = Math.min(0.05, (now - this.lastUpdate) / 1000);
     this.lastUpdate = now;
+    if (this.droppedLights) this.fallStep(this.droppedLights, dt);
     for (const d of this.details) if (d.loose && d.mesh.visible) this.fallStep(d, dt);
     // Drawn in the first frame too, behind its lamp: its shaders are built then, not when the first lamp falls off.
     for (const d of this.details) if (d.socket) d.socket.visible = d.loose || !this.drawn;

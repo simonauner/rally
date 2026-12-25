@@ -1,11 +1,11 @@
 import { decimal, t, tn } from './i18n';
-import { backItem, onOff, showMenu } from './menu';
+import { backItem, stepValue, showMenu } from './menu';
 import { settings } from './settings';
 import type { Light } from './physics/stage';
 import { gripOf, WEATHER_NAMES, type Weather } from './physics/weather';
 import { bestTyre, surfaceShares, type StageDef } from './physics/stage';
 import { SURFACES, TYRE_GRIP, TYRE_NAMES, type SurfaceId, type TyreType } from './physics/surfaces';
-import type { CarModel } from './physics/params';
+import type { CarModel, LightBarMode } from './physics/params';
 import { adjustUpgrade, fittedLevels, levelOf, settingOf, upgradesFor, type Levels, type Upgrade } from './career/career';
 import { loadCareer, saveCareer } from './career/store';
 import { syncNow } from './account/sync';
@@ -42,7 +42,7 @@ export const frozenText = () => t('Bilen är låst som den anmäldes tills mäst
 /**
  * The setup before the start: Starta etappen on top, then the tyres (the one with the best average grip on the stage's
  * surface preselected) and the settings of the career car's adjustable parts (`career` only for a car from the career
- * garage), and on a dark stage the light bar if the car has one (the choice kept per time of day, see lightBarOn). The grip
+ * garage), and the auxiliary lights if the car has one (the choice kept per time of day, see stageLights). The grip
  * shown includes the car's own grip scale, e.g. from Rallydäck. In a championship (`rally`) the title says which `leg` it is,
  * and the stage's card stands to the left as on the loading screen. A `room` behind the menu shows the light bar going on
  * and off. `frozen`: the car as entered in a championship under way, whose settings can be seen but not changed. Returns the chosen tyre at start; null = Tillbaka.
@@ -57,7 +57,7 @@ export async function pickTyre(...args: Parameters<typeof tyreMenu>): Promise<Ty
   }
 }
 
-async function tyreMenu(stage: StageDef, weather: Weather, model: CarModel, career = false, leg = 0, rally?: ChampionshipDef | null, room?: Showroom | null, frozen?: Levels): Promise<TyreType | null> {
+async function tyreMenu(stage: StageDef, weather: Weather, model: CarModel, career = false, leg = 0, rally?: ChampionshipDef | null, room?: Showroom | null, frozen?: Levels, lostBar = false): Promise<TyreType | null> {
   const params = model.make();
   const car = career ? params.name : undefined;
   const grip = (t: TyreType, s: SurfaceId) => gripOf(t, s, weather) * params.gripScale;
@@ -68,13 +68,13 @@ async function tyreMenu(stage: StageDef, weather: Weather, model: CarModel, care
   const gripText = (type: TyreType) => shares.map(([s]) => `${tn(SURFACES[s].name).toLowerCase()} ${decimal(grip(type, s), 2)}`).join(' · ');
   const light: Light = stage.light ?? 'day';
   let tyre = best;
-  let bar = lightBarOn(stage);
-  // Off by day too: the car shown goes to the stage as it will drive it.
+  const modes: LightBarMode[] = ['off', 'roof', 'front'];
+  const labels = { off: t('Av', 'Off'), roof: t('Tak', 'Roof'), front: t('Front', 'Front') };
+  let bar: LightBarMode = lostBar ? 'off' : stageLights(stage);
   if (params.lightBar) room?.lightBar(bar);
   let initial: 'start' | 'tyre' | 'lightBar' | Upgrade = 'start';
   for (;;) {
-    // What the light bar's switch was set to by its own segments or ← →; Enter and a click on the row flip it.
-    let barTo: boolean | undefined;
+    let direction = 1;
     const career = loadCareer().career;
     const levels = frozen ?? (car ? fittedLevels(career, car) : {});
     const fitted = car ? upgradesFor(car).filter((u) => levels[u.id]) : [];
@@ -96,8 +96,18 @@ async function tyreMenu(stage: StageDef, weather: Weather, model: CarModel, care
           const s = u.settings![settingOf(u, levels[u.id]!)]!;
           return { label: tn(u.name), detail: s.name, note: s.effect, value: u, ...(frozen && { locked: true, denied: () => frozenText() }) };
         }),
-        ...(params.lightBar && light !== 'day'
-          ? [{ label: tn('Ljusramp'), detail: onOff(bar), note: t('På taket: lyser upp vägen långt fram.', 'On the roof: lights the road far ahead.'), value: 'lightBar' as const, step: (d: -1 | 1) => (barTo = d > 0) }]
+        ...(params.lightBar
+          ? [{
+              label: tn('Extraljus'),
+              detail: lostBar ? t('Saknas', 'Missing') : stepValue(labels[bar]),
+              note: lostBar ? t('Köp en ny ramp i service.', 'Buy a replacement at service.')
+                : bar === 'front' ? t('Sitter fram och kan skadas vid en frontkrock.', 'Mounted at the front. Vulnerable to frontal impacts.')
+                : bar === 'roof' ? t('Sitter på taket och kan skadas om bilen välter.', 'Mounted on the roof. Vulnerable in a rollover.')
+                : t('Kör utan extraljus.', 'Drive without auxiliary lights.'),
+              value: 'lightBar' as const,
+              locked: lostBar,
+              step: (d: -1 | 1) => (direction = d),
+            }]
           : []),
         backItem(null),
       ],
@@ -107,7 +117,8 @@ async function tyreMenu(stage: StageDef, weather: Weather, model: CarModel, care
     if (pick === 'start') return tyre;
     initial = pick;
     if (pick === 'lightBar') {
-      bar = barTo ?? !bar;
+      if (lostBar) continue;
+      bar = modes[(modes.indexOf(bar) + direction + modes.length) % modes.length]!;
       settings.setLightBar(light, bar);
       room?.lightBar(bar);
     } else if (pick === 'tyre') {
@@ -165,5 +176,5 @@ export async function pickSetting(car: string, u: Upgrade, look?: { hero: boolea
   return u.settings![pick]!.name;
 }
 
-/** Whether the roof light bar goes on for this stage, if the car has one: never by day, else as last chosen at this time of day. */
-export const lightBarOn = (stage: StageDef) => !!stage.light && stage.light !== 'day' && settings.lightBar(stage.light);
+/** The last mount selected for this time of day. */
+export const stageLights = (stage: StageDef) => settings.lightBar(stage.light ?? 'day');

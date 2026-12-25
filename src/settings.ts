@@ -5,6 +5,7 @@ import { keyTip } from './keybinds';
 import { lang, languagePicked, locale, saveLanguage, t } from './i18n';
 import { backItem, onOff, showMenu, stepValue, type ShowMenu } from './menu';
 import { DIFFICULTY_PACE, type Difficulty } from './career/championship';
+import type { LightBarMode } from './physics/params';
 import type { Light } from './physics/stage';
 import type { Lang } from './physics/pacenotes';
 import { autoScale, resolution, RESOLUTIONS, setResolution } from './resolution';
@@ -20,7 +21,8 @@ const WHEEL_KEY = 'rally.wheel';
 const TOUCH_KEY = 'rally.touch';
 const TOUCH_STEER_KEY = 'rally.touchsteer';
 const LIGHT_BAR_KEY = 'rally.lightbar.';
-/** The times of day the roof light bar is asked about. */
+const lightBars: Partial<Record<Light, LightBarMode>> = {};
+/** The low-light times of day. */
 const DARK_LIGHTS = ['dawn', 'dusk', 'night'] as const;
 export const DARK_LIGHT_NAMES: Record<(typeof DARK_LIGHTS)[number], string> = { dawn: t('gryning', 'dawn'), dusk: t('skymning', 'dusk'), night: t('natt', 'night') };
 
@@ -127,12 +129,15 @@ export const settings = {
     touchSteer = m;
     write(TOUCH_STEER_KEY, m);
   },
-  /** Whether the roof light bar goes on at this time of day, as last chosen before a stage; on until taken off. */
-  lightBar(light: Light): boolean {
-    return read(LIGHT_BAR_KEY + light) !== 'off';
+  /** Older saves used 'on' for the roof bar. Keep the daylight default off. */
+  lightBar(light: Light): LightBarMode {
+    const saved = lightBars[light] ?? read(LIGHT_BAR_KEY + light);
+    if (saved === 'front' || saved === 'off') return saved;
+    return saved === 'roof' || saved === 'on' || light !== 'day' ? 'roof' : 'off';
   },
-  setLightBar(light: Light, on: boolean) {
-    write(LIGHT_BAR_KEY + light, on ? 'on' : 'off');
+  setLightBar(light: Light, mode: LightBarMode) {
+    lightBars[light] = mode;
+    write(LIGHT_BAR_KEY + light, mode);
   },
   /** Nobody has answered the welcome questions yet. */
   get firstVisit() {

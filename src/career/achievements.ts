@@ -56,7 +56,7 @@ export type Count = 'weeks' | 'podiums' | 'parties';
 /** Repairs cost money in steps of 50 kr per part (partCosts), so damage below that is a scratch, not damage. */
 export function addedDamage(before: CarDamage | null, after: CarDamage): boolean {
   const a = partCosts(after);
-  const b = before ? partCosts(before) : { body: 0, wheels: 0, engine: 0, lamps: 0 };
+  const b = before ? partCosts(before) : { body: 0, wheels: 0, engine: 0, lamps: 0, lightBar: 0 };
   const lost = (d: CarDamage | null) => d?.lost?.length ?? 0;
   return (Object.keys(a) as (keyof typeof a)[]).some((k) => a[k] > b[k]) || lost(after) > lost(before);
 }

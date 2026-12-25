@@ -441,7 +441,7 @@ const BEAM = new THREE.Color(0xfff2d0);
 const tint = new THREE.Color();
 const tinted = new THREE.Color();
 
-/** How far the roof light bar reaches, four times the headlights' 120 m. */
+/** How far the auxiliary lights reach, four times the headlights' 120 m. */
 export const BAR_REACH = 480;
 /** Half the angle of the light bar's whole beam (rad). */
 const BAR_ANGLE = 0.75;
@@ -457,7 +457,7 @@ export class Headlights {
   /** Faint light thrown back onto the car by the lit snow around it, so the body isn't a black silhouette. */
   private bounce = new THREE.PointLight(0xd8e0ff, 0, 7, 2);
   /**
-   * The roof light bar, as a rally car's: two lamps that spread over the road's edges and two that throw a narrow beam far
+   * Both mounts combine a spread over the road's edges and a narrow beam far
    * ahead, drawn as one light since each costs in every pixel; off without a bar.
    */
   private bar = new THREE.SpotLight(0xf4f6ff, 0, BAR_REACH, BAR_ANGLE, 0.5, 0.6);
@@ -488,7 +488,7 @@ export class Headlights {
   }
 
   /** `warmth` as in BodyShape.lampWarmth: the beam is as warm or cold as the lamps' glass. */
-  update(car: Car, warmth = 0) {
+  update(car: Car, warmth = 0, front?: { y: number; z: number }) {
     this.group.position.copy(car.pos);
     this.group.quaternion.copy(car.quat);
     // The beam's white through the lamps' tint, scaled so that its brightest channel stays where it was.
@@ -500,11 +500,11 @@ export class Headlights {
       s.intensity = dmg >= LAMP_BROKEN ? 0 : 5.5 * (1 - 0.6 * dmg);
     });
     this.bounce.intensity = (0.5 * (this.spots[0]!.intensity + this.spots[1]!.intensity)) / 23;
-    const roof = car.damage.roof;
-    this.bar.position.set(0, car.params.body.topY + 0.1, 0.3);
+    if (front) this.bar.position.set(0, front.y / 1000, front.z / 1000 + 0.02);
+    else this.bar.position.set(0, car.params.body.topY + 0.1, 0.3);
     // Level, so the driving lamps' beam runs along the road rather than into it.
     this.bar.target.position.set(0, this.bar.position.y, 30);
-    this.bar.intensity = !car.params.lightBar || roof >= LAMP_BROKEN ? 0 : 6.5 * (1 - 0.6 * roof);
+    this.bar.intensity = 6.5 * car.auxiliaryIntensity;
   }
 
   /** Dark but still in the scene: hiding the lights changes every lit material's shaders, which recompile in one long frame. */

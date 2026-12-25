@@ -5,7 +5,7 @@ import { partCosts, repairPart, type CarDamage, type RepairPart } from './career
 import { lang, locale, t, tn } from './i18n';
 import { backItem, LOCK_ICON, moveClick, showMenu, stepArrow, stepValue } from './menu';
 import { Car } from './physics/car';
-import type { CarModel, CarParams } from './physics/params';
+import type { CarModel, CarParams, LightBarMode } from './physics/params';
 import { carSpecs, FlatWorld, HARD_STOPS_MAX, score, type CarSpecs } from './physics/specs';
 import { TYRE_NAMES } from './physics/surfaces';
 import { CarMesh, carModelKey, carModelReady, loadCarModel } from './render/carMesh';
@@ -189,8 +189,8 @@ export interface Showroom {
   show(m: CarModel, damage?: CarDamage | null): void;
   /** Repairs these parts of the car shown: the wheels are straightened, the dents smoothed out, the headlights refitted, and an end on jack stands with nothing left to mend there is dropped. */
   repair(parts: RepairPart[]): void;
-  /** Puts the light bar of a car that has one on the roof or takes it off, also for the cars shown after; with nothing, it is on in the dark. */
-  lightBar(on?: boolean): void;
+  /** Preview the chosen mount, also on cars shown later. Defaults to the roof in the dark. */
+  lightBar(on?: LightBarMode): void;
   /** While on, a plain side menu (one without `hero`) leaves the camera as the page before it had it, e.g. under a purchase's receipt. */
   hold(on: boolean): void;
   /** Takes the camera down to the front corner of the car, tilted, until hold is turned off. */
@@ -552,6 +552,7 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
       if (damage) {
         Object.assign(c.damage, damage.body);
         c.wheels.forEach((w, i) => (w.damage = damage.wheels[i] ?? 0));
+        c.lightBarDamage = damage.lightBar ?? 0;
         if (damage.lamps) c.lamps = [...damage.lamps];
       }
       settle(c);
@@ -610,7 +611,7 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
   /** The time of day: the stage's if known, else the player's last pick; the player can always pick another. */
   let light: Light = stageLight ?? garageLight;
   /** The light bar as chosen before a stage or while it is picked in the garage (lightBar); unset, on in the dark. */
-  let bar: boolean | undefined;
+  let bar: LightBarMode | undefined;
   /** The car's lamps are on in the dark; in daylight only dark (Headlights.off), so picking a light compiles nothing. */
   const lamps = () => {
     const dark = LIGHTS[light].headlights;
@@ -618,7 +619,7 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
     glow.strength.value = LIGHTS[light].bloom;
     if (car && mesh) {
       mesh.fitLightBar(bar);
-      if (dark && !away) headlights.update(car, mesh.lampWarmth);
+      if (dark && !away) headlights.update(car, mesh.lampWarmth, mesh.frontBeam);
       mesh.setLamps(dark, car.lamps, false);
     }
   };
@@ -674,6 +675,10 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
   document.body.append(...(room.lit ? [] : [lights]), status);
   const repair = (parts: RepairPart[]) => {
     if (!car || !mesh || !mending) return;
+    if (parts.includes('lightBar')) {
+      car.lightBarDamage = 0;
+      lamps();
+    }
     if (parts.includes('lamps')) {
       mesh.refitHeadlights();
       car.lamps = [0, 0];
@@ -813,7 +818,7 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
       live -= dt;
       for (let i = Math.round(dt * 240); i > 0; i--) step(car, stands);
       mesh.update();
-      if (LIGHTS[light].headlights) headlights.update(car, mesh.lampWarmth);
+      if (LIGHTS[light].headlights) headlights.update(car, mesh.lampWarmth, mesh.frontBeam);
     }
     if (healing > 0 && mesh) {
       healing -= dt;
