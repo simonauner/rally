@@ -614,6 +614,9 @@ export class Sound {
   private turboOsc!: OscillatorNode;
   private turboGain!: GainNode;
   private hissFilter!: BiquadFilterNode;
+  private wiping = false;
+  private wipeGain!: GainNode;
+  private wipeFilter!: BiquadFilterNode;
   private hissGain!: GainNode;
   /** Boost 0–1, which builds and drops with a delay. */
   private lastGear = 0;
@@ -791,6 +794,8 @@ export class Sound {
 
     src.loop = true;
     src.start();
+    [this.wipeFilter, this.wipeGain] = this.noiseBranch(src, 'bandpass', this.front);
+    this.wipeFilter.Q.value = 1.8;
     [this.hissFilter, this.hissGain] = this.noiseBranch(src, 'bandpass', this.front);
     this.hissFilter.Q.value = 2;
     [this.rollFilter, this.rollGain] = this.noiseBranch(src, 'lowpass', this.otherSide);
@@ -841,6 +846,17 @@ export class Sound {
     } catch {
       // The noise rasp stays.
     }
+  }
+
+  /** Soft rubber on wet glass, reversing with the blades. */
+  wipe(speed: number) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const motion = this.seen[0] === 'förarvy' ? Math.abs(speed) : 0;
+    if (!motion && !this.wiping) return;
+    this.wiping = motion > 0;
+    this.wipeFilter.frequency.setTargetAtTime(260 + 340 * motion + 45 * speed, t, 0.03);
+    this.wipeGain.gain.setTargetAtTime(0.085 * motion, t, 0.025);
   }
 
   private noiseBranch(src: AudioNode, type: BiquadFilterType, output: AudioNode): [BiquadFilterNode, GainNode] {

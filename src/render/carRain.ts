@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
-import { Fn, If, abs, attribute, floor, fract, fwidth, max, mix, normalLocal, reflectVector, select, sin, smoothstep, uniform, vec2, vec3 } from 'three/tsl';
+import { Fn, If, float, abs, attribute, floor, fract, fwidth, max, mix, normalLocal, reflectVector, select, sin, smoothstep, texture, uniform, vec2, vec3 } from 'three/tsl';
+import { WIPE_SCALE, WIPE_X, WIPE_Y, type Wipers } from './wipers';
 import { raining } from './weather';
 
 type Scalar = THREE.Node<'float'>;
@@ -13,6 +14,7 @@ export class CarRain {
   readonly drops = uniform(new THREE.Vector2(1, 1)); // radius and number per unit area
   readonly streakAmount = uniform(1);
   speed = 1;
+  wipers!: Wipers;
 
   readonly screenMidZ: number;
 
@@ -129,7 +131,7 @@ function rivulet(uv: Point, distance: Scalar, sweep: Scalar, pixel: Scalar, lane
 }
 
 /** Project the undeformed body in car axes (+z forward). On the front screen rearward is uphill. */
-export function surfaceWater(rain: CarRain, glass: THREE.Node<'bool'>, paint: THREE.Node<'bool'>) {
+export function surfaceWater(rain: CarRain, glass: THREE.Node<'bool'>, paint: THREE.Node<'bool'>, windows: boolean) {
   const p = attribute('rest', 'vec3');
   const pane = attribute('pane', 'float');
   const n = abs(normalLocal);
@@ -197,6 +199,23 @@ export function surfaceWater(rain: CarRain, glass: THREE.Node<'bool'>, paint: TH
       // Less rain reaches the lower, vertical panels than the bonnet and roof.
       const exposure = select(glass, 0.85, smoothstep(0.08, 0.8, normalLocal.y).mul(0.52).add(0.28));
       water.assign(drops.mul(exposure).mul(smoothstep(0.009, 0.032, pixel).oneMinus()));
+      if (!windows) return;
+      const { clock, map } = rain.wipers;
+      If(glass.and(pane.equal(1)).and(clock.x.greaterThanEqual(0)), () => {
+        const xy = vec2(p.x, p.y.sub(p.z).mul(Math.SQRT1_2));
+        const uv = xy.mul(WIPE_SCALE).add(vec2(WIPE_X, WIPE_Y)).div(vec2(map.image.width, map.image.height));
+        const passes = texture(map, uv).level(float(0)).rg;
+        const outward = passes.mul(255).sub(1).div(508).mul(clock.y);
+        const back = clock.y.sub(outward);
+        // Before the first outward pass, the last wipe was on the previous return.
+        const age = (channel: 'x' | 'y') => {
+          const last = select(clock.x.greaterThanEqual(back[channel]), back[channel],
+            select(clock.x.greaterThanEqual(outward[channel]), outward[channel], outward[channel].add(clock.z).negate()));
+          return select(passes[channel].greaterThan(0), clock.x.sub(last), 10);
+        };
+        const recent = smoothstep(0.065, 0.95, age('x').min(age('y')).mul(rain.drops.y));
+        water.mulAssign(select(passes.x.max(passes.y).greaterThan(0), recent, 1));
+      });
     });
     return water;
   })();

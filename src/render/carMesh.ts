@@ -44,6 +44,7 @@ import { MOUNTS, type Mounts } from './mounts';
 import { extraParts, flapGeometry, headTape, metallic, pushedOut, TAPE_MATERIAL } from './raceDetails';
 import { ambientLevel, lampTint, mirroredRoundCar, roomMirror, schlick, sunDirection, ungraded } from './lighting';
 import { sunColor, sunStrength } from './sunRays';
+import { fitWipers } from './wipers';
 import { CarRain, surfaceWater, wetReflection } from './carRain';
 import { raining } from './weather';
 
@@ -396,16 +397,26 @@ export class GlazedMaterial extends THREE.MeshToonNodeMaterial {
     // strength: without more of that light in its own colour, white looks silver.
     const rain = raining;
     const coloured = outputNode.rgb.mul(select(this.paint, mix(1, 1.6, rain), 1));
-    const outside = this.gloss(coloured, rain);
+    const water = this.rain && surfaceWater(this.rain, this.glass, this.paint, this.transparent);
+    const outside = this.gloss(coloured, rain, water);
+    let rgb = mix(color(INSIDE), this.occlusion ? outside.mul(this.occlusion) : outside, float(frontFacing));
+    let alpha = outputNode.a;
+    // Seen from the driver's seat only the drops catch the light.
+    if (this.transparent && water) {
+      const inside = frontFacing.not().and(attribute('pane', 'float').equal(1)).and(raining.greaterThan(0));
+      const light = water.x.sub(water.y).mul(0.7).add(0.35).saturate();
+      alpha = select(inside, water.z.mul(0.44).saturate(), alpha);
+      rgb = select(inside, vec3(light), rgb);
+    }
     if (this.occlusion) bakedShade.assign(1);
-    const shaded = super.setupOutput(builder, vec4(mix(color(INSIDE), this.occlusion ? outside.mul(this.occlusion) : outside, float(frontFacing)), outputNode.a)) as THREE.Node<'vec4'>;
+    const shaded = super.setupOutput(builder, vec4(rgb, alpha)) as THREE.Node<'vec4'>;
     return this.pure ? vec4(mix(shaded.rgb, ungraded(shaded.rgb), this.pure), shaded.a) : shaded;
   }
   /**
    * The gloss on the colour `under`: what the surface mirrors (lighting.ts' mirroredRoundCar) by how steeply
    * it is seen, glass more than lacquer, bare metal the same from every side, and the sun's own glare in it.
    */
-  private gloss(under: THREE.Node<'vec3'>, rain: THREE.Node<'float'>): THREE.Node<'vec3'> {
+  private gloss(under: THREE.Node<'vec3'>, rain: THREE.Node<'float'>, water?: THREE.Node<'vec3'>): THREE.Node<'vec3'> {
     // A clear coat shows far more of what is round the car than bare lacquer would, also looking straight at it. Less in
     // rain: against the dim light the bright grey sky in it would hide the paint's colour, and red or black look silver.
     const clear = schlick(0.2).mul(mix(0.85, 0.6, rain)).mul(this.coat.add(rain).div(rain.add(1)));
@@ -416,7 +427,6 @@ export class GlazedMaterial extends THREE.MeshToonNodeMaterial {
     const glazed = schlick(this.transparent ? 0.14 : 0.3);
     const coated = select(this.glass, this.sticker ? glazed.mul(this.sticker.mul(0.75).oneMinus()) : glazed, select(this.paint, lacquer, select(this.metal, this.coat.mul(0.4), 0)));
     const amount = this.silver ? max(coated, this.silver) : coated;
-    const water = this.rain && surfaceWater(this.rain, this.glass, this.paint);
     const reflection = water ? wetReflection(water) : reflectVector;
     const toSun = reflection.dot(sunDirection).max(0);
     // A small hard glint and a wider soft one, as a clear coat over a rougher paint gives.
@@ -1424,6 +1434,8 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, model: 
   // The default shadow pass draws only back faces, which leaves holes in the shadow of a body that is an open outer
   // shell (a model without a floor or panel insides).
   panelMaterial.shadowSide = THREE.DoubleSide;
+  let screen!: THREE.BufferGeometry;
+  let wiperPart: DeformablePart | undefined;
   const panels: DeformablePart[] = [];
   const details = new THREE.Group();
   const bending: DeformablePart[] = [];
@@ -1495,6 +1507,7 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, model: 
       if (part.at.some((c) => c !== 0)) throw new Error(`${part.name}: the panel's origin must be at the car's origin`);
       addLens(g, data, ['tail'], -1); // a brake light in the body, such as one under the wing
       labelPanes(g, data.materials.indexOf('glass'));
+      if (name === 'body_screen') screen = g;
       const woven = !!carbon?.parts.includes(part);
       if (woven) weave(data, g);
       const panel = new DeformablePart(g, panelMaterial, PANEL_SIDE);
@@ -1674,6 +1687,7 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, model: 
     }
     const detail = new DeformablePart(g, material, PANEL_SIDE, new THREE.Vector3(...part.at));
     detail.mesh.name = name;
+    if (name === 'wipers') wiperPart = detail;
     detail.mesh.position.set(...part.at);
     const glass = clearIndicator ? ['reverse'] : namiTail || brennerCorner || (b === soraRally && name.startsWith('blinker')) ? ['lens'] : indicator || castCorner ? ['amber'] : front || mesaCorner || (mesa && rear) ? [data.materials.includes('lens') ? 'lens' : 'lamp'] : rear ? REAR_GLASS : null;
     const arashiTail = b === arashiTurbo && name.startsWith('taillight');
@@ -1684,6 +1698,7 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, model: 
     details.add(detail.mesh);
     bending.push(detail);
   }
+  rain.wipers = fitWipers(screen, wiperPart?.mesh.geometry ?? screen, wiperPart?.at ?? new THREE.Vector3());
   // Decor of the player's own comes loose and falls off as the model's details do.
   for (const { name, geometry, at, colour, material: of } of extras) {
     const material = modelMaterial(data, paint, dirt, float(0), coat, colour && [of, colour]);
@@ -2277,7 +2292,7 @@ export class CarMesh {
   /** The parts the model's reversing lamps are in ('taillight' or 'reverse', without the side); absent when it has none. */
   private reverseIn?: string;
   readonly wheels: THREE.Group[] = [];
-  /** Where the driver view's camera sits (car coordinates): half way up the windscreen, and just ahead of it. */
+  /** Half way up the windscreen, just ahead of it in the dry. In rain the driver looks through the glass. */
   readonly eye: THREE.Vector3;
   private parts: DeformablePart[];
   private hits: Record<keyof DamageState, Hit[]>;
@@ -2287,6 +2302,7 @@ export class CarMesh {
   private xAxis = new THREE.Vector3(1, 0, 0);
   private detailGroup: THREE.Group;
   private details: Detail[];
+  private wiperDetail?: Detail;
   /** Every hit so far, merged (record). */
   private recorded = new Map<string, number[]>();
   /** The exhaust pipe (model part 'exhaust') and its outlet in car coordinates; absent when the model has no pipe. */
@@ -2328,7 +2344,9 @@ export class CarMesh {
     this.rain = new CarRain(b.nose, b.bonnetLipY ?? b.belt - 0.22, b.screen);
     this.lampWarmth = b.lampWarmth ?? 0;
     // The glass bulges up to 0.1 m ahead of the straight line between its base and top.
-    this.eye = new THREE.Vector3(0, (b.belt + b.roof) / 2, (b.screen[0] + b.screen[1]) / 2 + 0.2);
+    // In the Sora the rear view mirror hangs just behind the top of the glass.
+    const inset = b === soraTurbo ? 0.36 : 0.44;
+    this.eye = new THREE.Vector3(0, (b.belt + b.roof) / 2, (b.screen[0] + b.screen[1]) / 2 + (car.world.weather === 'rain' ? -inset : 0.2));
     this.hits = zoneHits(b);
     const wheels = car.params.wheels;
     const wheelZ: Range = [wheels.find((w) => w.front)!.mount[2], wheels.find((w) => !w.front)!.mount[2]];
@@ -2384,6 +2402,7 @@ export class CarMesh {
         spin: new THREE.Vector3(),
       };
     });
+    this.wiperDetail = this.details.find(d => d.mesh.name === 'wipers');
     const pipe = this.details.find((d) => d.mesh.name === 'exhaust');
     if (pipe) {
       // The outlet: the centre of the pipe's rearmost vertices (the pipe may be bent, so not the whole pipe's centre).
@@ -2579,6 +2598,7 @@ export class CarMesh {
     if (this.decals) releaseDecals(this.decals);
     if (this.carbonDecals) releaseDecals(this.carbonDecals);
     this.decals = this.carbonDecals = null;
+    this.rain.wipers.map.dispose();
     this.glass?.tex.dispose();
     this.glass = null;
   }
@@ -2935,6 +2955,12 @@ export class CarMesh {
     }
     this.showGlass();
     this.gatherDirt(dt);
+    if (this.wiperDetail?.loose) this.rain.wipers.stop();
+    else {
+      // More water hits the screen at speed, even at a steady rainfall.
+      const wind = THREE.MathUtils.smoothstep(car.forwardSpeed, 5, 38);
+      this.rain.wipers.update(dt, raining.value * this.rain.drops.value.y * (1 + 0.45 * wind));
+    }
     if (raining.value) this.rain.update(dt, car.forwardSpeed);
     this.group.position.copy(car.pos);
     this.group.quaternion.copy(car.quat);

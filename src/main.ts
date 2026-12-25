@@ -1561,6 +1561,7 @@ async function main() {
     // Which way the car lies in the picture, so its left and right, nose and tail are heard where they are seen.
     const toRight = tmpDir.set(1, 0, 0).applyQuaternion(camera.quaternion);
     sound.setView(intro < 1 || finishShown ? 'bakifrån nära' : CAMERAS[camMode]!, -toRight.dot(tmpV.set(1, 0, 0).applyQuaternion(car.quat)), toRight.dot(tmpV.set(0, 0, 1).applyQuaternion(car.quat)));
+    sound.wipe(carMesh.rain.wipers.speed);
     camHome.copy(camera.position);
     stepAside(frameDt);
     perf?.lap(t('scen', 'scene'));
