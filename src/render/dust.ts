@@ -78,7 +78,7 @@ export const STYLES: Record<SurfaceId, DustStyle> = {
   asphalt: { color: 0x6c7078, perSpeed: 0, perSlip: 1, slipMin: 4, slipDelay: 0.5, life: 1.6, size: 0.15, grow: 0.6, gravity: -0.3, drag: 1.6, lift: 0.4, puff: true },
 };
 
-/** Water thrown off a wet gravel road: see-through sheets that tear apart in the air. */
+/** Water thrown off a wet road: see-through sheets that tear apart in the air. */
 const WATER_SHEET: DustStyle = { color: 0xeef3f6, perSpeed: 0, perSlip: 0, slipMin: 0, life: 0.6, size: 0.18, grow: 0.3, gravity: 6, drag: 1.2, lift: 2.2, puff: true, sheet: true, clear: true, stretch: 0.15 };
 
 /** A sheet of wet mud thrown off a wheel: torn into tendrils and islands in the air, gone before it lands. */
@@ -93,6 +93,8 @@ export const WET_STYLES: Record<SurfaceId, DustStyle> = {
   // Wet soil off the road: small flat flecks that splat where they land, and now and then a sheet of mud. A few while
   // the wheels roll, a spray when they spin.
   mud: { color: 0x2a1c13, perSpeed: 0.25, perSlip: 20, slipMin: 1, life: 2.5, size: 0.03, grow: 0, gravity: 9, drag: 0.6, lift: 3.2, puff: true, sheet: true, stretch: 0.2, splat: 1.5, wet: 1, mix: MUD_SHEET, mixShare: 0.3 },
+  // Water off wet tarmac: the gravel's sheets without the grit, more the faster the wheels roll, and no tyre smoke.
+  asphalt: { ...WATER_SHEET, perSpeed: 1.2, speedMin: 5, perSlip: 3, slipMin: 1 },
 };
 
 /** Snow thrown aside by a wheel ploughing into a bank: wet clumps that fall back, and fine powder that hangs in the air. */
