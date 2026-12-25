@@ -51,6 +51,7 @@ import numpy as np
 from mathutils import Matrix, Vector
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from door_handles import fit_handles  # noqa: E402
 from cast import (Source, banded, box, built, collection, joined, knit, laid, met, panel, reference, rested, rod,  # noqa: E402
                   seam, skinned, solid, sunk, turned)
 import cast_lamp  # noqa: E402
@@ -1110,4 +1111,5 @@ if GAME:  # the car's own file: without the source, which stays out of the repos
     if not original.users:
         bpy.data.meshes.remove(original)
     bpy.data.objects['body_grille@turbo']['occlusion_floor'] = 1.0  # or its black grid, set back in the frame, does not show
+    fit_handles('kvarn240')
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(here, os.path.basename(here) + '.blend'))
