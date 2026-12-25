@@ -9,6 +9,7 @@ export const brenner5t: BodyShape = {
   halfX: 0.902,
   bottom: -0.3,
   nose: 1.998,
+  bonnetLipY: 0.24,
   tail: -2.406,
   belt: 0.41,
   roof: 0.881,

@@ -11,6 +11,7 @@ import type { Weather } from './physics/weather';
 import { CarMesh, loadCarModel } from './render/carMesh';
 import { Dust, STYLES, WET_STYLES, type DustStyle } from './render/dust';
 import { TyreMarks } from './render/tyreMarks';
+import { raining } from './render/weather';
 import { applyLight, LIGHTS } from './render/lighting';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -70,8 +71,9 @@ const resize = () => {
 resize();
 addEventListener('resize', resize);
 
-const UNITS: Record<string, string> = { kmh: 'km/h', slide: '°', steer: '°', spin: 'm/s', slow: '×' };
-const inputs = ['car', 'surface', 'weather', 'kmh', 'slide', 'steer', 'spin', 'slow'] as const;
+const rainInputs = ['dropSize', 'dropAmount', 'streakAmount', 'flowSpeed'] as const;
+const UNITS: Record<string, string> = { kmh: 'km/h', slide: '°', steer: '°', spin: 'm/s', slow: '×', dropSize: '×', dropAmount: '×', streakAmount: '×', flowSpeed: '×' };
+const inputs = ['car', 'surface', 'weather', 'kmh', 'slide', 'steer', 'spin', 'slow', ...rainInputs] as const;
 const value = (id: (typeof inputs)[number]) => $<HTMLInputElement>(id).value;
 const carSelect = $<HTMLSelectElement>('car');
 carSelect.innerHTML = CARS.map((m) => `<option>${m.make().name}</option>`).join('');
@@ -118,9 +120,12 @@ const listChanges = () => {
     const show = (k: keyof DustStyle, v: unknown) => (k === 'color' ? hex(v as number) : String(v ?? DEFAULTS[k as Field]));
     return changed.length ? [`${name}: ${changed.map((k) => `${k} ${show(k, values[k])} → ${show(k, st[k])}`).join(', ')}`] : [];
   });
+  const rain = rainInputs.filter((id) => +value(id) !== 1);
+  if (rain.length) lines.push('Regn på bilen: ' + rain.map((id) => id + '=' + value(id)).join(', '));
   $<HTMLTextAreaElement>('changes').value = lines.length ? [scene_(), ...lines].join('\n') : '';
 };
 const tuneFields = () => {
+  $('rainControls').hidden = value('weather') !== 'rain';
   const main = (value('weather') === 'clear' ? STYLES : WET_STYLES)[value('surface') as SurfaceId];
   const box = $('fields');
   box.replaceChildren();
@@ -153,13 +158,19 @@ const tuneFields = () => {
   }
 };
 for (const id of ['surface', 'weather']) $(id).addEventListener('input', tuneFields);
-for (const id of ['kmh', 'slide', 'steer', 'spin']) $(id).addEventListener('input', listChanges);
+for (const id of ['kmh', 'slide', 'steer', 'spin', ...rainInputs, 'weather', 'surface']) $(id).addEventListener('input', listChanges);
 tuneFields();
+listChanges();
 $('copy').onclick = () => {
   listChanges();
   void navigator.clipboard.writeText($<HTMLTextAreaElement>('changes').value);
 };
 $('reset').onclick = () => {
+  for (const id of rainInputs) {
+    const input = $<HTMLInputElement>(id);
+    input.value = input.defaultValue;
+    input.dispatchEvent(new Event('input'));
+  }
   for (const [st, { values }] of original) {
     for (const k of Object.keys(st) as (keyof DustStyle)[]) if (!(k in values)) delete st[k];
     Object.assign(st, values);
@@ -234,6 +245,12 @@ const tick = (dt: number) => {
   if (!car || !mesh) return;
   last.copy(car.pos);
   drive(car, dt);
+  // Keep the test lighting fixed while switching rain on the bodywork.
+  raining.value = car.world.weather === 'rain' ? 1 : 0;
+  mesh.rain.drops.value.set(+value('dropSize'), +value('dropAmount'));
+  mesh.rain.streakAmount.value = +value('streakAmount');
+  mesh.rain.speed = +value('flowSpeed');
+  mesh.update(dt);
   dust.update(car, car.world, dt, camera.position, mesh);
   marks.update(car, dt);
   last.subVectors(car.pos, last);
@@ -252,6 +269,5 @@ renderer.setAnimationLoop((now) => {
   tick(Math.min(0.05, (now - then) / 1000) * +value('slow'));
   then = now;
   controls.update();
-  mesh?.update();
   renderer.render(scene, camera);
 });

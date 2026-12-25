@@ -196,9 +196,17 @@ loose parts and the tailpipe get as dirty as the panels round them. In the wet t
 longer looks like the finish, and a restart washes the car. The usual address with the dirt of a whole dry
 Grinsbol, `&vader=soligt&dirt=1.92`.
 
+## 26. Rain on the bodywork, 25 Dec
+
+![Rain on the Sora's roof, rear screen and paint](iterations/26-car-rain.jpg)
+
+Rain beads on the paint and glass, with larger patches on the roof and bonnet. At rest, water runs down the windows.
+As speed builds it runs up the windscreen, diagonally back along the side windows and towards the tail over the roof.
+The drops bend the car's reflection of its surroundings. The usual camera with `&vader=regn`, captured in WebGPU.
+
 ## How the pictures were taken
 
-Each picture is a checkout of the commit named above, run on the dev server and photographed in headless Chrome with
+Pictures 1–25 each show a checkout of the commit named above, run on the dev server and photographed in headless Chrome with
 `?webgl` (WebGPU canvases do not show in headless screenshots) on a software renderer, at 1600 × 900 and with the HUD hidden:
 
 ```

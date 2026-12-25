@@ -44,6 +44,7 @@ import { MOUNTS, type Mounts } from './mounts';
 import { extraParts, flapGeometry, headTape, metallic, pushedOut, TAPE_MATERIAL } from './raceDetails';
 import { ambientLevel, lampTint, mirroredRoundCar, roomMirror, schlick, sunDirection, ungraded } from './lighting';
 import { sunColor, sunStrength } from './sunRays';
+import { CarRain, surfaceWater, wetReflection } from './carRain';
 import { raining } from './weather';
 
 
@@ -369,6 +370,7 @@ export class GlazedMaterial extends THREE.MeshToonNodeMaterial {
   occlusion?: THREE.Node<'float'>;
   /** How much (0–1) of its colour is what it mirrors: a clear headlamp's silvered reflectors. */
   silver?: THREE.Node<'float'>;
+  rain?: CarRain;
   /** The paint's finish; without it glossy. A visible carbon weave keeps its clear coat. */
   finish?: Decor['finish'];
   /** How much (0–1) of a sticker covers the glass: a film mirrors less than what it is stuck on. */
@@ -414,15 +416,22 @@ export class GlazedMaterial extends THREE.MeshToonNodeMaterial {
     const glazed = schlick(this.transparent ? 0.14 : 0.3);
     const coated = select(this.glass, this.sticker ? glazed.mul(this.sticker.mul(0.75).oneMinus()) : glazed, select(this.paint, lacquer, select(this.metal, this.coat.mul(0.4), 0)));
     const amount = this.silver ? max(coated, this.silver) : coated;
-    const toSun = reflectVector.dot(sunDirection).max(0);
+    const water = this.rain && surfaceWater(this.rain, this.glass, this.paint);
+    const reflection = water ? wetReflection(water) : reflectVector;
+    const toSun = reflection.dot(sunDirection).max(0);
     // A small hard glint and a wider soft one, as a clear coat over a rougher paint gives.
     const glare = sunColor.mul(sunStrength).mul(toSun.pow(900).mul(6).add(toSun.pow(60).mul(0.35)));
     // Glass mirrors sharply; a rally car's lacquer, scratched and dusty, a little out of focus, and brushed metal more so.
-    const round = mirroredRoundCar(reflectVector, select(this.glass, this.transparent ? 1 : 0, select(this.metal, 4.5, matte ? mix(2.5, 5, matte) : 2.5)));
+    const round = mirroredRoundCar(reflection, select(this.glass, this.transparent ? 1 : 0, select(this.metal, 4.5, matte ? mix(2.5, 5, matte) : 2.5)));
     // In a reflector the light has bounced about between silvered walls, which evens the sky's blue out to grey.
     const seen = this.silver ? mix(round, vec3(luminance(round)), select(this.silver.greaterThan(0), 0.6, 0)) : round;
     const mirrored = seen.add(glare).mul(amount).mul(select(this.metal, (this.colorNode as unknown as THREE.Node<'vec3'>).mul(2), vec3(1)));
-    return under.mul(amount.oneMinus()).add(mirrored);
+    const surface = under.mul(amount.oneMinus()).add(mirrored);
+    if (!water) return surface;
+    const cover = water.z.saturate();
+    const glint = water.x.mul(0.86).sub(water.y).max(0).pow(2).add(cover.mul(0.044)).min(1);
+    return surface.mul(cover.mul(0.64).oneMinus()).add(round.mul(cover.mul(0.45)))
+      .add(vec3(0.83, 0.93, 1).mul(glint.mul(ambientLevel).mul(1.25)));
   }
 }
 
@@ -1315,7 +1324,7 @@ function modelMaterial(data: ModelData, paint: THREE.Color, dirt: Dirt, tail: TH
  * is only on a car with that career part among `fitted`, where it takes the plain part's place too (worn()). The rim is a
  * model of its own, `rimData`, seated with its lip where the car's own rim has it, or `rimOut` m further out.
  */
-function buildModel(data: ModelData, rimData: ModelData, rimOut: number, model: CarModel, b: BodyShape, wheelZ: Range, paint: THREE.Color, lampGlow: LampGlow, tailGlow: FloatUniform, brakeGlow: LampGlow, stopGlow: FloatUniform, reverseGlow: LampGlow, decals: THREE.Texture, carbon: { parts: ModelData['parts']; decals: THREE.Texture } | undefined, pod: boolean, wing: boolean, fitted: readonly string[], dirt: Dirt, cracks: GlassCracks, rims?: THREE.Color, decor: Decor = {}, glass: GlassDecals | null = null, extras: ReturnType<typeof extraParts> = [], mounts: Mounts = {}) {
+function buildModel(data: ModelData, rimData: ModelData, rimOut: number, model: CarModel, b: BodyShape, wheelZ: Range, paint: THREE.Color, lampGlow: LampGlow, tailGlow: FloatUniform, brakeGlow: LampGlow, stopGlow: FloatUniform, reverseGlow: LampGlow, decals: THREE.Texture, carbon: { parts: ModelData['parts']; decals: THREE.Texture } | undefined, pod: boolean, wing: boolean, fitted: readonly string[], dirt: Dirt, rain: CarRain, cracks: GlassCracks, rims?: THREE.Color, decor: Decor = {}, glass: GlassDecals | null = null, extras: ReturnType<typeof extraParts> = [], mounts: Mounts = {}) {
   const { body } = model;
   // Decals on the paint: the sides below the belt line, the hood, the boot lid and the roof.
   const p = attribute('rest', 'vec3');
@@ -1398,6 +1407,7 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, model: 
   // The dust on the rear window mirrors as little as a sticker there does.
   panelMaterial.sticker = panelMaterial.sticker ? max(panelMaterial.sticker, veil) : veil;
   const windows = modelMaterial(data, paint, dirt, stopGlow.mul(BRAKE_GLOW), painted);
+  windows.rain = panelMaterial.rain = rain;
   windows.clean = panelBase;
   windows.colorNode = panelMaterial.colorNode;
   windows.coat = panelMaterial.coat;
@@ -2295,6 +2305,7 @@ export class CarMesh {
   private glassSeen = [0, 0, 0, 0];
   /** Where the car was last hit (not the ground), in car coordinates. */
   private lastHit?: THREE.Vector3;
+  readonly rain: CarRain;
   private dirt: Dirt = { level: uniform(0), color: uniform(new THREE.Color()), dark: uniform(1) };
   /** The dirt gathered so far; `dirt.level` approaches 1 as it grows. */
   private dirtDepth = 0;
@@ -2313,6 +2324,7 @@ export class CarMesh {
     const c = new THREE.Color(model.paint);
     const shape = BODIES[model.body];
     const b = model.trim ? { ...shape, ...shape.trims?.[model.trim], trim: model.trim } : shape;
+    this.rain = new CarRain(b.nose, b.bonnetLipY ?? b.belt - 0.22, b.screen);
     this.lampWarmth = b.lampWarmth ?? 0;
     // The glass bulges up to 0.1 m ahead of the straight line between its base and top.
     this.eye = new THREE.Vector3(0, (b.belt + b.roof) / 2, (b.screen[0] + b.screen[1]) / 2 + 0.2);
@@ -2331,7 +2343,7 @@ export class CarMesh {
     if (panels.length) this.carbonDecals = decalTexture(b, wheelZ, DECAL_KEY, number, model.sponsors?.() ?? [], model.livery?.());
     this.glass = glassDecals(decor, mounts, car.params.name.split(' ')[0]!);
     const tier = tierOf(car.params.name);
-    const built = buildModel(data, rimData, rimOf(model) === model.body ? 0 : (RIM_OUT[rimOf(model)] ?? 0), model, b, wheelZ, c, this.lampGlow, this.tailGlow, this.brakeGlow, this.stopGlow, this.reverseGlow, decals, this.carbonDecals ? { parts: panels, decals: this.carbonDecals } : undefined, tier >= 2, !!car.params.roofWing, car.params.fitted ?? [], this.dirt, this.cracks, model.rims === undefined ? undefined : new THREE.Color(model.rims), decor, this.glass, extraParts(data, mounts, decor), mounts);
+    const built = buildModel(data, rimData, rimOf(model) === model.body ? 0 : (RIM_OUT[rimOf(model)] ?? 0), model, b, wheelZ, c, this.lampGlow, this.tailGlow, this.brakeGlow, this.stopGlow, this.reverseGlow, decals, this.carbonDecals ? { parts: panels, decals: this.carbonDecals } : undefined, tier >= 2, !!car.params.roofWing, car.params.fitted ?? [], this.dirt, this.rain, this.cracks, model.rims === undefined ? undefined : new THREE.Color(model.rims), decor, this.glass, extraParts(data, mounts, decor), mounts);
     const clear = CLEAR.map((name) => data.materials.indexOf(name));
     this.reverseIn = ['taillight', 'reverse'].find((part) => built.bending.some(({ mesh }) => mesh.name === `${part}_L` && mesh.geometry.getAttribute('mat').array.some((m) => clear.includes(m))));
     this.parts = built.panels;
@@ -2889,10 +2901,11 @@ export class CarMesh {
     return to || !count ? best : best?.copy(sum.divideScalar(count)) ?? null;
   }
 
-  update() {
+  /** A test scene can supply its own clock for slow motion and stills. */
+  update(frameDt?: number) {
     const car = this.car;
     const now = performance.now();
-    const dt = Math.min(0.05, (now - this.lastUpdate) / 1000);
+    const dt = frameDt ?? Math.min(0.05, (now - this.lastUpdate) / 1000);
     this.lastUpdate = now;
     if (this.droppedLights) this.fallStep(this.droppedLights, dt);
     for (const d of this.details) if (d.loose && d.mesh.visible) this.fallStep(d, dt);
@@ -2918,6 +2931,7 @@ export class CarMesh {
     }
     this.showGlass();
     this.gatherDirt(dt);
+    if (raining.value) this.rain.update(dt, car.forwardSpeed);
     this.group.position.copy(car.pos);
     this.group.quaternion.copy(car.quat);
     car.wheels.forEach((w, i) => {

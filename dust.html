@@ -7,8 +7,10 @@
     <style>
       html, body { margin: 0; height: 100%; overflow: hidden; background: #cfe3ee; font: 15px/1.5 system-ui, sans-serif; }
       canvas#view { display: block; width: 100vw; height: 100vh; }
-      #panel { position: fixed; left: 12px; top: 12px; background: #fffc; padding: 8px 12px; border-radius: 8px; display: grid; gap: 6px; width: 24em; }
+      #panel { position: fixed; left: 12px; top: 12px; background: #fffc; padding: 8px 12px; border-radius: 8px; display: grid; gap: 6px; width: 24em; max-height: calc(100vh - 40px); overflow-y: auto; }
       #panel label { display: grid; grid-template-columns: 7em 1fr 4.5em; gap: 8px; align-items: center; }
+      #rainControls { border-top: 1px solid #0002; padding-top: 6px; }
+      #rainControls label { margin-top: 6px; }
       #panel select { font: inherit; }
       #tune { position: fixed; right: 12px; top: 12px; bottom: 12px; overflow-y: auto; background: #fffc; padding: 8px 12px; border-radius: 8px; display: grid; gap: 4px; align-content: start; width: 22em; }
       #tune label { display: grid; grid-template-columns: 6em 1fr 4em; gap: 8px; align-items: center; }
@@ -29,6 +31,13 @@
       <label>Hjulvinkel <input id="steer" type="range" min="-35" max="35" step="1" value="0" /><output></output></label>
       <label>Hjulspinn <input id="spin" type="range" min="0" max="25" step="0.5" value="0" /><output></output></label>
       <label>Tid <input id="slow" type="range" min="0" max="1" step="0.05" value="1" /><output></output></label>
+      <div id="rainControls" hidden>
+        <strong>Regn på bilen</strong>
+        <label>Droppstorlek <input id="dropSize" type="range" min="0.25" max="2" step="0.05" value="1" /><output></output></label>
+        <label>Droppmängd <input id="dropAmount" type="range" min="0" max="2" step="0.05" value="1" /><output></output></label>
+        <label>Strimmor <input id="streakAmount" type="range" min="0" max="2" step="0.05" value="1" /><output></output></label>
+        <label>Rinnhastighet <input id="flowSpeed" type="range" min="0" max="3" step="0.05" value="1" /><output></output></label>
+      </div>
     </div>
     <div id="tune">
       <span>Stilen för underlaget och vädret till vänster. Ändringarna nedan gäller nya partiklar direkt. En mix med egen perSpeed eller perSlip sprutar för sig; annars får den andelen mixShare av huvudstilens.</span>
