@@ -1199,9 +1199,10 @@ for (const model of CARS) {
 }
 
 // 8b. The barriers give way to a hard hit: the car loses a little speed, takes a small hit and the pieces fly off. A
-// slow one shoves the barrier along whole.
-{
+// slow one shoves the barrier along whole. The low barriers and the tall ones with arrows alike.
+for (const arrow of [0, 1] as const) {
   const stage = new Stage(STAGE_SKOGSBERG);
+  for (const r of stage.barriers) r.arrow = arrow;
   withoutForest(stage); // the barriers only: past one, the crossing road bends away into the forest
   withoutBales(stage);
   const barriers = new Barriers(stage);
@@ -1244,13 +1245,15 @@ for (const model of CARS) {
       }
     return { past, loss: 1 - after / before, flown, moved, apart, broken, front: car.damage.front, spread, settled, buried };
   };
+  // A piece rests on the ground under its middle, so on a slope the tall ones' far corners dip in more.
+  const sunk = arrow ? 0.2 : 0.1;
   const results = stage.barriers.map((_, k) => hit(k, 15));
   const slow = stage.barriers.map((_, k) => hit(k, 3));
   const ok =
-    results.every((x) => x.past && x.loss > 0.01 && x.loss < 0.15 && x.flown >= 4 && x.broken && x.front < 0.1 && x.spread < 25 && x.settled && x.buried < 0.1) &&
-    slow.every((x) => x.moved > 0.3 && !x.broken && x.apart < 0.01 && x.front === 0 && x.settled && x.buried < 0.1);
+    results.every((x) => x.past && x.loss > 0.01 && x.loss < 0.15 && x.flown >= 4 && x.broken && x.front < 0.1 && x.spread < 25 && x.settled && x.buried < sunk) &&
+    slow.every((x) => x.moved > 0.3 && !x.broken && x.apart < 0.01 && x.front === 0 && x.settled && x.buried < sunk);
   const r0 = results[0]!;
-  check('stage: barriers give way to a hard hit only', ok, `${results.filter((x) => x.past).length}/${results.length} through, speed loss ${(r0.loss * 100).toFixed(1)} %, ${r0.flown} parts flown, furthest ${Math.max(...results.map((x) => x.spread)).toFixed(1)} m, deepest sunk ${(Math.max(...results.map((x) => x.buried)) * 100).toFixed(0)} cm, front damage ${(r0.front * 100).toFixed(0)} % · at 3 m/s shoved ${Math.min(...slow.map((x) => x.moved)).toFixed(1)}–${Math.max(...slow.map((x) => x.moved)).toFixed(1)} m, posts ${Math.max(...slow.map((x) => x.apart)).toFixed(3)} m off`);
+  check(`stage: ${arrow ? 'arrow barriers' : 'barriers'} give way to a hard hit only`, ok, `${results.filter((x) => x.past).length}/${results.length} through, speed loss ${(r0.loss * 100).toFixed(1)} %, ${r0.flown} parts flown, furthest ${Math.max(...results.map((x) => x.spread)).toFixed(1)} m, deepest sunk ${(Math.max(...results.map((x) => x.buried)) * 100).toFixed(0)} cm, front damage ${(r0.front * 100).toFixed(0)} % · at 3 m/s shoved ${Math.min(...slow.map((x) => x.moved)).toFixed(1)}–${Math.max(...slow.map((x) => x.moved)).toFixed(1)} m, posts ${Math.max(...slow.map((x) => x.apart)).toFixed(3)} m off`);
 }
 
 // 8c. The edge posts give way: the car hardly notices one, it lands nearby, and a car on the centre line leaves them be.

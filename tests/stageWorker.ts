@@ -120,6 +120,14 @@ function checkStage(def: StageDef): StageCheck[] {
     return !(off && roads.some((w) => w.surface === surface));
   });
   check(`${def.name}: closed roads have their own surface`, !sideRoads.length, `${stage.barriers.length} closures${sideRoads.length ? `, not at ${sideRoads.map((r) => Math.round(r.s)).join(', ')} m` : ''}`);
+  // The arrows on a closure point to the end of it that lies nearer the stage's road on from the junction.
+  const arrows = stage.barriers.filter((r) => r.arrow);
+  const astray = arrows.filter((r) => {
+    const on = stage.poseAt(r.s + 25);
+    const [end, other] = [1, -1].map((k) => Math.hypot(r.x + Math.cos(r.yaw) * r.halfWidth * r.arrow * k - on.x, r.z - Math.sin(r.yaw) * r.halfWidth * r.arrow * k - on.z));
+    return end! >= other!;
+  });
+  check(`${def.name}: arrows point the way the stage goes`, !astray.length, `${arrows.length} with arrows${astray.length ? `, wrong at ${astray.map((r) => Math.round(r.s)).join(', ')} m` : ''}`);
   // The roads come from the map and the stage runs over them: most of its length along one (the rest is where it turns
   // between roads, its made-up runout, and where a road was traced from the laser scan that the map lacks); the ways off
   // the stage lie where the map has them; and each closure stands off the stage's road, both its ends.

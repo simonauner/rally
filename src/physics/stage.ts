@@ -329,6 +329,8 @@ const JUNCTION_AHEAD = 0.7;
 const JUNCTION_AHEAD_AT = 80;
 /** The spacing of the bales across a closed road straight on, end to end (m). */
 const BALE_SPACING = 1.35;
+/** How much of the stage's direction out of a junction must lie along a barrier (0–1) for arrows on it to show the way. */
+const ARROW_ALONG = 0.4;
 /** The spacing of a way's points (m), and the turn from the stage's direction under which a way runs along it (cos). */
 const WAY_STEP = 2;
 const WAY_ALONG = 0.85;
@@ -543,9 +545,10 @@ export class Stage extends World {
   private readonly fineShift: Float32Array | null;
   /**
    * Barriers across the roads that leave the stage, one where each meets it. Local x runs across the road. `s` is where
-   * the road meets the stage (m along it), `heading` the road's direction out at the barrier, `way` its index in ways.
+   * the road meets the stage (m along it), `heading` the road's direction out at the barrier, `way` its index in ways. `arrow`: the way the stage turns there
+   * (1 left, -1 right) as seen on the barrier's face, 0 where it doesn't turn or the arrows would not show the way.
    */
-  readonly barriers: { x: number; z: number; y: number; yaw: number; halfWidth: number; s: number; heading: number; way: number }[];
+  readonly barriers: { x: number; z: number; y: number; yaw: number; halfWidth: number; s: number; heading: number; way: number; arrow: -1 | 0 | 1 }[];
   /** The sponsor boards at the start and finish; none on a loop. */
   readonly signs: Sign[];
   /** Edge posts every 25 metres on both sides of the road, foot on the ground; s is the distance along the stage. */
@@ -1039,7 +1042,10 @@ export class Stage extends World {
         }
         [x, z] = [x + fx * (2 * BALE_RADIUS + 0.5), z + fz * (2 * BALE_RADIUS + 0.5)];
       }
-      return [{ x, z, y: this.heightAt(x, z), yaw: across, halfWidth, s: junction, heading: yaw, way }];
+      // Arrows where the stage turns, on a barrier whose face the driver sees and the road on leads along, not away from.
+      const turn = Math.atan2(Math.sin(after - before), Math.cos(after - before)) > 0 ? 1 : -1;
+      const shows = angle(after) > JUNCTION_TURN && Math.cos(across - before) > 0 && Math.sin(after - across) * turn > ARROW_ALONG;
+      return [{ x, z, y: this.heightAt(x, z), yaw: across, halfWidth, s: junction, heading: yaw, way, arrow: shows ? turn : 0 }];
     });
     for (let s = 0; s < this.length; s += 25) {
       const p = this.poseAt(s);

@@ -4,6 +4,26 @@ import type { Stage } from '../physics/stage';
 
 const COLORS = { post: 0x2b2b2b, red: 0xd32f2f, white: 0xf5f5f5 };
 
+/** A red arrow head on white, pointing right as seen, or left; side by side the boards read as one row, >>>>. */
+function arrowTexture(dir: 'left' | 'right') {
+  const [w, h] = [128, 104];
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const g = canvas.getContext('2d')!;
+  g.fillStyle = '#f5f5f5';
+  g.fillRect(0, 0, w, h);
+  if (dir === 'left') g.setTransform(-1, 0, 0, 1, w, 0);
+  g.fillStyle = '#d32f2f';
+  g.beginPath();
+  for (const [x, y] of [[0.04, 0], [0.54, 0], [0.96, 0.5], [0.54, 1], [0.04, 1], [0.46, 0.5]] as const) g.lineTo(x * w, y * h);
+  g.fill();
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 8;
+  return texture;
+}
+
 /** Edge posts: red snow poles in winter, white otherwise. */
 export const poleColor = (stage: Stage) => (stage.def.winter ? 0xd8432f : 0xffffff);
 
@@ -16,9 +36,12 @@ const HIDDEN = new THREE.Matrix4().makeScale(0, 0, 0);
  */
 export function buildBarriers(barriers: Barriers, stageGroup: THREE.Object3D) {
   const group = new THREE.Group();
-  const mats = Object.fromEntries(Object.entries(COLORS).map(([k, color]) => [k, new THREE.MeshToonMaterial({ color })]));
+  const mats = Object.fromEntries(Object.entries(COLORS).map(([k, color]) => [k, new THREE.MeshToonMaterial({ color })])) as Record<keyof typeof COLORS, THREE.MeshToonMaterial>;
+  // The arrows on the side towards the stage (-z), the last of a box's faces.
+  const arrows = (dir: 'left' | 'right') => [...Array<THREE.Material>(5).fill(mats.white), new THREE.MeshToonMaterial({ map: arrowTexture(dir) })];
+  const partMats = { ...mats, left: arrows('left'), right: arrows('right') };
   const meshes = barriers.parts.map((p) => {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(p.size.x, p.size.y, p.size.z), mats[p.color]);
+    const m = new THREE.Mesh(new THREE.BoxGeometry(p.size.x, p.size.y, p.size.z), partMats[p.color]);
     m.castShadow = true;
     group.add(m);
     return m;

@@ -17,6 +17,10 @@ const POST = 0.12;
 const BOARD_Y = 0.85;
 const BOARD_H = 0.3;
 const BOARD_T = 0.06;
+/** Where the stage turns, the barrier is taller, with a board of arrows above the bales in front of it (2 * BALE_RADIUS). */
+const ARROW_HEIGHT = 2.35;
+const ARROW_H = 0.8;
+const heightOf = (r: Stage['barriers'][number]) => (r.arrow ? ARROW_HEIGHT : HEIGHT);
 /** Half the depth within which a hit counts; thicker than the board so the car can't skip past it in one step. */
 const HIT_DEPTH = 0.3;
 /** The speed straight at the barrier (m/s, about 18 km/h) that breaks it in pieces, or sends a sign flying; slower, the car shoves it along whole. */
@@ -78,7 +82,8 @@ const BALE_SOFT = 1500;
 /** One drawn part of a barrier: it follows the piece of the barrier it belongs to. */
 interface BarrierPart {
   size: Vector3;
-  color: 'post' | 'red' | 'white';
+  /** 'left' and 'right': a white board with a red arrow, seen from the stage (its -z side). */
+  color: 'post' | 'red' | 'white' | 'left' | 'right';
   pos: Vector3;
   quat: Quaternion;
   home: { pos: Vector3; quat: Quaternion };
@@ -195,15 +200,19 @@ export class Barriers {
     stage.trunks.forEach((t, i) => snapSpeed(t) < Infinity && addToGrid(this.treeGrid, t.x, t.z, i));
     for (const r of stage.barriers) {
       const from = this.parts.length;
+      const height = heightOf(r);
       const rot = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), r.yaw);
       const add = (lx: number, ly: number, size: Vector3, color: BarrierPart['color']) => {
         const pos = new Vector3(lx, ly, 0).applyQuaternion(rot).add(new Vector3(r.x, r.y, r.z));
         this.parts.push({ size, color, pos: pos.clone(), quat: rot.clone(), home: { pos, quat: rot }, resting: true });
       };
-      for (const k of [-1, 1]) add(r.halfWidth * k, HEIGHT / 2, new Vector3(POST, HEIGHT, POST), 'post');
+      for (const k of [-1, 1]) add(r.halfWidth * k, height / 2, new Vector3(POST, height, POST), 'post');
       const n = Math.round(r.halfWidth * 2);
-      for (let i = 0; i < n; i++)
-        add(-r.halfWidth + ((i + 0.5) * r.halfWidth * 2) / n, BOARD_Y, new Vector3((r.halfWidth * 2) / n, BOARD_H, BOARD_T), i % 2 ? 'white' : 'red');
+      for (let i = 0; i < n; i++) {
+        const x = -r.halfWidth + ((i + 0.5) * r.halfWidth * 2) / n;
+        add(x, BOARD_Y, new Vector3((r.halfWidth * 2) / n, BOARD_H, BOARD_T), i % 2 ? 'white' : 'red');
+        if (r.arrow) add(x, ARROW_HEIGHT - ARROW_H / 2, new Vector3((r.halfWidth * 2) / n, ARROW_H, BOARD_T), r.arrow > 0 ? 'left' : 'right');
+      }
       this.groups.push({ from, to: this.parts.length, down: false, pieces: [] });
     }
     this.reset();
@@ -215,11 +224,11 @@ export class Barriers {
       const g = this.groups[k]!;
       const quat = new Quaternion().setFromAxisAngle(UP, r.yaw);
       const inv = quat.clone().invert();
-      // Its centre, HEIGHT / 2 above the foot, the height it slides at.
-      const pos = new Vector3(r.x, r.y + HEIGHT / 2, r.z);
+      // Its centre, half its height above the foot, the height it slides at.
+      const pos = new Vector3(r.x, r.y + heightOf(r) / 2, r.z);
       const parts = [];
       for (let i = g.from; i < g.to; i++) parts.push({ i, off: this.parts[i]!.home.pos.clone().sub(pos).applyQuaternion(inv) });
-      const whole = { size: new Vector3(r.halfWidth * 2, HEIGHT, POST), pos, quat, vel: new Vector3(), spin: new Vector3(), resting: true, parts };
+      const whole = { size: new Vector3(r.halfWidth * 2, heightOf(r), POST), pos, quat, vel: new Vector3(), spin: new Vector3(), resting: true, parts };
       g.down = false;
       g.pieces = [whole];
       this.place(whole);
@@ -601,7 +610,7 @@ export class Barriers {
       if (!parts.length) continue;
       const mid = parts.reduce((m, { off }) => m.add(off), new Vector3()).divideScalar(parts.length);
       const piece: Piece = {
-        size: new Vector3((2 * halfWidth) / count, HEIGHT, POST),
+        size: new Vector3((2 * halfWidth) / count, whole.size.y, POST),
         pos: mid.clone().applyQuaternion(whole.quat).add(whole.pos),
         quat: whole.quat.clone(),
         parts: parts.map(({ i, off }) => ({ i, off: off.clone().sub(mid) })),

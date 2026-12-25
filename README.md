@@ -180,7 +180,7 @@ overview map (about 26 m per pixel) and can be off by ±50 m. Midnattssolsrallyt
 line from the rally's tracking map (tulospalvelu.fi), routed over OpenStreetMap to within 10 m of it. Where a forest road is missing from OpenStreetMap it is
 traced from the map, or drawn by hand on Lantmäteriet's laser scan where the scan shows the map's line runs where
 there is no road. Where the stage turns at a junction, the corner is the map's, on a 10 m arc through the junction's mouth,
-and the road straight on is closed with bales in front of its barrier; other tight corners are eased so the car gets
+and the road straight on is closed with bales in front of its barrier; barriers facing the driver there are taller, with a board of red and white arrows the way the stage turns; other tight corners are eased so the car gets
 round and widened. The gradient is capped at 12 %,
 and after the finish there are 240 m to stop in. Beyond the road edge the terrain follows an average of
 the surrounding road, so there are no ledges on the inside of tight corners. Road data © OpenStreetMap
