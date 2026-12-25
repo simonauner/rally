@@ -219,6 +219,20 @@ def rear_lights(name):
     edit(name, split)
 
 
+def round_silencer(bm):
+    # Only the transverse silencer uses dark metal. Round its four longitudinal
+    # edges while keeping both end faces flat and the pipe attachment fixed.
+    dark = bpy.data.objects['exhaust'].data.materials.find('dark')
+    edges = [e for e in bm.edges if all(f.material_index == dark for f in e.link_faces)]
+    bm.normal_update()
+    bmesh.ops.dissolve_edges(bm, edges=[e for e in edges if e.calc_face_angle(1) < .001])
+    corners = [e for e in edges if e.is_valid and abs((e.verts[0].co-e.verts[1].co).normalized().y) > .999]
+    assert len(corners) == 4
+    bevel = bmesh.ops.bevel(bm, geom=corners, affect='EDGES', offset=.030, segments=5, profile=.5)
+    for face in bevel['faces']:
+        face.smooth = True
+
+
 def tailpipe(bm):
     obj = bpy.data.objects['exhaust']
     # Keep the cast assembly origin used by damage and exhaust placement, but replace
@@ -254,6 +268,7 @@ def rear():
     for name in ('rearfog_L', 'rearfog_R'):
         rear_lights(name)
     edit('exhaust', tailpipe)
+    edit('exhaust', round_silencer)
 
 
 def weight(t):

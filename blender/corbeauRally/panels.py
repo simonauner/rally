@@ -44,7 +44,28 @@ def round_arch(mesh, side, front):
     mesh.update()
 
 
+def round_silencer():
+    mesh = bpy.data.objects['exhaust'].data
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    bm.normal_update()
+    # Remove the box diagonals so the bevel follows the full length of each edge.
+    diagonals = [e for e in bm.edges if e.calc_length() > .22 and e.calc_face_angle(1) < .001]
+    bmesh.ops.dissolve_edges(bm, edges=diagonals)
+    # The casing spans 220 mm along Y. Leave the shorter outlet edges alone.
+    corners = [e for e in bm.edges if abs(e.verts[0].co.y-e.verts[1].co.y) > .21
+               and abs((e.verts[0].co-e.verts[1].co).normalized().y) > .999]
+    assert len(corners) == 4
+    bevel = bmesh.ops.bevel(bm, geom=corners, affect='EDGES', offset=.030, segments=5, profile=.5)
+    for face in bevel['faces']:
+        face.smooth = True
+    bm.to_mesh(mesh)
+    bm.free()
+    mesh.update()
+
+
 def refine():
+    round_silencer()
     for side, suffix in ((1, 'L'), (-1, 'R')):
         round_arch(bpy.data.objects['body_wing_'+suffix].data, side, True)
         round_arch(bpy.data.objects['body_quarter_'+suffix].data, side, False)

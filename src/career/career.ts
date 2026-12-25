@@ -6,7 +6,7 @@
 import { devUnlock } from '../dev';
 import { CAREER_VERSION, MAX_HISTORY, type Build, type CareerState, type HistoryEntry, type OldCareerState, type OwnedCar } from '../account/protocol';
 import { locale, t } from '../i18n';
-import { CARS, type CarParams, type Sponsor } from '../physics/params';
+import { CARS, type CarParams, type ExhaustTip, type Sponsor } from '../physics/params';
 import { STAGE_LENGTHS } from '../physics/real/lengths';
 import { FULL_STAGES } from '../physics/stage';
 import { covers, mainSponsor, partners, rateOf, type Company, type Expense } from './sponsors';
@@ -149,7 +149,7 @@ const BUILT_IN: Record<string, number> = { calipers: 1, dogbox: 1, centerdiff: 3
 const fits = (u: Upgrade, p: CarParams) => (!isWorks(p.name) || u.id in BUILT_IN) && (u.fits?.(p) ?? true);
 
 /** A freer exhaust: `loud` more for the sound, and a new tailpipe if the part is a whole system. */
-const louder = (p: CarParams, loud: number, tip?: 'sport' | 'race') => {
+const louder = (p: CarParams, loud: number, tip?: ExhaustTip) => {
   p.exhaust = { loud: (p.exhaust?.loud ?? 0) + loud, tip: tip ?? p.exhaust?.tip };
 };
 
@@ -800,12 +800,12 @@ export const UPGRADES: Upgrade[] = [
     group: 'Motor',
     name: 'Rostfritt avgassystem',
     price: 2500,
-    effect: t('+6 % vridmoment över 3 500 rpm, −4 kg, och en turbo laddar 13 % snabbare. Högre ljud', '+6% torque above 3,500 rpm, −4 kg, and a turbo spools 13% faster. Louder'),
+    effect: t('+6 % vridmoment över 3 500 rpm, −4 kg, och en turbo laddar 13 % snabbare. Högre ljud och högblankt slutrör', '+6% torque above 3,500 rpm, −4 kg, and a turbo spools 13% faster. Louder with a polished tailpipe'),
     apply: (p) => {
       torque(p, (rpm) => (rpm >= 3500 ? 1.06 : 1.01));
       if (turbo(p)) tuneTurbo(p, { spool: p.engine.turbo!.spool * 0.87 });
       lighten(p, 4);
-      louder(p, 0.6, 'sport');
+      louder(p, 0.6, 'steel');
     },
   },
   {
@@ -1276,8 +1276,52 @@ export const UPGRADES: Upgrade[] = [
   },
   {
     set: 2,
+    id: 'sportexhaust2',
+    slot: 'exhaust',
+    sponsor: { name: 'BRUMM', fg: '#ffffff', bg: '#1b1b1b' },
+    group: 'Motor',
+    name: 'Sportavgassystem',
+    price: 2500,
+    effect: t(
+      'Sugmotor: +2 % vridmoment över 4 000 rpm. Turbo: +1 % över 3 500 rpm och laddar 5 % snabbare. Grövre ljud och större slutrör',
+      'Naturally aspirated: +2% torque above 4,000 rpm. Turbo: +1% above 3,500 rpm and spools 5% faster. A deeper note and a bigger tailpipe',
+    ),
+    apply: (p) => {
+      if (turbo(p)) {
+        torque(p, (rpm) => (rpm >= 3500 ? 1.01 : 1));
+        tuneTurbo(p, { spool: p.engine.turbo!.spool * 0.95 });
+      } else torque(p, (rpm) => (rpm >= 4000 ? 1.02 : 1));
+      louder(p, 0.3, 'sport');
+    },
+  },
+  {
+    set: 2,
+    id: 'steelexhaust2',
+    slot: 'exhaust',
+    step: 2,
+    requires: ['sportexhaust2'],
+    sponsor: { name: 'BRUMM', fg: '#ffffff', bg: '#1b1b1b' },
+    group: 'Motor',
+    name: 'Rostfritt avgassystem',
+    price: 3000,
+    effect: t(
+      'Sugmotor: +3,5 % vridmoment över 4 000 rpm. Turbo: +2 % över 3 500 rpm och laddar 10 % snabbare. Högre ljud och högblankt slutrör',
+      'Naturally aspirated: +3.5% torque above 4,000 rpm. Turbo: +2% above 3,500 rpm and spools 10% faster. Louder with a polished tailpipe',
+    ),
+    apply: (p) => {
+      if (turbo(p)) {
+        torque(p, (rpm) => (rpm >= 3500 ? 1.02 : 1));
+        tuneTurbo(p, { spool: p.engine.turbo!.spool * 0.90 });
+      } else torque(p, (rpm) => (rpm >= 4000 ? 1.035 : 1));
+      louder(p, 0.45, 'steel');
+    },
+  },
+  {
+    set: 2,
     id: 'exhaust2',
     slot: 'exhaust',
+    step: 3,
+    requires: ['steelexhaust2'],
     sponsor: { name: 'DÅNA', fg: '#f2d22e', bg: '#1b1b1b' },
     group: 'Motor',
     name: 'Tävlingsavgassystem',

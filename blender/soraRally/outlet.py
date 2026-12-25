@@ -94,7 +94,16 @@ def rebuild_outlet():
             # A rolled metal shield with a through-hole. Keep the centre
             # clear when the exhaust breaks away from the car.
             def shield(y, w, h):
-                return [(-555+u, y, -102+v) for u, v in rounded(w, h, 14)]
+                # Tuck the outer corner into the bumper return. The lower edge
+                # rises to the plate side (-129 mm), dipping only under the bore.
+                edge = [(-555+u, y, -102+v) for u, v in rounded(w, h, 14)][:8]
+                inset = 89 - w
+                for u, z, depth in [(-82, -111, 12), (-74, -129, 10),
+                                    (-54, -137, 5), (-20, -143, 1),
+                                    (20, -143, 0), (54, -133, 0),
+                                    (74, -128, 0), (84, -111, 0)]:
+                    edge.append((-555+u*(1-inset/85), y-depth, z+inset))
+                return edge
 
             def bore(y):
                 return [(-555+48*cos((i+.5)*pi/8), y, -88+48*sin((i+.5)*pi/8)) for i in range(16)]

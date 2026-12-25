@@ -90,8 +90,10 @@ export interface CarParams {
    * A freer exhaust (career parts), for the sound and the model only: `loud` adds up over the parts (0 is the
    * factory exhaust, ~1 a full system), and `tip` is the tailpipe a new exhaust system ends in.
    */
-  exhaust?: { loud: number; tip?: 'sport' | 'race' };
+  exhaust?: { loud: number; tip?: ExhaustTip };
 }
+
+export type ExhaustTip = 'sport' | 'steel' | 'race';
 
 /** Colours and scale angles for cars with their own instrument panel; without it the dial is black with white numbers. */
 export interface GaugeStyle {

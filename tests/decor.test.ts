@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { uniform } from 'three/tsl';
-import { buildLightBar } from '../src/render/carMesh';
+import { buildLightBar, tailpipeStyle } from '../src/render/carMesh';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { isCareerState, type CareerState } from '../src/account/protocol';
 import { carClass } from '../src/career/carClass';
@@ -275,4 +275,21 @@ for (const model of CARS) {
   const only = headTape(lamp, true).geometry.getIndex()!;
   assert.ok(only.count === 48 && [...only.array].every((i) => pos.getX(i) < 0.2), 'only the largest glass');
   console.log('OK   headlamp tape: a cross on each glass, or only the largest');
+}
+
+// Factory tips stay in the model. Only five bodies get the large competition silencer.
+{
+  const cans = new Set<string>();
+  for (const { body } of CARS) {
+    assert.equal(tailpipeStyle(body), undefined);
+    assert.equal(tailpipeStyle(body, 'sport'), 'sport');
+    assert.equal(tailpipeStyle(body, 'steel'), 'steel');
+    const race = tailpipeStyle(body, 'race');
+    if (race === 'can') cans.add(body);
+    else if (body === 'henryHatch') assert.equal(race, 'slash');
+    else if (body === 'corbeauRally') assert.equal(race, 'brushed');
+    else assert.equal(race, body === 'volpeTurbo' || body === 'soraRally' ? undefined : 'steel', body);
+  }
+  assert.deepEqual(cans, new Set(['kaze18r', 'nami16', 'hoshi4wd', 'soraTurbo', 'arashiTurbo']));
+  console.log('OK   exhaust tips and competition silencers');
 }
