@@ -56,6 +56,8 @@ export interface DustStyle {
   mixShare?: number;
   /** Not kept under the floor (underBody): flies up over the body, or is small and low enough not to reach it. */
   over?: boolean;
+  /** Flies on its own way, not pulled along by the air behind the car: snow the car ploughs aside. */
+  still?: boolean;
 }
 
 /**
@@ -108,20 +110,60 @@ const SLIP_THROW = 0.35;
 const STREAK = 0.3;
 
 /** Snow thrown aside by a wheel ploughing into a bank: wet clumps that fall back, and fine powder that hangs in the air. */
-const PLOUGH_CLUMPS: DustStyle = { color: 0xeef3f8, perSpeed: 0, perSlip: 0, slipMin: 0, life: 2, size: 0.07, grow: 0.02, gravity: 9, drag: 0.4, lift: 0, puff: true, stretch: 0.12, splat: 1 };
-const PLOUGH_POWDER: DustStyle = { color: 0xf8fafc, perSpeed: 0, perSlip: 0, slipMin: 0, life: 1.8, size: 0.16, grow: 0.8, gravity: 0.3, drag: 2, lift: 0, puff: true };
+const PLOUGH_CLUMPS: DustStyle = { color: 0xeef3f8, perSpeed: 0, perSlip: 0, slipMin: 0, life: 2, size: 0.07, grow: 0.02, gravity: 9, drag: 0.4, lift: 0, puff: true, stretch: 0.12, splat: 1, still: true };
+const PLOUGH_POWDER: DustStyle = { color: 0xf8fafc, perSpeed: 0, perSlip: 0, slipMin: 0, life: 1.8, size: 0.16, grow: 0.8, gravity: 0.3, drag: 2, lift: 0, puff: true, still: true };
 /** Joules of ploughing work per particle: the spray follows the power the plough drag takes, in proportion to the snow moved. */
 const PLOUGH_JOULES_PER_PARTICLE = 400;
 /** The share of a ploughed car's speed the snow leaves it with, to the side. */
 const PLOUGH_THROW = 0.45;
 const PLOUGH_MAX_RATE = 70;
 /** Powder the front bumper throws up over the bonnet and roof when the nose ploughs into a bank. */
-const HOOD_POWDER: DustStyle = { color: 0xf8fafc, perSpeed: 0, perSlip: 0, slipMin: 0, life: 1.6, size: 0.18, grow: 0.7, gravity: 0.4, drag: 1.6, lift: 0, puff: true, over: true };
+const HOOD_POWDER: DustStyle = { color: 0xf8fafc, perSpeed: 0, perSlip: 0, slipMin: 0, life: 1.6, size: 0.18, grow: 0.7, gravity: 0.4, drag: 1.6, lift: 0, puff: true, over: true, still: true };
 /** Particles per second per m/s into the snow and m of snow above the bumper's underside, at each front corner. */
 const HOOD_RATE = 8;
 const HOOD_MAX_RATE = 40;
 /** Snow (m) above the bumper's underside in the deep powder past the bank. */
 const DEEP_POWDER = 0.3;
+
+/** How much of the car's speed the air right behind it has, and over how many metres that fades to a third. */
+const WAKE_DRAW = 0.6;
+const WAKE_LENGTH = 5;
+/** The speed of the two swirls behind the rear corners and of the uneven billows, as shares of the car's. */
+const WAKE_SWIRL = 0.22;
+const WAKE_BILLOW = 0.25;
+/** How many times its `drag` a light particle (dust, powder, smoke) follows that air with, where the wake is strongest. */
+const WAKE_GRIP = 5;
+/** The billows: a block of `BILLOW_N`³ velocities, `BILLOW_CELL` m apart, that repeats in every direction. */
+const BILLOW_N = 16;
+const BILLOW_CELL = 0.3;
+/**
+ * Curl noise worked out once: waves whose air moves across the way they run, so it nowhere gathers or thins out what it
+ * carries. Whole numbers of waves per block make it repeat without a seam.
+ */
+const billows = (() => {
+  const out = new Float32Array(BILLOW_N ** 3 * 3);
+  const k = new THREE.Vector3();
+  const v = new THREE.Vector3();
+  const whole = () => Math.round(Math.random() * 6 - 3);
+  for (let wave = 0; wave < 12; wave++) {
+    do k.set(whole(), whole(), whole());
+    while (!k.lengthSq());
+    // The longer waves blow harder, as in real turbulence.
+    do v.randomDirection().cross(k);
+    while (v.lengthSq() < 0.01);
+    v.setLength(0.7 / Math.sqrt(k.length()));
+    const phase = Math.random() * Math.PI * 2;
+    for (let i = 0, z = 0; z < BILLOW_N; z++)
+      for (let y = 0; y < BILLOW_N; y++)
+        for (let x = 0; x < BILLOW_N; x++, i += 3) {
+          const a = Math.sin(((k.x * x + k.y * y + k.z * z) * 2 * Math.PI) / BILLOW_N + phase);
+          out[i]! += v.x * a;
+          out[i + 1]! += v.y * a;
+          out[i + 2]! += v.z * a;
+        }
+  }
+  return out;
+})();
 
 /** Exhaust puffs at idle: small, light grey, rise slowly and thin out. */
 const EXHAUST: DustStyle = { color: 0xd4d8dc, perSpeed: 0, perSlip: 0, slipMin: 0, life: 1.2, size: 0.025, grow: 0.09, gravity: -0.5, drag: 1.8, lift: 0.1, puff: true };
@@ -244,6 +286,7 @@ export class Dust {
   private fwd = new THREE.Vector3();
   private right = new THREE.Vector3();
   private up = new THREE.Vector3();
+  private air = new THREE.Vector3();
   private along = new THREE.Vector3();
   private side = new THREE.Vector3();
 
@@ -459,6 +502,9 @@ export class Dust {
     this.right.set(1, 0, 0).applyQuaternion(car.quat);
     this.up.set(0, 1, 0).applyQuaternion(car.quat);
     this.shown.clear();
+    // The wake lies along the way the car travels, not the way it points.
+    const airSpeed = Math.hypot(car.vel.x, car.vel.z);
+    if (airSpeed > 0.5) this.along.set(car.vel.x / airSpeed, 0, car.vel.z / airSpeed);
     for (let k = 0; k < MAX; k++) {
       const st = this.style[k]!;
       if (this.age[k]! >= st.life) continue;
@@ -476,10 +522,13 @@ export class Dust {
         mesh.setMatrixAt(k, this.m.makeScale(0, 0, 0));
         continue;
       }
-      const damp = Math.exp(-st.drag * dt);
       if (!(since >= 0)) this.vel[i + 1]! -= st.gravity * dt;
+      this.air.set(0, 0, 0);
+      const wake = airSpeed > 0.5 && !st.still && !(since >= 0) ? this.airAt(car, i, airSpeed) : 0;
+      const damp = Math.exp(-st.drag * (st.gravity < 1 ? 1 + wake * (WAKE_GRIP - 1) : 1) * dt);
       for (let j = 0; j < 3; j++) {
-        this.vel[i + j]! *= damp;
+        const air = this.air.getComponent(j);
+        this.vel[i + j] = air + (this.vel[i + j]! - air) * damp;
         this.pos[i + j]! += this.vel[i + j]! * dt;
       }
       // A quarter of the particles look up the ground each frame: heightAt is the stage's full height query (1.2–1.7 ms
@@ -524,6 +573,41 @@ export class Dust {
     // layer, so none has its shaders built mid-run.
     for (const mesh of this.layers) mesh.instanceMatrix.needsUpdate = mesh.visible = this.frame === 1 || this.shown.has(mesh);
     this.puffData.needsUpdate = true;
+  }
+
+  /**
+   * The air's velocity at particle `i` behind a car travelling along `along`, into `air`: drawn along after the car, in two
+   * swirls that turn inwards along the road and up in the middle, and in uneven billows. All of it fades with the
+   * distance behind the car and out to the sides. Returns how much of it is left there (0–1).
+   */
+  private airAt(car: Car, i: number, speed: number) {
+    const { halfX, halfZ, topY, bottomY } = car.params.body;
+    const { x: ax, z: az } = this.along;
+    const dx = this.pos[i]! - car.pos.x;
+    const dy = this.pos[i + 1]! - car.pos.y;
+    const dz = this.pos[i + 2]! - car.pos.z;
+    const behind = -(dx * ax + dz * az) - halfZ;
+    if (behind < -halfZ || behind > WAKE_LENGTH * 4) return 0;
+    const x = dx * az - dz * ax;
+    // Out from the middle in half-widths of the car, a little wider further back, and up from the middle of its height.
+    const wide = halfX * (1.2 + Math.max(0, behind) * 0.08);
+    const u = x / wide;
+    const h = (dy - bottomY) / (topY - bottomY);
+    const near = Math.exp(-Math.max(0, behind) / WAKE_LENGTH) * smooth(-halfZ, 0.5, behind) * Math.exp(-u * u - Math.max(0, h - 0.5) ** 2 * 2);
+    const fade = speed * near;
+    const draw = fade * WAKE_DRAW;
+    // A swirl round each point 0.8 half-widths out, half the car's height up.
+    const swirl = fade * WAKE_SWIRL * 2;
+    const inwards = (h - 0.5) * swirl * Math.tanh(u * 3);
+    const cell = (v: number) => Math.floor(v / BILLOW_CELL) & (BILLOW_N - 1);
+    const b = ((cell(this.pos[i + 2]!) * BILLOW_N + cell(this.pos[i + 1]!)) * BILLOW_N + cell(this.pos[i]!)) * 3;
+    const billow = fade * WAKE_BILLOW;
+    this.air.set(
+      ax * draw + az * inwards + billows[b]! * billow,
+      (0.8 - Math.abs(u)) * swirl * 0.5 + billows[b + 1]! * billow,
+      az * draw - ax * inwards + billows[b + 2]! * billow,
+    );
+    return near;
   }
 
   /** A flying sheet: flat side to the camera, long along the way it flies. Sets `turn` and `s`. */
