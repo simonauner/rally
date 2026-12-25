@@ -26,6 +26,7 @@ from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from side_repeaters import fit_repeaters  # noqa: E402
 from door_handles import fit_handles  # noqa: E402
 from finish_mesh import finish  # noqa: E402
 from cast import (Source, banded, box, built, collection, crossing, joined, laid, met, panel,  # noqa: E402
@@ -1777,4 +1778,5 @@ if GAME:  # the car's own file: without the source, which stays out of the repos
     bpy.data.orphans_purge(do_recursive=True)
     here = os.path.dirname(os.path.abspath(__file__))  # blender/<car>/: the file is named after the folder
     fit_handles('bayern3')
+    fit_repeaters('bayern3')
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(here, os.path.basename(here) + '.blend'))

@@ -58,6 +58,7 @@ from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from side_repeaters import fit_repeaters  # noqa: E402
 from door_mirrors import fit_mirrors  # noqa: E402
 from door_handles import fit_handles  # noqa: E402
 from finish_mesh import finish  # noqa: E402
@@ -1480,4 +1481,5 @@ if GAME:  # the car's own file: without the source, which stays out of the repos
     here = os.path.dirname(os.path.abspath(__file__))  # blender/<car>/: the file is named after the folder
     fit_handles('hoshi4wd')
     fit_mirrors('hoshi4wd')
+    fit_repeaters('hoshi4wd')
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(here, os.path.basename(here) + '.blend'))

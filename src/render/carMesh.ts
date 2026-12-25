@@ -727,19 +727,39 @@ function volpeIndicator(data: ModelData, base: THREE.Node<'color'>, point: THREE
   return select(amber, tint.mul(prisms), base) as THREE.Node<'color'>;
 }
 
-// Side repeater on the front wing. The centre of the bulb shows through
-// the ribbed amber lens and the upper bevel catches a narrow highlight.
-function volpeRepeater(data: ModelData, base: THREE.Node<'color'>, point: THREE.Node<'vec3'>) {
+// Lens centre and half extents in the side view, in mm (blender/side_repeaters.py).
+type Repeater = [forward: number, height: number, halfWidth: number, halfHeight: number];
+const REPEATERS: Partial<Record<CarModel['body'], Repeater>> = {
+  kvarn240: [563, 173, 26, 16],
+  kvarn240Turbo: [563, 173, 26, 16],
+  ljung1600: [545, 115, 27, 15],
+  bayern3: [796, 6, 40, 11],
+  henryTurbo4x4: [626, -32, 17, 17],
+  hoshi4wd: [685, 214, 30, 19],
+  volpeTurbo: [760, 103, 26, 16],
+  soraRally: [754, 210, 31, 18],
+  arashiTurbo: [683, 150, 40, 20],
+};
+
+// The bulb shows through the ribbed amber lens. The upper bevel catches a narrow highlight.
+function sideRepeater(data: ModelData, base: THREE.Node<'color'>, point: THREE.Node<'vec3'>, body: CarModel['body']) {
+  const lamp = REPEATERS[body];
+  if (!lamp) return base;
+  const [z, y, w, h] = lamp;
   const amber = abs(attribute('mat', 'float').sub(data.materials.indexOf('amber'))).lessThan(0.5);
-  const u = point.z.sub(0.76);
-  const v = point.y.sub(0.103);
+  const v = point.y.sub(y / 1000);
+  const u = point.z.sub(z / 1000).sub(v.mul(body === 'bayern3' ? 0.46 : 0));
+  const extent = max(abs(u).div(w / 1000), abs(v).div(h / 1000));
   const bulb = smoothstep(0.003, 0.008, length(vec2(u, v)));
   const ribs = sin(u.mul(1570)).mul(0.14).mul(smoothstep(0.001, 0.002, fwidth(u)).oneMinus());
-  const rim = smoothstep(0.78, 1, max(abs(u).div(0.026), abs(v).div(0.016)));
-  const tint = mix(vec3(0.78, 0.16, 0.01), vec3(1.7, 0.68, 0.028), bulb);
-  const glint = smoothstep(0.001, 0.004, abs(v.sub(0.01))).oneMinus();
+  const rim = smoothstep(0.78, 1, extent);
+  const gold = body === 'volpeTurbo' || body === 'ljung1600';
+  const smoked = body === 'soraRally' || body === 'arashiTurbo' || body === 'bayern3';
+  const tint = gold ? mix(vec3(0.78, 0.16, 0.01), vec3(1.7, 0.68, 0.028), bulb)
+    : mix(vec3(0.46, 0.055, 0.005), vec3(1.35, 0.28, 0.015), bulb).mul(smoked ? 0.55 : 1);
+  const glint = smoothstep(0.001, 0.004, abs(v.sub((h - 6) / 1000))).oneMinus();
   const lens = tint.mul(ribs.add(1)).add(vec3(0.85, 0.62, 0.3).mul(glint)).mul(rim.mul(-0.56).add(1));
-  return select(amber, lens, base) as THREE.Node<'color'>;
+  return select(amber.and(extent.lessThan(1.2)), lens, base) as THREE.Node<'color'>;
 }
 
 /** Unroll the Nami cover using the same cylinder as REAR_VIEW in cast_body.py. */
@@ -1282,7 +1302,7 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, body: C
     : b === arashiTurbo ? arashiIntakes(data, panelColour, p)
     : b === henryHatch ? hatchScreens(data, panelColour, p) : panelColour;
   panelMaterial.clean = panelBase;
-  const [panelDirt, thick, veil] = muddy(b === volpeTurbo ? volpeRepeater(data, panelBase, p) : b === soraTurbo ? turboTrim(data, panelBase, p) : panelBase, p);
+  const [panelDirt, thick, veil] = muddy(b === soraTurbo ? turboTrim(data, panelBase, p) : sideRepeater(data, panelBase, p, body), p);
   panelMaterial.colorNode = cracked(panelDirt, p, cracks);
   // Even the thin film takes most of the gloss.
   panelMaterial.coat = panelMaterial.coat.mul(thick.oneMinus().max(0));
