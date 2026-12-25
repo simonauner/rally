@@ -33,6 +33,7 @@ from patch import frame  # noqa: E402
 from cast_tyre import TYRE_STEPS, tyre_cuts, tyre_section  # noqa: E402
 from brakes import build as lay_brakes, place as place_brakes  # noqa: E402
 import cast_lamp  # noqa: E402
+from bayern3.panels import refine  # noqa: E402
 
 args = sys.argv[sys.argv.index('--') + 1:]
 GAME = '--game' in args
@@ -564,9 +565,11 @@ made += panel(deck, seams, 'body_rear', 'paint', REAR_VIEW,
 def rear_lamps():
     # Coordinates in mm on the unrolled rear corner. Narrow columns at
     # the lens joints form the dividers. Only the centre red pane lights.
-    cuts = [390, 500, 608, 695]
+    # REC14995-11_23: the white pane is narrower than either adjoining
+    # red pane. The amber starts just before the turn around the corner.
+    cuts = [380, 493, 602, 684]
     columns = [302, 307, 311, 317] + [x + d for x in cuts for d in (-1, 1)]
-    columns += [707, 718, 730, 741, 750, 755, 758]
+    columns += [695, 707, 718, 730, 741, 750, 755, 758]
     levels = [0, 5, 9, 15, 40, 72, 75, 78, 81, 120, 138, 144, 148, 153]
     tilts = [-0.5, -0.4, -0.22, -0.08, -0.08, -0.08, 0.10, -0.15, -0.06, -0.06, -0.06, 0.12, 0.32, 0.45]
     colours = ['reverse', 'reflector', 'tail', 'reflector', 'amber']
@@ -584,7 +587,7 @@ def rear_lamps():
             h = 75 - 0.066 * (min(u, 695) - 303) + (11 - 8 * wrap) * t
             h += 5 * wrap + 3 * (1 - (2 * t - 1)**2)
             h += np.interp(edge, [0, 4, 8, 14], [-1, 3, 5, 7])
-            h -= 1.0 * (joint == 1) + 1.5 * (v in (75, 78))
+            h -= 1.0 * (joint == 1) + 0.8 * (v in (75, 78))
             uv.append((s, base + v))
             depth.append(h)
             if not i or not j:
@@ -593,7 +596,7 @@ def rear_lamps():
             colour = colours[sum(mid > x for x in cuts)]
             if i in (1, n - 1) or j in (1, len(levels) - 1):
                 colour = 'black'
-            elif mid in cuts or (v == 78 and colour == 'reflector'):
+            elif mid in cuts:
                 colour = 'smoked'
             k = j * n + i
             groups.setdefault(colour, []).extend([(k - n - 1, k - 1, k), (k - n - 1, k, k - n)])
@@ -607,6 +610,16 @@ def rear_lamps():
         if s <= 695:
             normals[k, :2] = (0.066, 1)
         normals[k, 2] = tilts[j]
+    # Tuck the upper seal behind the boot lip. At the inboard end the
+    # lens sits slightly below the lip, visible looking up past reverse.
+    # The straight backing extends past the inboard corner and down
+    # behind the lens, following the slope of the number plate recess.
+    first = len(points)
+    backing = np.array([(296, 2297, 315), (296, 2296, 329),
+                        (422, 2288, 314), (422, 2287, 328)]) / 1000
+    points = np.vstack((points, backing))
+    normals = np.vstack((normals, np.tile((0.071, 1, 0.071), (4, 1))))
+    groups['black'].extend([(first, first + 1, first + 3), (first, first + 3, first + 2)])
     normals /= np.linalg.norm(normals, axis=1)[:, None]
     for side, sign in [('L', 1), ('R', -1)]:
         flip = [sign, 1, 1]
@@ -1306,7 +1319,7 @@ for x in (0.403, 0.48):
 
 # What is inside each of the four headlamps (blender/cast_lamp.py), as in the user's photos of the car: four round lamps,
 # each behind a glass of its own: a black housing, a bezel with a chrome ring, a reflector bowl that lights with the
-# headlights and a shield on the bulb. Each lens is a field of the left lamp's lens faces (faces that share a point),
+# headlights and either a projector or a bulb shield. Each lens is a field of the left lamp's lens faces (faces that share a point),
 # measured as a plane fitted to its points and an outline of its own edge; the rim stands just behind its farthest-back
 # point. The right lamp is the left's mirror image.
 def lamp_innards():
@@ -1338,19 +1351,22 @@ def lamp_innards():
         # spaced rim points and small deviations from the round aperture.
         radius = np.median(np.linalg.norm(ring - mid, axis=1))
         shape = (radius, radius)
-        shield = 0.2 * np.ptp(ring, axis=0).max() / 2
-        units.append(cast_lamp.together(
-            cast_lamp.unit(mid, aim, (0, 0, 1), shape,
-                           [(1.0, behind, 'black'), (1.0, behind - 0.06, 'black'), (0.0, behind - 0.06, 'black')],
-                           sides=48),
-            cast_lamp.unit(mid, aim, (0, 0, 1), shape,
-                           [(1.0, behind, 'black'), (0.97, behind + 0.002, 'chrome'),
-                            (0.94, behind + 0.004, 'chrome'), (0.91, behind + 0.002, 'dark'),
-                            (0.89, behind - 0.008, 'lamp'), (0.5, behind - 0.040, 'lamp'), (0.0, behind - 0.046, 'lamp')],
-                           sides=48),
-            cast_lamp.unit(mid, aim, (0, 0, 1), (shield, shield),
-                           [(1.0, behind - 0.030, 'chrome'), (0.78, behind - 0.036, 'lamp'), (0.0, behind - 0.036, 'lamp')]),
-        ))
+        # REC14995-11_11 and _12. The outboard projector occupies a little
+        # under half the diameter. The inboard driving lamp has a deeper
+        # silver bowl. Turn each as one surface so the centres meet the rim
+        # without an overlapping disc. Depth is relative to the glass edge.
+        bezel = [(1, 0, 'black'), (.96, 1, 'chrome'), (.92, 1.5, 'dark')]
+        if mid[0] > .51:
+            optics = [(.89, -2, 'lamp'), (.55, -10, 'lamp'), (.48, -12, 'dark'),
+                      (.44, -15, 'lamp'), (.32, -10, 'lamp'), (0, -7, 'lamp')]
+        else:
+            optics = [(.89, -4, 'lamp'), (.62, -24, 'lamp'), (.43, -31, 'lamp'),
+                      (.36, -34, 'lamp'), (.30, -27, 'lamp'), (0, -25, 'lamp')]
+        # Start on the back of the housing and turn outwards to the rim.
+        # This gives the wall and bezel a shared edge with opposite winding.
+        housing = [(0, -60, 'black'), (1, -60, 'black')]
+        profile = [(r, behind + mm / 1000, colour) for r, mm, colour in housing + bezel + optics]
+        units.append(cast_lamp.unit(mid, aim, (0, 0, 1), shape, profile, sides=48))
     return cast_lamp.together(*units)
 
 
@@ -1764,6 +1780,7 @@ finish_skirts_and_valance()
 fair_valance()
 fair_quarters()
 fair_bumper()
+refine()
 shown = reference(source)
 finish('body_screen', 'body_roof', 'body_bumper_rear')
 bpy.ops.wm.save_as_mainfile(filepath=args[1])

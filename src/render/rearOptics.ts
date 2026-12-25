@@ -59,11 +59,19 @@ export function rearOptics(body: CarModel['body'], trim: string | undefined, dat
       return select(field('black').or(field('lens')), base, backing) as Node<'color'>;
     }
     case 'bayern3': {
-      const lower = max(cup(0.449, 0.215, 0.066, 0.043), cup(0.552, 0.215, 0.064, 0.047));
-      const upper = cup(0.552, 0.28, 0.071, 0.05);
-      const end = max(cup(0.35, 0.238, 0.046, 0.082), cup(0.75, 0.23, 0.066, 0.062));
-      const flutes = ribs(x.add(p.z.mul(0.4)), 0.006).mul(0.24).add(ribs(y, 0.009).mul(0.18));
-      gain = max(end, max(lower, upper)).mul(1.08).add(0.35).mul(flutes.add(1));
+      // REC14995-11_23. Two lower cups flank the stippled centre
+      // reflector. The amber wraps around the side, the white stays flat.
+      const lower = max(cup(0.436, 0.217, 0.061, 0.045), cup(0.643, 0.217, 0.051, 0.044));
+      const end = max(cup(0.342, 0.223, 0.043, 0.064), cup(0.728, 0.217, 0.058, 0.055));
+      const vertical = ribs(x.sub(p.z.mul(0.42)), 0.004);
+      const rows = ribs(y, 0.005);
+      const stipple = ribs(x, 0.006).mul(rows);
+      const red = lower.mul(1.75).add(0.96).mul(vertical.mul(0.13).add(rows.mul(0.08)).add(1));
+      const centre = stipple.mul(0.44).add(1.12);
+      const clear = end.mul(1.32).add(0.82).mul(vertical.mul(0.19).add(rows.mul(0.21)).add(1));
+      const panel = select(field('tail'), centre, select(field('reflector'), red, clear));
+      const seam = smoothstep(0.0004, 0.0016, abs(y.sub(0.2465).add(x.sub(0.303).mul(0.0066)))).oneMinus();
+      gain = panel.mul(seam.mul(0.26).add(1));
       break;
     }
     case 'ljung1600': {

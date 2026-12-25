@@ -18,6 +18,7 @@ import { ljung1600 } from './bodies/ljung1600';
 import { corbeauGt } from './bodies/corbeauGt';
 import { nami16 } from './bodies/nami16';
 import { kaze18r } from './bodies/kaze18r';
+import { bayernHeadlamp } from './bayernOptics';
 import { hatchBumperLens, rearOptics } from './rearOptics';
 import { kazeFogLens, kazeHeadlamp, kazeIndicator, kazeDrivingLens, kazeLens } from './kazeLens';
 import { brenner5t } from './bodies/brenner5t';
@@ -1410,11 +1411,20 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, body: C
         material.colorNode = select(unlit, reflector, material.colorNode as THREE.Node<'color'>);
         if (material.occlusion) material.occlusion = select(unlit, max(material.occlusion, 0.84), material.occlusion);
       }
-      if (b === kaze18r && name.startsWith('headlight')) {
+      if ((b === kaze18r || b === bayern3) && name.startsWith('headlight')) {
         const bowl = abs(attribute('mat', 'float').sub(data.materials.indexOf('lamp'))).lessThan(0.5);
         const unlit = bowl.and(lampGlow[side].equal(0));
-        material.colorNode = select(unlit, kazeHeadlamp(point), material.colorNode as THREE.Node<'color'>);
+        const optics = b === bayern3 ? bayernHeadlamp(point) : undefined;
+        material.colorNode = select(unlit, optics?.unlit ?? kazeHeadlamp(point), material.colorNode as THREE.Node<'color'>);
+        if (optics) material.emissiveNode = (material.emissiveNode as THREE.Node<'vec3'>).mul(optics.glow);
         if (material.occlusion) material.occlusion = select(unlit, max(material.occlusion, 0.86), material.occlusion);
+      }
+      if (b === bayern3 && name.startsWith('taillight')) {
+        // Keep the prism pattern visible under the daytime glow. Leave
+        // the reversing lamp and the full brake signal at their own gain.
+        const red = abs(attribute('mat', 'float').sub(data.materials.indexOf('tail'))).lessThan(0.5);
+        const running = red.and(tailGlow.lessThan(1));
+        material.emissiveNode = (material.emissiveNode as THREE.Node<'vec3'>).mul(select(running, 0.18, 1));
       }
       if (b === arashiTurbo && name.startsWith('taillight')) arashiRearLens(data, material, point, tailGlow);
       const base = material.colorNode as THREE.Node<'color'>;
