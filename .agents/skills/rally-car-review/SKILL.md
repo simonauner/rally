@@ -147,3 +147,11 @@ python3 .agents/skills/rally-car-review/scripts/check_mesh.py /sökväg/före.ts
 Skriptet läser projektets Base64-kodade pos/index i millimeter, utan att köra TypeScript. Det räknar trianglar utan yta och exakt sammanfallande trianglar inom varje del oavsett lindning. Det avgör inte om en yta är rättvänd eller om olika delar korsar varandra. Vid formatändring läs exportören och anpassa kontrollen.
 
 Visa ett kort resultat per detalj, jämförbara bildpar i närbild och vid många bilder ett lokalt galleri med märkta referenser. Ange mätvärden före och efter, kvarstående brister, tester och vilka delar som är oförändrade. Skilj ett visuellt resultat från en teknisk korrigering som knappt syns. Rapportera endast bilder och tester du faktiskt verifierat.
+
+## Nya bilder till menyerna
+
+Efter en signifikant förändring av en bils utseende (ny eller omgjord del, ny lykta, grill, huv, ruta eller fälg som syns i helbild), ta nya menybilder när modellen är färdiggranskad, i samma leverans. En teknisk korrigering som knappt syns behöver inga.
+
+1. **Klasser-vyn** har en bild per bil (`src/assets/car-*.webp`). Kör `npm run photos` och öppna adressen den skriver ut med `?cars&only=<exakt visningsnamn>`. Ta alla varianter som delar den ändrade delen, t.ex. både Kvarn 240 GL och Turbo.
+2. **Klassväljaren** har en bild per klass (`src/assets/class-*.webp`). Kontrollera i `CLASSES` i `tools/stagePhotos.html` om bilen är med. Ta i så fall om bilden med `?classes`. Det tar alla fyra klasserna, så behåll bara den berörda klassens filer.
+3. Varje bild sparas i två storlekar, den vanliga och `-4k`. Kontrollera att båda är nya, granska dem mot de gamla och visa före och efter.
