@@ -142,6 +142,14 @@ for (const model of CARS) {
   bar.updateMatrixWorld();
   const [rail, left, right, ...lamps] = bar.children as THREE.Mesh[];
   const beam = new THREE.Box3().setFromObject(rail!);
+  assert.equal(lamps.length, 8, `${model.body}: expected four housings and four lenses`);
+  for (let i = 0; i < lamps.length; i += 2) {
+    const housing = new THREE.Box3().setFromObject(lamps[i]!);
+    const lens = new THREE.Box3().setFromObject(lamps[i + 1]!);
+    const overlap = beam.max.y - housing.min.y;
+    assert.ok(beam.intersectsBox(housing) && overlap < 0.003, `${model.body}: lamp base must sit on the rail`);
+    assert.ok(housing.containsBox(lens) && lens.min.y > beam.max.y + 0.01, `${model.body}: lens must sit in the rim above the rail`);
+  }
   const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
   // Only the Corbeau 5 aerial comes off with the bar fitted. All fixed aerials must clear it.
   const removable = data.parts.filter((p) => p.name === REMOVABLE_AERIAL);

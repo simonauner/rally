@@ -1,4 +1,6 @@
 import * as THREE from 'three/webgpu';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Fn, If, abs, atan, attribute, color, float, frontFacing, fwidth, length, luminance, max, mix, mx_noise_float, mx_worley_noise_vec2, normalView, normalWorld, positionLocal, positionViewDirection, positionWorld, reflectVector, select, sin, smoothstep, texture, transformNormalToView, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { LAMP_BROKEN, type Car, type DamageState } from '../physics/car';
 import type { DamageEvent } from '../physics/collision';
@@ -576,8 +578,7 @@ const SILVERED = 0.65;
 /** What share of a bowl's glow the reflector plate round it gives off lit: an old lamp's fluted glass scatters the bowl's light over the whole rectangle. */
 const DIFFUSED = 1.8;
 const REVERSING = [vec3(1.5, 1.45, 1.3), vec3(0.95, 0.88, 0.74), vec3(0.6, 0.54, 0.44)] as const;
-function litLamp([core, glow, edge]: typeof HEADLIGHT, tint: THREE.Node<'vec3'> = vec3(1), bowlLit = false) {
-  const out = offMiddle();
+function litLamp([core, glow, edge]: typeof HEADLIGHT, tint: THREE.Node<'vec3'> = vec3(1), bowlLit = false, out = offMiddle()) {
   // A reflector bowl behind a clear lens (its innards modelled) has the bulb's shield in its middle, so all of it burns
   // white and only its rim goes orange.
   if (bowlLit) return mix(core, glow, smoothstep(0.55, 0.95, out)).mul(BOWL_BLOOM).mul(tint).mul(mix(0.8, 1.15, positionViewDirection.dot(normalView).clamp(0, 1).pow(2)));
@@ -2045,19 +2046,25 @@ export function buildLightBar(body: CarModel['body'], glow: FloatUniform) {
   const mount = LIGHT_BAR_MOUNTS[body];
   const y = mount.underside / 1000;
   const z = mount.z / 1000;
-  const housing = new THREE.MeshToonNodeMaterial({ color: BLACK });
+  const housing = new THREE.MeshStandardNodeMaterial({ color: 0x34383b, roughness: 0.52 });
   const lens = new THREE.MeshToonNodeMaterial();
   lens.colorNode = select(glow.greaterThan(0), color(BLACK), unlitLamp(true));
-  lens.emissiveNode = litLamp(HEADLIGHT).mul(glow);
-  const bar = new THREE.Mesh(new THREE.BoxGeometry(w, 0.05, 0.06), housing);
-  bar.position.set(0, y + 0.025, z);
+  lens.emissiveNode = litLamp(HEADLIGHT, vec3(1), false, attribute('lens', 'vec4').xy.length()).mul(glow);
+  const railHeight = 0.03;
+  const bar = new THREE.Mesh(new RoundedBoxGeometry(w, railHeight, 0.06, 1, 0.005), housing);
+  bar.position.set(0, y + railHeight / 2, z);
   g.add(bar);
   for (const side of [-1, 1]) {
     // Seat the bottom 2 mm into the roof and the top 5 mm into the rail.
     const geometry = new THREE.BoxGeometry(0.04, 0.01, 0.08);
     const pos = geometry.getAttribute('position');
     for (let i = 0; i < pos.count; i++) {
-      if (pos.getY(i) > 0) continue;
+      if (pos.getY(i) > 0) {
+        // Taper into the rail while keeping the full 40 x 80 mm contact patch.
+        pos.setX(i, pos.getX(i) * 0.75);
+        pos.setZ(i, pos.getZ(i) * 0.65);
+        continue;
+      }
       const corner = (pos.getZ(i) > 0 ? 2 : 0) + (pos.getX(i) * side > 0 ? 1 : 0);
       pos.setY(i, (mount.roof[corner]! - 2 - mount.underside) / 1000);
     }
@@ -2066,15 +2073,27 @@ export function buildLightBar(body: CarModel['body'], glow: FloatUniform) {
     foot.position.set(side * mount.x / 1000, y, z);
     g.add(foot);
   }
-  const can = new THREE.CylinderGeometry(0.085, 0.075, 0.1, 20).rotateX(Math.PI / 2);
-  const face = new THREE.CircleGeometry(0.075, 20);
+  // HELLA 500 proportions in mm. The bowl narrows towards the rear, with a
+  // retaining ring around the glass. The stem joins the bowl to the rail.
+  const profile = ([
+    [0, -30], [28, -30], [46, -25], [63, -13], [75, 0], [78, 12],
+    [78, 19], [81.5, 21], [81.5, 33], [79, 37], [73, 37], [71, 34],
+  ] as const).map(([radius, depth]) => new THREE.Vector2(radius / 1000, depth / 1000));
+  const can = mergeGeometries([
+    new THREE.LatheGeometry(profile, 32).rotateX(Math.PI / 2),
+    new THREE.CylinderGeometry(0.021, 0.014, 0.023, 12).translate(0, -0.082, 0.009),
+    new THREE.CylinderGeometry(0.023, 0.023, 0.006, 12).translate(0, -0.093, 0.009),
+  ]);
+  const radius = 0.073;
+  const face = new THREE.CircleGeometry(radius, 32);
   const at = face.getAttribute('position');
-  face.setAttribute('lens', new THREE.Float32BufferAttribute(Array.from({ length: at.count }, (_, i) => [at.getX(i) / 0.075, at.getY(i) / 0.075, 0.075, 0.075]).flat(), 4));
+  face.setAttribute('lens', new THREE.Float32BufferAttribute(Array.from({ length: at.count }, (_, i) => [at.getX(i) / radius, at.getY(i) / radius, radius, radius]).flat(), 4));
   for (const x of [-0.375, -0.125, 0.125, 0.375]) {
     const pot = new THREE.Mesh(can, housing);
-    pot.position.set(x * w, y + 0.095, z + 0.02);
+    pot.position.set(x * w, y + railHeight + 0.095, z - 0.009);
     const glass = new THREE.Mesh(face, lens);
-    glass.position.set(x * w, y + 0.095, z + 0.071);
+    glass.position.copy(pot.position);
+    glass.position.z += 0.035;
     g.add(pot, glass);
   }
   g.traverse((o) => (o.castShadow = true));
