@@ -1721,9 +1721,9 @@ function buildUnpavedWays(stage: Stage, ringY: (x: number, z: number) => number 
           const [vx, vz] = [x + dz * off, z - dx * off];
           const far = offGrid(vx, vz, hit.s);
           const ground = hit.d < STAGE_CORRIDOR ? groundY(vx, vz, hit.s) : -Infinity;
-          // Farther off, the snowbank's outer half dives into the ground, so its ragged rim doesn't show from outside.
+          // The snowbank lies on its own height, and its outer half dives into the ground, so its ragged rim doesn't show from outside.
           const beyond = Math.abs(off) - hw;
-          const bank = winter && beyond > BANK_FOOT && hit.d < STAGE_CORRIDOR - 4 ? stage.heightAt(vx, vz) + 0.01 - 0.4 * smooth(rim / 2, rim, beyond) : Infinity;
+          const bank = winter && beyond > 0 && hit.d < STAGE_CORRIDOR - 4 ? stage.heightAt(vx, vz) + 0.01 - 0.4 * smooth(rim / 2, rim, beyond) : Infinity;
           positions.push(vx, Math.min(bank, Math.max(road, ground)) + 0.03, vz);
           c.setHex(COLORS[sp.surface]!).multiplyScalar(0.93 + cellNoise(Math.round(walked + t), Math.round(off)) * 0.14);
           colors.push(c.r, c.g, c.b);
