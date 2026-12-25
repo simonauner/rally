@@ -2,6 +2,10 @@
 
 **Source:** Lagarde and Zanuttini, *Local Image-based Lighting with Parallax-corrected Cubemaps*, SIGGRAPH 2012.
 
+**Status:** done (`whereDrawn` in `src/render/lighting.ts`). Two things differ from the method below: the surroundings are straight
+walls 10 m to each side of the car, not a round shape, as that slid the open sky in the rear window; and step 4 was not needed.
+From the side at 90 km/h the windows' mean distance from the right picture fell from 1.59 to 0.71 grey levels, in no measurable time.
+
 ## Problem
 
 `mirrorSurroundings` (`src/render/lighting.ts`) draws one of the cube's six sides a frame, so a side is 3–15 frames old.

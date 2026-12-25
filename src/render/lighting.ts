@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { cameraPosition, cos, cubeTexture, dot, faceDirection, float, Fn, fog, frameId, fwidth, interleavedGradientNoise, max, mix, mx_fractal_noise_float, normalView, positionLocal, positionView, positionViewDirection, positionWorld, rangeFogFactor, renderGroup, screenCoordinate, select, sin, smoothstep, time, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { cameraPosition, cos, cubeTexture, dot, faceDirection, float, Fn, fog, frameId, fwidth, interleavedGradientNoise, max, mix, mx_fractal_noise_float, normalView, positionLocal, positionView, positionViewDirection, positionWorld, rangeFogFactor, renderGroup, screenCoordinate, select, sin, smoothstep, time, uniform, uniformArray, vec2, vec3, vec4 } from 'three/tsl';
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
 import { LAMP_BROKEN, type Car } from '../physics/car';
 import type { Light } from '../physics/stage';
@@ -138,9 +138,15 @@ const due: boolean[] = [];
 const surrounded = uniform(0).setGroup(renderGroup);
 /** How many frames ago each side was drawn. */
 const ages = [Infinity, Infinity, Infinity, Infinity, Infinity, Infinity];
+/** Where the car stood when the side looking along +x, -x, +y, -y, +z and -z in the world was drawn. */
+const drawnFrom = ages.map(() => new THREE.Vector3(Infinity));
+/** How far the car has come since (m), in the same order. */
+const come = ages.map(() => new THREE.Vector3());
+const comeSince = uniformArray<'vec3'>(come, 'vec3').setGroup(renderGroup);
+/** Across the car, and so across the road: that way the trees stand near. */
+const across = uniform(new THREE.Vector3(1, 0, 0)).setGroup(renderGroup);
 const sideFaces = new THREE.Vector3();
 const lookingAt = new THREE.Vector3();
-const across = new THREE.Vector3();
 const offFlank = new THREE.Vector3();
 
 /**
@@ -150,9 +156,9 @@ const offFlank = new THREE.Vector3();
  */
 function nextSide(camera: THREE.Camera, car: THREE.Object3D): number {
   camera.getWorldDirection(lookingAt);
-  across.setFromMatrixColumn(car.matrixWorld, 0).normalize();
-  const sideOn = Math.abs(lookingAt.dot(across));
-  offFlank.copy(lookingAt).reflect(across);
+  across.value.setFromMatrixColumn(car.matrixWorld, 0).normalize();
+  const sideOn = Math.abs(lookingAt.dot(across.value));
+  offFlank.copy(lookingAt).reflect(across.value);
   let next = 0;
   let most = 0;
   surroundingsCamera.children.forEach((c, i) => {
@@ -202,16 +208,30 @@ function roomAt(way: THREE.Node<'vec3'>, blur: THREE.Node<'float'>): THREE.Node<
   return mix(walls, vec3(0.12, 0.12, 0.12), ceiling).add(vec3(1, 0.97, 0.9).mul(strip.mul(ceiling).mul(reach).mul(roomMirror.strength).mul(4)));
 }
 
+/** How far off the trees beside the road are taken to stand (m). */
+const TREES_OFF = 10;
+/**
+ * Where in the cube what now stands `way` is found: each side was drawn some frames ago, from where the car stood then, and
+ * read by direction alone it stood still until it was drawn anew and then jumped. What is beside the car, along straight
+ * walls `TREES_OFF` away, glides past; what is ahead, behind and above the road is far off and stays.
+ */
+function whereDrawn(way: THREE.Node<'vec3'>): THREE.Node<'vec3'> {
+  const size = way.abs();
+  const side = (along: THREE.Node<'float'>, first: number) => select(along.lessThan(0), first + 1, first);
+  const seenIn = select(size.x.greaterThanEqual(max(size.y, size.z)), side(way.x, 0), select(size.y.greaterThanEqual(size.z), side(way.y, 2), side(way.z, 4)));
+  return way.mul(TREES_OFF).add(comeSince.element(seenIn).mul(way.dot(across).abs()));
+}
+
 /** What the car's paint and glass, and the wet road round it, mirror looking `way`, `blur` mipmap levels out of focus (0: sharp). */
 export const mirroredRoundCar = (way: THREE.Node<'vec3'>, blur: THREE.Node<'float'>): THREE.Node<'vec3'> =>
-  mix(mix(mirroredAt(way), cubeTexture(surroundings.texture, way).level(blur).rgb, surrounded), roomAt(way, blur), roomMirror.on);
+  mix(mix(mirroredAt(way), cubeTexture(surroundings.texture, whereDrawn(way)).level(blur).rgb, surrounded), roomAt(way, blur), roomMirror.on);
 
 /**
  * Draws one more side of what stands round `at` (the car's middle) for its paint and glass to mirror, with `car`
  * and what has `fallen` off it out of the picture: drawn there, a part that comes off would need shaders of its
  * own, which froze the game for a second and a half at the first hit. Six calls make it whole; then the sides `camera`
  * (the one the car is seen by) sees most of in the car are drawn more often (`nextSide`).
- * shortcut: mirrored as if it all stood far off, and a side is some frames old (about three upwards and ahead, twelve elsewhere; from the side about four, what the doors mirror too), so what is near sits a little out of place at speed; correct for the distance (a box round the car) if it shows.
+ * shortcut: a side is some frames old (about three upwards and ahead, twelve elsewhere; from the side about four, what the doors mirror too), and `whereDrawn` takes all beside the road to stand equally far off, so what is nearer or farther sits a little out of place at speed; correct by the real distance (a depth cube) if it shows.
  * shortcut: the shadows are the ones fitted to the driver's view, so some of what the driver cannot see is sunlit in the mirror; nothing to upgrade to short of a shadow map of its own.
  */
 export function mirrorSurroundings(renderer: THREE.WebGPURenderer, scene: THREE.Scene, sun: THREE.DirectionalLight, camera: THREE.Camera, at: THREE.Vector3, car: THREE.Object3D, ...fallen: THREE.Object3D[]) {
@@ -242,6 +262,13 @@ export function mirrorSurroundings(renderer: THREE.WebGPURenderer, scene: THREE.
   renderer.render(scene, surroundingsCamera.children[side] as THREE.Camera);
   renderer.setRenderTarget(target);
   renderer.copyTextureToTexture(sideDrawn.texture, surroundings.texture, null, sidePlace.set(0, 0, side));
+  const { x, y, z } = surroundingsCamera.children[side]!.getWorldDirection(sideFaces);
+  drawnFrom[[x, -x, y, -y, z, -z].findIndex((along) => along > 0.5)]!.copy(at);
+  come.forEach((to, i) => {
+    to.subVectors(at, drawnFrom[i]!);
+    // Put somewhere else, or never drawn.
+    if (!(to.length() < 30)) to.set(0, 0, 0);
+  });
   for (const o of hidden) o.visible = true;
   cascades.forEach((light, i) => (light.shadow!.needsUpdate = due[i]!));
   if (ages.every(Number.isFinite)) surrounded.value = 1;
