@@ -520,11 +520,19 @@ export async function careerMenu(
     });
     // The tab's contents are replaced on hover. Listen on the panel that stays in place.
     let selectedCar: string | undefined;
+    let selectedChamp: ChampionshipDef | null = null;
     document.querySelector("#menu .hero-info")?.addEventListener("click", (event) => {
       const car = (event.target as Element).closest<HTMLElement>("[data-garage-car]")?.dataset.garageCar;
       if (car && career.garage[car]) {
         selectedCar = car;
         leave("garage");
+      }
+      const compartment = (event.target as Element).closest<HTMLElement>("[data-trophy]");
+      if (compartment) {
+        selectedChamp = championshipById(compartment.dataset.trophy!);
+        // The class page opens on the shelf's class.
+        lastTier = Number(compartment.dataset.tier) as Tier;
+        leave("champ");
       }
     });
     if (countFrom !== career.money && !firstCar) {
@@ -600,9 +608,12 @@ export async function careerMenu(
       }
     }
     if (c === "champ" || via?.champ) {
+      if (selectedChamp && !ongoing) saveNew("championships", loadNew("championships").filter((id) => id !== selectedChamp!.id));
       const launch = ongoing
         ? await ongoingMenu(showCar)
-        : await championshipMenu(career, pick, showCar, photos, via?.champ);
+        : selectedChamp
+          ? await pickClass(selectedChamp, pick, showCar, photos)
+          : await championshipMenu(career, pick, showCar, photos, via?.champ);
       if (launch) return launch;
     }
     if (c === "history") await history(career);
@@ -1053,7 +1064,7 @@ function championshipPrizesHtml(career: CareerState, def: ChampionshipDef, tier:
 
 /**
  * The career overview's trophy cabinet: a shelf per class open to the player, with a compartment per championship open in it,
- * its name and a trophy per difficulty, the ones not won yet dimmed. None before the first win.
+ * its name and a trophy per difficulty, the ones not won yet dimmed. A compartment opens the championship. None before the first win.
  */
 function trophyCabinet(career: CareerState): string | undefined {
   if (!CHAMPIONSHIPS.some((ch) => wonTiers(career, ch).length)) return undefined;
@@ -1062,7 +1073,7 @@ function trophyCabinet(career: CareerState): string | undefined {
   const all = shelves.reduce((n, { shown }) => n + shown.length * DIFFICULTIES.length, 0);
   const html = shelves
     .map(({ k, shown }) => `<div class="chip">${classLabel(k)}</div><div class="cabinet">${shown
-      .map((ch) => `<div><small>${tn(ch.name)}</small><span>${difficultyTrophies(career, ch, k, true)}</span></div>`)
+      .map((ch) => `<button data-keys="press" data-trophy="${ch.id}" data-tier="${k}"><small>${tn(ch.name)}</small><span>${difficultyTrophies(career, ch, k, true)}</span></button>`)
       .join("")}</div>`)
     .join("");
   return `<h1>${t("Pokalskåp", "Trophy cabinet")}</h1><div class="subtitle">${won}/${all} ${t("pokaler", "trophies")}</div><div class="body trophy-cabinet">${html}</div>`;
