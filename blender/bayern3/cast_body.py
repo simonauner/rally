@@ -1784,6 +1784,67 @@ fair_bumper()
 refine()
 shown = reference(source)
 finish('body_screen', 'body_roof', 'body_bumper_rear')
+
+
+def fit_a_posts():
+    """Fit the front door and wing returns to the painted windscreen posts."""
+    roof = bpy.data.objects['body_roof'].data
+    cowl = bpy.data.objects['body_cowl'].data
+    screen = bpy.data.objects['body_screen'].data
+    glass = screen.vertices
+    for side, suffix, skin, fold in ((1, 'L', 0, 0), (-1, 'R', 329, 291)):
+        def point(x, d, h):
+            return Vector((side*x, -d, h)) / 1000
+
+        door = bpy.data.objects['body_door_'+suffix].data
+        wing = bpy.data.objects['body_wing_'+suffix].data
+        r, d, w = roof.vertices, door.vertices, wing.vertices
+
+        # A cubic from the straight rail to the wing. Keep the door seal
+        # parallel and use one common line for the two recessed edges.
+        a, b = r[34+skin].co.copy(), point(790, 640, 353)
+        handle = a + (a-r[33+skin].co)/3
+        toe = point(781, 612, 400)
+        for i, t in enumerate((0, .32, .68, 1)):
+            u = 1-t
+            p = a*u**3 + handle*(3*t*u*u) + toe*(3*u*t*t) + b*t**3
+            r[34+skin+i].co = p
+            d[260-i].co = p + point(2, -3, -3)
+            r[302+fold+i].co = d[364-i].co = p + point(-3, -1, -5)
+
+        joint = point(789, 641, 347)
+        d[235].co = d[361].co = w[321].co = r[305+fold].co = joint
+        d[360].co = d[236].co
+        r[38+skin].co = point(785, 642, 365)
+        r[306+fold].co = w[320].co = point(781, 643, 362)
+        w[69].co = point(786, 646, 364)
+        w[70].co = point(791, 644, 353)
+
+        # The lower glass edge was sunk after casting. Bring the black
+        # scuttle's return up to it, retaining the exposed trim width.
+        corner = 18 if side == 1 else 89
+        glass[corner].co = r[309+fold].co
+        for i in range(19, 31):
+            cowl.vertices[102-i+(91 if side < 0 else 0)].co = glass[i+(71 if side < 0 else 0)].co
+        # Mitre the side moulding into the scuttle along the glass edge.
+        end = 192 if side == 1 else 248
+        for i, coords in enumerate(((744, 654, 423), (746, 656, 428),
+                                    (733, 668, 428), (730, 668, 424))):
+            glass[end+i].co = point(*coords)
+        # Run the inner belt seal up behind the mirror to the side glass.
+        for i in range(289, 294):
+            edge = d[i+153].co
+            d[i+104].co = edge + point(1, -2 if i >= 292 else 0, 1)
+            d[i].co.z = edge.z + .002
+        door.update()
+        wing.update()
+    cowl.vertices[71].co = glass[31].co
+    roof.update()
+    cowl.update()
+    screen.update()
+
+
+fit_a_posts()
 bpy.ops.wm.save_as_mainfile(filepath=args[1])
 if GAME:  # the car's own file: without the source, which stays out of the repository
     bpy.data.objects.remove(shown)

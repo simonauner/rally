@@ -980,6 +980,49 @@ wheel = bpy.data.objects['wheel'].data
 wheel.attributes['lip'].data.foreach_set('value', [True] * len(wheel.polygons))  # none of it is a cast surface
 wheel.attributes['bridged'].data.foreach_set('value', [True] * len(wheel.vertices))
 delivered(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'parts'))
+
+
+def fit_door_frames():
+    """Seat the delivered door and wing returns against the cast A-posts."""
+    roof = bpy.data.objects['body_roof'].data
+    cowl = bpy.data.objects['body_cowl'].data
+    for side, suffix, post, foot, corner, lip in ((1, "L", 35, 248, 22, 99), (-1, "R", 311, 505, 130, 205)):
+        def point(x, d, h):
+            return Vector((side*x, -d, h)) / 1000
+
+        door = bpy.data.objects['body_door_'+suffix].data
+        wing = bpy.data.objects['body_wing_'+suffix].data
+        rail, jamb, fold = roof.vertices, door.vertices, wing.vertices
+
+        # Keep the narrow diagonal shut line seen in img-side-front.
+        rail[post].co = point(754, 388, 428)
+        rail[foot-3].co = jamb[421].co = point(752, 387, 424)
+        jamb[29].co = point(791, 461, 347)
+        jamb[30].co = point(788, 457, 354)
+        rail[foot].co = jamb[416].co
+        rail[foot-1].co = jamb[419].co = point(777, 439, 370)
+        for i, t in ((418, .5), (417, .75)):
+            jamb[i].co = jamb[419].co.lerp(jamb[416].co, t)
+
+        fold[497].co = point(719, 499, 392)
+        # The wing samples the short edge under the windscreen twice as often.
+        for i, j in enumerate((502, 500, 498, 497), 1):
+            rail[foot+i].co = fold[j].co
+        cowl.vertices[lip].co = rail[foot+4].co
+        cowl.vertices[lip-1].co = rail[foot+5].co
+        cowl.vertices[corner].co = point(716, 502, 395)
+        rail[post+7].co = point(719, 497, 395)
+        fold[88].co = point(723, 501, 393)
+        for i in (499, 501):
+            fold[i].co = fold[i-1].co.lerp(fold[i+1].co, .5)
+        door.update()
+        wing.update()
+    roof.update()
+    cowl.update()
+
+
+fit_door_frames()
+
 # The other three wheels, to look at only: the game puts its own copies of 'wheel' where the car's physics has
 # them, so these are outside the collection 'Export'.
 for x, y, z in ((-WHEEL[0], *WHEEL[1:]), REAR, (-REAR[0], *REAR[1:])):

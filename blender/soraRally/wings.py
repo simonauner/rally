@@ -125,3 +125,107 @@ def rebuild_wings():
         bm.to_mesh(mesh)
         bm.free()
         mesh.update()
+
+
+def fit_pillar_feet():
+    """Join the rolled edges at the base of each A-pillar (mm)."""
+    roof = bpy.data.objects['body_roof'].data
+    cowl = bpy.data.objects['body_cowl'].data
+    for side, suffix in ((1, 'L'), (-1, 'R')):
+        wing = bpy.data.objects['body_wing_'+suffix].data
+        door = bpy.data.objects['body_door_front_'+suffix].data
+
+        def point(x, d, z):
+            return Vector((side*x, -d, z))*.001
+
+        def vertex(mesh, coords):
+            p = point(*coords)
+            v = min(mesh.vertices, key=lambda v: (v.co-p).length_squared)
+            assert (v.co-p).length < .001, (mesh.name, coords)
+            return v
+
+        # The window seal was projected onto the flared wing past the
+        # mirror triangle. Taper it into the black belt behind the shut line.
+        for start, row in (
+            ((781, 647, 407), [(755, 611, 417), (758, 608, 415), (758, 604, 411), (747, 601, 408)]),
+            ((771, 627, 429), [(758, 609, 425), (757, 606, 423), (756, 601, 418), (743, 598, 415)]),
+            ((758, 619, 436), [(755, 606, 434), (756, 604, 431), (754, 598, 424), (738, 596, 420)]),
+        ):
+            first = vertex(door, start).index
+            for i, coords in enumerate(row):
+                door.vertices[first+i].co = point(*coords)
+        # Run the inner edge of the belt seal up to the frameless pane.
+        # These four stations stop short of the glass on the original cast.
+        for start, glass in (((750, 601, 416), (741, 600, 417)),
+                             ((750, 580, 417), (741, 581, 418)),
+                             ((753, 521, 421), (743, 521, 422)),
+                             ((755, 451, 426), (744, 452, 426))):
+            vertex(door, start).co = vertex(door, glass).co
+        door.update()
+
+        # The sloping pillar ends on a short cross seam above the cowl.
+        # Bring its outer corner onto the wing's return.
+        tip = vertex(roof, (745, 680, 442))
+        vertex(wing, (744, 684, 438)).co = tip.co
+        # Bring the back edge of the wide wing onto the door's rolled seam,
+        # without pulling the outer skin in to the narrower door. The skin
+        # has fewer stations, so split the inner edge at the door stations.
+        elbow = vertex(wing, (765, 616, 433))
+        elbow.co = vertex(roof, (760, 607, 431)).co
+        top = vertex(wing, (754, 612, 408))
+        top.co = vertex(door, (756, 612, 417)).co
+        bottom = vertex(wing, (773, 634, 361))
+        bottom.co = vertex(door, (772, 629, 374)).co
+        foot = vertex(wing, (805, 649, 296))
+        foot.co = vertex(door, (808, 643, 297)).co
+        bm = bmesh.new()
+        bm.from_mesh(wing)
+        bm.verts.ensure_lookup_table()
+
+        def fold(start, end, samples):
+            a, b = bm.verts[start.index], bm.verts[end.index]
+            edge = bm.edges.get((a, b))
+            assert edge.is_boundary
+            face, = edge.link_faces
+            outer, = (v for v in face.verts if v not in (a, b))
+            row = [a] + [bm.verts.new(vertex(door, p).co) for p in samples] + [b]
+            bm.faces.remove(face)
+            bm.edges.remove(edge)
+            for u, v in zip(row, row[1:]):
+                f = bm.faces.new((v, u, outer) if side == 1 else (u, v, outer))
+                f[bm.faces.layers.bool['lip']] = True
+                f.material_index = wing.materials.find('paint')
+
+        fold(top, bottom, [(759, 617, 403), (762, 623, 391), (767, 626, 384)])
+        bm.verts.ensure_lookup_table()
+        fold(bottom, foot, [(791, 637, 336)])
+        bm.to_mesh(wing)
+        bm.free()
+        wing.update()
+
+        # Extend the cowl flange under the short tip and along the inside
+        # of the wing. Share the actual fold coordinates on all three parts.
+        a = vertex(cowl, (712, 644, 471))
+        b = vertex(cowl, (729, 702, 432))
+        c = vertex(cowl, (733, 728, 425))
+        screen = bpy.data.objects['body_screen'].data
+        vertex(cowl, (653, 671, 474)).co = vertex(screen, (653, 670, 475)).co
+        vertex(cowl, (708, 625, 483)).co = vertex(screen, (709, 608, 493)).co
+        vertex(cowl, (711, 646, 475)).co = point(706, 644, 478)
+        vertex(cowl, (727, 704, 436)).co = point(722, 704, 436)
+        a.co = vertex(roof, (709, 641, 479)).co
+        bm = bmesh.new()
+        bm.from_mesh(cowl)
+        bm.verts.ensure_lookup_table()
+        a, b, c = (bm.verts[v.index] for v in (a, b, c))
+        rim = [bm.verts.new(v.co) for v in (
+            vertex(roof, (721, 679, 460)), vertex(roof, (725, 679, 457)),
+            tip, vertex(wing, (732, 725, 431)))]
+        lip = bm.faces.layers.bool['lip']
+        i, j, k, l = rim
+        for tri in ((a, b, i), (i, b, j), (j, b, k), (k, b, l), (l, b, c)):
+            face = bm.faces.new(tri if side == 1 else tri[::-1])
+            face[lip] = True
+        bm.to_mesh(cowl)
+        bm.free()
+        cowl.update()

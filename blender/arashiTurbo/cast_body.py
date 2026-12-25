@@ -2056,6 +2056,44 @@ for x, y, z in ((-FRONT[0], *FRONT[1:]), BACK, (-BACK[0], *BACK[1:])):
     collection('Show').objects.link(copy)
 place_brakes(blender, BRAKE, WHEEL, bpy.data.objects['wheel'])
 shown = reference(source)
+
+
+def fit_a_posts():
+    """Seat the front door frames on the A-post and belt returns."""
+    roof = bpy.data.objects['body_roof'].data.vertices
+    for side, suffix, foot, post in ((1, 'L', 228, 46), (-1, 'R', 458, 297)):
+        # Fair the last two stations between the straight pillar and
+        # the wing. Keep the corner and the windscreen edge fixed.
+        a, b = roof[post-3].co, roof[post].co
+        start = (a - roof[post-4].co) * 11
+        end = Vector((side*28, -78, -74))/1000
+        for i, t in ((2, .54), (1, .73)):
+            p = a.lerp(b, t*t*(3-2*t)) + t*(1-t)*((1-t)*start-t*end)
+            roof[post-i].co = p
+            roof[foot-i].co = p - Vector((side*2, -1, 5))/1000
+
+        door = bpy.data.objects['body_door_front_'+suffix].data
+        v = door.vertices
+        # Seat the original black seal directly against the pillar and belt.
+        v[509].co = v[325].co
+        v[347].co = Vector((side*771, -208, 377))/1000
+        for i in range(16):
+            v[510+i].co = roof[foot-i].co
+        for i in range(12):
+            v[348+i].co = v[510+i].co + Vector((side*3, 3, 2))/1000
+
+        # Run the inner seal to the edge of the glass behind the mirror.
+        for i in range(396, 401):
+            v[i].co.x = v[i+196].co.x + side*.005
+            v[i+162].co.x = v[i+196].co.x + side*.001
+        for i in (396, 397, 398, 399):
+            v[i].co.z += .004
+            v[i+162].co.z += .004
+        door.update()
+    bpy.data.objects['body_roof'].data.update()
+
+
+fit_a_posts()
 bpy.ops.wm.save_as_mainfile(filepath=args[1])
 if GAME:  # the car's own file: without the source, which stays out of the repository
     bpy.data.objects.remove(shown)

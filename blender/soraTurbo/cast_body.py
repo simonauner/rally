@@ -80,7 +80,7 @@ from soraTurbo.quarters import rebuild_quarters  # noqa: E402
 from soraTurbo.rear_apron import rebuild_apron  # noqa: E402
 from soraTurbo.rear_bumper import rebuild_bumper  # noqa: E402
 from soraTurbo.spoiler import rebuild_spoiler  # noqa: E402
-from soraTurbo.wings import rebuild_wings  # noqa: E402
+from soraTurbo.wings import rebuild_wings, fit_pillar_feet  # noqa: E402
 from soraTurbo.polish import polish  # noqa: E402
 from soraTurbo.finishing import finish as finish_trim  # noqa: E402
 from soraTurbo.front_bumper import rebuild_front_bumper, rebuild_indicators  # noqa: E402
@@ -1607,6 +1607,7 @@ rebuild_front_bumper()
 rebuild_indicators()
 finish_trim()
 polish()
+fit_pillar_feet()
 shown = reference(source)
 bpy.ops.wm.save_as_mainfile(filepath=args[1])
 if GAME:  # the car's own file: without the source, which stays out of the repository

@@ -45,7 +45,7 @@ from cast import (Source, box, built, chained, collection, crossing, joined, lai
 from patch import frame, inside, load  # noqa: E402,F401
 import cast_lamp  # noqa: E402,F401
 from cast_part import delivered  # noqa: E402
-from corbeauRally.panels import refine  # noqa: E402
+from corbeauRally.panels import refine, fit_pillar_feet  # noqa: E402
 
 args = sys.argv[sys.argv.index('--') + 1:]
 GAME = '--game' in args
@@ -1334,6 +1334,7 @@ delivered(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'parts'))
 refine()
 shown = reference(source)
 finish('wheel')
+fit_pillar_feet()
 parked_wipers(((-347, 500), (-338, 518), (-629, 517)), ((322, 501), (240, 520), (-303, 528)))
 bpy.ops.wm.save_as_mainfile(filepath=args[1])
 if GAME:  # the car's own file: without the source, which stays out of the repository

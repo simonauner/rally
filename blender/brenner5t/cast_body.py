@@ -2181,6 +2181,65 @@ def brenner_handles():
 
 brenner_handles()
 
+def pillar_feet():
+    """Seat the screen rubber and mirror sail inside the painted wing returns."""
+    roof = bpy.data.objects['body_roof'].data.vertices
+    cowl = bpy.data.objects['body_cowl'].data
+    screen = bpy.data.objects['body_screen'].data
+    bonnet = bpy.data.objects['body_bonnet'].data.vertices
+    for side, suffix, scuttle, seal in ((1, 'L', 12, 125), (-1, 'R', 43, 193)):
+        def mirrored(v):
+            x, y, z = v.co
+            return Vector((side*x, y, z))
+
+        def point(x, d, h):
+            return Vector((side*x, -d, h)) / 1000
+
+        wing = bpy.data.objects['body_wing_'+suffix].data
+        edge = wing.vertices
+        edge[442].co = mirrored(roof[222])
+        # Bring the rear edge of the scuttle up to the lower glass edge.
+        corner = 19 if side == 1 else 76
+        screen.vertices[corner].co = mirrored(roof[223])
+        screen.vertices[corner+1].co = mirrored(roof[224])
+        for i in range(4):
+            cowl.vertices[scuttle-i].co = screen.vertices[corner-i].co
+        cowl.vertices[scuttle+1].co = edge[442].co
+        cowl.vertices[scuttle+2].co = edge[441].co
+        cowl.vertices[scuttle+3].co = edge[440].co
+        cowl.vertices[scuttle+4].co = mirrored(bonnet[216])
+        cowl.vertices[scuttle+5].co = mirrored(bonnet[215])
+
+        # Turn the end of the windscreen seal down before it reaches the wing.
+        for i, p in enumerate(((711, 517, 428), (717, 517, 432), (725, 517, 429), (730, 517, 422),
+                               (715, 503, 436), (720, 503, 437), (726, 501, 432), (730, 500, 424))):
+            screen.vertices[seal+i].co = point(*p)
+
+        # The black mirror base stops at the door cut (quattro-mirror.webp).
+        door = bpy.data.objects['body_door_'+suffix].data
+        trim = door.vertices
+        for i, p in {477: (770, 507, 412), 478: (765, 483, 423),
+                     509: (785, 484, 400), 510: (782, 498, 400), 511: (779, 509, 400),
+                     512: (775, 457, 411)}.items():
+            trim[i].co = point(*p)
+        trim[513].co = edge[445].co
+        trim[514].co = mirrored(roof[218])
+
+        # The folded edges meet behind the shut line.
+        edge[446].co = trim[357].co
+        trim[356].co = trim[357].co.lerp(trim[355].co, .5)
+        trim[546].co = trim[357].co
+        trim[545].co = trim[357].co.lerp(trim[358].co, .5)
+        trim[544].co = trim[358].co
+        trim[543].co = trim[359].co.lerp(trim[360].co, .35)
+        wing.update()
+        door.update()
+    screen.update()
+    cowl.update()
+
+
+pillar_feet()
+
 # Two parallel arms, as on the white coupe. The outer blade follows
 # the fall of the lower moulding towards the pillar.
 parked_wipers(((-535, 457), (-515, 481), (23, 512)), ((48, 486), (63, 508), (655, 470)))

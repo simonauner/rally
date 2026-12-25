@@ -102,3 +102,42 @@ def rebuild_wings():
                 v.co.y += shift*.001
                 v.co.z += shift*.001
         mesh.update()
+
+
+def fit_pillar_feet():
+    """Close the returns behind the narrow wing/door seam on the 22B."""
+    roof = bpy.data.objects['body_roof'].data.vertices
+    scuttle_mesh = bpy.data.objects['body_cowl'].data
+    cowl = scuttle_mesh.vertices
+    screen = bpy.data.objects['body_screen'].data
+    for tag, foot, glass, scuttle in (('L', 249, 19, 86), ('R', 504, 104, 184)):
+        wing = bpy.data.objects['body_wing_'+tag].data
+        door = bpy.data.objects['body_door_'+tag].data
+        fold = wing.vertices
+        trim = door.vertices
+
+        # Keep the thirds above the door corner and quarters below on
+        # the same millimetre grid after export. Only the returns move.
+        side = 1 if tag == 'L' else -1
+        trim[83].co = (side*.768, -.593, .379)
+        trim[82].co = (side*.812, -.613, .327)
+        fold[183].co = trim[82].co
+        fold[180].co = roof[foot].co
+        fold[181].co = trim[83].co
+        fold[182].co = trim[83].co.lerp(trim[82].co, .25)
+        trim[224].co = trim[83].co
+        trim[236].co = roof[foot].co
+        trim[232].co = fold[180].co.lerp(fold[181].co, 1/3)
+        trim[228].co = fold[180].co.lerp(fold[181].co, 2/3)
+
+        # The lower glass edge rests on the rolled lip under the wipers.
+        cowl[scuttle+5].co = roof[foot+4].co
+        cowl[scuttle+4].co = roof[foot+5].co
+        fold[175].co = cowl[scuttle+7].co
+        cowl[scuttle+6].co = fold[176].co.lerp(fold[175].co, .5)
+        for i in range(5):
+            screen.vertices[glass+i].co = cowl[scuttle+i].co
+        wing.update()
+        door.update()
+    scuttle_mesh.update()
+    screen.update()

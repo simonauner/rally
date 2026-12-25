@@ -980,6 +980,157 @@ wheel = bpy.data.objects['wheel'].data
 wheel.attributes['lip'].data.foreach_set('value', [True] * len(wheel.polygons))  # none of it is a cast surface
 wheel.attributes['bridged'].data.foreach_set('value', [True] * len(wheel.vertices))
 delivered(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'parts'))
+
+
+def fit_door_frames():
+    """Re-cut the junction of the A-post, front wing and door on the cast panels."""
+    import bmesh
+
+    def open_panel(name):
+        mesh = bpy.data.objects['body_'+name].data
+        bm = bmesh.new()
+        bm.from_mesh(mesh)
+        return bm, list(bm.verts), mesh
+
+    def finish(panel):
+        bm, _, mesh = panel
+        bm.normal_update()
+        bm.to_mesh(mesh)
+        bm.free()
+        mesh.update()
+
+    roof = open_panel('roof')
+    for side, suffix, skin, inner in ((1, 'L', 0, 0), (-1, 'R', 334, 311)):
+        def point(x, d, h):
+            return Vector((side*x, -d, h)) / 1000
+
+        def curve(a, b, c, d, steps):
+            return [a*(1-t)**3 + b*(3*t*(1-t)**2) + c*(3*t*t*(1-t)) + d*t**3
+                    for t in (i/steps for i in range(steps+1))]
+
+        def cut(panel, ids):
+            bm, verts, _ = panel
+            bmesh.ops.delete(bm, geom=[verts[i] for i in ids], context='VERTS')
+            return bm, verts
+
+        def row(coords):
+            return [bm.verts.new(p) for p in coords]
+
+        def triangle(a, b, c, black=False, lip=False):
+            f = bm.faces.new((a, b, c)[::side])
+            f.material_index = int(black)
+            f.smooth = True
+            f[bm.faces.layers.bool['lip']] = lip
+
+        def strip(a, b, **kwargs):
+            assert len(a) == len(b)
+            for i in range(len(a)-1):
+                triangle(a[i], a[i+1], b[i], **kwargs)
+                triangle(b[i], a[i+1], b[i+1], **kwargs)
+
+        # The three returns share the recessed joint. The post ends across
+        # the wing, just below the lower corner of the windscreen.
+        top, bend = point(641, 97, 575), point(690, 265, 435)
+        joint = point(726, 361, 344)
+        cutline = curve(point(731, 362, 349), point(723, 375, 360),
+                        point(714, 393, 371), point(701, 404, 374), 4)
+        rebate = [joint] + [p+point(-5, 0, -6) for p in cutline[1:]]
+        bm, r = cut(roof, [skin+i for i in range(35, 56)] +
+                    [inner+i for i in (*range(286, 307), 194, 128, 136, 241)])
+        crown = [r[34+skin]] + [r[i+inner] for i in (183, 111, 231, 230)] + [r[56+skin]]
+        crown[0].co = point(701, 286, 419)
+        r[283+inner].co = top
+        r[284+inner].co = top.lerp(bend, 5/7)
+        back = r[285+inner]
+        back.co = bend
+        sill = row(cutline + [point(678, 381, 382), point(659, 380, 385)])
+        under = row(rebate + [point(675, 378, 378), point(656, 377, 381)])
+        triangle(crown[0], crown[1], sill[0])
+        triangle(sill[0], crown[1], sill[1])
+        triangle(sill[1], crown[1], sill[2])
+        triangle(crown[1], crown[2], crown[3])
+        # Extend the windscreen seal down to the corner of the bonnet.
+        crown[4].co = point(664, 348, 400)
+        strip([crown[1], crown[3], crown[4]], sill[2:5])
+        strip(crown[4:], sill[4:6], black=True)
+        triangle(crown[-1], sill[-1], sill[-2], black=True)
+        strip([crown[0]] + sill + [crown[-1]],
+              [back] + under + [r[307+inner]], lip=True, black=True)
+
+        door = open_panel('door_'+suffix)
+        bm, d = cut(door, [*range(237, 243), *range(368, 374), 339, 335, 340])
+
+        d[375].co = top
+        d[374].co = top.lerp(bend, 3/7)
+        d[30].co, d[197].co = point(733, 360, 342), point(728, 362, 340)
+        # Round the rubber sail into the belt seal, leaving a painted
+        # border between the mirror mount and the leading door edge.
+        rubber = curve(point(734, 282, 341), point(734, 322, 341),
+                       point(728, 322, 352), point(720, 302, 369), 5)
+        mount = row(rubber + [point(697, 246, 430)])
+        triangle(d[236], d[329], mount[0], black=True)
+        for a, b in zip(mount, mount[1:]):
+            triangle(a, d[329], b, black=True)
+        triangle(d[329], d[332], mount[-1], black=True)
+        triangle(d[332], d[330], mount[-1], black=True)
+        triangle(d[330], d[243], mount[-1], black=True)
+        nose = point(731, 355, 347)
+        base, tip, heel, turn = row([point(735, 331, 341), point(733, 360, 343),
+                                     point(729, 331, 338), d[197].co])
+        edge = [tip] + row([nose, point(695, 259, 434)])
+        inside = [turn] + row([joint, bend])
+        triangle(mount[0], base, d[236])
+        triangle(mount[0], mount[1], base)
+        triangle(mount[1], edge[0], base)
+        for i in range(1, 4):
+            triangle(mount[i], mount[i+1], tip)
+        strip(mount[4:], edge)
+        triangle(mount[-1], d[243], edge[-1])
+        strip([base, tip], [heel, turn], lip=True)
+        strip(edge + [d[243]], inside + [d[374]], lip=True, black=True)
+        # Bring the existing door shut line down towards the side moulding.
+        # Move both halves of each return together, tapering into the cast.
+        setback = (17, 19, 17, 13, 9, 5, 2)
+        for i, mm in enumerate(setback):
+            for v in (d[29-i], d[196-i]):
+                v.co.y += mm/1000
+
+        def dark_return(vertices):
+            boundary = set(vertices)
+            for v in boundary:
+                for f in v.link_faces:
+                    if f[bm.faces.layers.bool['lip']] and boundary.issuperset(f.verts):
+                        f.material_index = 1
+
+        dark_return(d[20:31] + d[187:198])
+        triangle(d[236], base, d[367], black=True, lip=True)
+        triangle(d[367], base, heel, lip=True)
+        turn_point = turn.co.copy()
+        finish(door)
+
+        wing = open_panel('wing_'+suffix)
+        bm, w = cut(wing, [*range(78, 82), *range(450, 454)])
+        for i, mm in enumerate(setback):
+            for v in (w[82+i], w[454+i]):
+                v.co.y += mm/1000
+        dark_return(w[82:92] + w[454:464])
+        rim = [w[82]] + row([point(733, 367, 342)] +
+                            [p+point(0, 2, -2) for p in cutline]) + [w[77]]
+        hem = [w[454]] + row([turn_point] + rebate) + [w[449]]
+        for a, b in zip(rim, rim[1:]):
+            triangle(w[347], a, b)
+        strip(rim[::-1], hem[::-1], lip=True, black=True)
+        # Continue the cast shading across the skin, independently of
+        # the tight fold along the panel gap.
+        shade = bm.verts.layers.float_vector['shade']
+        for i, v in enumerate(rim[1:-1], 1):
+            v[shade] = Vector(w[82][shade]).lerp(Vector(w[77][shade]), i/(len(rim)-1)).normalized()
+        finish(wing)
+    finish(roof)
+
+
+fit_door_frames()
+
 # The other three wheels, to look at only: the game puts its own copies of 'wheel' where the car's physics has
 # them, so these are outside the collection 'Export'.
 for x, y, z in ((-WHEEL[0], *WHEEL[1:]), REAR, (-REAR[0], *REAR[1:])):

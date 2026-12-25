@@ -1500,6 +1500,65 @@ place_brakes(blender, BRAKE, WHEEL, bpy.data.objects['wheel'])
 shown = reference(source)
 parked_wipers(((-478, 365), (-435, 379), (90, 385)), ((157, 369), (155, 384), (556, 372)))
 bpy.ops.wm.save_as_mainfile(filepath=args[1])
+
+
+def fit_pillar_feet():
+    """Continue the lower A-pillar down the door seam to the front wing."""
+    # The cast sees the pillar from above and the door from the side. The
+    # latter catches the mirror plinth, putting the two returns up to 37 mm
+    # apart. Use one quadratic profile through the unobstructed sections of
+    # cast-source and tuck both edges into the same groove. Units are mm.
+    for side, suffix in ((1, 'L'), (-1, 'R')):
+        scale = np.array([side, -1, 1])*1000
+        pillar, door, wing = (bpy.data.objects['body_'+part+'_'+suffix].data
+                              for part in ('quarter', 'door', 'wing'))
+
+        def locate(mesh, point):
+            co = Vector(point/scale)
+            return min(mesh.vertices, key=lambda v: (v.co-co).length_squared)
+
+        def move(mesh, point, target):
+            vertex = locate(mesh, point)
+            assert (vertex.co-Vector(point/scale)).length < .001, (mesh.name, point)
+            vertex.co = target/scale
+
+        # Pick the skin and its return separately where the folded edge is
+        # only a few mm deep. Take both lists before moving either one.
+        corner = (744, 425, 339)
+        for mesh in (pillar, door):
+            lip = mesh.attributes['lip'].data
+            folds = {i for f in mesh.polygons if lip[f.index].value for i in f.vertices}
+            skin = {i for f in mesh.polygons if not lip[f.index].value for i in f.vertices}
+            xyz = np.array([v.co[:] for v in mesh.vertices])*scale
+
+            def rail(ids):
+                return sorted((i for i in ids if 702 < xyz[i, 0] < 768 and
+                               262 < xyz[i, 1] < 428 and 333 < xyz[i, 2] < 446 and
+                               586 < xyz[i, 2]+.6*xyz[i, 1] < 609), key=lambda i: xyz[i, 1])
+
+            edge, back = rail(skin & folds), rail(folds - skin)
+            assert len(edge) == len(back) == 6, (mesh.name, xyz[edge], xyz[back])
+            for i, j, d in zip(edge, back, (265, 292, 359, 396, 415, 425)):
+                t = (d-265)/160
+                x = 706 + 43*t - 4*t*(1-t)
+                z = 439 - 96*t - 4*t*(1-t)
+                if mesh == pillar:
+                    mesh.vertices[i].co = (x, d-1, z+2)/scale
+                else:
+                    mesh.vertices[i].co = (x+3, d-2, z-2)/scale
+                mesh.vertices[j].co = (corner if d == 425 else (x-5, d, z-2))/scale
+
+        # The last cast triangle doubles back over the pillar. Lay its
+        # middle station along the wing instead, with the return halfway
+        # along the matching inner edge so the three folds close together.
+        move(pillar, (763, 420, 378), (739, 431, 353))
+        move(pillar, (765, 416, 377), (735.5, 430.5, 347.5))
+        move(wing, (751, 428, 340), (751, 428, 342))
+        move(wing, (748, 425, 338), corner)
+        for mesh in (pillar, door, wing):
+            mesh.update()
+
+
 if GAME:  # the car's own file: without the source, which stays out of the repository
     bpy.data.objects.remove(shown)
     for copy in list(collection('Show').objects):
@@ -1513,4 +1572,5 @@ if GAME:  # the car's own file: without the source, which stays out of the repos
     fit_filler('kaze18r')
     fit_rear_wiper('kaze18r')
     fit_antennas('kaze18r')
+    fit_pillar_feet()
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(here, os.path.basename(here) + '.blend'))

@@ -62,7 +62,7 @@ from soraRally.front_bumper import join_front_lip, join_intake_walls, rebuild_fr
 from soraRally.front_ducts import rebuild_front_ducts  # noqa: E402
 from soraRally.grille import rebuild_grille  # noqa: E402
 from soraRally.indicators import rebuild_indicators  # noqa: E402
-from soraRally.wings import rebuild_wings  # noqa: E402
+from soraRally.wings import fit_pillar_feet, rebuild_wings  # noqa: E402
 from soraRally.outlet import rebuild_outlet  # noqa: E402
 from soraRally.quarters import rebuild_quarters  # noqa: E402
 from soraRally.rear_flares import rebuild_rear_flares  # noqa: E402
@@ -1830,4 +1830,5 @@ if GAME:  # the car's own file: without the source, which stays out of the repos
     fit_mirrors('soraRally')
     fit_repeaters('soraRally')
     fit_front_wipers('soraRally')
+    fit_pillar_feet()
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(here, os.path.basename(here) + '.blend'))

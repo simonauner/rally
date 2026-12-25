@@ -329,6 +329,10 @@ def pillar_feet():
     # Locate the original seam vertices in mm, independent of vertex order.
     # Run the back of each fold to the same recessed line at the three-way joint.
     corner = (766, 616, 318)
+    # The door has one extra vertex between the last rail station and
+    # the mirror triangle. Keep its midpoint exact in the mm export.
+    bend = (761, 574, 336)
+    middle = (np.array((755, 550, 356)) + bend) / 2
     roof = {
         (762, 565, 379): (766, 572, 343),
         (768, 590, 362): (769, 593, 332), (771, 617, 348): crown(0, 4),
@@ -339,7 +343,7 @@ def pillar_feet():
         (735, 611, 369): (735, 609, 363), (725, 621, 367): (725, 621, 365),
         (745, 551, 398): (736, 548, 392),
         (745, 471, 442): (727, 470, 445), (735, 501, 434): (732, 501, 426),
-        (764, 563, 376): (762, 574, 336),
+        (764, 563, 376): bend,
         (770, 588, 358): (765, 592, 323), (769, 614, 327): corner,
         (764, 624, 347): (759, 620, 328), (752, 625, 352): (752, 624, 338),
         (743, 628, 358): (744, 626, 345), (736, 629, 359): (735, 629, 351),
@@ -358,7 +362,8 @@ def pillar_feet():
         (772, 602, 316): (771, 615, 320), (770, 589, 322): (770, 592, 328),
         (768, 573, 333): (768, 573, 338),
         (769, 614, 327): corner, (765, 590, 324): (765, 592, 323),
-        (764, 574, 334): (762, 574, 336),
+        (764, 574, 334): bend,
+        (763, 565, 340): middle, (767, 564, 339): (764, 562, 346),
     }
     for side, suffix in ((1, 'L'), (-1, 'R')):
         for name, points in [('body_roof', roof), ('body_wing_'+suffix, wing),

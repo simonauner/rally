@@ -1441,6 +1441,67 @@ shoulders()
 rear()
 front()
 refine()
+
+
+def fit_a_posts():
+    """Seat the panel returns around the lower corners of the windscreen."""
+    roof = bpy.data.objects['body_roof'].data
+    cowl = bpy.data.objects['body_cowl'].data
+    screen = bpy.data.objects['body_screen'].data
+    bonnet = bpy.data.objects['body_bonnet'].data
+    for side, suffix in ((1, 'L'), (-1, 'R')):
+        def point(x, d, h):
+            return Vector((side*x, -d, h)) / 1000
+
+        door = bpy.data.objects['body_door_'+suffix].data
+        wing = bpy.data.objects['body_wing_'+suffix].data
+        d, w = door.vertices, wing.vertices
+        r = roof.vertices
+        offset = 0 if side == 1 else 445
+        # The door and wing sample the recessed edge at different heights.
+        # Keep the extra samples collinear even after millimetre rounding.
+        joint = point(760, 766, 440)
+        waist = point(778, 781, 404)
+        lower = point(796, 790, 335)
+        w[433].co = d[679].co = r[435+offset].co = joint
+        r[433+offset].co = d[680].co = point(750, 756, 465)
+        r[434+offset].co = joint.lerp(r[433+offset].co, .2)
+        r[38+(467 if side == -1 else 0)].co = point(760, 765, 448)
+        w[434].co = joint.lerp(waist, 2/3)
+        w[435].co = d[678].co = waist
+        d[677].co = waist.lerp(lower, 1/3)
+        w[436].co = d[676].co = lower
+        w[71].co = point(774, 779, 420)
+        w[72].co = point(781, 782, 405)
+        d[25].co = point(781, 779, 405)
+        d[24].co = point(788, 782, 387)
+        r[431+offset].co = d[682].co = point(730, 707, 521)
+        r[430+offset].co = d[683].co = point(724, 684, 539)
+        r[429+offset].co = d[684].co = point(683, 507, 653)
+        d[29].co = point(734, 704, 522)
+        d[30].co = point(728, 681, 540)
+        d[31].co = point(688, 505, 653)
+
+        # The black seal and scuttle meet at the foot of the glass.
+        c = cowl.vertices
+        outer, inner = (0, 0) if side == 1 else (91, 89)
+        c[19+outer].co = point(674, 807, 520)
+        c[77+inner].co = r[442+offset].co
+        c[78+inner].co = r[441+offset].co
+        screen.vertices[262 if side == 1 else 334].co = point(676, 805, 520)
+        # Close the return under the rear corner of the bonnet.
+        corner = 342 if side == 1 else 719
+        bonnet.vertices[corner].co = w[428].co
+        bonnet.vertices[corner+1].co = w[427].co
+        door.update()
+        wing.update()
+    bonnet.update()
+    roof.update()
+    cowl.update()
+    screen.update()
+
+
+fit_a_posts()
 bpy.ops.wm.save_as_mainfile(filepath=args[1])
 if GAME:  # the car's own file: without the source, which stays out of the repository
     bpy.data.objects.remove(shown)

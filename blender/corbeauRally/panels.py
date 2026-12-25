@@ -976,3 +976,46 @@ def skirt_opening(mesh, side, y, z):
     bm.to_mesh(mesh)
     bm.free()
     mesh.update()
+
+
+def fit_pillar_feet():
+    """Keep the black scuttle inside the painted A-posts, as in img-front-side.jpg."""
+    cowl = bpy.data.objects['body_cowl'].data
+    roof = bpy.data.objects['body_roof'].data.vertices
+    bonnet = bpy.data.objects['body_bonnet'].data.vertices
+    for side, suffix, start in ((1, 'L', 18), (-1, 'R', 59)):
+        # Follow the stamped windscreen corner down to the bonnet return.
+        for i, point in enumerate((roof[55], roof[54], roof[53], bonnet[252])):
+            x, y, z = point.co
+            cowl.vertices[start+i].co = (side*x, y, z)
+
+        # The wing has one extra station on the common folded edge.
+        wing = bpy.data.objects['body_wing_'+suffix].data
+        edge = wing.vertices
+        edge[391].co = edge[390].co.lerp(edge[392].co, .875)
+        # Close the triangular opening between the bonnet return and
+        # the two short folds at the foot of the pillar.
+        bm = bmesh.new()
+        bm.from_mesh(wing)
+        bm.verts.ensure_lookup_table()
+        bm.faces.ensure_lookup_table()
+        lip = bm.faces[674]
+        a, b = bm.verts[386], bm.verts[387]
+        for point in (roof[340], roof[341]):
+            x, y, z = point.co
+            c = bm.verts.new((side*x, y, z))
+            face = bm.faces.new((a, b, c)[::side])
+            face.copy_from(lip)
+            b = c
+        bm.normal_update()
+        bm.to_mesh(wing)
+        bm.free()
+        wing.update()
+    cowl.update()
+
+    # The last two rows of the rubber seal turn under the bonnet.
+    screen = bpy.data.objects['body_screen'].data
+    for start in (134, 218):
+        for i, drop in enumerate((7, 8, 8, 5, 4, 5, 5, 5)):
+            screen.vertices[start+i].co.z -= drop/1000
+    screen.update()

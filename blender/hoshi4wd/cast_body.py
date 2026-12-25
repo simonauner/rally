@@ -1473,6 +1473,43 @@ for name in ('taillight_L', 'taillight_R', 'taillight_L@rally', 'taillight_R@ral
     part.location += middle
 shown = reference(source)
 finish('body_screen', 'body_floor')
+
+
+def pillar_feet():
+    """Fit the common road and rally A-posts to the turned edges of the doors and wings."""
+    shell = bpy.data.objects['body_shell'].data
+    screen = bpy.data.objects['body_screen'].data
+    for side, suffix, post, lip, glass, seal in ((1, 'L', 53, 254, 38, 258), (-1, 'R', 351, 534, 133, 314)):
+        def point(x, d, h):
+            return Vector((side*x, -d, h)) / 1000
+
+        door = bpy.data.objects['body_door_'+suffix].data
+        edge = door.vertices
+        skin = shell.vertices
+        # The lower painted edge curves into the door shut line above the mirror base.
+        for i, p in enumerate(((769, 433, 421), (771, 440, 415), (772, 446, 411), (771, 452, 408))):
+            skin[post+1+i].co = point(*p)
+        skin[lip-1].co = edge[437].co
+        skin[lip].co = edge[436].co
+        for i, t in enumerate((.34, .68, 1.)):
+            skin[lip+1+i].co = edge[436].co.lerp(edge[435].co, t)
+
+        # End the rubber on the glass side of the painted crease.
+        for i, p in enumerate(((728, 495, 405), (725, 497, 410), (717, 502, 407), (713, 504, 402))):
+            screen.vertices[seal+i].co = point(*p)
+        wing = bpy.data.objects['body_wing_'+suffix].data.vertices
+        skin[lip+10].co = wing[506].co
+        skin[lip+11].co = screen.vertices[glass-3].co
+        for i, t in enumerate((.5, .8)):
+            screen.vertices[glass-2+i].co = skin[lip+11].co.lerp(skin[lip+12].co, t)
+        screen.vertices[glass].co = skin[lip+12].co
+        screen.vertices[glass+1].co = skin[lip+13].co
+    screen.update()
+    shell.update()
+
+
+pillar_feet()
+
 bpy.ops.wm.save_as_mainfile(filepath=args[1])
 if GAME:  # the car's own file: without the source, which stays out of the repository
     bpy.data.objects.remove(shown)

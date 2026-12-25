@@ -1881,6 +1881,62 @@ for x, y, z in ((-FRONT[0], *FRONT[1:]), BACK, (-BACK[0], *BACK[1:])):
     collection('Show').objects.link(copy)
 place_brakes(blender, BRAKE, WHEEL, bpy.data.objects['wheel'], SIZE)
 shown = reference(source)
+
+
+def fit_a_posts():
+    """Fit the windscreen surround and quarter lights to the painted posts."""
+    roof = bpy.data.objects['body_roof'].data
+    seal = bpy.data.objects['body_cowl'].data
+    glass = bpy.data.objects['body_screen'].data.vertices
+    for side, suffix in ((1, 'L'), (-1, 'R')):
+        def p(x, d, h):
+            return Vector((side*x, -d, h)) / 1000
+
+        r, c = roof.vertices, seal.vertices
+        skin, fold, strip, lip, screen = (0, 0, 0, 0, 0) if side == 1 else (370, 354, 235, 231, 76)
+        door = bpy.data.objects['body_door_'+suffix].data
+        wing = bpy.data.objects['body_wing_'+suffix].data
+        d, w = door.vertices, wing.vertices
+
+        # Give the post a broad painted end, with the reveal following
+        # the glass down to the wing. Reuse each station on the seal.
+        for i, point in enumerate(((649, 367, 383), (652, 385, 372), (654, 400, 364),
+                                   (656, 408, 360), (643, 433, 361), (636, 427, 365),
+                                   (630, 419, 370), (624, 407, 378)), 67):
+            r[i+skin].co = p(*point)
+        for i, point in enumerate(((645, 366, 378), (648, 384, 367), (650, 399, 359),
+                                   (651, 408, 356), (641, 434, 357), (632, 427, 361),
+                                   (626, 419, 366), (620, 407, 374)), 344):
+            r[i+fold].co = p(*point)
+        for i in range(5):
+            c[219+lip+i].co = r[352+fold-i].co
+        for i, point in enumerate(((619, 408, 377), (625, 420, 369),
+                                   (631, 428, 364), (640, 434, 361)), 58):
+            c[i+strip].co = p(*point)
+
+        # The glass has no rolled edge. Turn the rubber in to the
+        # actual sunken glass instead of the original cast surface.
+        for i in range(15, 26):
+            c[202-i+(233 if side < 0 else 0)].co = glass[i+screen].co
+
+        # The door, wing and A-post meet at one recessed corner.
+        d[396].co = w[438].co = r[348+fold].co
+        d[397].co = r[347+fold].co
+        d[26].co, d[27].co = p(650, 434, 358), p(658, 409, 358)
+        d[439].co, d[469].co = p(644, 409, 353), p(648, 409, 357)
+        d[477].co = p(654, 370, 351)
+        d[498].co = p(669, 404, 350)
+        d[508].co = d[518].co = p(658, 404, 359)
+        d[528].co = p(651, 404, 357)
+        for i in range(3):
+            c[224+lip+i].co = w[437-i].co
+        door.update()
+        wing.update()
+    roof.update()
+    seal.update()
+
+
+fit_a_posts()
 bpy.ops.wm.save_as_mainfile(filepath=args[1])
 if GAME:  # the car's own file: without the source, which stays out of the repository
     bpy.data.objects.remove(shown)
