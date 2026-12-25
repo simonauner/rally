@@ -270,18 +270,23 @@ export class PartyRace {
       .join('')}</table>`;
   }
 
-  /** The championship standings after this stage: total time and gap to the leader, a DNF counted as in standings(). */
+  /** The championship standings after this stage. */
   standingsHtml() {
-    const table = standings(this.room.players, this.leg + 1);
-    const lead = table[0]!.total;
-    const rows = table
-      .map((s, i) => {
-        const name = s.id === this.client.you ? `<b>${s.name}</b>` : s.name;
-        const gap = i === 0 ? formatTime(s.total) : `+${decimal(s.total - lead, 2)}`;
-        const dnfs = s.dnfs ? ` <span class="behind">${t(s.dnfs === 1 ? '1 bruten' : `${s.dnfs} brutna`, `${s.dnfs} retired`)}</span>` : '';
-        return `<tr${s.id === this.client.you ? ' class="you"' : ''}><th>${trophy(i + 1)}${name}${dnfs}</th><td>${gap}</td></tr>`;
-      })
-      .join('');
-    return `<table class="specs standings"><tr class="head"><th></th><td>${t('totalt', 'total')}</td></tr>${rows}</table>`;
+    return partyStandingsHtml(this.client, this.leg + 1);
   }
+}
+
+/** The party championship's standings after `legs` stages: total time and gap to the leader, a DNF counted as in standings(). */
+export function partyStandingsHtml(client: PartyClient, legs: number) {
+  const table = standings(client.room!.players, legs);
+  const lead = table[0]!.total;
+  const rows = table
+    .map((s, i) => {
+      const name = s.id === client.you ? `<b>${s.name}</b>` : s.name;
+      const gap = i === 0 ? formatTime(s.total) : `+${decimal(s.total - lead, 2)}`;
+      const dnfs = s.dnfs ? ` <span class="behind">${t(s.dnfs === 1 ? '1 bruten' : `${s.dnfs} brutna`, `${s.dnfs} retired`)}</span>` : '';
+      return `<tr${s.id === client.you ? ' class="you"' : ''}><th>${trophy(i + 1)}${name}${dnfs}</th><td>${gap}</td></tr>`;
+    })
+    .join('');
+  return `<table class="specs standings"><tr class="head"><th></th><td>${t('totalt', 'total')}</td></tr>${rows}</table>`;
 }

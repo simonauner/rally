@@ -691,6 +691,16 @@
       #menu .loading { position: relative; }
       #menu .loading .progress { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: #ffffff14; }
       #menu .loading .progress > i { display: block; width: 0; height: 100%; background: var(--pick); box-shadow: 0 0 8px #f2c23088; transition: width 0.25s ease-out; }
+      /* The championship's standings on the loading screen, readable over the map's clouds. */
+      #menu .items > .section { flex: none; padding: 10px 14px 12px; background: #000c; }
+      #menu .items:has(> .loading) > .body { flex: none; }
+      /* A low screen has room for the leader and the player only (or the runner-up, when the player leads); a phone held upright for neither. */
+      @media (max-height: 719px) {
+        #menu.carview .panel:has(> .body) > .items:has(> .loading) { max-height: none; }
+        #menu .items > .section :is(h2, tr.head, tr:not(.you, :nth-child(2), .you:nth-child(2) + tr)) { display: none; }
+        #menu .items > .section .standings { margin-top: 0; }
+      }
+      @media (max-width: 700px) { #menu .items > .section { display: none; } }
       /* Shared by the loading screen and menus before the game module starts. */
       @font-face { font-family: 'Barlow Condensed'; font-weight: 600; font-display: swap; src: url('/node_modules/@fontsource/barlow-condensed/files/barlow-condensed-latin-600-normal.woff2'); }
       @font-face { font-family: 'Barlow Condensed'; font-weight: 800; font-display: swap; src: url('/node_modules/@fontsource/barlow-condensed/files/barlow-condensed-latin-800-normal.woff2'); }

@@ -1780,7 +1780,7 @@ const rankOf = (t: number, all: number[]) =>
   1 + all.filter((x) => x < t).length;
 
 /** The championship standings: position, name and total time, gap to the leader. */
-function standingsHtml(table: Standing[]) {
+export function standingsHtml(table: Standing[]) {
   const lead = table[0]!.total;
   const rows = table
     .map((s, i) => {

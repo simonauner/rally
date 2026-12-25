@@ -845,12 +845,13 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
 
 /**
  * Loading screen covering the game, with `body` (e.g. the stage card) under the spinner, so it shows above the map. `status` changes the line
- * by the spinner and, given `progress` (0–1), the yellow bar along its bottom, and waits until it is visible; `hide` removes the screen. `image` (the stage's picture) fills the screen behind it.
+ * by the spinner and, given `progress` (0–1), the yellow bar along its bottom, and waits until it is visible; `hide` removes the screen. `image` (the stage's picture) fills the screen behind it,
+ * and `below` goes under the tip (a championship's standings).
  */
-export function showLoading(title: string, tip: string, body = '', subtitle = '', image?: string): { status: (text: string, progress?: number) => Promise<void>; hide: () => void } {
+export function showLoading(title: string, tip: string, body = '', subtitle = '', image?: string, below = ''): { status: (text: string, progress?: number) => Promise<void>; hide: () => void } {
   const el = root();
   leaving = null;
-  const loading = `<div class="loading"><span class="spinner"></span><span>${t('Laddar…', 'Loading…')}</span><i class="progress"><i></i></i></div><div class="body"><b>${t('Tips', 'Tip')}:</b> ${tip}</div>`;
+  const loading = `<div class="loading"><span class="spinner"></span><span>${t('Laddar…', 'Loading…')}</span><i class="progress"><i></i></i></div><div class="body"><b>${t('Tips', 'Tip')}:</b> ${tip}</div>${below}`;
   const head = `<h1>${title}</h1>${subtitle ? `<div class="subtitle">${subtitle}</div>` : ''}`;
   // With a stage card the page is laid out as the other pages about a stage (showStagePage): the card at the left, and at
   // the right, where their choices are, the progress and tip.

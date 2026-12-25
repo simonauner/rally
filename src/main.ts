@@ -36,7 +36,7 @@ import { RUN_RESULT_PENDING, showRunResult, weeklyMenu } from './weeklyMenu';
 import { traceOf, weeklyChallenge, type WeeklyChallenge } from './career/weekly';
 import { weekOf } from './account/protocol';
 import { partyMenu, type PartyLaunch } from './party/menus';
-import { GO_MS, HOLD, PartyRace } from './party/race';
+import { GO_MS, HOLD, PartyRace, partyStandingsHtml } from './party/race';
 import { COUNTDOWN_MS } from './party/protocol';
 import { boardGhost, weeklyBoard, type WeeklyResult } from './account/sync';
 import type { BoardGhost } from './account/protocol';
@@ -58,8 +58,9 @@ import { pickCar, type PickOptions, type Showroom, showroom } from './carSelect'
 import { awaitsFirstCar, currentCarName, fittedLevels, formatMoney, levelsOf, TIERS } from './career/career';
 import { raceSpec } from './career/carClass';
 import { runBuild, type RaceSpec } from './career/garage';
-import { awardPrize, careerMenu, championshipLegDone, confirmAbort, holdNotices, ongoingLeg, placingHtml, posBadge, recordOutside, releaseNotices, resumeChampionship } from './career/menus';
+import { awardPrize, careerMenu, championshipLegDone, confirmAbort, holdNotices, ongoingLeg, placingHtml, posBadge, recordOutside, releaseNotices, resumeChampionship, standingsHtml } from './career/menus';
 import { ownedModels } from './career/menuParts';
+import { standings } from './career/rivals';
 import { loadCareer } from './career/store';
 import { driveLog } from './driveLog';
 import { DebugVectors } from './render/debug';
@@ -534,10 +535,13 @@ async function main() {
     : deviceInUse() === 'pad' ? 'pad' : 'keyboard';
   const tips = loadingTips(device, firstDrive, !!best?.ghost && !party && rivalChoice === 'own');
   const tip = tips[Math.floor(Math.random() * tips.length)]!;
+  // From the second stage on, how the championship stands before this one.
+  const table = champ?.rivals && champ.leg > 0 ? standingsHtml(standings(champ.rivals, champ.times))
+    : party?.championship && party.leg > 0 ? partyStandingsHtml(party.client, party.leg) : '';
   const loading = choice === 'test'
     // The test track has no picture of its own: the car's.
     ? showLoading(`${t('Laddar', 'Loading')}: ${tn(stageDef.name)}`, tip, '', '', carImage(model.make().name))
-    : showLoading(stageHeading, tip, stagePreviewHtml(stageDef, true, weather), '', stageBackdrop(stageDef.name));
+    : showLoading(stageHeading, tip, stagePreviewHtml(stageDef, true, weather), '', stageBackdrop(stageDef.name), table && `<div class="section"><h2>${t('Ställning', 'Standings')}</h2>${table}</div>`);
   let hideLoading: (() => void) | null = loading.hide;
   // The bar: the road to 5 %, the landscape (the bulk) to 80 %, then the car, the ghost and the graphics.
   await loading.status(t('Bygger vägen…', 'Building the road…'), 0.02);
