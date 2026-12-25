@@ -851,7 +851,8 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
 export function showLoading(title: string, tip: string, body = '', subtitle = '', image?: string, below = ''): { status: (text: string, progress?: number) => Promise<void>; hide: () => void } {
   const el = root();
   leaving = null;
-  const loading = `<div class="loading"><span class="spinner"></span><span>${t('Laddar…', 'Loading…')}</span><i class="progress"><i></i></i></div><div class="body"><b>${t('Tips', 'Tip')}:</b> ${tip}</div>${below}`;
+  // The same panel as the start screen's (#boot in index.html), with the tip where its stories are.
+  const loading = `<div class="briefing"><h3>${t('Tips', 'Tip')}</h3><p>${tip}</p><div class="readout"><span>${t('Laddar…', 'Loading…')}</span></div><div class="track" aria-hidden="true"><i></i></div></div>${below}`;
   const head = `<h1>${title}</h1>${subtitle ? `<div class="subtitle">${subtitle}</div>` : ''}`;
   // With a stage card the page is laid out as the other pages about a stage (showStagePage): the card at the left, and at
   // the right, where their choices are, the progress and tip.
@@ -865,8 +866,8 @@ export function showLoading(title: string, tip: string, body = '', subtitle = ''
   el.ariaLabel = el.querySelector('h1')!.textContent;
   el.style.display = 'flex';
   fitMaps(el);
-  const text = el.querySelector('.loading > span:last-of-type')!;
-  const bar = el.querySelector<HTMLElement>('.loading .progress > i')!;
+  const text = el.querySelector('.readout > span')!;
+  const bar = el.querySelector<HTMLElement>('.track > i')!;
   return {
     async status(t, progress) {
       text.textContent = t;

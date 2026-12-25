@@ -522,7 +522,7 @@ async function main() {
   // The slow-GPU tip (gpuNotice.ts) is for the menus only.
   document.body.classList.add('racing');
   // Removed after the first rendered frame, once the terrain is built and shaders compiled.
-  // The stage card stays during loading, with what is being done right now by the spinner.
+  // The stage card stays during loading, with what is being done right now above the progress bar.
   // The heading of the loading screen and pause menu: the rally, and in a championship or party which stage of how many, above the stage.
   const stageHeading = stageTitle(stageDef, champ ? championshipById(champ.id)! : party?.championship ?? undefined, champ ? champ.leg : party?.championship ? party.leg : -1);
   const rivalChoice = !champ && !weekly && !party ? ghostChoice() : 'own';
