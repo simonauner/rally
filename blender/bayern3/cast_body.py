@@ -26,6 +26,7 @@ from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from front_wipers import fit_front_wipers  # noqa: E402
 from finish_mesh import finish  # noqa: E402
 from cast import (Source, banded, box, built, collection, crossing, joined, laid, met, panel,  # noqa: E402
                   reference, rested, rod, seam, sheet, skinned, solid, sunk, turned)
@@ -889,7 +890,7 @@ for side, tag in ((1, '_L'), (-1, '_R')):
     cap = [(i, len(points), (i + 1) % n) for i in range(n)]
     if bands[0][0][0] != 0:
         cap = [f[::-1] for f in cap]
-    put('mirror' + tag, 'black', np.vstack([points, points[:n].mean(axis=0)]),
+    put('mirror' + tag, 'paint', np.vstack([points, points[:n].mean(axis=0)]),
         [f for band in bands for f in band] + cap)
 
     # Sample the door skin under the bezel. The flap projects above a
@@ -1792,4 +1793,5 @@ if GAME:  # the car's own file: without the source, which stays out of the repos
     bpy.data.collections.remove(collection('Show'))
     bpy.data.orphans_purge(do_recursive=True)
     here = os.path.dirname(os.path.abspath(__file__))  # blender/<car>/: the file is named after the folder
+    fit_front_wipers('bayern3')
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(here, os.path.basename(here) + '.blend'))

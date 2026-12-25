@@ -70,7 +70,9 @@ const panel = (kg: number, ahead: boolean): Effect => ({
 const EFFECTS: Record<string, Effect> = {
   airbox: { ok: stronger },
   raceintake: { ok: stronger },
-  steelexhaust: { ok: (a, b) => stronger(a, b) && b.mass === a.mass - 4 && b.exhaust!.loud > a.exhaust!.loud },
+  sportexhaust2: { ok: (a, b) => stronger(a, b) && b.exhaust?.tip === 'sport' && near(torqueAt(b, 1500), torqueAt(a, 1500)) && (!a.engine.turbo || near(b.engine.turbo!.spool, a.engine.turbo.spool * 0.95)) },
+  steelexhaust2: { ok: (a, b) => stronger(a, b) && a.exhaust?.tip === 'sport' && b.exhaust?.tip === 'steel' && b.exhaust.loud > a.exhaust.loud && (!a.engine.turbo || near(b.engine.turbo!.spool, a.engine.turbo.spool * 0.90 / 0.95)) },
+  steelexhaust: { ok: (a, b) => stronger(a, b) && b.mass === a.mass - 4 && b.exhaust!.loud > a.exhaust!.loud && a.exhaust?.tip === 'sport' && b.exhaust?.tip === 'steel' },
   raceexhaust: { ok: (a, b) => stronger(a, b) && torqueAt(b, 1500) < torqueAt(a, 1500) && b.exhaust!.tip === 'race' },
   rallycams: { ok: (a, b) => stronger(a, b) && torqueAt(b, 1500) < torqueAt(a, 1500) },
   racecams1: { ok: (a, b) => stronger(a, b) && torqueAt(b, 2500) < torqueAt(a, 2500) && b.gearbox.upshiftRpm >= a.gearbox.upshiftRpm },

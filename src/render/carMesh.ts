@@ -1,9 +1,11 @@
 import * as THREE from 'three/webgpu';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Fn, If, abs, atan, attribute, color, float, frontFacing, fwidth, length, luminance, max, mix, mx_noise_float, mx_worley_noise_vec2, normalView, normalWorld, positionLocal, positionViewDirection, positionWorld, reflectVector, select, sin, smoothstep, texture, transformNormalToView, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { LAMP_BROKEN, type Car, type DamageState } from '../physics/car';
 import type { DamageEvent } from '../physics/collision';
 import type { SurfaceId } from '../physics/surfaces';
-import type { CarModel, Decor, WheelDef } from '../physics/params';
+import type { CarModel, Decor, ExhaustTip, WheelDef } from '../physics/params';
 import { wetRoad } from '../physics/weather';
 import { rng } from '../physics/rng';
 import { tierOf } from '../career/career';
@@ -603,8 +605,7 @@ const SILVERED = 0.65;
 /** What share of a bowl's glow the reflector plate round it gives off lit: an old lamp's fluted glass scatters the bowl's light over the whole rectangle. */
 const DIFFUSED = 1.8;
 const REVERSING = [vec3(1.5, 1.45, 1.3), vec3(0.95, 0.88, 0.74), vec3(0.6, 0.54, 0.44)] as const;
-function litLamp([core, glow, edge]: typeof HEADLIGHT, tint: THREE.Node<'vec3'> = vec3(1), bowlLit = false) {
-  const out = offMiddle();
+function litLamp([core, glow, edge]: typeof HEADLIGHT, tint: THREE.Node<'vec3'> = vec3(1), bowlLit = false, out = offMiddle()) {
   // A reflector bowl behind a clear lens (its innards modelled) has the bulb's shield in its middle, so all of it burns
   // white and only its rim goes orange.
   if (bowlLit) return mix(core, glow, smoothstep(0.55, 0.95, out)).mul(BOWL_BLOOM).mul(tint).mul(mix(0.8, 1.15, positionViewDirection.dot(normalView).clamp(0, 1).pow(2)));
@@ -785,6 +786,40 @@ function volpeTrim(data: ModelData, base: THREE.Node<'color'>, point: THREE.Node
   const backing = select(lower, color(vec3(net.mul(0.35).add(0.025))), base);
   const panel = select(screen, color(vec3(weave.mul(1.6).add(0.16))), select(fins, color(0xc9bfb1), backing));
   return select(amber, lens, panel) as THREE.Node<'color'>;
+}
+
+// Lens centre and half extents in the side view, in mm (blender/side_repeaters.py).
+type Repeater = [forward: number, height: number, halfWidth: number, halfHeight: number];
+const REPEATERS: Partial<Record<CarModel['body'], Repeater>> = {
+  kvarn240: [563, 173, 26, 16],
+  kvarn240Turbo: [563, 173, 26, 16],
+  ljung1600: [545, 115, 27, 15],
+  bayern3: [796, 6, 40, 11],
+  henryTurbo4x4: [626, -32, 17, 17],
+  hoshi4wd: [685, 214, 30, 19],
+  soraRally: [754, 210, 31, 18],
+  arashiTurbo: [683, 150, 40, 20],
+};
+
+// The bulb shows through the ribbed amber lens. The upper bevel catches a narrow highlight.
+function sideRepeater(data: ModelData, base: THREE.Node<'color'>, point: THREE.Node<'vec3'>, body: CarModel['body']) {
+  const lamp = REPEATERS[body];
+  if (!lamp) return base;
+  const [z, y, w, h] = lamp;
+  const amber = abs(attribute('mat', 'float').sub(data.materials.indexOf('amber'))).lessThan(0.5);
+  const v = point.y.sub(y / 1000);
+  const u = point.z.sub(z / 1000).sub(v.mul(body === 'bayern3' ? 0.46 : 0));
+  const extent = max(abs(u).div(w / 1000), abs(v).div(h / 1000));
+  const bulb = smoothstep(0.003, 0.008, length(vec2(u, v)));
+  const ribs = sin(u.mul(1570)).mul(0.14).mul(smoothstep(0.001, 0.002, fwidth(u)).oneMinus());
+  const rim = smoothstep(0.78, 1, extent);
+  const gold = body === 'ljung1600';
+  const smoked = body === 'soraRally' || body === 'arashiTurbo' || body === 'bayern3';
+  const tint = gold ? mix(vec3(0.78, 0.16, 0.01), vec3(1.7, 0.68, 0.028), bulb)
+    : mix(vec3(0.46, 0.055, 0.005), vec3(1.35, 0.28, 0.015), bulb).mul(smoked ? 0.55 : 1);
+  const glint = smoothstep(0.001, 0.004, abs(v.sub((h - 6) / 1000))).oneMinus();
+  const lens = tint.mul(ribs.add(1)).add(vec3(0.85, 0.62, 0.3).mul(glint)).mul(rim.mul(-0.56).add(1));
+  return select(amber.and(extent.lessThan(1.2)), lens, base) as THREE.Node<'color'>;
 }
 
 /** Unroll the Nami cover using the same cylinder as REAR_VIEW in cast_body.py. */
@@ -1351,7 +1386,7 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, model: 
     : b === arashiTurbo ? arashiIntakes(data, panelColour, p)
     : b === henryHatch ? hatchScreens(data, panelColour, p) : panelColour;
   panelMaterial.clean = panelBase;
-  const [panelDirt, thick, veil] = muddy(b === volpeTurbo ? volpeTrim(data, panelBase, p) : b === soraTurbo ? turboTrim(data, panelBase, p) : panelBase, p);
+  const [panelDirt, thick, veil] = muddy(b === volpeTurbo ? volpeTrim(data, panelBase, p) : b === soraTurbo ? turboTrim(data, panelBase, p) : sideRepeater(data, panelBase, p, body), p);
   panelMaterial.colorNode = cracked(panelDirt, p, cracks);
   // Even the thin film takes most of the gloss.
   panelMaterial.coat = panelMaterial.coat.mul(thick.oneMinus().max(0));
@@ -1393,6 +1428,53 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, model: 
     const g = flap
       ? flapGeometry(data, flap, Math.sign(part.at[0]), new THREE.Vector3(...part.at), data.materials[new Uint8Array(bytes(part.mat))[0]!]!)
       : partGeometry(part);
+    if (body === 'henryHatch' && name === 'body_floor') {
+      // Recess the floor behind the Lens outlet rather than spanning the bumper opening.
+      const pos = g.getAttribute('position');
+      const rest = g.getAttribute('rest');
+      for (let i = 0; i < pos.count; i++) {
+        if (pos.getZ(i) > -1.88 || Math.abs(pos.getX(i) + 0.522) > 0.055) continue;
+        pos.setZ(i, -1.81);
+        rest.setZ(i, -1.81);
+      }
+      g.computeVertexNormals();
+    }
+    if (body === 'henryTurbo4x4' && name === 'body_floor') {
+      // The rear corners of the floor poke through the bumper's curved return on both sides.
+      const pos = g.getAttribute('position');
+      const rest = g.getAttribute('rest');
+      for (let i = 0; i < pos.count; i++) {
+        if (pos.getZ(i) > -2.3) continue;
+        const z = pos.getZ(i) + 0.06;
+        pos.setXYZ(i, pos.getX(i), -0.243, z);
+        rest.setXYZ(i, pos.getX(i), -0.243, z);
+      }
+      g.computeVertexNormals();
+    }
+    if (body === 'bayern3' && name === 'body_floor') {
+      // Recess the floor to the silencer behind both factory and upgraded tips.
+      const pos = g.getAttribute('position');
+      const rest = g.getAttribute('rest');
+      for (let i = 0; i < pos.count; i++) {
+        if (pos.getZ(i) > -2.3 || Math.abs(pos.getX(i) - 0.44) > 0.15) continue;
+        pos.setZ(i, -2.15);
+        rest.setZ(i, -2.15);
+      }
+      g.computeVertexNormals();
+    }
+    if (body === 'kaze18r' && name === 'body_floor' && fitted.includes('exhaust2')) {
+      // Recess the floor's trailing edge behind the bumper cutout so it cannot cross the polished can.
+      const pos = g.getAttribute('position');
+      const rest = g.getAttribute('rest');
+      for (let i = 0; i < pos.count; i++) {
+        const dx = Math.abs(pos.getX(i) + 0.39);
+        if (pos.getZ(i) > -2.35 || dx >= 0.12) continue;
+        const y = THREE.MathUtils.lerp(-0.15, pos.getY(i), THREE.MathUtils.smoothstep(dx, 0.07, 0.12));
+        pos.setY(i, y);
+        rest.setY(i, y);
+      }
+      g.computeVertexNormals();
+    }
     if (name === 'body' || name.startsWith('body_')) {
       // Decals and dents are computed in car coordinates, so the panels have their origin at the car's.
       if (part.at.some((c) => c !== 0)) throw new Error(`${part.name}: the panel's origin must be at the car's origin`);
@@ -1401,6 +1483,7 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, model: 
       const woven = !!carbon?.parts.includes(part);
       if (woven) weave(data, g);
       const panel = new DeformablePart(g, panelMaterial, PANEL_SIDE);
+      if (name === REMOVABLE_AERIAL) panel.mesh.name = name;
       if (name !== 'body') panel.mesh.add(shutLines(g, woven ? BLACK : paint, data.materials.indexOf('black')));
       separateWindows(panel.mesh, data.materials.indexOf('glass'), windows);
       panels.push(panel);
@@ -1452,9 +1535,15 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, model: 
     const castCorner = name.startsWith('blinker') && (body === 'ljung1600' || body === 'corbeauGt' || body === 'bayern3' || body === 'hoshi4wd');
     if (castCorner) material.colorNode = castIndicator(body, data, material.colorNode as THREE.Node<'color'>, p.add(vec3(...part.at)));
     const indicator = (b === volpeTurbo || b === soraTurbo || b === nami16) && name.startsWith('blinker');
-    if ((b === soraTurbo || b === brenner5t) && name.startsWith('mirror_')) {
+    if (name.startsWith('mirror_')) {
       const glass = abs(attribute('mat', 'float').sub(data.materials.indexOf('glass'))).lessThan(0.5);
       const reflection = mirroredRoundCar(reflectVector, float(0.8)).mul(vec3(0.76, 0.87, 0.96));
+      if (b === soraRally) {
+        const shell = abs(attribute('mat', 'float').sub(data.materials.indexOf('dark'))).lessThan(0.5);
+        const weave = carbonWeave(vec3(p.x.add(p.z.mul(0.6)), p.y, p.z).mul(9));
+        const carbon = mix(color(0x282b30), weave, 0.32);
+        material.colorNode = select(shell, carbon, material.colorNode as THREE.Node<'color'>) as THREE.Node<'color'>;
+      }
       material.colorNode = select(glass, color(reflection), material.colorNode as THREE.Node<'color'>);
       if (b === brenner5t && material.occlusion) material.occlusion = select(glass, 1, material.occlusion);
     }
@@ -1536,9 +1625,16 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, model: 
       material.emissiveNode = (material.emissiveNode as THREE.Node<'vec3'>).mul(thick.sub(veil).mul(0.6).oneMinus().max(0.2));
       if (material.silver) material.silver = material.silver.mul(thick.saturate().oneMinus());
     } else if (!/^(caliper|disc|tyre)/.test(name)) {
-      const [partDirt, thick] = muddy(material.colorNode as THREE.Node<'color'>, p.add(vec3(...part.at)));
-      material.colorNode = partDirt;
-      material.coat = material.coat.mul(thick.oneMinus().max(0));
+      const clean = material.colorNode as THREE.Node<'color'>;
+      if (name === 'exhaust') {
+        const covered = exhaustCover(dirt, p, p.y.add(part.at[1]).sub(bottom).div(0.2).saturate());
+        material.colorNode = mix(clean, dirt.color, covered);
+        material.coat = material.coat.mul(covered.oneMinus());
+      } else {
+        const [partDirt, thick] = muddy(clean, p.add(vec3(...part.at)));
+        material.colorNode = partDirt;
+        material.coat = material.coat.mul(thick.oneMinus().max(0));
+      }
     }
     if (name === 'caliper') {
       caliper = new THREE.Mesh(g, material);
@@ -1720,9 +1816,26 @@ function cabinDeck(b: BodyShape): DeformablePart {
   return new DeformablePart(deck, new THREE.MeshBasicMaterial({ color: INSIDE }), PANEL_SIDE);
 }
 
+type TipStyle = 'sport' | 'steel' | 'can' | 'slash' | 'brushed';
+
+export function tailpipeStyle(body: CarModel['body'], tip?: ExhaustTip): TipStyle | undefined {
+  if (tip !== 'race') return tip;
+  if (body === 'henryHatch') return 'slash';
+  if (body === 'corbeauRally') return 'brushed';
+  // These works cars already have their competition outlets in the model.
+  if (body === 'volpeTurbo' || body === 'soraRally' || body === 'brenner5t') return undefined;
+  return ['kaze18r', 'nami16', 'hoshi4wd', 'soraTurbo', 'arashiTurbo'].includes(body) ? 'can' : 'steel';
+}
+
 /** How far a career tailpipe reaches behind the factory outlet. */
-const TIP_OUT = { sport: 0.07, race: 0.16 };
-const TIP_INSIDE = new THREE.MeshToonMaterial({ color: 0x141414 });
+const TIP_OUT = { sport: 0.07, steel: 0.07, can: 0.16, slash: 0.07, brushed: 0.03 };
+function twinTipRadius(body: CarModel['body'], kind: TipStyle) {
+  if (body === 'bayern3') return 0.04;
+  if (body === 'arashiTurbo' && kind !== 'can') return 0.0475;
+  return 0;
+}
+const HALF_TIP_GAP = 0.003;
+const TIP_INSIDE = new THREE.MeshBasicMaterial({ vertexColors: true });
 /** Polished stainless steel: next to nothing but what it mirrors, and the sun's glint in it. */
 const POLISHED = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
 {
@@ -1731,52 +1844,142 @@ const POLISHED = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
   const floor = roomMirror.on.mul(smoothstep(0.1, -0.4, reflectVector.y)).mul(0.3);
   POLISHED.colorNode = mirroredRoundCar(reflectVector, float(1)).add(floor).mul(vec3(0.84, 0.82, 0.79)).add(sunColor.mul(sunStrength).mul(toSun.pow(300).mul(3)));
 }
-/** The metal of a tip or can, with the car's dirt on it from below up round a pipe of radius `r`. */
-function tipMetal(kind: 'sport' | 'race', dirt: Dirt, r: number): THREE.Material {
-  const covered = soil(positionLocal.mul(3), positionLocal.y.div(r).add(1).mul(0.4), dirt);
-  if (kind === 'sport') {
+/** Wheel spray wraps around the exhaust. Dust settles evenly, mud and snow leave extra patches underneath. */
+function exhaustCover(dirt: Dirt, p: THREE.Node<'vec3'>, height: THREE.Node<'float'>) {
+  const flecks = smoothstep(-0.15, 0.15, mx_noise_float(p.mul(55)).sub(height.sub(0.5).mul(0.4)));
+  const spray = dirt.level.mul(0.91).add(flecks.mul(dirt.level).mul(0.36)).saturate();
+  return mix(dirt.level, spray, dirt.dark);
+}
+
+function tipMetal(kind: TipStyle, dirt: Dirt, r: number): THREE.Material {
+  const covered = exhaustCover(dirt, positionLocal, positionLocal.y.div(r).add(1).mul(0.5).saturate());
+  if (kind === 'sport' || kind === 'slash' || kind === 'brushed') {
     const metal = new THREE.MeshToonNodeMaterial({ side: THREE.DoubleSide });
-    metal.colorNode = mix(color(CHROME), dirt.color, covered);
+    const satin = mix(color(CHROME), mirroredRoundCar(reflectVector, float(4.5)), 0.65);
+    const finish = kind !== 'sport'
+      ? mix(color(0x92908b), mirroredRoundCar(reflectVector, float(5)), 0.35)
+        .mul(mx_noise_float(positionLocal.mul(vec3(1600, 1600, 12))).mul(0.08).add(1))
+      : satin;
+    metal.colorNode = mix(finish, dirt.color, covered);
     return metal;
   }
   const can = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
   // Unlit, so the dirt takes its light from what stands round the car, far out of focus.
-  can.colorNode = mix(POLISHED.colorNode as THREE.Node<'vec3'>, mirroredRoundCar(normalWorld, float(5)).mul(dirt.color), covered);
+  const light = mirroredRoundCar(normalWorld, float(5));
+  // Opaque spray takes the ambient light under the bumper, without the sky reflection of bare steel.
+  const ambient = vec3(light.dot(vec3(0.3, 0.59, 0.11)));
+  const diffuse = mix(ambient, ambient.mul(0.35).add(vec3(0.33, 0.24, 0.15).mul(ambientLevel)), dirt.dark);
+  can.colorNode = mix(POLISHED.colorNode as THREE.Node<'vec3'>, diffuse.mul(dirt.color), covered);
   return can;
 }
 
+function replaceOutlet(geometry: THREE.BufferGeometry, outlet: number[], tip: THREE.Vector3, radius: number): number {
+  const pos = geometry.getAttribute('position');
+  const faces = geometry.getIndex()!.array;
+  const mouths = new Set(outlet);
+  let end = tip.z;
+  for (let i = 0; i < faces.length; i += 3) {
+    const a = faces[i]!, b = faces[i + 1]!, c = faces[i + 2]!;
+    if (mouths.has(a) || mouths.has(b) || mouths.has(c)) end = Math.max(end, pos.getZ(a), pos.getZ(b), pos.getZ(c));
+  }
+  const inPipe = (i: number) => pos.getZ(i) <= end && Math.hypot(pos.getX(i) - tip.x, pos.getY(i) - tip.y) <= radius + 0.001;
+  const keep: number[] = [];
+  for (let i = 0; i < faces.length; i += 3) {
+    const a = faces[i]!, b = faces[i + 1]!, c = faces[i + 2]!;
+    if (!inPipe(a) || !inPipe(b) || !inPipe(c)) keep.push(a, b, c);
+  }
+  geometry.setIndex(keep);
+  return end - tip.z;
+}
+
 /**
- * The tailpipe of a career exhaust system, centred on the factory outlet of radius `r` and pointing backwards: a
- * plain chrome tip over the factory pipe for a sports system; for a competition system a silencer can with an inlet
- * stub, chamfered ends and a tip out of its back, all polished, in place of the factory silencer. `reach` is how far
- * forward of the outlet the tailpipe goes: the factory pipe's straight end for a sports tip, the factory part's
- * front for a can.
+ * Sport and polished steel share a sleeve over the factory outlet. The large polished can replaces
+ * the silencer. Reach runs forward to the end of the straight pipe or the front of the silencer.
+ * Fit competition systems like the Nami: only the narrow tip projects through the bumper cutout.
+ * Measure the gap at the cutout from that tip and check the wider can separately under the car.
  */
-function tailpipe(kind: 'sport' | 'race', r: number, reach: number, dirt: Dirt): THREE.Group {
-  const race = kind === 'race';
+function tailpipe(body: CarModel['body'], kind: TipStyle, r: number, reach: number, dirt: Dirt, replaceTo: number): THREE.Group {
+  const hasCan = kind === 'can';
   // Round a narrow outlet, but no wider than a real tip (~10 and ~13 cm), whatever the factory outlet's shape.
-  const radius = THREE.MathUtils.clamp(r + (race ? 0.018 : 0.01), race ? 0.052 : 0.04, race ? 0.065 : 0.05);
-  // A sports tip goes over the factory pipe's straight end, up to 15 cm, so no thin stub shows in front of it.
+  const twin = twinTipRadius(body, kind);
+  const radius = kind === 'slash' || kind === 'brushed' ? 0.0425 : twin || THREE.MathUtils.clamp(r + (hasCan ? 0.018 : 0.01), hasCan ? 0.052 : 0.04, hasCan ? 0.065 : 0.05)
+    + (body === 'kvarn240Turbo' ? 0.005 : 0);
+  // Normally cover up to 15 cm of straight pipe, or the full length needed to hide a joint.
   const out = TIP_OUT[kind];
   // A can goes 15 cm further in under the car than the factory part did, to look its size.
-  const over = race ? Math.max(reach, 0.06) + 0.15 : THREE.MathUtils.clamp(reach, 0.05, 0.15);
-  // The tip runs from here back to the end; on a competition system the can covers the rest.
-  const tipFrom = race ? -0.1 : over;
+  // Both 240s need the full 32 cm outlet covered. The reach estimate includes the silencer's far face.
+  const coverTo = body === 'kvarn240' || body === 'kvarn240Turbo' ? 0.32 : replaceTo;
+  const over = hasCan ? Math.max(reach, 0.06) + 0.15 : Math.max(coverTo, THREE.MathUtils.clamp(reach, 0.05, 0.15));
+  // The tip runs from here back to the end; the optional can covers the rest.
+  const tipFrom = hasCan ? -0.1 : over;
   const g = new THREE.Group();
   const metal = tipMetal(kind, dirt, radius);
-  const shell = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, tipFrom + out, 24, 1, true).rotateX(Math.PI / 2), metal);
-  shell.geometry.translate(0, 0, (tipFrom - out) / 2);
+  // Roll the outer wall back into the bore. Keep the outside diameter and the lip's end position.
+  const roll = 0.003;
+  const bore = radius - 2 * roll;
+  const ring = (r: number, depth: number) => new THREE.Vector2(r, depth - out);
+  const lip = [ring(bore, 0.005)];
+  for (let i = 0; i <= 8; i++) {
+    const angle = Math.PI * i / 8;
+    lip.push(ring(bore + roll * (1 - Math.cos(angle)), roll * (1 - Math.sin(angle))));
+  }
+  lip.push(ring(radius, 0.005));
+  const hoshiSleeve = body === 'hoshi4wd' && !hasCan;
+  // Follow the Hoshi's rising silencer past its collar, keeping the visible outlet level.
+  if (hoshiSleeve) lip.push(ring(radius, 0.18), ring(radius, 0.22), ring(0.035, 0.26));
+  else lip.push(ring(radius, tipFrom + out));
+  const shell = new THREE.Mesh(new THREE.LatheGeometry(lip, 32).rotateX(Math.PI / 2), metal);
+  if (hoshiSleeve) {
+    const pos = shell.geometry.getAttribute('position');
+    for (let i = 0; i < pos.count; i++) {
+      const rise = THREE.MathUtils.smoothstep(pos.getZ(i) + out, 0.18, 0.26) * 0.025;
+      pos.setY(i, pos.getY(i) + rise);
+    }
+    shell.geometry.computeVertexNormals();
+  }
   shell.castShadow = true;
-  // The dark inside, a little way in from the end.
-  const inside = new THREE.Mesh(new THREE.CircleGeometry(radius, 24).rotateY(Math.PI), TIP_INSIDE);
-  inside.position.z = -out + 0.03;
+  // Soot darkens the inner wall towards the recessed end, before the stock pipe starts.
+  const lining = new THREE.LatheGeometry([ring(0, 0.055), ring(bore, 0.055), ring(bore, 0.005)], 32);
+  const shades = [0x090808, 0x110f0e, 0x433e38].map((c) => new THREE.Color(c));
+  const colors = new THREE.BufferAttribute(new Float32Array(lining.attributes.position!.count * 3), 3);
+  for (let i = 0; i < colors.count; i++) {
+    const c = shades[i % shades.length]!;
+    colors.setXYZ(i, c.r, c.g, c.b);
+  }
+  lining.setAttribute('color', colors);
+  const inside = new THREE.Mesh(lining.rotateX(Math.PI / 2), TIP_INSIDE);
+  if (kind === 'slash') {
+    // Keep the Lens's factory rake (details.py). Cut both walls together at the rolled lip.
+    for (const geometry of [shell.geometry, inside.geometry]) {
+      const pos = geometry.getAttribute('position');
+      for (let i = 0; i < pos.count; i++) {
+        if (pos.getZ(i) + out < 0.01) pos.setZ(i, pos.getZ(i) - 0.5 * pos.getY(i));
+      }
+      geometry.computeVertexNormals();
+    }
+  }
   g.add(shell, inside);
-  if (race) {
+  if (twin) {
+    const other = g.clone();
+    g.position.x = -(radius + HALF_TIP_GAP);
+    other.position.x = radius + HALF_TIP_GAP;
+    return new THREE.Group().add(g, other);
+  }
+  if (hasCan) {
     // Lathed around y, which rotateX turns into z: the inlet stub in front, out to the can and in to the tip.
-    const R = radius + 0.025;
+    const R = radius + (body === 'nami16' ? 0.015 : 0.025);
     // Twice at each end of the can: its normals are smoothed over the corners, which would make a mirror of it bulge.
     const profile = [[r, over], [r, over - 0.04], [R, over - 0.06], [R, over - 0.064], [R, tipFrom + 0.029], [R, tipFrom + 0.025], [radius, tipFrom]].map(([x, z]) => new THREE.Vector2(x, z));
     const can = new THREE.Mesh(new THREE.LatheGeometry(profile, 24).rotateX(Math.PI / 2), metal);
+    if (body === 'nami16') {
+      // The hidden return of the bumper sits lower than the cutout. Flatten the top
+      // behind the round outlet to leave 4 mm below that return.
+      const pos = can.geometry.getAttribute('position');
+      for (let i = 0; i < pos.count; i++) {
+        if (pos.getZ(i) > tipFrom + 0.001 && pos.getY(i) > 0.048) pos.setY(i, 0.048);
+      }
+      can.geometry.computeVertexNormals();
+    }
     can.castShadow = true;
     g.add(can);
   }
@@ -1931,6 +2134,8 @@ interface LightBarMount {
   roof: [rearInner: number, rearOuter: number, frontInner: number, frontOuter: number];
 }
 
+export const REMOVABLE_AERIAL = 'body_antenna_no_bar';
+
 const kvarnBar: LightBarMount = { x: 480, z: -10, underside: 874, roof: [834, 830, 824, 819] };
 const LIGHT_BAR_MOUNTS: Record<CarModel['body'], LightBarMount> = {
   kvarn240: kvarnBar,
@@ -1958,19 +2163,25 @@ export function buildLightBar(body: CarModel['body'], glow: FloatUniform) {
   const mount = LIGHT_BAR_MOUNTS[body];
   const y = mount.underside / 1000;
   const z = mount.z / 1000;
-  const housing = new THREE.MeshToonNodeMaterial({ color: BLACK });
+  const housing = new THREE.MeshStandardNodeMaterial({ color: 0x34383b, roughness: 0.52 });
   const lens = new THREE.MeshToonNodeMaterial();
   lens.colorNode = select(glow.greaterThan(0), color(BLACK), unlitLamp(true));
-  lens.emissiveNode = litLamp(HEADLIGHT).mul(glow);
-  const bar = new THREE.Mesh(new THREE.BoxGeometry(w, 0.05, 0.06), housing);
-  bar.position.set(0, y + 0.025, z);
+  lens.emissiveNode = litLamp(HEADLIGHT, vec3(1), false, attribute('lens', 'vec4').xy.length()).mul(glow);
+  const railHeight = 0.03;
+  const bar = new THREE.Mesh(new RoundedBoxGeometry(w, railHeight, 0.06, 1, 0.005), housing);
+  bar.position.set(0, y + railHeight / 2, z);
   g.add(bar);
   for (const side of [-1, 1]) {
     // Seat the bottom 2 mm into the roof and the top 5 mm into the rail.
     const geometry = new THREE.BoxGeometry(0.04, 0.01, 0.08);
     const pos = geometry.getAttribute('position');
     for (let i = 0; i < pos.count; i++) {
-      if (pos.getY(i) > 0) continue;
+      if (pos.getY(i) > 0) {
+        // Taper into the rail while keeping the full 40 x 80 mm contact patch.
+        pos.setX(i, pos.getX(i) * 0.75);
+        pos.setZ(i, pos.getZ(i) * 0.65);
+        continue;
+      }
       const corner = (pos.getZ(i) > 0 ? 2 : 0) + (pos.getX(i) * side > 0 ? 1 : 0);
       pos.setY(i, (mount.roof[corner]! - 2 - mount.underside) / 1000);
     }
@@ -1979,15 +2190,27 @@ export function buildLightBar(body: CarModel['body'], glow: FloatUniform) {
     foot.position.set(side * mount.x / 1000, y, z);
     g.add(foot);
   }
-  const can = new THREE.CylinderGeometry(0.085, 0.075, 0.1, 20).rotateX(Math.PI / 2);
-  const face = new THREE.CircleGeometry(0.075, 20);
+  // HELLA 500 proportions in mm. The bowl narrows towards the rear, with a
+  // retaining ring around the glass. The stem joins the bowl to the rail.
+  const profile = ([
+    [0, -30], [28, -30], [46, -25], [63, -13], [75, 0], [78, 12],
+    [78, 19], [81.5, 21], [81.5, 33], [79, 37], [73, 37], [71, 34],
+  ] as const).map(([radius, depth]) => new THREE.Vector2(radius / 1000, depth / 1000));
+  const can = mergeGeometries([
+    new THREE.LatheGeometry(profile, 32).rotateX(Math.PI / 2),
+    new THREE.CylinderGeometry(0.021, 0.014, 0.023, 12).translate(0, -0.082, 0.009),
+    new THREE.CylinderGeometry(0.023, 0.023, 0.006, 12).translate(0, -0.093, 0.009),
+  ]);
+  const radius = 0.073;
+  const face = new THREE.CircleGeometry(radius, 32);
   const at = face.getAttribute('position');
-  face.setAttribute('lens', new THREE.Float32BufferAttribute(Array.from({ length: at.count }, (_, i) => [at.getX(i) / 0.075, at.getY(i) / 0.075, 0.075, 0.075]).flat(), 4));
+  face.setAttribute('lens', new THREE.Float32BufferAttribute(Array.from({ length: at.count }, (_, i) => [at.getX(i) / radius, at.getY(i) / radius, radius, radius]).flat(), 4));
   for (const x of [-0.375, -0.125, 0.125, 0.375]) {
     const pot = new THREE.Mesh(can, housing);
-    pot.position.set(x * w, y + 0.095, z + 0.02);
+    pot.position.set(x * w, y + railHeight + 0.095, z - 0.009);
     const glass = new THREE.Mesh(face, lens);
-    glass.position.set(x * w, y + 0.095, z + 0.071);
+    glass.position.copy(pot.position);
+    glass.position.z += 0.035;
     g.add(pot, glass);
   }
   g.traverse((o) => (o.castShadow = true));
@@ -2008,6 +2231,7 @@ export class CarMesh {
   /** The roof light bar's lenses; only on cars with the bar. */
   private barGlow: FloatUniform = uniform(0.5);
   private lightBar?: THREE.Group;
+  private removableAerial?: THREE.Mesh;
   /** The light bar as chosen for the next stage (fitLightBar), on the roof or off whatever the light. */
   private barChoice?: boolean;
   /** The tail lights' red glow: always on, brighter with the headlights and much brighter under braking. */
@@ -2149,9 +2373,8 @@ export class CarMesh {
       }
       tip.divideScalar(outlet.length);
       const follow: { obj: THREE.Object3D; at: THREE.Vector3 }[] = [];
-      const kind = car.params.exhaust?.tip;
-      // These works cars already have their competition outlets in the model.
-      if (kind && !twin && !(kind === 'race' && (model.body === 'volpeTurbo' || model.body === 'soraRally'))) {
+      const kind = tailpipeStyle(model.body, car.params.exhaust?.tip);
+      if (kind) {
         // The outlet's radius, so the tailpipe fits over the factory pipe.
         let r = 0;
         for (let i = 0; i < pos.count; i++) {
@@ -2165,15 +2388,83 @@ export class CarMesh {
           if (Math.hypot(pos.getX(i) - tip.x, pos.getY(i) - tip.y) <= r + 0.005) straight = Math.max(straight, pos.getZ(i));
           front = Math.max(front, pos.getZ(i));
         }
+        // Replace wide outlets (e.g. Ljung's twin pipes) including their recessed end caps.
+        // Keep the vertices for dents and flame tracking, and bridge the gap to the silencer.
+        // The Mesa's lowered tip also replaces the full straight pipe back to the silencer.
+        const arashiTwins = model.body === 'arashiTurbo' && kind !== 'can';
+        if (kind === 'slash') {
+          // The last 20 mm only sample the top of the bevel. Use the actual cutout centre
+          // and leave 13 mm below its -94 mm edge, with the upper lip just past the bumper.
+          tip.set(-0.522, -0.1495, -1.968).sub(pipe.home);
+        }
+        let replaceTo = 0;
+        if (arashiTwins || kind === 'slash') {
+          // Keep the Arashi oval silencer or the Lens's dark casing, including its rounded corners.
+          replaceTo = arashiTwins ? 0.32 : 0.10;
+          const geometry = pipe.mesh.geometry;
+          const mat = geometry.getAttribute('mat');
+          const dark = data.materials.indexOf('dark');
+          const onSilencer = (i: number) => arashiTwins ? pos.getZ(i) > 0 : mat.getX(i) === dark;
+          const faces = geometry.getIndex()!.array;
+          const keep: number[] = [];
+          for (let i = 0; i < faces.length; i += 3) {
+            const a = faces[i]!, b = faces[i + 1]!, c = faces[i + 2]!;
+            if (onSilencer(a) && onSilencer(b) && onSilencer(c)) keep.push(a, b, c);
+          }
+          geometry.setIndex(keep);
+        } else if (kind !== 'can' && (r >= 0.05 || kind === 'brushed' || model.body === 'henryTurbo4x4')) {
+          replaceTo = replaceOutlet(pipe.mesh.geometry, outlet, tip, r);
+        }
         // The can ends at the part's front once the pipe has moved in (below).
-        const t = tailpipe(kind, r, kind === 'race' ? front - tip.z - TIP_OUT.race : straight - tip.z, this.dirt);
+        const t = tailpipe(model.body, kind, r, kind === 'can' ? front - tip.z - TIP_OUT.can : straight - tip.z, this.dirt, replaceTo);
         // The can replaces the factory silencer and pipe; the part stays, hidden, to carry it and fall off with it.
-        if (kind === 'race') pipe.mesh.geometry.setDrawRange(0, 0);
+        if (kind === 'can') pipe.mesh.geometry.setDrawRange(0, 0);
+        if (arashiTwins) {
+          // Rise from the oval silencer to the factory outlet height.
+          t.rotation.x = Math.atan(0.13);
+          tip.y -= TIP_OUT[kind] * Math.sin(t.rotation.x);
+        }
+        if (model.body === 'arashiTurbo' && kind === 'can') {
+          // The lip is at -118 mm. Keep 13 mm above the 130 mm tip.
+          tip.y -= 0.003;
+          tip.z += 0.015;
+        }
+        // Align the Nami's 104 mm tip with the bumper cutout, leaving 13 mm above the tip.
+        if (kind === 'can' && model.body === 'nami16') {
+          tip.y -= 0.010;
+          tip.z += 0.08;
+        }
+        // Leave 13 mm above the narrow tip at the Kaze's bumper lip (y = -174 mm).
+        // The concentric can may overlap the hidden floor behind the cutout.
+        if (kind === 'can' && model.body === 'kaze18r') {
+          tip.y -= 0.0094;
+          tip.z += 0.075;
+        }
+        // Centre the Sora tip under the -185 mm lip with 13 mm of air and the shoulder behind it.
+        if (kind === 'can' && model.body === 'soraTurbo') {
+          tip.x += 0.009;
+          tip.y -= 0.0147;
+          tip.z += 0.040;
+        }
+        // Mesa cutout at -249 mm, leaving 13 mm above the 100 mm outlet.
+        if (model.body === 'henryTurbo4x4') tip.y -= 0.010;
+        // Hoshi bumper lip at -108 mm: leave 13 mm above the 100 or 116 mm tip.
+        if (model.body === 'hoshi4wd') {
+          tip.y -= kind === 'can' ? 0.014 : 0.006;
+          if (kind === 'can') {
+            // Centre the can over the feed pipe at x = -540 mm, clear of the right rear tyre.
+            tip.x += 0.05;
+            tip.z += 0.015;
+          }
+        }
         t.position.copy(tip);
         // A child of the pipe, so it falls off with it.
         pipe.mesh.add(t);
         follow.push({ obj: t, at: t.position.clone() });
-        // The whole pipe moves in by as much as the tailpipe sticks out, so it ends where the factory pipe did.
+        // Keep the flame in one bore instead of the gap between them.
+        const twin = twinTipRadius(model.body, kind);
+        if (twin) tip.x += twin + HALF_TIP_GAP;
+        // Compensate for the added tip length, preserving any model-specific offset.
         const out = TIP_OUT[kind];
         tip.z -= out;
         pipe.home.z += out;
@@ -2203,7 +2494,12 @@ export class CarMesh {
       bumper.target.position.set(s * tailLightX, b.bumperY[1], b.tail);
       this.group.add(spot, spot.target, bumper, bumper.target);
     });
-    if (car.params.lightBar) this.group.add((this.lightBar = buildLightBar(model.body, this.barGlow)));
+    if (car.params.lightBar) {
+      this.lightBar = buildLightBar(model.body, this.barGlow);
+      this.group.add(this.lightBar);
+      this.removableAerial = this.parts.find((p) => p.mesh.name === REMOVABLE_AERIAL)?.mesh;
+      this.showLightBar(true);
+    }
     for (let i = 0; i < 4; i++) {
       const w = modelWheel(built.wheel, car.params.wheels[i]!.mount[0] > 0, built.caliper, car.params.wheels[i]!.front, built.disc);
       // In the same light as the body, or they look sunlit on a car that stands in the trees' shade.
@@ -2373,10 +2669,16 @@ export class CarMesh {
     for (const l of [...this.tailLights, ...this.bumperLights]) this.group.remove(l, l.target);
   }
 
+  private showLightBar(visible: boolean) {
+    if (this.lightBar) this.lightBar.visible = visible;
+    if (this.removableAerial) this.removableAerial.visible = !visible;
+  }
+
   /** Puts the car's light bar on the roof or takes it off, its lamp with it: the setup's choice for the next stage, seen in the service tent. */
   fitLightBar(on?: boolean) {
     if (!this.lightBar) return;
     this.barChoice = on;
+    if (on !== undefined) this.showLightBar(on);
     this.car.params.lightBar = on ?? true;
   }
 
@@ -2384,7 +2686,7 @@ export class CarMesh {
   setLamps(on: boolean, lamps: number[], braking: boolean, reversing = false) {
     lamps.forEach((l, i) => (this.lampGlow[i]!.value = !on || l >= LAMP_BROKEN ? 0 : 1 - 0.6 * l));
     // Unchosen, fitted only with the lights on, so the garage puts it on the roof when its lights go out.
-    if (this.lightBar) this.lightBar.visible = this.barChoice ?? on;
+    this.showLightBar(this.barChoice ?? on);
     const roof = this.car.damage.roof;
     this.barGlow.value = !this.car.params.lightBar || roof >= LAMP_BROKEN ? 0 : 1 - 0.6 * roof;
     // The lens glows with the headlights on and brighter under braking, always below 2 where the hot core starts

@@ -34,6 +34,11 @@ import numpy as np
 from mathutils import Matrix, Vector
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from antennas import fit_antennas  # noqa: E402
+from rear_wipers import fit_rear_wiper  # noqa: E402
+from front_wipers import fit_front_wipers  # noqa: E402
+from fuel_fillers import fit_filler  # noqa: E402
+from door_mirrors import fit_mirrors  # noqa: E402
 from wipers import parked_wipers  # noqa: E402
 from cast import (Source, box, built, collection, crossing, joined, laid, met, panel, reference,  # noqa: E402
                   rested, rod, seam, sheet, skinned, solid, sunk, turned)
@@ -998,4 +1003,9 @@ if GAME:  # the car's own file: without the source, which stays out of the repos
     bpy.data.collections.remove(collection('Show'))
     bpy.data.orphans_purge(do_recursive=True)
     here = os.path.dirname(os.path.abspath(__file__))  # blender/<car>/: the file is named after the folder
+    fit_mirrors('corbeauGt')
+    fit_filler('corbeauGt')
+    fit_front_wipers('corbeauGt')
+    fit_rear_wiper('corbeauGt')
+    fit_antennas('corbeauGt')
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(here, os.path.basename(here) + '.blend'))

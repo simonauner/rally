@@ -63,6 +63,11 @@ from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from antennas import fit_antennas  # noqa: E402
+from rear_wipers import fit_rear_wiper  # noqa: E402
+from fuel_fillers import fit_filler  # noqa: E402
+from door_mirrors import fit_mirrors  # noqa: E402
+from door_handles import fit_handles  # noqa: E402
 from wipers import parked_wipers  # noqa: E402
 from cast import (Source, banded, box, built, chained, collection, crossing, joined, laid, met, panel, reference,  # noqa: E402
                   rested, rod, seam, sheet, skinned, solid, sunk, turned)
@@ -1503,4 +1508,9 @@ if GAME:  # the car's own file: without the source, which stays out of the repos
     bpy.data.collections.remove(collection('Show'))
     bpy.data.orphans_purge(do_recursive=True)
     here = os.path.dirname(os.path.abspath(__file__))  # blender/<car>/: the file is named after the folder
+    fit_handles('kaze18r')
+    fit_mirrors('kaze18r')
+    fit_filler('kaze18r')
+    fit_rear_wiper('kaze18r')
+    fit_antennas('kaze18r')
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(here, os.path.basename(here) + '.blend'))

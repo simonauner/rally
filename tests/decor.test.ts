@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { uniform } from 'three/tsl';
-import { buildLightBar } from '../src/render/carMesh';
+import { buildLightBar, REMOVABLE_AERIAL, tailpipeStyle } from '../src/render/carMesh';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { isCareerState, type CareerState } from '../src/account/protocol';
 import { carClass } from '../src/career/carClass';
@@ -154,8 +154,19 @@ for (const model of CARS) {
   bar.updateMatrixWorld();
   const [rail, left, right, ...lamps] = bar.children as THREE.Mesh[];
   const beam = new THREE.Box3().setFromObject(rail!);
+  assert.equal(lamps.length, 8, `${model.body}: expected four housings and four lenses`);
+  for (let i = 0; i < lamps.length; i += 2) {
+    const housing = new THREE.Box3().setFromObject(lamps[i]!);
+    const lens = new THREE.Box3().setFromObject(lamps[i + 1]!);
+    const overlap = beam.max.y - housing.min.y;
+    assert.ok(beam.intersectsBox(housing) && overlap < 0.003, `${model.body}: lamp base must sit on the rail`);
+    assert.ok(housing.containsBox(lens) && lens.min.y > beam.max.y + 0.01, `${model.body}: lens must sit in the rim above the rail`);
+  }
   const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
-  const panels = data.parts.filter((p) => p.name.startsWith('body') || p.name === 'antenna').map((p) => {
+  // Only the Corbeau 5 aerial comes off with the bar fitted. All fixed aerials must clear it.
+  const removable = data.parts.filter((p) => p.name === REMOVABLE_AERIAL);
+  assert.equal(removable.length, model.body === 'corbeauGt' ? 1 : 0, model.body);
+  const panels = data.parts.filter((p) => (p.name.startsWith('body') || p.name === 'antenna') && p.name !== REMOVABLE_AERIAL).map((p) => {
     const mesh = new THREE.Mesh(partGeometry(p), material);
     mesh.position.set(...p.at);
     mesh.updateMatrixWorld();
@@ -287,4 +298,21 @@ for (const model of CARS) {
   const only = headTape(lamp, true).geometry.getIndex()!;
   assert.ok(only.count === 48 && [...only.array].every((i) => pos.getX(i) < 0.2), 'only the largest glass');
   console.log('OK   headlamp tape: a cross on each glass, or only the largest');
+}
+
+// Factory tips stay in the model. Only five bodies get the large competition silencer.
+{
+  const cans = new Set<string>();
+  for (const { body } of CARS) {
+    assert.equal(tailpipeStyle(body), undefined);
+    assert.equal(tailpipeStyle(body, 'sport'), 'sport');
+    assert.equal(tailpipeStyle(body, 'steel'), 'steel');
+    const race = tailpipeStyle(body, 'race');
+    if (race === 'can') cans.add(body);
+    else if (body === 'henryHatch') assert.equal(race, 'slash');
+    else if (body === 'corbeauRally') assert.equal(race, 'brushed');
+    else assert.equal(race, body === 'volpeTurbo' || body === 'soraRally' || body === 'brenner5t' ? undefined : 'steel', body);
+  }
+  assert.deepEqual(cans, new Set(['kaze18r', 'nami16', 'hoshi4wd', 'soraTurbo', 'arashiTurbo']));
+  console.log('OK   exhaust tips and competition silencers');
 }

@@ -57,6 +57,9 @@ from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from antennas import fit_antennas  # noqa: E402
+from rear_wipers import fit_rear_wiper  # noqa: E402
+from front_wipers import fit_front_wipers  # noqa: E402
 from cast import (CHUNKS, Source, banded, box, built, chained, collection, crossing, joined, laid, met, panel,  # noqa: E402
                   reference, rested, rod, seam, skinned, solid, sunk, turned)
 import cast_lamp  # noqa: E402
@@ -382,7 +385,7 @@ WITHOUT = {
     # The badge's place on the lid's rear face and the wiper on the rear screen: left off or laid on later.
     'badge': ('rear', [(-0.02, 0.385), (0.16, 0.385), (0.16, 0.46), (-0.02, 0.46), (-0.02, 0.385)]),
     'rear_wiper': ('top', [(-0.05, -2.17), (0.42, -2.17), (0.42, -1.93), (-0.05, -1.93), (-0.05, -2.17)]),
-    # The aerial that leans back over the rear screen from the roof's rear end, on the car's middle: a rod later.
+    # Omit the source's roof aerial. The rally car carries one on the right rear quarter.
     'aerial': ('top', [(-0.02, -1.63), (0.06, -1.63), (0.06, -1.13), (-0.02, -1.13), (-0.02, -1.63)]),
 }
 
@@ -1117,12 +1120,6 @@ front_shell = rested([bpy.data.objects['body_bumper_front']])
 
 # The rear wiper is a separate loose part.
 put('wiper_rear', 'black', *laid(tree, 'top', [(0.02, -2.07), (-0.36, -2.03)], (-0.012, 0.012), 0.02))
-# The aerial, in the roof's part: a black rod from its foot on the roof's rear end, on the car's middle, leaning
-# back over the rear screen, as high over the source's roof and glass as its own is, seen from above.
-put('body_roof', 'black', *rod(blender((0.0, 0.866, -1.165))[0], blender((0.0, 0.886, -1.225))[0], 0.012, 5))
-put('body_roof', 'black', *rod(blender((0.0, 0.880, -1.21))[0], blender((0.0, 0.945, -1.58))[0], 0.005, 5))
-
-
 # The front plate sits directly over the bumper crease.
 depth = 1.998
 corners = blender([(x, y, depth + out) for out in (-0.02, 0.006) for x in (-0.25, 0.25) for y in (-0.123, -0.013)])
@@ -2202,4 +2199,7 @@ if GAME:  # the car's own file: without the source, which stays out of the repos
     bpy.data.collections.remove(collection('Show'))
     bpy.data.orphans_purge(do_recursive=True)
     here = os.path.dirname(os.path.abspath(__file__))  # blender/<car>/: the file is named after the folder
+    fit_front_wipers('brenner5t')
+    fit_rear_wiper('brenner5t')
+    fit_antennas('brenner5t')
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(here, os.path.basename(here) + '.blend'))

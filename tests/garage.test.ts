@@ -37,6 +37,18 @@ const built = (c: CareerState, car: string) => applyUpgrades(factory(car), fitte
   check('catalogue: besides those, only the diffs, the handbrakes, the Ljung\'s high-compression engine and the Sora\'s rough-road suspension exclude others in a place', [...shared].sort().join() === 'coilovers+roughsuspension,handbrake1+hydrohandbrake1,lsd+welded,pistons+rods+balanced+highcomp1', [...shared].join(', '));
 }
 
+// Class 2 competition exhausts were sold on their own before Sport and Stainless existed.
+{
+  const car = 'Kaze 1.8 R';
+  const start = { ...newCareer(), money: 10500, garage: { [car]: carWith(car, []) } };
+  const full = ok(buyUpgrade(start, car, 'exhaust2'));
+  const ids = ['sportexhaust2', 'steelexhaust2', 'exhaust2'];
+  check('class 2 exhaust: all three steps bought once', full.money === 0 && ids.every((id) => ownsPart(full, car, id)) && built(full, car).exhaust?.tip === 'race', '10,500 kr');
+  const old = { ...start, money: 0, garage: { [car]: carWith(car, ['exhaust2']) } };
+  const refitted = ok(fitPart(ok(removePart(old, car, 'exhaust2')), car, 'exhaust2'));
+  check('class 2 exhaust: old owners can refit for free', same(refitted.garage, old.garage) && refitted.money === 0, 'competition only');
+}
+
 // 2. Migration of each kind of old save.
 {
   for (const [name, old] of Object.entries<OldCareerState>(SAVES)) {
