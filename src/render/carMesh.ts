@@ -1430,9 +1430,15 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, body: C
     const castCorner = name.startsWith('blinker') && (body === 'ljung1600' || body === 'corbeauGt' || body === 'bayern3' || body === 'hoshi4wd');
     if (castCorner) material.colorNode = castIndicator(body, data, material.colorNode as THREE.Node<'color'>, p.add(vec3(...part.at)));
     const indicator = (b === volpeTurbo || b === soraTurbo || b === nami16) && name.startsWith('blinker');
-    if (b === soraTurbo && name.startsWith('mirror_')) {
+    if (b !== brenner5t && name.startsWith('mirror_')) {
       const glass = abs(attribute('mat', 'float').sub(data.materials.indexOf('glass'))).lessThan(0.5);
       const reflection = mirroredRoundCar(reflectVector, float(0.8)).mul(vec3(0.76, 0.87, 0.96));
+      if (b === soraRally) {
+        const shell = abs(attribute('mat', 'float').sub(data.materials.indexOf('dark'))).lessThan(0.5);
+        const weave = carbonWeave(vec3(p.x.add(p.z.mul(0.6)), p.y, p.z).mul(9));
+        const carbon = mix(color(0x282b30), weave, 0.32);
+        material.colorNode = select(shell, carbon, material.colorNode as THREE.Node<'color'>) as THREE.Node<'color'>;
+      }
       material.colorNode = select(glass, color(reflection), material.colorNode as THREE.Node<'color'>);
     }
     if (indicator) {

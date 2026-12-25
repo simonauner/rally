@@ -877,7 +877,7 @@ for side, tag in ((1, '_L'), (-1, '_R')):
     cap = [(i, len(points), (i + 1) % n) for i in range(n)]
     if bands[0][0][0] != 0:
         cap = [f[::-1] for f in cap]
-    put('mirror' + tag, 'black', np.vstack([points, points[:n].mean(axis=0)]),
+    put('mirror' + tag, 'paint', np.vstack([points, points[:n].mean(axis=0)]),
         [f for band in bands for f in band] + cap)
 
     # Sample the door skin under the bezel. The flap projects above a

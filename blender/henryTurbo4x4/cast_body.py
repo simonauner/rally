@@ -1149,7 +1149,7 @@ for side, tag in ((1, '_L'), (-1, '_R')):
         foot.append(blender(np.column_stack([np.full(len(section), side*x), y + h*section[:, 0],
                                              z + width*section[:, 1]]) / 1000))
     points, bands, ends = skinned(foot)
-    put('mirror' + tag, 'paint', points, [f for band in bands for f in band] + ends)
+    put('mirror' + tag, 'black', points, [f for band in bands for f in band] + ends)
 
 
 def fair_bands(name, region, along, across, spread, depth):
