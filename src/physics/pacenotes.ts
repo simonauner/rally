@@ -19,6 +19,8 @@ export interface PaceNote {
   dir?: number;
   /** 1 = tightest, 6 = fastest, 7 = slight: flat out, but not at top speed on gravel (corners only). The tightest part, also when it tightens. */
   grade?: number;
+  /** Smallest smoothed radius in metres, for estimating the approach speed. */
+  radius?: number;
   /** Called together with the note before: a corner straight after a corner ("into"), or a corner just over a crest. */
   linked?: boolean;
 }
@@ -190,6 +192,7 @@ export function generateNotes(stage: Stage, startS: number, finishS: number): Pa
       end: b,
       dir,
       grade,
+      radius: r,
       speech: speak((w) =>
         grade === 7 ? w.slight(dir > 0 ? w.left : w.right) : `${called ? `${w.junction}, ` : ''}${dir > 0 ? w.left : w.right} ${w.grades[entry]}${long ? ` ${w.long}` : ''}${tightens ? `, ${w.tightens} ${w.grades[grade]}` : ''}`,
       ),
@@ -243,6 +246,7 @@ export function generateNotes(stage: Stage, startS: number, finishS: number): Pa
       ...a,
       end: b.end,
       grade,
+      radius: Math.min(a.radius!, b.radius!),
       speech: speak((w) => `${junction ? `${w.junction}, ` : ''}${w.chicane} ${a.dir! > 0 ? w.left : w.right}`),
       label: speak((w) => `${junction ? `${w.junction} ` : ''}${w.chicane} ${a.dir! > 0 ? w.leftShort : w.rightShort}`),
     });
@@ -273,7 +277,10 @@ export function generateNotes(stage: Stage, startS: number, finishS: number): Pa
 export class NoteCaller {
   private next = 0;
 
-  constructor(readonly notes: PaceNote[]) {}
+  constructor(
+    readonly notes: PaceNote[],
+    private readonly gripAt?: (s: number) => number,
+  ) {}
 
   /** The next note becomes the first one after s, e.g. after a restart or teleport. */
   seek(s: number) {
@@ -283,15 +290,51 @@ export class NoteCaller {
 
   /**
    * Notes to call now: about three seconds ahead (40–150 m), but five seconds ahead
-   * (60–250 m) for tight corners (grade 1–2) that need long braking. Notes before a tight corner
+   * (60–250 m) for tight corners (grade 1–2) that need long braking. Extend this up to 320 m when
+   * the approach speed and available grip require more braking distance. Notes before a tight corner
    * are called together with it, so the order is kept, and a linked note (into, over a crest) is called with the one before.
    */
   update(s: number, speed: number): PaceNote[] {
-    const lead = (n: PaceNote) => (n.grade !== undefined && n.grade <= 2 ? Math.min(250, Math.max(60, speed * 5)) : Math.min(150, Math.max(40, speed * 3)));
+    const lead = (n: PaceNote) => n.grade !== undefined && n.grade <= 2
+      ? Math.min(250, Math.max(60, speed * 5))
+      : Math.min(150, Math.max(40, speed * 3));
+    // Do not extrapolate straight-line speed through a tighter bend already called.
+    const previous = this.notes[this.next - 1];
+    const approachingBend = previous?.radius && previous.grade !== 7 && previous.s > s;
     let last = this.next;
-    for (let j = this.next; j < this.notes.length && this.notes[j]!.s - 250 <= s; j++) if (this.notes[j]!.s - lead(this.notes[j]!) <= s) last = j + 1;
+    for (let j = this.next; j < this.notes.length; j++) {
+      const note = this.notes[j]!;
+      const distance = note.s - s;
+      if (distance > 320) break;
+      let ahead = lead(note);
+      if (this.gripAt && note.radius && note.grade !== 7 && !(approachingBend && previous.radius! <= note.radius)) {
+        // v² = a*r at the bend. Allow some grip for steering during braking.
+        const targetSquared = 9.81 * this.gripAt(note.s) * note.radius;
+        if (speed * speed > targetSquared) {
+          const decel = 0.85 * 9.81 * this.gripAt(s);
+          const braking = (speed * speed - targetSquared) / (2 * decel);
+          // Budget for speech and reaction, including notes that must be read first.
+          const seconds = 3 + 0.8 * (j - this.next);
+          ahead = Math.max(ahead, braking + speed * seconds);
+        }
+      }
+      if (distance <= ahead) last = j + 1;
+    }
     while (last > this.next && this.notes[last]?.linked) last++;
     const out = this.notes.slice(this.next, last);
+    const first = out[0];
+    // Speak a distance to the first feature only on a clear approach. Never change the stored
+    // note: the distance is valid at call time, not on the HUD or on a later restart.
+    if (this.gripAt && first?.kind === 'corner' && !first.linked && first.s - s >= 100 &&
+        !this.notes.slice(0, this.next).some((n) => n.end > s)) {
+      const metres = Math.round((first.s - s) / 10) * 10;
+      // A sentence boundary gives the browser voice a stronger pause than the commas between calls.
+      const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+      out[0] = { ...first, speech: {
+        sv: `Om ${metres} meter. ${sentence(first.speech.sv)}`,
+        en: `In ${metres} metres. ${sentence(first.speech.en)}`,
+      } };
+    }
     this.next = last;
     return out;
   }

@@ -1442,6 +1442,21 @@ for (const [v0, steer] of [[15, 0.6], [20, 0.5], [25, 0.4]] as const) {
   const note = (kind: PaceNote['kind'], at: number, grade?: number): PaceNote => ({ kind, s: at, end: at, speech: { sv: '', en: '' }, label: { sv: '', en: '' }, grade });
   const early = new NoteCaller([note('crest', 280), note('corner', 300, 2), note('corner', 400, 4)]).update(110, 40);
   check('pacenotes: tight corners are called early', early.map((n) => n.s).join() === '280,300', `at 110 m at 40 m/s: ${early.map((n) => n.s).join(', ')}`);
+  const corner = { ...note('corner', 300, 3), radius: 40, speech: { sv: 'höger tre', en: 'right three' } };
+  const adaptive = new NoteCaller([corner], () => 0.5);
+  const firstCall = adaptive.update(100, 35);
+  check('pacenotes: advance with speed and braking distance', firstCall.length === 1 &&
+    new NoteCaller([corner], () => 1).update(100, 35).length === 0 &&
+    new NoteCaller([corner], () => 0.5).update(100, 20).length === 0, '200 m to a 40 m bend');
+  check('pacenotes: spoken approach distance is local to the call', firstCall[0]?.speech.sv === 'Om 200 meter. Höger tre' &&
+    firstCall[0].speech.en === 'In 200 metres. Right three' && corner.speech.sv === 'höger tre' && adaptive.update(130, 35).length === 0, 'sv/en');
+  const sequence = new NoteCaller([note('corner', 180, 7), { ...corner, linked: true }], () => 0.5);
+  const called = sequence.update(60, 35);
+  check('pacenotes: distance refers to the first feature', called.length === 2 && called[0]?.speech.sv.startsWith('Om 120 meter.') &&
+    called[1]?.s === 300 && called[1].speech.sv === 'höger tre', 'linked approach');
+  const pending = new NoteCaller([note('crest', 135), corner], () => 0.5);
+  pending.update(30, 35);
+  check('pacenotes: no separate distance while a crest is ahead', pending.update(100, 35)[0]?.speech.sv === 'höger tre', 'crest before corner');
 }
 
 {
