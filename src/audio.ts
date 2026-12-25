@@ -4,6 +4,7 @@ import { AsphaltSound } from './asphaltSound';
 import { GravelSound, gravelMix, gravelSlip } from './gravelSound';
 import { KNOCK_DUCK, knockOverEngine, outputCeiling } from './soundMix';
 import { balance, placed, type SoundPart, type SoundView, ViewBus } from './soundView';
+import { ExhaustPops } from './exhaustPops';
 import { FLUTTER, type FlutterProfile, FlutterRelease, flutterAtBoost, flutterOverExhaust, flutterPulses } from './turboFlutter';
 import { UpgradeSoundCache, colourEngine } from './upgradeSound';
 import { forwardShift, renderShift, type shiftProfile } from './shiftSound';
@@ -516,7 +517,8 @@ export const ENGINE_SOUND: Record<string, EngineSound> = {
   'Henry Lens 2.0 Rally': { ...HENRY_TURBO, turbo: { level: 0.05, hz: [1000, 7300], hiss: 0.16, blowoff: [0.76, 0.45] }, crackle: 5 },
   // The road Hoshi's turbo whistles softer and lower than the Group A car's, with a smaller blow-off.
   'Hoshi 2.0 4WD': { ...HOSHI_FOUR, turbo: { level: 0.04, hz: [1000, 4650], hiss: 0.165, blowoff: [0.22, 0.4] }, crackle: 4.3, pulses: { share: 0.5, level: 0.2, scatter: 1.2 } },
-  'Hoshi 2.0 4WD Rally': { ...HOSHI_FOUR, turbo: { level: 0.055, hz: [1000, 8150], hiss: 0.165, blowoff: [0.76, 0.45] }, crackle: 5, pulses: { share: 0.5, level: 0.2, scatter: 1.2 } },
+  // Softer bangs than the other rally cars', as its original's anti-lag was smoother than the Henrys' and Soras'.
+  'Hoshi 2.0 4WD Rally': { ...HOSHI_FOUR, turbo: { level: 0.055, hz: [1000, 8150], hiss: 0.165, blowoff: [0.76, 0.45] }, crackle: 3.5, pulses: { share: 0.5, level: 0.2, scatter: 1.2 } },
   'Volpe 2.0 Turbo 16V Rally': {
     ...RALLY_FOUR,
     harmonic: (k) => VOLPE_ORDERS[k] ?? RALLY_FOUR.harmonic(k),
@@ -621,11 +623,7 @@ export class Sound {
   flutterEnabled = true;
   private release = new FlutterRelease();
   private flutterGain?: GainNode;
-  /** When the next anti-lag bang is due. */
-  private nextBang = 0;
-  /** When the fuel was last cut (a lift, a shift or the limiter), and when a free exhaust's next pop is due. */
-  private cutAt = 0;
-  private nextPop = 0;
+  private pops = new ExhaustPops();
   /** The size (0–1) of a flame the exhaust spat with a bang or pop since the car's model last took it; 0 for none. */
   flame = 0;
   private noise!: AudioBuffer;
@@ -1106,8 +1104,8 @@ export class Sound {
   }
 
   /**
-   * Boost and the turbo tone. Off throttle, anti-lag holds the boost and bangs in the exhaust for as long as you
-   * stay off; without it the boost is released through the blow-off valve.
+   * Boost and the turbo tone. Off throttle, anti-lag holds the boost;
+   * without it the boost is released through the blow-off valve. Bangs and pops in the exhaust: ExhaustPops.
    */
   private turbo(es: EngineSound, car: Car['params'], rpm: number, thr: number, pedal: number, pressure: number, gear: number, t: number, loud: number, shifting: boolean) {
     // Whistle, hiss, bangs and blow-off all follow the boost the physics has in the intake.
@@ -1125,37 +1123,12 @@ export class Sound {
     const lifted = this.lastPedal > 0.7 && pedal < 0.2;
     this.lastGear = gear;
     this.lastPedal = pedal;
-    // Anti-lag burns fuel to hold the physics' boost, so the bangs follow that pressure. Not at idle: it needs the revs
-    // up, and a driver switches it off when the car stands, e.g. after the finish.
-    // The spacing holds across the limiter's cuts (wheelspin in first, where the auto box waits for speed), as the pops'
-    // does; a shift is short, so it bangs at once even if the limiter just did.
-    if (shifted) this.nextBang = t + 0.02;
-    if (antilag && thr < 0.2 && pressure > 0.3 && rpm > 2500) {
-      if (t >= this.nextBang) {
-        const size = pressure * (0.4 + Math.random() * 0.6);
-        this.bang((es.crackle ?? 0.8) * size * 1.2, Math.max(t, this.nextBang));
-        // Anti-lag burns its fuel in the manifold and turbo, so a third or so of the bangs spit a flame, the big ones most.
-        // At full boost the flame is 0.4–0.7, where the bang is 0.4–1.
-        if (Math.random() < 0.55 * size) this.flame = Math.max(this.flame, 0.2 + 0.5 * size);
-        // A recording of a car with anti-lag has its strong bangs ~150 ms apart; the game plays 30% fewer (~215 ms), as
-        // that many sounded too often.
-        this.nextBang = Math.max(t, this.nextBang) + (0.1 - Math.log(1 - Math.random()) * 0.05) / 0.7;
-      }
-    } else this.nextBang = Math.max(this.nextBang, t + 0.02);
-    // A full exhaust system (loud ≥ 0.5) pops from the moment the fuel is cut at high revs, on a lift, a shift or the
-    // limiter, for longer the freer it is. The spacing holds across cuts, so the limiter crackles rather than buzzes.
-    // Anti-lag keeps the fuel on, so its bangs take the pops' place.
-    if (thr >= 0.2) this.cutAt = t;
-    // A shift is short, so it pops at once even if the limiter just did.
-    if (shifted) this.nextPop = t;
-    if (!antilag && thr < 0.2 && loud >= 0.5 && rpm > 3500 && t - this.cutAt < 0.3 + 0.5 * loud && t >= this.nextPop) {
+    const burst = this.pops.update(car, rpm, thr, pressure, shifted, t);
+    if (burst) {
+      if (burst.kind === 'bang') this.bang((es.crackle ?? 0.8) * burst.size * 1.2, burst.at);
       // Square root: twice the exhaust is not twice the bang, and the output would clip.
-      const size = 0.8 + Math.random() * 0.3;
-      this.pop(POP_LEVEL * Math.sqrt(loud) * size, t);
-      // Some pops light up outside the pipe: two in five on a full system, and small.
-      if (Math.random() < 0.4 * Math.min(1, loud)) this.flame = Math.max(this.flame, 0.5 * size);
-      // ~220 ms apart on the recording, 113–668 ms.
-      this.nextPop = t + 0.1 - Math.log(1 - Math.random()) * 0.12;
+      else this.pop(POP_LEVEL * Math.sqrt(loud) * burst.size, burst.at);
+      this.flame = Math.max(this.flame, burst.flame);
     }
     const base = FLUTTER[car.name];
     if (this.flutterEnabled && base && params && tb?.blowoff) {
@@ -1260,7 +1233,6 @@ export class Sound {
     osc.stop(t + len);
   }
 
-  /** One anti-lag bang: 10–40 ms of noise, mostly 100–500 Hz. */
   /**
    * An anti-lag bang: the exhaust pop's crackle, measured on a recording of a car with anti-lag. It hits in ~2 ms and
    * falls 20 dB in 50–130 ms, and is bright: its energy lies from 500 Hz to 8 kHz, most round 2–4 kHz, and hardly

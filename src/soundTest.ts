@@ -183,7 +183,7 @@ function sliders() {
   };
   // 0.5 is a sports exhaust system, ~1 a full system with race cat and headers (career parts).
   const ex = (car.params.exhaust ??= { loud: 0 });
-  slider(root, 'Avgassystem', 0, 1.5, 0.05, () => ex.loud, (v) => (ex.loud = v));
+  slider(root, 'Avgassystem', 0, 1.5, 0.05, () => ex.loud, (v) => Object.assign(ex, { loud: v, tip: v >= 0.6 ? 'race' : v >= 0.45 ? 'steel' : v > 0 ? 'sport' : undefined }));
   // The rasp as one pulse per firing (0 is the noise it was), after Strada; uneven strength and timing make it grit.
   // A car without values starts between the Sora's and the Kaze's, which sprayed at a higher level; they are the car's
   // own from here on and show in the box below.
@@ -218,8 +218,11 @@ function sliders() {
     const l = document.createElement('label');
     l.innerHTML = `<span>${name}</span><input type="radio" name="release">`;
     const radio = l.querySelector('input')!;
-    radio.checked = !!tp.vents === vents && (tp.antilag > 0) === antilag > 0;
-    radio.onchange = () => Object.assign(tp, { vents, antilag });
+    radio.checked = (antilag > 0 || !!tp.vents === vents) && (tp.antilag > 0 || !!ex.antilag) === antilag > 0;
+    radio.onchange = () => {
+      Object.assign(tp, { vents, antilag });
+      ex.antilag = false;
+    };
     root.append(l);
   }
   slider(root, 'Antilag-smällar', 0, 5, 0.05, () => es.crackle ?? 0.8, (v) => (es.crackle = v));

@@ -99,9 +99,10 @@ export interface CarParams {
   fitted?: string[];
   /**
    * A freer exhaust (career parts), for the sound and the model only: `loud` adds up over the parts (0 is the
-   * factory exhaust, ~1 a full system), and `tip` is the tailpipe a new exhaust system ends in.
+   * factory exhaust, ~1 a full system), and `tip` is the tailpipe a new exhaust system ends in. `antilag` bangs and
+   * flames as anti-lag does (works cars) without holding the boost, which `TurboParams.antilag` does.
    */
-  exhaust?: { loud: number; tip?: ExhaustTip };
+  exhaust?: { loud: number; tip?: ExhaustTip; antilag?: boolean };
 }
 
 export type ExhaustTip = 'sport' | 'steel' | 'race';
@@ -1366,12 +1367,13 @@ const CORBEAU_WORKS: Livery = {
 
 /**
  * A works car's exhaust and turbo as if fully built: as loud as every class 2 exhaust part together (competition
- * system, cat, headers and downpipe), the competition system's big tailpipe, and a blow-off valve venting to the air.
+ * system, cat, headers and downpipe), the competition system's big tailpipe, a blow-off valve venting to the air, and
+ * anti-lag's bangs and flames, but on the Brenner, whose original is older than that.
  * Sound and looks only, so the power stays the car's own.
  */
-const worksExhaust = (make: () => CarParams) => (): CarParams => {
+const worksExhaust = (make: () => CarParams, antilag = true) => (): CarParams => {
   const p = make();
-  return { ...p, exhaust: { loud: 1.2, tip: 'race' }, engine: { ...p.engine, turbo: { ...p.engine.turbo!, vents: true } } };
+  return { ...p, exhaust: { loud: 1.2, tip: 'race', antilag }, engine: { ...p.engine, turbo: { ...p.engine.turbo!, vents: true } } };
 };
 
 /**
@@ -1473,7 +1475,7 @@ export const CARS: CarModel[] = [
     blurb: { sv: 'Kantig italiensk halvkombi i Grupp A-utförande, med kort hjulbas och mer moment bak. Varvvillig och vrider sig villigt, men nervös på krön.', en: 'Boxy Italian hatchback in Group A trim, with a short wheelbase and more torque to the rear. Rev-happy and turns in willingly, but nervous over crests.' },
   },
   {
-    make: worksExhaust(brenner5t),
+    make: worksExhaust(brenner5t, false),
     body: 'brenner5t',
     paint: BRENNER_WORKS.paint,
     livery: () => BRENNER_WORKS,
