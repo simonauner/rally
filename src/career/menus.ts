@@ -1973,7 +1973,7 @@ export async function championshipLegDone(
       subtitle: t("Slutresultat", "Final result"),
       side: true,
       hero: true,
-      body: `${placingHtml(place, table.length, t("Du kom", "You finished"), t("Du vann mästerskapet!", "You won the championship!"))}${prizeLine(prize)}${bonus ? `<div class="note-line">${mainOn(career, p.car)!.sponsor.name} <span class="ahead">+${formatMoney(bonus)}</span></div>` : ""}${awardLines(earned.awards)}<div class="section"><h2>${t("Slutställning", "Final standings")}</h2>${standingsHtml(table)}</div><div class="section"><h2>${t("Dina etapper", "Your stages")}</h2><table class="specs standings">${legRows}<tr class="total"><th>${t("Totalt", "Total")}</th><td>${formatTime(total)}</td></tr></table></div><div class="note-line">${t("Bilen lagas och står hel i garaget.", "The car is repaired and waits intact in the garage.")}</div>`,
+      body: `${placingHtml(place, table.length, t("Du kom", "You finished"), t("Du vann mästerskapet!", "You won the championship!"))}${prizeLine(prize)}${bonus ? `<div class="note-line">${mainOn(career, p.car)!.sponsor.name} <span class="ahead">+${formatMoney(bonus)}</span></div>` : ""}${awardLines(earned.awards)}<div class="section"><h2>${t("Slutställning", "Final standings")}</h2>${standingsHtml(table)}</div><div class="section"><h2>${t("Dina etapper", "Your stages")}</h2><table class="specs standings">${legRows}<tr class="total"><th>${t("Totalt", "Total")}</th><td>${formatTime(total)}</td></tr></table></div>`,
       items: [{ label: t("Se siffrorna", "See the numbers"), value: 0 }],
     });
     await showMenu({
@@ -1990,7 +1990,7 @@ export async function championshipLegDone(
       side: true,
       hero: true,
       body: financesHtml(place, prize, bonus && { name: mainOn(career, p.car)!.sponsor.name, amount: bonus }, bill, p.repairs ?? 0),
-      items: [{ label: t("Avsluta mästerskapet", "Finish the championship"), value: 0 }],
+      items: [{ label: t("Avsluta mästerskapet", "Finish the championship"), title: "", note: t("Bilen lagas och står hel i garaget.", "The car is repaired and waits intact in the garage."), value: 0 }],
     });
     document.body.classList.remove("final-results");
     return { prize: prize + bonus };

@@ -426,6 +426,9 @@
         body.final-results #menu .panel > .body > :not(.section) { grid-column: 1 / -1; }
         body.final-results #menu .panel > .body .standings td { white-space: nowrap; }
       }
+      /* The note about the repaired car stands right above the button, not under the money. */
+      body.final-results #menu.side.hero .hero-info:has(.note) { margin-top: auto; }
+      body.final-results #menu.side.hero .hero-info:has(.note) ~ .items { margin-top: 0; padding-top: 12px; }
       /* Their few choices fit, so the last one isn't faded. */
       #menu.side.hero:has(.result, .placing) .items, body.final-results #menu.side.hero .items { mask-image: none; }
       /* The results in a championship's card scroll with the card: a pixel of overflow gave them a scrollbar of their own. */
