@@ -62,6 +62,7 @@ from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from front_wipers import fit_front_wipers  # noqa: E402
 from fuel_fillers import fit_filler  # noqa: E402
 from finish_mesh import finish  # noqa: E402
 from wipers import parked_wipers  # noqa: E402
@@ -1609,4 +1610,5 @@ if GAME:  # the car's own file: without the source, which stays out of the repos
     bpy.data.orphans_purge(do_recursive=True)
     here = os.path.dirname(os.path.abspath(__file__))  # blender/<car>/: the file is named after the folder
     fit_filler('volpeTurbo')
+    fit_front_wipers('volpeTurbo')
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(here, os.path.basename(here) + '.blend'))
