@@ -140,18 +140,24 @@ const surrounded = uniform(0).setGroup(renderGroup);
 const ages = [Infinity, Infinity, Infinity, Infinity, Infinity, Infinity];
 const sideFaces = new THREE.Vector3();
 const lookingAt = new THREE.Vector3();
+const across = new THREE.Vector3();
+const offFlank = new THREE.Vector3();
 
 /**
  * The side to draw next: the oldest, counting the ones upwards and ahead of `camera` up to four times as old as the others.
  * A steep rear window mirrors what is above the car and a flat one what is ahead, sharply, so there an old picture stutters.
+ * So do the doors of `car` with what is behind the camera, the more the more it is seen from the side.
  */
-function nextSide(camera: THREE.Camera): number {
+function nextSide(camera: THREE.Camera, car: THREE.Object3D): number {
   camera.getWorldDirection(lookingAt);
+  across.setFromMatrixColumn(car.matrixWorld, 0).normalize();
+  const sideOn = Math.abs(lookingAt.dot(across));
+  offFlank.copy(lookingAt).reflect(across);
   let next = 0;
   let most = 0;
   surroundingsCamera.children.forEach((c, i) => {
     c.getWorldDirection(sideFaces);
-    const overdue = ++ages[i]! * Math.max(0.25, sideFaces.y, sideFaces.dot(lookingAt));
+    const overdue = ++ages[i]! * Math.max(0.25, sideFaces.y, sideFaces.dot(lookingAt), sideFaces.dot(offFlank) * sideOn);
     if (overdue > most) [next, most] = [i, overdue];
   });
   ages[next] = 0;
@@ -201,14 +207,14 @@ export const mirroredRoundCar = (way: THREE.Node<'vec3'>, blur: THREE.Node<'floa
   mix(mix(mirroredAt(way), cubeTexture(surroundings.texture, way).level(blur).rgb, surrounded), roomAt(way, blur), roomMirror.on);
 
 /**
- * Draws one more side of what stands round `at` (the car's middle) for its paint and glass to mirror, with `hidden`
- * (the car and what has fallen off it) out of the picture: drawn there, a part that comes off would need shaders of its
+ * Draws one more side of what stands round `at` (the car's middle) for its paint and glass to mirror, with `car`
+ * and what has `fallen` off it out of the picture: drawn there, a part that comes off would need shaders of its
  * own, which froze the game for a second and a half at the first hit. Six calls make it whole; then the sides `camera`
  * (the one the car is seen by) sees most of in the car are drawn more often (`nextSide`).
- * shortcut: mirrored as if it all stood far off, and a side is some frames old (about three upwards and ahead, twelve elsewhere), so what is near sits a little out of place at speed; correct for the distance (a box round the car) if it shows.
+ * shortcut: mirrored as if it all stood far off, and a side is some frames old (about three upwards and ahead, twelve elsewhere; from the side about four, what the doors mirror too), so what is near sits a little out of place at speed; correct for the distance (a box round the car) if it shows.
  * shortcut: the shadows are the ones fitted to the driver's view, so some of what the driver cannot see is sunlit in the mirror; nothing to upgrade to short of a shadow map of its own.
  */
-export function mirrorSurroundings(renderer: THREE.WebGPURenderer, scene: THREE.Scene, sun: THREE.DirectionalLight, camera: THREE.Camera, at: THREE.Vector3, ...hidden: THREE.Object3D[]) {
+export function mirrorSurroundings(renderer: THREE.WebGPURenderer, scene: THREE.Scene, sun: THREE.DirectionalLight, camera: THREE.Camera, at: THREE.Vector3, car: THREE.Object3D, ...fallen: THREE.Object3D[]) {
   if (surroundingsCamera.coordinateSystem !== renderer.coordinateSystem) {
     surroundingsCamera.coordinateSystem = renderer.coordinateSystem;
     surroundingsCamera.updateCoordinateSystem();
@@ -216,7 +222,8 @@ export function mirrorSurroundings(renderer: THREE.WebGPURenderer, scene: THREE.
   surroundingsCamera.position.copy(at);
   surroundingsCamera.updateMatrixWorld();
   const first = ages.every((age) => age === Infinity);
-  const side = nextSide(camera);
+  const hidden = [car, ...fallen];
+  const side = nextSide(camera, car);
   // The cascades' shadow maps are drawn anew for every camera that looks, which would be the whole forest once more;
   // what cascadedShadows has asked for this frame waits for the picture. A sun of one shadow map (the car screens') has none.
   const cascades = (sun.shadow as unknown as { shadowNode?: CSMShadowNode }).shadowNode?.lights ?? [];
