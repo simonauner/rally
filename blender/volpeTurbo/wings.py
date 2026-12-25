@@ -287,9 +287,94 @@ def rebuild_wings():
 
         door_shoulder(side, suffix)
         loft(mesh, side)
+    pillar_feet()
     wing_details()
     close_bumper_corners()
     sill_join()
+
+
+def pillar_feet():
+    """Blend the cast A-pillars into the wing crown at the mirror triangle."""
+    # The roof and wing were cast in different projections. Sample one
+    # cubic across both edges, leaving a 4 mm joint in the forward direction.
+    def crown(t, inset=0):
+        s = 1-t
+        x, z = (s**3*np.array([770, 322]) + 3*s*t*(s*np.array([756, 351])
+                + t*np.array([740, 356])) + t**3*np.array([709, 364]))
+        return x, 622 + (770-x)*.31 - inset, z + inset*.25
+
+    # Below the screen's mid-point both skins have nine stations. Roll
+    # their edges into a common recessed gutter behind the mirror.
+    def rail(mesh, side, pillar):
+        scale = np.array([side, -1, 1])*1000
+        lip = mesh.attributes['lip'].data
+        folds = {i for f in mesh.polygons if lip[f.index].value for i in f.vertices}
+        skin = {i for f in mesh.polygons if not lip[f.index].value for i in f.vertices}
+        xyz = np.array([v.co[:] for v in mesh.vertices])*scale
+
+        def stations(ids):
+            return sorted((i for i in ids if xyz[i, 0] > 702 and
+                           420 < xyz[i, 1] < 555 and 880 < xyz[i, 1:].sum() < 945),
+                          key=lambda i: xyz[i, 1])
+
+        edge, back = stations(skin & folds), stations(folds - skin)
+        assert len(edge) == len(back) == 9, (mesh.name, xyz[edge], xyz[back])
+        for i, j, d in zip(edge, back, (426, 442, 459, 470, 481, 498, 508, 524, 550)):
+            u = (d-426)/124
+            x = 721 + 39*u + 3*u*(1-u)
+            z = 471 - 114*u + 4*u*(1-u)
+            mesh.vertices[i].co = (x, d, z + (3 if pillar else -2))/scale
+            mesh.vertices[j].co = (x-5, d, z-1)/scale
+
+    # Locate the original seam vertices in mm, independent of vertex order.
+    # Run the back of each fold to the same recessed line at the three-way joint.
+    corner = (766, 616, 318)
+    roof = {
+        (762, 565, 379): (766, 572, 343),
+        (768, 590, 362): (769, 593, 332), (771, 617, 348): crown(0, 4),
+        (763, 619, 348): crown(.13, 4), (754, 623, 355): crown(.27, 4),
+        (744, 626, 361): crown(.45, 4), (735, 629, 364): crown(.61, 4),
+        (726, 632, 361): crown(.78, 4), (707, 638, 366): crown(1, 4),
+        (755, 601, 356): (753, 600, 350), (755, 571, 376): (749, 569, 370),
+        (735, 611, 369): (735, 609, 363), (725, 621, 367): (725, 621, 365),
+        (745, 551, 398): (736, 548, 392),
+        (745, 471, 442): (727, 470, 445), (735, 501, 434): (732, 501, 426),
+        (764, 563, 376): (762, 574, 336),
+        (770, 588, 358): (765, 592, 323), (769, 614, 327): corner,
+        (764, 624, 347): (759, 620, 328), (752, 625, 352): (752, 624, 338),
+        (743, 628, 358): (744, 626, 345), (736, 629, 359): (735, 629, 351),
+    }
+    wing = {
+        (787, 619, 282): (787, 622, 282), (781, 620, 295): (781, 621, 296),
+        (774, 615, 296): (775, 616, 296), (779, 616, 281): (779, 620, 278),
+        (769, 623, 321): crown(0), (759, 626, 338): crown(.24),
+        (748, 629, 348): crown(.43), (738, 632, 354): crown(.61),
+        (728, 635, 358): crown(.78), (709, 641, 363): crown(1),
+        (769, 614, 327): corner, (754, 624, 337): (752, 624, 338),
+        (744, 626, 346): (744, 626, 345), (734, 629, 352): (735, 629, 351),
+    }
+    door = {
+        (780, 610, 297): (781, 616, 296), (774, 615, 296): (775, 616, 296),
+        (772, 602, 316): (771, 615, 320), (770, 589, 322): (770, 592, 328),
+        (768, 573, 333): (768, 573, 338),
+        (769, 614, 327): corner, (765, 590, 324): (765, 592, 323),
+        (764, 574, 334): (762, 574, 336),
+    }
+    for side, suffix in ((1, 'L'), (-1, 'R')):
+        for name, points in [('body_roof', roof), ('body_wing_'+suffix, wing),
+                             ('body_door_front_'+suffix, door)]:
+            mesh = bpy.data.objects[name].data
+            scale = np.array([side, -1, 1])*1000
+            if points is not wing:
+                rail(mesh, side, points is roof)
+            found = set()
+            for v in mesh.vertices:
+                key = tuple(np.rint(v.co[:]*scale))
+                if key in points:
+                    v.co = points[key]/scale
+                    found.add(key)
+            assert found == points.keys(), (name, points.keys()-found)
+            mesh.update()
 
 
 def finish_wheel_wells():
