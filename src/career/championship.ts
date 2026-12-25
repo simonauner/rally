@@ -234,6 +234,8 @@ export function unlockHint(career: CareerState, def: ChampionshipDef, tier: Tier
 /** What a win opened: the championships (ids, open in a class they were not), the classes and the dealer's cars. */
 export interface Unlocks {
   championships: string[];
+  /** The classes those championships opened in. */
+  openedIn: Tier[];
   tiers: Tier[];
   cars: string[];
 }
@@ -243,6 +245,7 @@ export const newUnlocks = (before: CareerState, after: CareerState, openIn = ope
     const had = openIn(before, c);
     return openIn(after, c).some((k) => !had.includes(k));
   }).map((c) => c.id),
+  openedIn: TIERS.filter((k) => CHAMPIONSHIPS.some((c) => openIn(after, c).includes(k) && !openIn(before, c).includes(k))),
   tiers: TIERS.filter((k) => tierUnlocked(after, k) && !tierUnlocked(before, k)),
   cars: Object.keys(CAR_PRICES).filter((car) => carUnlocked(after, car) && !carUnlocked(before, car)),
 });

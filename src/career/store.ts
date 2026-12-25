@@ -130,20 +130,21 @@ export function saveUnlocks(u: Unlocks) {
 }
 
 const names = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
+const tiers = (v: unknown) => (Array.isArray(v) ? TIERS.filter((k) => v.includes(k)) : []);
 
 /** The saved unlocks, once: they are removed as they are read. */
 export function takeUnlocks(): Unlocks {
   try {
     const u = JSON.parse(localStorage.getItem(UNLOCKS_KEY) ?? 'null') as Partial<Unlocks> | null;
     localStorage.removeItem(UNLOCKS_KEY);
-    return { championships: names(u?.championships), tiers: Array.isArray(u?.tiers) ? u.tiers.filter((k) => TIERS.includes(k)) : [], cars: names(u?.cars) };
+    return { championships: names(u?.championships), openedIn: tiers(u?.openedIn), tiers: tiers(u?.tiers), cars: names(u?.cars) };
   } catch {
-    return { championships: [], tiers: [], cars: [] };
+    return { championships: [], openedIn: [], tiers: [], cars: [] };
   }
 }
 
 /** What can have a Ny badge: championships, cars and achievements. */
-type NewKind = keyof Unlocks | 'achievements';
+type NewKind = 'championships' | 'cars' | 'achievements';
 const newKey = (kind: NewKind) => keyFor(`rally.new.${kind}`, devProfile);
 
 /** The championships (ids, only those not open in any class before), cars or achievements (ids) unlocked but not looked at yet, which have a Ny badge in the menus. Only in this browser, not synced. */

@@ -391,6 +391,12 @@ const OLD = { money: START_MONEY };
       opened(wins(4), wins(5)) === `${[0, 1, 2, 7].map((i) => short[i]!.id).join(',')} | 2 | Kvarn 240 Turbo,Kaze 1.8 R,Bayern 3 Sport`,
     opened(wins(4), wins(5)),
   );
+  const openedIn = (before: CareerState, after: CareerState) => newUnlocks(before, after).openedIn.join();
+  check(
+    'new unlocks: the classes the championships opened in',
+    openedIn(fresh, wins(1)) === '1' && openedIn(wins(5), wins(1, 2, wins(5))) === '2' && openedIn(wins(1), wins(1)) === '',
+    openedIn(wins(5), wins(1, 2, wins(5))),
+  );
   check('new unlocks: a repeat win opens nothing', opened(wins(1), withWin(wins(1), skog!, 1, 'hard')) === ' |  | ', opened(wins(1), withWin(wins(1), skog!, 1, 'hard')));
   check('open classes', openTiers(wins(5), short[3]!).join() === '1' && openTiers(wins(5), skog!).join() === '1,2', openTiers(wins(5), skog!).join());
   const hard = withWin(withWin(fresh, skog!, 1, 'hard'), skog!, 1, 'easy');

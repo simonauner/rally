@@ -327,10 +327,13 @@ const countWord = (n: number) =>
 function noticesOf(u: Unlocks, prize: number): Notice[] {
   const champs = u.championships.flatMap((id) => championshipById(id) ?? []);
   const notices: Notice[] = [];
+  // Class 1 goes without saying; with several classes at once, no single one fits the notice.
+  const k = u.openedIn.length === 1 && u.openedIn[0] !== 1 ? u.openedIn[0] : undefined;
+  const inClass = k ? t(` i klass ${k}`, ` in class ${k}`) : "";
   if (champs.length === 1)
-    notices.push({ html: t(`Mästerskapet ${tn(champs[0]!.name)} är nu upplåst!`, `The ${tn(champs[0]!.name)} championship is now unlocked!`), champ: champs[0] });
+    notices.push({ html: t(`Mästerskapet ${tn(champs[0]!.name)} är nu upplåst${inClass}!`, `The ${tn(champs[0]!.name)} championship is now unlocked${inClass}!`), champ: champs[0] });
   else if (champs.length)
-    notices.push({ html: t(`${countWord(champs.length)} nya mästerskap är nu upplåsta!`, `${countWord(champs.length)} new championships are now unlocked!`), champ: champs[0] });
+    notices.push({ html: t(`${countWord(champs.length)} nya mästerskap är nu upplåsta${inClass}!`, `${countWord(champs.length)} new championships are now unlocked${inClass}!`), champ: champs[0] });
   for (const k of u.tiers) notices.push({ html: t(`${tierLabel(k)} är nu upplåst!`, `${tierLabel(k)} is now unlocked!`), tier: k });
   if (u.cars.length === 1) notices.push({ html: t(`Bilen ${u.cars[0]} är nu upplåst!`, `The ${u.cars[0]} is now unlocked!`), cars: u.cars });
   else if (u.cars.length)
@@ -550,8 +553,8 @@ export async function careerMenu(
       saveNew("championships", ["vinterrallyt", "tallmoklassikern", "ljunghedsrallyt", "israllyt"]);
       saveNew("cars", ["Kvarn 240 Turbo", "Kaze 1.8 R", "Bayern 3 Sport"]);
       notices = [
-        ...noticesOf({ championships: ["ljunghedsrallyt"], tiers: [], cars: [] }, 0),
-        ...noticesOf({ championships: ["vinterrallyt", "forsrallyt"], tiers: [2], cars: ["Kvarn 240 Turbo", "Kaze 1.8 R", "Bayern 3 Sport"] }, 75000),
+        ...noticesOf({ championships: ["ljunghedsrallyt"], openedIn: [2], tiers: [], cars: [] }, 0),
+        ...noticesOf({ championships: ["vinterrallyt", "forsrallyt"], openedIn: [1, 2], tiers: [2], cars: ["Kvarn 240 Turbo", "Kaze 1.8 R", "Bayern 3 Sport"] }, 75000),
         ...awardNotices([{ kind: "level", car: Object.keys(career.garage)[0] ?? "Kvarn 240 GL", from: 2, level: 3, prize: 1500 }, { kind: "achievement", id: "clean-1", prize: 1000 }]),
         ...awardNotices(ACHIEVEMENTS.slice(0, 7).map((a) => ({ kind: "achievement", id: a.id, prize: a.prize }))),
       ];
