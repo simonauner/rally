@@ -3,6 +3,7 @@ import { Car } from '../physics/car';
 import type { CarModel } from '../physics/params';
 import { FlatWorld } from '../physics/specs';
 import { CarMesh, GlazedMaterial, carModelKey, loadCarModel } from './carMesh';
+import { contactShadowSheet, updateContactShadow } from './contactShadow';
 
 const width = 384;
 const height = 192;
@@ -19,6 +20,8 @@ async function photograph(renderer: THREE.WebGPURenderer, model: CarModel): Prom
   camera.position.copy(car.pos).add(new THREE.Vector3(8.7, 2.2, 6.7));
   camera.lookAt(car.pos.x, 0.71, car.pos.z);
   const mesh = new CarMesh(car, model, false);
+  const shadow = contactShadowSheet();
+  scene.add(shadow);
   const target = new THREE.RenderTarget(width, height, { samples: 4, colorSpace: THREE.SRGBColorSpace });
   const previous = renderer.getRenderTarget();
   const mrt = renderer.getMRT();
@@ -36,6 +39,8 @@ async function photograph(renderer: THREE.WebGPURenderer, model: CarModel): Prom
       scene.traverse((object) => {
         if (object instanceof THREE.Mesh && object.material instanceof GlazedMaterial) object.material.forPortrait();
       });
+      // The showroom sets it back to its own car before its next frame (carSelect.ts).
+      updateContactShadow(car);
       renderer.setMRT(null);
       renderer.setClearColor(0, 0);
       renderer.setRenderTarget(target);
@@ -61,6 +66,8 @@ async function photograph(renderer: THREE.WebGPURenderer, model: CarModel): Prom
     return await new Promise<Blob>((resolve, reject) => canvas.toBlob((blob) => blob ? resolve(blob) : reject(), 'image/webp', 0.9));
   } finally {
     mesh.dispose();
+    shadow.geometry.dispose();
+    shadow.material.dispose();
     target.dispose();
   }
 }
@@ -71,7 +78,7 @@ interface Photo { key: string; blob: Blob }
 // Missing or disabled storage only costs a redraw.
 function openCache(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open('rally-garage-photos', 2);
+    const request = indexedDB.open('rally-garage-photos', 3);
     request.onupgradeneeded = ({ oldVersion }) => {
       if (oldVersion) request.result.deleteObjectStore('photos');
       request.result.createObjectStore('photos');

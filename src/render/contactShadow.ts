@@ -1,7 +1,8 @@
 /**
  * The dark a standing car leaves on a room's floor (carSelect.ts): deep where each tyre meets it, faint under the body.
  * The sun's shadow and the screen's occlusion (realLook.ts) are both too wide to gather there. Part of the floor's own
- * colour, so there is no plate to see edge-on, and it follows the wheels as they are drawn.
+ * colour, so there is no plate to see edge-on, and it follows the wheels as they are drawn. A garage photo has no floor
+ * (garagePhotos.ts), so there it is a sheet of its own.
  */
 
 import * as THREE from 'three/webgpu';
@@ -31,12 +32,24 @@ const patch = (at: THREE.Node<'vec2'>, half: THREE.Node<'vec2'>, fade: THREE.Nod
   return out.dot(out).negate().exp();
 };
 
-/** Makes a room's floor take the car's contact shadow. */
-export function contactShadowed<M extends THREE.MeshLambertNodeMaterial | THREE.MeshToonNodeMaterial>(floor: M): M {
+/** How much of the floor's light the car leaves (0–1). */
+function lightLeft() {
   let light: THREE.Node<'float'> = patch(body.xy, body.zw, vec2(BODY_FADE)).mul(bodyDark).oneMinus();
   for (const w of wheels) light = light.mul(patch(w.xy, vec2(...PATCH), vec2(...TYRE_FADE)).mul(w.z).oneMinus());
-  floor.colorNode = materialColor.mul(light);
+  return light;
+}
+
+/** Makes a room's floor take the car's contact shadow. */
+export function contactShadowed<M extends THREE.MeshLambertNodeMaterial | THREE.MeshToonNodeMaterial>(floor: M): M {
+  floor.colorNode = materialColor.mul(lightLeft());
   return floor;
+}
+
+/** The contact shadow alone, for a picture with a see-through background. Deeper than in a room, whose sun adds a shadow of its own. */
+export function contactShadowSheet() {
+  const material = new THREE.MeshBasicNodeMaterial({ color: 0, transparent: true, depthWrite: false });
+  material.opacityNode = lightLeft().pow(4).oneMinus();
+  return new THREE.Mesh(new THREE.PlaneGeometry(8, 8).rotateX(-Math.PI / 2), material);
 }
 
 /** Moves the shadow to the car on the floor at y = 0, or takes it away without one. shortcut: for a car along z, as every room's is; turn the patches with the car if one ever is not. */
