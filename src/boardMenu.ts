@@ -12,13 +12,13 @@ import type { ChampionshipDef } from './career/championship';
 import { loadCareer } from './career/store';
 import { formatTime } from './hud';
 import { ordinal, t, tn } from './i18n';
-import { backItem, fitMaps, moveClick, setHeroImage, showMenu, stepArrow, stepValue } from './menu';
+import { backItem, fitMaps, moveClick, setHeroImage, showMenu, stepValue } from './menu';
 import { stageBackdrop } from './images';
 import { flyMap } from './mapFlight';
 import type { StageDef } from './physics/stage';
 import { rollWeather, weatherName, type Weather } from './physics/weather';
 import { loadRecord } from './records';
-import { stageMapHtml, stagePreviewHtml, warmStage, stageTitle } from './stageMenu';
+import { browsedTitle, stageMapHtml, stagePreviewHtml, warmStage } from './stageMenu';
 import { showToast } from './toast';
 import { askName, boardHtml } from './weeklyMenu';
 
@@ -42,7 +42,7 @@ const spinner = `<div class="loading"><span class="spinner"></span><span>${t('HÃ
  * stage's facts, e.g. the medal times. The ghost chosen is kept (ghostChoice) for the stage to read, the weather chosen
  * in `choice.weather` (none: the caller rolls one). Without `board` (free drive, whose runs never count) neither the
  * leaderboards nor the driver name show. Null = Tillbaka. `start`: the stage picked here before, to open on again with
- * the weather it was given.
+ * the weather it was given. `path`: the pages before this one (MenuOptions.path), the championship aside.
  */
 export async function stageBoardMenu(
   champ: ChampionshipDef | undefined,
@@ -52,6 +52,7 @@ export async function stageBoardMenu(
   extra?: (s: StageDef) => string,
   board = true,
   start?: StageDef,
+  path: string[] = [],
 ): Promise<StageDef | null> {
   const showBoards = board && syncAvailable;
   const n = stages.length;
@@ -74,10 +75,7 @@ export async function stageBoardMenu(
   };
   const stage = () => stages[leg]!;
 
-  const titleHtml = () => {
-    const name = tn(stage().name);
-    return stageTitle(stage(), champ, champ?.legs.indexOf(stage().name), n > 1 ? `<span class="leg-nav">${stepArrow('data-leg', -1)}${name}${stepArrow('data-leg', 1)}</span>` : name);
-  };
+  const titleHtml = () => browsedTitle(stage().name, n > 1, champ?.legs.indexOf(stage().name) ?? -1, champ?.legs.length ?? 0);
   /** The extra, or without one the stage's own best per unlocked class as fact tiles (the career's prize cards show the best themselves). */
   const factsHtml = (s: StageDef) => {
     const more = extra?.(s);
@@ -151,6 +149,7 @@ export async function stageBoardMenu(
       const next = <V>(list: readonly V[], cur: V) => list[(list.indexOf(cur) + dir + list.length) % list.length]!;
       const shown = showMenu<Choice>({
         title: titleHtml(),
+        path: champ && [...path, tn(champ.name)],
         side: true,
         hero: true,
         // The choices at the right, as on the other pages about a stage.

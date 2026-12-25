@@ -10,7 +10,7 @@ import { formatTime } from './hud';
 import { decimal, t, tn } from './i18n';
 import { ownMapName } from './custom/land';
 import { CHAMPIONSHIP_IMAGES, mapData, stageBackdrop, stageImage } from './images';
-import { backItem, showMenu, type MenuOptions } from './menu';
+import { backItem, showMenu, stepArrow, type MenuOptions } from './menu';
 import mistImg from './assets/mist.webp';
 import type { Showroom } from './carSelect';
 import { STAGE_LENGTHS } from './physics/real/lengths';
@@ -303,12 +303,15 @@ function rallyOf(def: StageDef): ChampionshipDef | undefined {
 
 /**
  * A stage screen's heading (HTML): the rally, and in a championship which stage of how many (`leg`, 0-based), above the stage's name.
- * `name` replaces the name's HTML, e.g. with arrows around it.
  */
-export function stageTitle(def: StageDef, rally = rallyOf(def), leg = -1, name = tn(def.name)): string {
+export function stageTitle(def: StageDef, rally = rallyOf(def), leg = -1): string {
   const line = rally ? `${tn(rally.name)}${leg >= 0 ? `<span class="chip">${t('Etapp', 'Stage')} ${leg + 1}/${rally.legs.length}</span>` : ''}` : '';
-  return `${line ? `<small class="rally">${line}</small>` : ''}${name}`;
+  return `${line ? `<small class="rally">${line}</small>` : ''}${tn(def.name)}`;
 }
+
+/** The heading (HTML) where a championship's stages are browsed: the stage between arrows if there are several, and which of how many (`leg`, 0-based, -1 for none). The championship is in the page's path. */
+export const browsedTitle = (name: string, several: boolean, leg: number, of: number) =>
+  `${several ? `<span class="leg-nav">${stepArrow('data-leg', -1)}${tn(name)}${stepArrow('data-leg', 1)}</span>` : tn(name)}${leg >= 0 ? `<span class="chip">${t('Etapp', 'Stage')} ${leg + 1}/${of}</span>` : ''}`;
 
 /** A fact as a tile of `.facts`: a small label over a large value. */
 export const factTile = (label: string, value: string) => `<div><small>${label}</small><b>${value}</b></div>`;

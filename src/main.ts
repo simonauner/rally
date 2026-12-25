@@ -471,7 +471,7 @@ async function main() {
     if (choice === 'stage') {
       // The same screen as Enstaka lopp's, with the leaderboards, ghost and weather.
       const tiers = TIERS.filter((k) => tierUnlocked(loadCareer().career, k));
-      const choose = (c: ChampionshipDef | undefined, stages: StageDef[], start?: StageDef) => stageBoardMenu(c, stages, tiers, freeChosen, undefined, false, start);
+      const choose = (c: ChampionshipDef | undefined, stages: StageDef[], start?: StageDef) => stageBoardMenu(c, stages, tiers, freeChosen, undefined, false, start, [t('Fri körning', 'Free drive')]);
       // A player's own stage has the same page, on its own.
       const own = leftStage?.id ? leftStage : namedStage?.id && photoAt === null && !autopilotOn ? namedStage : undefined;
       const picked = own ? await choose(undefined, [own], leftStage) : namedStage ?? (await pickStage(t('Fri körning', 'Free drive'), undefined, choose, leftStage, t('Utanför karriären: kör för tiden, utan prispengar.', 'Outside the career: drive for the time, with no prize money.')));

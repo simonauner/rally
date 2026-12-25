@@ -5,7 +5,7 @@ import { caughtUp } from "../account/sync";
 import { devUnlock } from "../dev";
 import type { PickOptions, Showroom } from "../carSelect";
 import { decimal, locale, ordinal, t, tn } from "../i18n";
-import { applause, backItem, coins, LOCK_ICON, fitMaps, moveClick, setHeroImage, showMenu, stepArrow, type MenuOptions } from "../menu";
+import { applause, backItem, coins, LOCK_ICON, fitMaps, moveClick, setHeroImage, showMenu, type MenuOptions } from "../menu";
 import { showToast } from "../toast";
 import { confetti } from "../confetti";
 import { CHAMPIONSHIP_IMAGES, carImage, classImage, stageBackdrop } from "../images";
@@ -13,7 +13,7 @@ import { flyMap } from "../mapFlight";
 import { CARS, type CarModel, type Sponsor } from "../physics/params";
 import { drawLogo } from "../render/logos";
 import { stageByName, type StageDef } from "../physics/stage";
-import { factTile, pickStage, showStagePage, stagePreviewHtml, warmStage, warmWhenIdle, stageTitle, unlockedStageCount } from "../stageMenu";
+import { browsedTitle, factTile, pickStage, showStagePage, stagePreviewHtml, warmStage, warmWhenIdle, stageTitle, unlockedStageCount } from "../stageMenu";
 import { stageBoardMenu } from "../boardMenu";
 import { rollWeather, type Weather } from "../physics/weather";
 import type { TyreType } from "../physics/surfaces";
@@ -588,7 +588,7 @@ export async function careerMenu(
       };
       const chosen: { weather?: Weather } = {};
       // Back from the car goes to the stage's page as it was left.
-      for (let stage: StageDef | null | undefined; (stage = await pickStage(t("Enstaka lopp", "Single stage"), gold, (champ, stages, start) => stageBoardMenu(champ, stages, tiers, chosen, prizes, true, start), stage ?? undefined, singleStageAbout())); ) {
+      for (let stage: StageDef | null | undefined; (stage = await pickStage(t("Enstaka lopp", "Single stage"), gold, (champ, stages, start) => stageBoardMenu(champ, stages, tiers, chosen, prizes, true, start, [t("Karriär", "Career"), t("Enstaka lopp", "Single stage")]), stage ?? undefined, singleStageAbout())); ) {
         // As for a championship: the car in the garage (also the only one, to see what is driven), then the tyres; Back from the tyres goes to the car picker.
         const weather = forcedWeather() ?? chosen.weather ?? rollWeather(stage, Math.random());
         const owned = ownedModels(career);
@@ -1456,12 +1456,7 @@ async function browseLegs(def: ChampionshipDef) {
   const n = def.legs.length;
   let leg = 0;
   // Arrows as in the car picker; no <button> since showMenu turns every button in the menu into a menu item.
-  // The heading is the stage alone, with the arrows on either side of its name: the championship is in the path.
-  const titleHtml = () => {
-    const name = def.legs[leg]!;
-    const arrowed = n > 1 ? `<span class="leg-nav">${stepArrow("data-leg", -1)}${tn(name)}${stepArrow("data-leg", 1)}</span>` : tn(name);
-    return `${arrowed}<span class="chip">${t("Etapp", "Stage")} ${leg + 1}/${n}</span>`;
-  };
+  const titleHtml = () => browsedTitle(def.legs[leg]!, n > 1, leg, n);
   const bodyHtml = () => {
     const stage = stageByName(def.legs[leg]!);
     return stage ? stagePreviewHtml(stage) : "";
