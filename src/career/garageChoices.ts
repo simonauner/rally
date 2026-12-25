@@ -8,8 +8,8 @@ import type { CareerState } from '../account/protocol';
 import type { PartView } from '../carSelect';
 import { CARS, type CarbonPanel, type CarModel, type CarParams } from '../physics/params';
 import { carSpecs, HARD_STOPS_MAX, type CarSpecs } from '../physics/specs';
-import { t } from '../i18n';
-import { peakHp } from './carClass';
+import { locale, t, tn } from '../i18n';
+import { carClass, peakHp } from './carClass';
 import {
   adjustUpgrade,
   applyUpgrades,
@@ -333,6 +333,27 @@ export function values(car: string, levels: Levels, drive = true): Partial<Recor
   if (drive && !driven.has(key)) driven.set(key, carSpecs(p));
   const specs = driven.get(key) ?? ({} as CarSpecs);
   return Object.fromEntries(STATS.flatMap((s) => { const v = s.of(p, factory, () => specs); return v === undefined || Number.isNaN(v) ? [] : [[s.id, v]]; }));
+}
+
+/** The car as plain text to paste elsewhere: its class, every number, and its parts with their ids and setting numbers, so that the build can be made again. */
+export function carText(career: CareerState, car: string): string {
+  const levels = fittedLevels(career, car);
+  const { tier, points, hp: classHp, rules } = carClass(car, levels);
+  const v = values(car, levels);
+  const parts = upgradesFor(car);
+  const row = (u: Upgrade) => {
+    const setting = levels[u.id] && u.settings?.[settingOf(u, levels[u.id]!)];
+    return `- ${slotName(u.slot)}: ${tn(u.name)}${setting ? ` · ${setting.name}` : ''} [${u.id}${setting ? `:${levels[u.id]}` : ''}]`;
+  };
+  const section = (title: string, rows: string[]) => ['', `${title} (${rows.length})`, ...rows];
+  return [
+    car,
+    `${t('Klass', 'Class')} ${tier} · ${points} ${t('poäng', 'points')} · ${classHp} ${hp} (${t('regler', 'rules')} ${rules})`,
+    '',
+    ...STATS.flatMap((s) => (v[s.id] === undefined ? [] : [`${STAT_NAMES[s.id]}: ${v[s.id]!.toLocaleString(locale, { maximumFractionDigits: s.digits ?? 0 })} ${s.unit}`.trimEnd()])),
+    ...section(t('Monterade delar', 'Fitted parts'), parts.filter((u) => levels[u.id]).map(row)),
+    ...section(t('Ägda, inte monterade', 'Owned, not fitted'), parts.filter((u) => !levels[u.id] && ownsPart(career, car, u.id)).map(row)),
+  ].join('\n');
 }
 
 /** The test drives answer a little to everything, so there a change under a hundredth and a half is noise. */

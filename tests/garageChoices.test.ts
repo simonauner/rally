@@ -2,7 +2,7 @@
 import { isCareerState, type CareerState } from '../src/account/protocol';
 import { buyCar, CAR_PRICES, carWith, fittedLevels, isWorks, newCareer, ownsPart, UPGRADES, upgradesFor, type Levels } from '../src/career/career';
 import { fitBuild, saveBuild } from '../src/career/garage';
-import { buildChange, change, isDriven, LOOKS, moved, partPlaces, preview, priceOf, settingsOf, STATS, values, type Place } from '../src/career/garageChoices';
+import { buildChange, carText, change, isDriven, LOOKS, moved, partPlaces, preview, priceOf, settingsOf, STATS, values, type Place } from '../src/career/garageChoices';
 import { slotName } from '../src/career/garageTexts';
 
 let failures = 0;
@@ -122,6 +122,16 @@ const placesOf = (car: string): Place[] => [...groups.flatMap((g) => partPlaces(
   const open = groups.flatMap((g) => partPlaces(car, g)).filter((p) => !p.locked?.(career));
   const looks = LOOKS.filter((l) => l.works);
   check('works car: what can be changed', open.length > 0 && open.every((p) => p.parts.some((u) => u.settings)) && looks.length === 1 && !LOOKS[1]!.place(car).choices(career).length, `${car}: ${open.map((p) => p.name).join(', ')}`);
+}
+
+// 8. The car as text: what is on it with its setting, apart from what is only owned, and no gaps on any car.
+{
+  const career = careerWith(GL);
+  career.garage[GL] = { ...carWith(GL, ['airfilter', 'final1', 'pads']), settings: { final1: 2 } };
+  delete career.garage[GL]!.fitted.pads;
+  const [on, owned] = carText(career, GL).split('\n\n').slice(-2) as [string, string];
+  const gaps = Object.keys(CAR_PRICES).filter((car) => /undefined|NaN/.test(carText(careerWith(car), car)));
+  check('car as text', on.includes('[airfilter]') && on.includes('[final1:3]') && !on.includes('[pads]') && owned.includes('[pads]') && !owned.includes('[airfilter]') && !gaps.length, gaps.join(', ') || on.replaceAll('\n', ' '));
 }
 
 console.log(failures ? `\n${failures} checks failed.` : '\nAll the garage choices passed.');

@@ -15,7 +15,7 @@ import { carClass } from './carClass';
 import { dressWorks, fittedLevels, formatMoney, isWorks, levelOf, mainOn, quote, restoreStock, salePrice, sellCar, SERVICE, settingOf, tierOf, upgradesFor, WORKSHOP_RATE, type Levels } from './career';
 import { championshipById } from './championship';
 import { removeBuild, restoreLook, saveBuild } from './garage';
-import { buildChange, change, hasChoice, isDriven, LOOKS, moved, partPlaces, preview, priceOf, settingsOf, values, type Choice, type Place, type Stat } from './garageChoices';
+import { buildChange, carText, change, hasChoice, isDriven, LOOKS, moved, partPlaces, preview, priceOf, settingsOf, values, type Choice, type Place, type Stat } from './garageChoices';
 import { BUILD_NAMES, buildAbout, BUY_AND_FIT, CANCEL, FIT_FREE, FITTED, inChampionship, RACING, LOCKED, ORIGINAL, OWNED, RESTORE, STAT_NAMES, TABS } from './garageTexts';
 import { writeText } from './identityMenu';
 import { buildDiffHtml, card, cardOrNone, cash, commit, countUp, line, list, modelIn, nameOf, nextReward, PAGE, percent, poor, priceHtml } from './menuParts';
@@ -108,7 +108,11 @@ export async function workshop(owned: CarModel, room: Showroom): Promise<boolean
     else if (kind === 'build') await build(what);
     else if (kind === 'save') await saveAs();
     else if (kind === 'service') await service();
-    else if (kind === 'class') message = await classPage(car, room, show);
+    else if (kind === 'copy') {
+      // Without https there is no clipboard, and the browser may refuse.
+      const copied = await Promise.resolve(navigator.clipboard?.writeText(carText(career, car)).then(() => true)).catch(() => false);
+      message = copied ? line(t('Bilens data är kopierad. Klistra in den var du vill.', "The car's data is copied. Paste it anywhere."), 'ahead') : line(t('Webbläsaren lät inte spelet kopiera.', 'The browser did not let the game copy.'), 'behind');
+    } else if (kind === 'class') message = await classPage(car, room, show);
     else if (kind === 'sell') {
       if (await sell()) return true;
     } else {
@@ -150,6 +154,7 @@ export async function workshop(owned: CarModel, room: Showroom): Promise<boolean
         ? []
         : [{ label: RESTORE, detail: t('alla delar · gratis', 'every part · free'), value: 'stock', denied: () => racing() && RACING, confirm: () => t('Ta av alla delar? Du äger dem fortfarande.', 'Take every part off? You still own them.'), answers: [RESTORE, CANCEL] as [string, string] }]),
       { label: t('Service', 'Service'), detail: `${decimal(metres / 1000)} km`, value: 'service' },
+      { label: t('Kopiera bildata', 'Copy car data'), detail: t('som text', 'as text'), value: 'copy' },
       ...(offer ? [{ label: t('Sälj bil', 'Sell car'), detail: formatMoney(offer), value: 'sell' }] : []),
     ];
   }
