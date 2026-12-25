@@ -1148,6 +1148,51 @@ for (const [v0, steer] of [[15, 0.6], [20, 0.5], [25, 0.4]] as const) {
   check('stage: edge posts give way', ok, `${results.filter((x) => x.hit).length}/${results.length} hit, speed loss ${(r0.loss * 100).toFixed(1)} %, furthest ${Math.max(...results.map((x) => x.spread)).toFixed(1)} m, ${clean} knocked from the centre line`);
 }
 
+// 8c2. The sponsor signs at the start and finish give way: a fast car sends one flying, a slow one shoves it along
+// standing, and a car on the centre line leaves them be.
+{
+  const stage = new Stage(STAGE_SKOGSBERG);
+  withoutForest(stage);
+  withoutBales(stage);
+  const barriers = new Barriers(stage);
+  const hit = (k: number, speed: number) => {
+    const sign = stage.signs[k]!;
+    barriers.reset();
+    const car = makeCar(stage, 'gravel');
+    // Straight at its front.
+    const h = sign.yaw + Math.PI;
+    car.reset(sign.x - Math.sin(h) * 3, sign.z - Math.cos(h) * 3, h, speed);
+    let before = 0;
+    let after = 0;
+    run(car, speed > 5 ? 0.6 : 2, () => idle, () => {
+      const v = car.vel.length();
+      const down = barriers.signs[k]!.down;
+      barriers.update(car, DT);
+      if (!down && barriers.signs[k]!.down) [before, after] = [v, car.vel.length()];
+    });
+    for (let t = 0; t < 10; t += DT) barriers.update(car, DT);
+    const s = barriers.signs[k]!;
+    const upright = new Vector3(0, 1, 0).applyQuaternion(s.quat).y;
+    return { down: s.down, loss: before ? 1 - after / before : 0, moved: Math.hypot(s.pos.x - sign.x, s.pos.z - sign.z), upright, settled: s.resting, damage: car.damage.front };
+  };
+  const fast = stage.signs.map((_, k) => hit(k, 15));
+  const slow = stage.signs.map((_, k) => hit(k, 3));
+  barriers.reset();
+  const car = makeCar(stage, 'gravel');
+  for (let s = 0; s < stage.length; s += 2) {
+    const p = stage.poseAt(s);
+    car.reset(p.x, p.z, p.heading, 0);
+    barriers.update(car, DT);
+  }
+  const clean = barriers.signs.every((s) => s.resting && !s.down);
+  const ok =
+    new Set(stage.signs.map((s) => s.format)).size >= 2 && clean &&
+    fast.every((x) => x.down && x.loss > 0.005 && x.loss < 0.1 && x.moved > 2 && x.moved < 25 && Math.abs(x.upright) < 0.5 && x.settled && x.damage < 0.15) &&
+    slow.every((x) => !x.down && x.moved > 0.2 && x.upright > 0.99 && x.settled && x.damage < 0.03);
+  const span = (v: number[], d: number) => `${Math.min(...v).toFixed(d)}–${Math.max(...v).toFixed(d)}`;
+  check('stage: sponsor signs give way', ok, `${stage.signs.length} signs (${[...new Set(stage.signs.map((s) => s.format))].join(', ')}), 15 m/s: ${fast.filter((x) => x.down).length} down, speed loss ${span(fast.map((x) => x.loss * 100), 1)} %, ${span(fast.map((x) => x.moved), 1)} m away, upright ${span(fast.map((x) => x.upright), 2)}, ${fast.filter((x) => x.settled).length} settled, damage ${span(fast.map((x) => x.damage), 2)} · 3 m/s: shoved ${span(slow.map((x) => x.moved), 1)} m, upright ${span(slow.map((x) => x.upright), 2)}, ${slow.filter((x) => x.settled).length} settled, ${slow.filter((x) => x.down).length} down, damage ${span(slow.map((x) => x.damage), 3)} · centre line ${clean ? 'clear' : 'hits one'}`);
+}
+
 // 8d. A fence on a field breaks on a hard, steep hit; a glancing or slow one still slides along or stops the car.
 {
   const stage = new Stage({ ...STAGE_SKOGSBERG, landmarks: [{ kind: 'field', side: 1, from: 200, to: 400 }] });

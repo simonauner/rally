@@ -1,5 +1,6 @@
 import { Quaternion, Vector3 } from 'three';
 import type { Car } from './car';
+import { FORMATS, TALL, type Sign } from './signs';
 import type { Stage } from './stage';
 import { rng } from './rng';
 import { TREE_TOP, type Trunk } from './world';
@@ -18,7 +19,7 @@ const BOARD_H = 0.3;
 const BOARD_T = 0.06;
 /** Half the depth within which a hit counts; thicker than the board so the car can't skip past it in one step. */
 const HIT_DEPTH = 0.3;
-/** The speed straight at the barrier (m/s, about 18 km/h) that breaks it in pieces; slower, the car shoves it along whole. */
+/** The speed straight at the barrier (m/s, about 18 km/h) that breaks it in pieces, or sends a sign flying; slower, the car shoves it along whole. */
 const BARRIER_BREAK = 5;
 const GRAVITY = 9.81;
 /** Quadratic air drag per metre of flight (1/m): light boards with a big face slow down quickly. */
@@ -29,6 +30,8 @@ const FRICTION = 0.6;
 const CONTACT = 0.08;
 /** A part lying with its weight this far (m) from its contact points is still tipping, not at rest. */
 const TIP_REST = 0.4;
+/** A thrown board with its centre within this height (m) of the ground lies flat. */
+const FLAT = 0.2;
 /** The edge posts along the road (stage.poles): a stake the car barely notices (kg). */
 export const POLE_RADIUS = 0.07;
 export const POLE_HEIGHT = 1.1;
@@ -92,6 +95,8 @@ interface Flying {
   resting: boolean;
   /** Height of its centre above the ground when lying there, for a round part (a bale on its side). Others rest on their lowest corner. */
   rest?: number;
+  /** A thrown board, which comes to rest only flat on the ground, never on edge. */
+  flat?: boolean;
   /** A felled tree, which turns about its foot (`pos`) instead of flying: about `axis`, `angle` so far at `rate` (rad/s). */
   topple?: { axis: Vector3; angle: number; rate: number };
 }
@@ -107,6 +112,9 @@ interface BarrierGroup {
   /** The whole barrier standing, shoved about upright; the pieces once it is down. */
   pieces: Piece[];
 }
+
+/** A sponsor sign, moving as one; `down`: knocked over, the car no longer meets it. */
+type MovingSign = Flying & { mass: number; down: boolean };
 
 /** What a fallen part was: `id` is the index in stage.poles for a pole, in stage.trunks for a tree, in stage.props for the rest. */
 type FallenKind = 'pole' | 'fencePost' | 'fenceSlat' | 'bale' | 'tree';
@@ -134,6 +142,19 @@ const tmpK = new Vector3();
 const tmpA = new Vector3();
 const ZERO = new Vector3();
 
+/**
+ * A sign as it stands: a box from the ground to its top edge.
+ * shortcut: the tall one's head, above any car, is left out and can dip into the ground as it tumbles;
+ * give it boxes of its own, as a barrier's parts, if that shows.
+ */
+function standing(s: Sign): MovingSign {
+  const [w, h, mass] = s.format === 'tall' ? [TALL.w, TALL.head.y + TALL.head.h / 2, TALL.mass] : [FORMATS[s.format].w, FORMATS[s.format].y + FORMATS[s.format].h, FORMATS[s.format].mass];
+  return {
+    size: new Vector3(w, h, POST), mass, down: false, pos: new Vector3(s.x, s.y + h / 2, s.z),
+    quat: new Quaternion().setFromAxisAngle(UP, s.yaw), vel: new Vector3(), spin: new Vector3(), resting: true,
+  };
+}
+
 /** A thrown part's start: the car's velocity scaled by k, some lift and a random spread and spin. */
 function thrown(v: Vector3, k: number, lift: number, spread: number, spin: number): Pick<Flying, 'vel' | 'spin' | 'resting'> {
   return {
@@ -146,7 +167,8 @@ function thrown(v: Vector3, k: number, lift: number, spread: number, spin: numbe
 /**
  * The barriers at the junctions, the edge posts along the road and the fences on the fields. They stay up until
  * the car drives into them; then the car takes a hit matching their mass and the parts fly off. A barrier stands
- * loose: a slow car shoves it along, a fast one breaks it in two or three pieces.
+ * loose: a slow car shoves it along, a fast one breaks it in two or three pieces. The sponsor signs stand as loose,
+ * but a fast car sends them flying whole.
  */
 export class Barriers {
   readonly parts: BarrierPart[] = [];
@@ -154,6 +176,8 @@ export class Barriers {
   readonly groups: BarrierGroup[] = [];
   /** The knocked-over edge posts and fence parts in the order they fell. */
   readonly fallen: (Flying & { kind: FallenKind; id: number })[] = [];
+  /** The sponsor signs, as stage.signs. */
+  signs: MovingSign[] = [];
   private poleDown: Uint8Array;
   private poleGrid = new Map<number, number[]>();
   private fenceGrid = new Map<number, number[]>();
@@ -200,6 +224,7 @@ export class Barriers {
       g.pieces = [whole];
       this.place(whole);
     });
+    this.signs = this.stage.signs.map(standing);
     this.poleDown.fill(0);
     for (const p of this.stage.props) if (p.trunk) p.trunk.broken = false;
     for (const list of this.treeGrid.values()) for (const k of list) this.stage.trunks[k]!.broken = false;
@@ -211,10 +236,17 @@ export class Barriers {
   update(car: Car, dt: number) {
     let reach = 0;
     for (const lp of car.collisionPoints) reach = Math.max(reach, lp.length());
-    this.stage.barriers.forEach((r, i) => {
-      const g = this.groups[i]!;
-      if (!g.down) this.hitBarrier(g, r.halfWidth, car, reach);
-    });
+    for (const g of this.groups) if (!g.down && this.hitBarrier(g.pieces[0]!, MASS, car, reach)) this.knock(g, car, tmpP);
+    for (const s of this.signs) {
+      if (!s.down && this.hitBarrier(s, s.mass, car, reach)) {
+        s.down = true;
+        const v = this.hitCar(car, tmpP, s.mass);
+        Object.assign(s, thrown(v, 0.7 + random() * 0.3, 1.5, 2, 3), { flat: true });
+        // Bowled over the way the car drives.
+        s.spin.addScaledVector(tmpC.crossVectors(UP, v).normalize(), 3);
+      }
+      this.fly(s, dt);
+    }
 
     const cx = Math.floor(car.pos.x / CELL);
     const cz = Math.floor(car.pos.z / CELL);
@@ -473,7 +505,7 @@ export class Barriers {
       offset = Math.hypot(rx, rz);
     }
     p.spin.multiplyScalar(Math.max(0, 1 - 6 * dt));
-    if (p.vel.lengthSq() < 0.05 && w < 0.3 && offset < TIP_REST) p.resting = true;
+    if (p.vel.lengthSq() < 0.05 && w < 0.3 && offset < TIP_REST && !(p.flat && p.pos.y - ground > FLAT)) p.resting = true;
   }
 
   /**
@@ -512,14 +544,14 @@ export class Barriers {
   }
 
   /**
-   * The car against a standing barrier, seen as a board with the car's side as its front: a point past that face
-   * shoves it along, or breaks it if it comes at it fast.
+   * The car against a standing barrier or sign, seen as a board with the car's side as its front: a point past that
+   * face shoves it along. Returns true, with the point in tmpP, if the car comes at it fast enough to knock it down.
    */
-  private hitBarrier(g: BarrierGroup, halfWidth: number, car: Car, reach: number) {
-    const b = g.pieces[0]!;
+  private hitBarrier(b: Flying, mass: number, car: Car, reach: number): boolean {
+    const halfWidth = b.size.x / 2;
     // No collision point can be inside a barrier whose box lies farther away than the car's farthest point.
     const far = reach + halfWidth + HIT_DEPTH;
-    if ((car.pos.x - b.pos.x) ** 2 + (car.pos.z - b.pos.z) ** 2 > far * far) return;
+    if ((car.pos.x - b.pos.x) ** 2 + (car.pos.z - b.pos.z) ** 2 > far * far) return false;
     // It stays upright, turned only about y.
     const yaw = 2 * Math.atan2(b.quat.y, b.quat.w);
     const cos = Math.cos(yaw);
@@ -532,27 +564,28 @@ export class Barriers {
       const dx = tmpV.x - b.pos.x;
       const dz = tmpV.z - b.pos.z;
       const along = side * (dx * sin + dz * cos);
-      const up = tmpV.y - b.pos.y + HEIGHT / 2;
-      if (Math.abs(dx * cos - dz * sin) > halfWidth || along > POST / 2 || along < -HIT_DEPTH || up < 0 || up > HEIGHT || along >= deepest) continue;
+      const up = tmpV.y - b.pos.y + b.size.y / 2;
+      if (Math.abs(dx * cos - dz * sin) > halfWidth || along > POST / 2 || along < -HIT_DEPTH || up < 0 || up > b.size.y || along >= deepest) continue;
       deepest = along;
       tmpP.copy(tmpV);
     }
-    if (deepest === Infinity) return;
+    if (deepest === Infinity) return false;
     // From the car into the barrier.
     tmpN.set(-side * sin, 0, -side * cos);
     tmpR.copy(tmpP).sub(car.pos);
     const closing = car.pointVelocity(tmpR, tmpV).sub(b.vel).dot(tmpN);
-    if (closing >= BARRIER_BREAK) return this.knock(g, car, tmpP);
+    if (closing >= BARRIER_BREAK) return true;
     b.pos.addScaledVector(tmpN, POST / 2 - deepest);
     b.resting = false;
-    if (closing <= 0) return;
-    const j = ((1 + BARRIER_BOUNCE) * closing * MASS * car.params.mass) / (MASS + car.params.mass);
+    if (closing <= 0) return false;
+    const j = ((1 + BARRIER_BOUNCE) * closing * mass * car.params.mass) / (mass + car.params.mass);
     car.applyImpulse(tmpJ.copy(tmpN).multiplyScalar(-j), tmpR);
     this.dent(car, tmpR, tmpJ);
-    b.vel.addScaledVector(tmpN, j / MASS);
+    b.vel.addScaledVector(tmpN, j / mass);
     // Pushed off its middle, it turns: a rod's moment of inertia about its centre.
     const arm = tmpC.copy(tmpP).sub(b.pos).cross(tmpJ.negate());
-    b.spin.y += arm.y / ((MASS * (2 * halfWidth) ** 2) / 12);
+    b.spin.y += arm.y / ((mass * (2 * halfWidth) ** 2) / 12);
+    return false;
   }
 
   /** Breaks the barrier in two or three pieces across its width, thrown off by the car. */

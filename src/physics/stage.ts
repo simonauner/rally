@@ -1,5 +1,6 @@
 import { CatmullRomCurve3, Vector3 } from 'three';
 import { BALE_RADIUS } from './barriers';
+import { FINISH_BOARDS, placeSigns, START_BOARDS, type Sign } from './signs';
 import { TYRE_GRIP, type SurfaceId, type TyreType } from './surfaces';
 import { gripOf, type Weather } from './weather';
 import { ALGSJOTORP } from './real/algsjotorp';
@@ -545,6 +546,8 @@ export class Stage extends World {
    * the road meets the stage (m along it), `heading` the road's direction out at the barrier, `way` its index in ways.
    */
   readonly barriers: { x: number; z: number; y: number; yaw: number; halfWidth: number; s: number; heading: number; way: number }[];
+  /** The sponsor boards at the start and finish; none on a loop. */
+  readonly signs: Sign[];
   /** Edge posts every 25 metres on both sides of the road, foot on the ground; s is the distance along the stage. */
   readonly poles: { x: number; z: number; y: number; s: number }[] = [];
   private grid = new Map<number, number[]>();
@@ -1053,6 +1056,7 @@ export class Stage extends World {
     }
     // Worked out again when next needed, with all of the ground known (the lakes are set partway through).
     this.wayYs.length = 0;
+    this.signs = def.loop ? [] : [...placeSigns(this, START_S, START_BOARDS, false), ...placeSigns(this, this.finish, FINISH_BOARDS, true)];
   }
 
   /**

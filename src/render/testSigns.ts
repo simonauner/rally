@@ -1,4 +1,4 @@
-/** The test track's signs: which way is which at the start, and how far it is to the bend at each straight's end. Graphics only, as the sponsor boards. */
+/** The test track's signs: which way is which at the start, and how far it is to the bend at each straight's end. Graphics only, no collision. */
 
 import * as THREE from 'three/webgpu';
 import { t } from '../i18n';

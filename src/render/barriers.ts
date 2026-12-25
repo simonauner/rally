@@ -10,7 +10,7 @@ export const poleColor = (stage: Stage) => (stage.def.winter ? 0xd8432f : 0xffff
 const HIDDEN = new THREE.Matrix4().makeScale(0, 0, 0);
 
 /**
- * The barrier parts, knocked-over edge posts and broken fences, which follow the physics in physics/barriers.ts.
+ * The barrier parts, knocked-over edge posts, broken fences and sponsor signs, which follow the physics in physics/barriers.ts.
  * A fallen part is hidden in the stage's instanced meshes (those in `stageGroup` with `fallKind` and `fallIds`)
  * and drawn on its own with the same material.
  */
@@ -26,7 +26,9 @@ export function buildBarriers(barriers: Barriers, stageGroup: THREE.Object3D) {
 
   // A tree may be in more than one mesh: a birch's trunk and its crown.
   const instances = new Map<string, { mesh: THREE.InstancedMesh; n: number; matrix: THREE.Matrix4 }[]>();
+  const signs: THREE.Object3D[] = [];
   stageGroup.traverse((o) => {
+    if (o.userData.signId !== undefined) signs.push(o);
     const ids = o.userData.fallIds as number[] | undefined;
     if (!ids) return;
     const mesh = o as THREE.InstancedMesh;
@@ -99,6 +101,12 @@ export function buildBarriers(barriers: Barriers, stageGroup: THREE.Object3D) {
       meshes[i]!.position.copy(p.pos);
       meshes[i]!.quaternion.copy(p.quat);
     });
+    for (const m of signs) {
+      const p = barriers.signs[m.userData.signId as number]!;
+      // Drawn from its foot, the physics turns it about its middle.
+      m.quaternion.copy(p.quat);
+      m.position.set(0, -p.size.y / 2, 0).applyQuaternion(p.quat).add(p.pos);
+    }
     const keyOf = (i: number) => {
       const f = barriers.fallen[i];
       return f && `${f.kind}:${f.id}`;
