@@ -249,6 +249,23 @@ The tyre menu shows the weather and the grip with the weather included, and
 the championship's opponents drive slower in bad weather. `?vader=soligt|mulet|wetClear|wetOvercast|regn|dimma|snöfall|tö` forces
 a weather for debugging; half of foggy stages have the fog thicker in the dips (below the road's mean height within 300 m) and
 a little thinner above, and three dawns in ten have mist in the dips whatever the weather; `&dimma=sänkor|jämn` forces it, in any weather, or not. One rainy stage in seven has a thunderstorm with 2–4 lightning flashes; `?vader=åska` forces it.
+On stages with fog in the dips, `src/render/fogBanks.ts` maps the banks to the road profile and a lower layer of
+drifting mist to the ground nearby. The two are sampled up to 180 m ahead before temporal anti-aliasing.
+On the dev server, `fog.html` opens Grinsbol at dawn. The stage, light and weather selectors reload the stage.
+The position, camera and fog controls update live. Jump to the next dip or compare with the previous single layer.
+The copy button saves the current setup as a link. Set both densities to zero to see the base weather alone.
+Try `fog.html?at=1500&camera=low&light=night&weather=fog` for the headlights or `camera=photo` for the tail lights.
+The lamps are on in every preview. Beam strength and width, tail light strength and reach affect only light
+scattered in the air. Set both strengths to zero to compare with the same fog and road lighting.
+Beam pitch and upward spread affect the main headlamps only. Try the bales at
+`fog.html?at=139&light=night&weather=fog&wind=0` and add `&pitch=3.8&upward=1` for the previous beam profile.
+
+Volumetric shadows use the middle sun cascade and two depth views shared by each pair of lamps.
+In `fog.html`, the three shadow sliders control sunlight, headlights and tail lights independently.
+A zero lamp shadow strength skips its depth pass. Both lamp shadows start off in lite mode.
+Use `?noFogShadows` on the stage to omit all volumetric shadows while keeping the fog and surface shadows.
+Use `fog.html?perf&light=night&weather=fog&at=1500` to compare frame times and pass counts live.
+
 Before each start you choose tyres; the menu shows the stage's surfaces and weather and preselects the tyre with the
 best average grip in that weather (`bestTyre` in `src/physics/stage.ts`, grip from `gripOf` in `src/physics/weather.ts`):
 

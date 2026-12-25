@@ -453,14 +453,14 @@ const BAR_CORE_SIZE = { side: 0.12, up: 0.09, down: 0.02 };
 /** Two headlights that follow the car; a damaged lamp shines dimmer and a broken one not at all. */
 export class Headlights {
   readonly group = new THREE.Group();
-  private spots: THREE.SpotLight[];
+  readonly spots: readonly THREE.SpotLight[];
   /** Faint light thrown back onto the car by the lit snow around it, so the body isn't a black silhouette. */
   private bounce = new THREE.PointLight(0xd8e0ff, 0, 7, 2);
   /**
    * Both mounts combine a spread over the road's edges and a narrow beam far
    * ahead, drawn as one light since each costs in every pixel; off without a bar.
    */
-  private bar = new THREE.SpotLight(0xf4f6ff, 0, BAR_REACH, BAR_ANGLE, 0.5, 0.6);
+  readonly bar = new THREE.SpotLight(0xf4f6ff, 0, BAR_REACH, BAR_ANGLE, 0.5, 0.6);
 
   constructor() {
     this.spots = LAMP_POS.map(([x, y, z]) => {

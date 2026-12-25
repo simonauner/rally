@@ -35,8 +35,8 @@ const OVERCAST_SNOW: Look = { fog: [35, 320], grey: 0.85, sun: 0.18, hemi: 2.4, 
 const LIFTED: [number, number] = [10, 120];
 
 /** Moves a layered fog's edge to where the road is `s` m along the stage, each frame. */
-export function followFog(layer: FogLayer, s: number) {
-  fogLevel.value = layer.level(s);
+export function followFog(layer: FogLayer | undefined, s: number) {
+  fogLevel.value = layer ? layer.level(s) : NO_FOG_LAYER;
 }
 
 /** The light thrown back up by snow under an overcast sky. */
@@ -54,7 +54,7 @@ export const sunlit = uniform(1);
 
 /** Greys out the sky and pulls in the fog, everywhere and thicker in the dips with `layer`, which also lies in other weathers; called after applyLight. `snow`: on a winter stage. */
 export function applyWeather(scene: THREE.Scene, hemi: THREE.HemisphereLight, sun: THREE.DirectionalLight, weather: Weather, layer?: FogLayer, snow = false) {
-  fogLevel.value = layer ? layer.level(0) : NO_FOG_LAYER;
+  fogLevel.value = NO_FOG_LAYER; // The old single layer is only used for comparison in fog.html.
   [fogLayerNear.value, fogLayerFar.value] = LOOK.fog.fog!;
   wetness.value = wetRoad(weather) ? 1 : 0;
   raining.value = weather === 'rain' ? 1 : 0;

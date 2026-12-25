@@ -5,6 +5,7 @@ import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { godrays } from 'three/addons/tsl/display/GodraysNode.js';
 import { ssr } from 'three/addons/tsl/display/SSRNode.js';
 import { traa } from 'three/addons/tsl/display/TRAANode.js';
+import type { FogBanks } from './fogBanks';
 import { lite } from '../quality';
 import { canopy, sunDirection } from './lighting';
 import { speedBlurred } from './speedBlur';
@@ -91,7 +92,7 @@ export const motionOutput = () => vec4(velocity as unknown as THREE.Node<'vec2'>
  * `mirrors`: what is a mirror shows what is on the screen where it looks. `water`: open water shows the far shore that
  * is on the screen. For either the scene pass must also draw `mirror` (mirrorOutput).
  */
-export function realPicture(scenePass: THREE.PassNode, camera: THREE.PerspectiveCamera, shaftLight: THREE.DirectionalLight | null, mirrors: boolean, water: boolean): THREE.Node<'vec4'> {
+export function realPicture(scenePass: THREE.PassNode, camera: THREE.PerspectiveCamera, shaftLight: THREE.DirectionalLight | null, mirrors: boolean, water: boolean, banks?: FogBanks): THREE.Node<'vec4'> {
   const drawn = scenePass.getTextureNode('output');
   const depth = scenePass.getTextureNode('depth');
   let colour: THREE.Node<'vec4'> = drawn;
@@ -175,6 +176,7 @@ export function realPicture(scenePass: THREE.PassNode, camera: THREE.Perspective
     // Among trees the air is full of what they shed and breathe out; in the open there is far less in it to light up.
     lit = lit.add(sunColor.mul(sunStrength).mul(towards).mul(shafts.getTextureNode().r).mul(mix(0.4, 1, canopy)).mul(clear).mul(SHAFTS));
   }
+  if (banks) lit = banks.apply(lit, depth.r, camera);
   const gathered = traa(vec4(lit, colour.a), depth, scenePass.getTextureNode('velocity'), camera);
   // In speed the road and verges near the camera streak past, the car left sharp; none in the lite mode. After the
   // gathering, which would take the streaks' noise for detail, and before the glare, so a streaked light glows as one.

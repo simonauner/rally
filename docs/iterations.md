@@ -219,6 +219,29 @@ its light, and open ground is a little lighter. It shows most on an overcast day
 Boughs far off are still cut out along their drawing instead of turning into solid cards, so the crowns on the
 skyline are leafy and not jagged blocks (compare the horizon to the right in picture 27). The same address as picture 27.
 
+## 29. Local fog banks and drifting ground mist, 25 Dec
+
+![Sora on Grinsbol in the morning mist](iterations/29-fog-banks.jpg)
+
+The bank in a hollow stays in place as the car approaches. A thinner layer follows the ground, with small wisps
+carried by the wind. The photo uses the usual camera at dawn in WebGPU, at `fog.html?at=1500&camera=photo`
+with the panel hidden.
+
+## 30. Headlights and tail lights in fog, 25 Dec
+
+![Sora on Grinsbol at night with light scattered in the fog](iterations/30-fog-lights.jpg)
+
+The headlights reveal the bank across the road and the tail lights tint the mist behind the car.
+Taken in WebGPU at `fog.html?at=1500&camera=photo&light=night&weather=fog` with the panel hidden.
+
+## 31. Shadows in fog, 25 Dec
+
+![Sora approaching a shaded fog bank at dawn](iterations/31-fog-shadows.jpg)
+
+The trees shade the ground mist. At night the road posts and trees interrupt the beams from the car.
+This 1280 × 720 WebGPU capture uses the chase camera at
+`fog.html?at=1500&camera=chase&light=dawn&weather=clear&wind=0&depth=3&ground=1.5`.
+
 ## How the pictures were taken
 
 Pictures 1–25 each show a checkout of the commit named above, run on the dev server and photographed in headless Chrome with

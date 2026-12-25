@@ -76,10 +76,13 @@ import { SkyLight } from './render/skyLight';
 import { stageSteps } from './render/stage';
 import { tileCuller } from './render/tiles';
 import { buildTurbines, TURBINE_FAR, turbinesOf } from './render/turbines';
-import { applyLight, BAR_REACH, canopy, cascadedShadows, graded, Headlights, LIGHTS, mirrorless, mirrorSurroundings, shaftLight, sunwardSky } from './render/lighting';
+import { applyLight, BAR_REACH, canopy, cascadedShadows, graded, Headlights, LIGHTS, mirrorless, mirrorSurroundings, shaftLight, SUN_OFF, sunwardSky } from './render/lighting';
 import { mirrorOutput, motionOutput, realLighting, realPicture } from './render/realLook';
 import { placeSun, sunStrength, withSun } from './render/sunRays';
 import { aimSpeedBlur, speedBlurBox } from './render/speedBlur';
+import type { FogPreview } from './fogTest';
+import { FogShadows } from './render/fogShadows';
+import { FogBanks } from './render/fogBanks';
 import { applyWeather, followFog, Precipitation, wetness } from './render/weather';
 import { garageRoom, serviceTent } from './render/workshop';
 import { Lightning } from './render/lightning';
@@ -596,17 +599,20 @@ async function main() {
   // Half of foggy stages have the fog thicker in the dips (40–60 % of the road), and three dawns in ten have mist in
   // the dips (20–40 %) whatever the weather.
   const dips = forcedFogKind() ?? (weather === 'fog' ? Math.random() < 0.5 : stage.def.light === 'dawn' && Math.random() < 0.3);
-  const layer = dips ? fogLayer(stage.ys, weather === 'fog' ? 0.4 + 0.2 * Math.random() : 0.2 + 0.2 * Math.random()) : undefined;
+  const fogTest = import.meta.env.DEV && query.has('fogTest');
+  const coverage = weather === 'fog' ? 0.4 : 0.2;
+  const layer = dips ? fogLayer(stage.ys, coverage + (fogTest ? 0.1 : 0.2 * Math.random())) : undefined;
+  const volume = layer || weather === 'fog';
   applyWeather(scene, hemi, sun, weather, layer, stage.def.winter);
   const glitter = stage.def.winter && light.headlights && weather === 'clear';
   const precipitation = weather === 'rain' || weather === 'snowfall' ? new Precipitation(weather, light.headlights) : glitter ? new Precipitation('glitter') : null;
   if (precipitation) scene.add(mirrorless(precipitation.mesh, camera));
   // One rainy stage in seven has a thunderstorm; after applyWeather so the flash starts from the dimmed light.
   const lightning = weather === 'rain' && (forcedLightning() || Math.random() < 1 / 7) ? new Lightning(stage.length, hemi) : null;
-  // Daytime rain is dark enough that the headlights and tail lights are on and glow out into the picture as at dawn.
+  // Daytime rain and fog are dark enough that the headlights and tail lights are on and glow out into the picture as at dawn.
   // ?lampor (photo mode) lights them in clear daylight too, for the pictures of the cars.
-  const rainLamps = (weather === 'rain' || (photoAt !== null && query.has('lampor'))) && !light.headlights;
-  const lampBloom = rainLamps ? LIGHTS.dawn.bloom : light.bloom;
+  const weatherLamps = (weather === 'rain' || weather === 'fog' || (photoAt !== null && query.has('lampor'))) && !light.headlights;
+  const lampBloom = weatherLamps ? LIGHTS.dawn.bloom : light.bloom;
   // Bloom only on what glows by itself (the lamps' lenses), not on lit snow; none by day, where it would cost for nothing.
   const glow = lampBloom > 0 && !lite;
   // The wet ground mirrors what is on the screen, which needs every pixel's normal and how much of a mirror it is.
@@ -614,7 +620,13 @@ async function main() {
   // Lakes and rivers mirror the far shore from the screen, which needs the same output.
   const water = !!(stage.lakes?.length || stage.lakeSurface.size || stage.streams.length || stage.courses.length);
   scenePass.setMRT(mrt({ output, ...(glow && { emissive }), velocity: motionOutput(), ...((mirrors || water) && { mirror: mirrorOutput() }) }));
-  const picture = realPicture(scenePass, camera, sunStrength.value > 0 ? shaftLight(sun, camera, renderer) : null, mirrors, water);
+  const cascade = sun.intensity >= SUN_OFF && renderer.shadowMap.enabled ? shaftLight(sun, camera, renderer) : undefined;
+  const shadows = volume && renderer.shadowMap.enabled && !query.has('noFogShadows') ? new FogShadows(cascade) : undefined;
+  const banks = volume ? new FogBanks(stage, layer, shadows) : undefined;
+  const fogLog = import.meta.env.DEV && query.has('fogPerf') && shadows && banks && !lite
+    ? (await import('./fogPerf')).fogPerf(renderer, banks.settings, stage.def.name, model.make().name, weather)
+    : null;
+  const picture = realPicture(scenePass, camera, sunStrength.value > 0 && cascade ? cascade : null, mirrors, water, banks);
   pipeline.outputNode = finish(glow ? picture.add(bloom(scenePass.getTextureNode('emissive'), lampBloom, 0.5, 0)) : picture);
   pipeline.needsUpdate = true;
   const barriers = new Barriers(stage);
@@ -637,7 +649,7 @@ async function main() {
   // ?dirt=1.5 (dev server only) starts dirty, as after that much driving on the stage (CarMesh.soil).
   if (import.meta.env.DEV && query.has('dirt')) carMesh.soil(Number(query.get('dirt')), stage.def.winter ? 'snow' : 'gravel', wetRoad(weather));
   const log = driveLog({ car: car.params.name, tyre: car.params.tyre, frontShare: car.params.frontShare, mass: car.params.mass, upgrades: entered?.parts ?? (stageDef === TEST_TRACK ? fittedLevels(loadCareer().career, car.params.name) : null), stage: stage.def.name, weather });
-  const headlights = light.headlights || rainLamps || lightBar ? new Headlights() : null;
+  const headlights = light.headlights || weatherLamps || lightBar ? new Headlights() : null;
   if (headlights) scene.add(headlights.group);
   // By day without rain the lamps are never on (setLamps below), so their glow on the ground never lights.
   if (!headlights) carMesh.dropTailGlow();
@@ -1013,17 +1025,36 @@ async function main() {
   /** Set by the first throttle press: the pan then finishes at full speed even if the pedal is released. */
   let introHurry = false;
   document.body.classList.toggle('intro', !photo || !!photoCam || !!editor);
-  if (import.meta.env.DEV)
-    Object.assign(window, {
-      /** `__photo(at, [x, y, z])` from the console: ?at and ?cam without a reload. */
-      __photo: (at: number, cam: number[] | null = null) => {
-        photo = true;
-        photoCam = cam;
-        intro = 1;
-        document.body.classList.toggle('intro', !!cam);
-        place({ ...stage.poseAt(at), speed: 0 }, true);
+  /** `__photo(at, [x, y, z])` from the console: ?at and ?cam without a reload. */
+  const movePhoto = (at: number, cam: number[] | null = null) => {
+    photo = true;
+    photoCam = cam;
+    intro = 1;
+    document.body.classList.toggle('intro', !!cam);
+    place({ ...stage.poseAt(at), speed: 0 }, true);
+  };
+  if (import.meta.env.DEV) Object.assign(window, { __photo: movePhoto });
+  if (fogTest && banks && layer) {
+    const test: FogPreview = {
+      settings: banks.settings,
+      nextDip: (at) => {
+        // Stop on the approach so the bank is visible ahead of the car.
+        for (let i = 65; i < stage.finish; i++) {
+          const s = Math.floor(at + i) % Math.floor(stage.finish);
+          if (stage.ys[s]! < layer.level(s) && stage.ys[s - 1]! >= layer.level(s - 1)) return Math.max(0, s - 45);
+        }
+        return 0;
       },
-    });
+      length: Math.floor(stage.finish),
+      stages: [...STAGES, ...FULL_STAGES].map((s) => s.name),
+      compare: (previous: boolean) => {
+        banks.enabled = !previous;
+        followFog(previous ? layer : undefined, photoAt ?? 0);
+      },
+      move: movePhoto,
+    };
+    window.frameElement?.dispatchEvent(new CustomEvent('fog-ready', { detail: test }));
+  }
   const endQuat = new THREE.Quaternion();
   /** Moves the camera updateCamera has just placed back along the pan, so it ends exactly there in every camera mode. */
   const sweepIntro = () => {
@@ -1318,6 +1349,7 @@ async function main() {
     // A party keeps running behind its menu: the others are driving and the clock is shared.
     // A still picture behind the menu.
     if (paused && !race) {
+      fogLog?.stop();
       stepAside(frameDt);
       if (toDraw-- > 0) {
         aim();
@@ -1328,6 +1360,7 @@ async function main() {
     // Not in a party, whose clock is shared.
     if (controls.wasAction('freeze') && !race && !finishShown) freeze(frozenAt === null ? now : null);
     if (frozenAt !== null) {
+      fogLog?.stop();
       if (controls.wasAction('menu')) {
         freeze(null);
         void pause();
@@ -1569,7 +1602,12 @@ async function main() {
     }
     lightning?.update(frameDt, along);
     turbines?.update(frameDt);
-    if (layer) followFog(layer, along);
+    const logging = timer.state === 'running' && !paused && !finishShown;
+    fogLog?.begin(now, logging);
+    if (banks) {
+      banks.update(frameDt * slow, headlights, carMesh);
+      if (!banks.enabled) followFog(layer, along);
+    }
     if (input.throttle > 0 && !counting) rolling = true;
     if (firstDrive && rolling && !photo && !autopilot && car.speed > 1) {
       firstDrive = false;
@@ -1586,12 +1624,17 @@ async function main() {
     hud.updateNotes(finished || retired ? [] : caller.active(along), settings.voice && codriver.missingVoice, atStart);
     perf?.lap('hud');
     cullTiles(camera.position, (scene.fog as THREE.Fog).far);
+    if (shadows && headlights) {
+      const lens = carMesh.headlampPositions[0] ?? headlights.spots[0]!.position;
+      shadows.draw(renderer, scene, carMesh.group, lens, carMesh.tailLights[0]!.position);
+    }
     fitShadows();
     aim();
     mirrorSurroundings(renderer, scene, sun, camera, tmpV.copy(car.pos).setY(car.pos.y + 0.6), carMesh.group, carMesh.fallen);
     pipeline.render();
     perf?.lap(t('rendering', 'render'));
     perf?.end();
+    fogLog?.end(logging, along, car.speed, CAMERAS[camMode]!);
     // The first frame is drawn: on the start line.
     if (hideLoading) race?.ready();
     const firstFrame = !!hideLoading;

@@ -2261,10 +2261,11 @@ export class CarMesh {
   private removableAerial?: THREE.Mesh;
   /** The light bar as chosen for the next stage (fitLightBar), independent of the headlights. */
   private barChoice?: boolean;
+  readonly headlampPositions: (THREE.Vector3 | undefined)[] = [];
   /** The tail lights' red glow: always on, brighter with the headlights and much brighter under braking. */
   private tailGlow: FloatUniform = uniform(0.9);
   /** The tail lights' red glow on the ground behind the car, one per lamp; aimed steeply down behind the bumper, so it is brightest closest to the car. */
-  private tailLights = [0, 1].map(() => new THREE.SpotLight(0xb00800, 0, 8, 1.3, 1, 2));
+  readonly tailLights = [0, 1].map(() => new THREE.SpotLight(0xb00800, 0, 8, 1.3, 1, 2));
   /** Narrow cone from behind towards the bumper under each lamp, so the area between the lamps stays dark. */
   private bumperLights = [0, 1].map(() => new THREE.SpotLight(0xb00800, 0, 1.2, 0.3, 0.5, 2));
   /** The heat in the middle of a lit brake light's glass (0–1) per lamp [left, right]. */
@@ -2356,6 +2357,9 @@ export class CarMesh {
     this.group.add(buildCabin(model.body, b, crew, tier, car.params.fitted));
     this.details = built.bending.map((part) => {
       const mesh = part.mesh;
+      if (mesh.name === 'headlight_L' || mesh.name === 'headlight_R') {
+        this.headlampPositions[mesh.position.x > 0 ? 0 : 1] = mesh.position.clone();
+      }
       let socket: THREE.Mesh | undefined;
       if (/light|lamp|blinker|reverse/.test(mesh.name)) {
         // Inward: against the normal of an ellipse around the body, so a corner lamp goes in at the corner.

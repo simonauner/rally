@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="sv">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Dimtest · Rallysim</title>
+    <style>
+      :root { color-scheme: dark; font: 14px/1.35 system-ui, sans-serif; color: #f7f8fb; background: #15191e; --gold: #f2c230; }
+      * { box-sizing: border-box; }
+      body { margin: 0; }
+      iframe { display: block; width: 100vw; height: 100dvh; border: 0; }
+      aside { position: fixed; top: 14px; right: 14px; width: min(328px, 100vw - 28px); max-height: calc(100dvh - 28px); overflow: auto; background: #11161cef; border: 1px solid #ffffff24; border-radius: 12px; box-shadow: 0 8px 26px #0003; padding: 14px 16px; }
+      header, .row, label { display: flex; align-items: center; gap: 8px; }
+      header { justify-content: space-between; }
+      h1 { margin: 0; font-size: 19px; }
+      h2 { margin: 13px 0 7px; padding-top: 12px; border-top: 1px solid #ffffff26; color: var(--gold); font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; }
+      .row { margin-top: 9px; }
+      select, button { border: 1px solid #ffffff26; background: #ffffff0e; color: inherit; border-radius: 6px; min-width: 0; padding: 6px 8px; cursor: pointer; font: inherit; }
+      option { background: #222830; }
+      .row > * { flex: 1; }
+      #stage { width: 100%; margin-top: 12px; }
+      button:hover, select:hover { background: #ffffff22; }
+      button[aria-pressed=true], #copy { background: var(--gold); color: #17191c; font-weight: 650; }
+      label { min-height: 31px; font-size: 13px; }
+      input { accent-color: var(--gold); margin: 0; cursor: pointer; min-width: 0; }
+      input[type=range] { flex: 1; }
+      output { font-variant-numeric: tabular-nums; min-width: 62px; text-align: right; color: #d7dce4; }
+      #actions { border-top: 1px solid #ffffff26; padding-top: 12px; }
+      #sliders.inactive { opacity: 0.45; }
+      #status { color: #c8cdd3; margin: 10px 0 0; }
+      @media (max-width: 700px) { aside { top: auto; bottom: 8px; right: 8px; max-height: 45dvh; } }
+    </style>
+  </head>
+  <body>
+    <iframe id="preview" title="Rallysim"></iframe>
+    <aside>
+      <header><h1></h1><button id="toggle" aria-expanded="true"></button></header>
+      <div id="panel">
+        <p id="status"></p>
+        <div id="controls" hidden>
+          <select id="stage"></select>
+          <div class="row"><select id="light"></select><select id="weather"></select></div>
+          <div id="position"></div>
+          <div class="row"><select id="camera"></select><button id="next"></button></div>
+          <div id="sliders"></div>
+          <div class="row" id="actions"><button id="compare" aria-pressed="false"></button><button id="reset"></button></div>
+          <div class="row"><button id="copy"></button></div>
+        </div>
+      </div>
+    </aside>
+    <script type="module" src="/src/fogTest.ts"></script>
+  </body>
+</html>
