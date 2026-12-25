@@ -1259,8 +1259,9 @@ for (const model of CARS) {
       barriers.update(car, DT);
       if (!down && barriers.signs[k]!.down) [before, after] = [v, car.vel.length()];
     });
-    for (let t = 0; t < 10; t += DT) barriers.update(car, DT);
     const s = barriers.signs[k]!;
+    // A long board can rock for over 13 s after the hit with the new suspension.
+    for (let t = 0; t < 15 && !s.resting; t += DT) barriers.update(car, DT);
     const upright = new Vector3(0, 1, 0).applyQuaternion(s.quat).y;
     return { down: s.down, loss: before ? 1 - after / before : 0, moved: Math.hypot(s.pos.x - sign.x, s.pos.z - sign.z), upright, settled: s.resting, damage: car.damage.front };
   };
