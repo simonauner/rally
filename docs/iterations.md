@@ -204,6 +204,14 @@ Rain beads on the paint and glass, with larger patches on the roof and bonnet. A
 As speed builds it runs up the windscreen, diagonally back along the side windows and towards the tail over the roof.
 The drops bend the car's reflection of its surroundings. The usual camera with `&vader=regn`, captured in WebGPU.
 
+## 27. The forest shades the sky's light, 25 Dec
+
+![A dark forest floor beside the lighter road](iterations/27-forest-sky-light.jpg)
+
+The trees hide the sky from the ground under them, so the forest floor and the lowest boughs are darker than the road, which keeps
+its light, and open ground is a little lighter. It shows most on an overcast day. Grinsbol 700 m in, captured in WebGPU:
+`?etapp=Grinsbol&at=700&car=Sora&cam=-3,2.2,-7,6,1,6&ljus=day&vader=mulet`; `&himmel=av` shows it without.
+
 ## How the pictures were taken
 
 Pictures 1–25 each show a checkout of the commit named above, run on the dev server and photographed in headless Chrome with

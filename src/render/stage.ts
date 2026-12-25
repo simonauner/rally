@@ -4,7 +4,7 @@ import { abs, attribute, BRDF_Lambert, cameraPosition, cameraViewMatrix, color, 
 import { DECK_EDGE, FENCE_OFFSET, isMeadow, STAGE_CORRIDOR, standHeight, START_S, STREAM_STRAIGHT, type Landmark, type Stage, type Stream } from '../physics/stage';
 import { lite } from '../quality';
 import { rng } from '../physics/rng';
-import { smooth } from '../physics/world';
+import { smooth, TREE_TOP } from '../physics/world';
 import { POLE_HEIGHT, POLE_RADIUS, snapSpeed } from '../physics/barriers';
 import { poleColor } from './barriers';
 import { COLORS } from './terrain';
@@ -18,6 +18,7 @@ import { stone, stoned } from './stones';
 import { photographed, photoSurfaces } from './photoSurfaces';
 import { mirrorAmount, mirrorLean } from './realLook';
 import { raining, slush, sunlit, wetness } from './weather';
+import type { SkyTree } from './skyLight';
 import { TILE, TILE_NAME, tiled } from './tiles';
 import { buildFarLand, FAR_FROM, type FarLand } from './farLand';
 
@@ -278,7 +279,8 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
   yield GROUND;
   for (const m of buildFineEdge(stage, keep, floor, areaColors, stage.def.winter ? COLORS.snowbank! : stage.def.autumn ? AUTUMN_VERGE : VERGE, trackReach)) group.add(m);
   for (const m of buildTracks(stage, keep)) group.add(m);
-  group.add(buildRing(stage, x0, z0, nx * STEP, nz * STEP, floor, keep, trackReach, far));
+  const ring = buildRing(stage, x0, z0, nx * STEP, nz * STEP, floor, keep, trackReach, far);
+  group.add(ring);
 
   group.add(far ? buildFarLand(stage, far) : buildOuter(stage, minX, maxX, minZ, maxZ, forest, keep));
 
@@ -344,6 +346,8 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
     const hit = stage.roadAt(t.x, t.z);
     return [{ ...t, s: hit.s, room: hit.d - hit.width / 2, fall: snapSpeed(t) < Infinity ? i : -1 }];
   }).filter((t) => !parts || keep(t.s));
+  // Every tree that hides the sky, for the light under them (SkyLight.shadeBy).
+  group.userData.trees = [...all.map((t): SkyTree => ({ x: t.x, y: t.y, z: t.z, scale: t.scale, height: (t.tall ?? t.scale) * TREE_TOP })), ...(ring.userData.trees as SkyTree[])];
   const winter = !!stage.def.winter;
   const pick = rng(53);
   const species = all.map((t) => treeKind(stage, t.x, t.z, t.s, pick()));
@@ -1024,6 +1028,7 @@ function buildRing(stage: Stage, cx0: number, cz0: number, w: number, h: number,
     }
   }
   const group = new THREE.Group();
+  group.userData.trees = [...tiles.values()].flat().map((t): SkyTree => ({ x: t.x, y: t.y, z: t.z, scale: t.scale, height: t.tall * EDGE_TOP }));
   group.add(...meshes);
   /** The ring's surface at (x, z), interpolated as its triangles are; null outside it. */
   const ringY = (x: number, z: number) => {

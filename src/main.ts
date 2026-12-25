@@ -72,6 +72,7 @@ import { buildBarriers } from './render/barriers';
 import { buildGhostMesh } from './render/ghostMesh';
 import { RoadLeaves } from './render/roadLeaves';
 import { RoadStones } from './render/roadStones';
+import { SkyLight } from './render/skyLight';
 import { stageSteps } from './render/stage';
 import { tileCuller } from './render/tiles';
 import { buildTurbines, TURBINE_FAR, turbinesOf } from './render/turbines';
@@ -165,7 +166,8 @@ async function main() {
   // sunStrength is 0 at night and under cloud, rain and snowfall (applyLight, applyWeather).
   const finish = (picture: THREE.Node<'vec4'>) => graded(sunStrength.value > 0 ? withSun(picture, scenePass.getTextureNode('depth').r) : picture);
 
-  const hemi = new THREE.HemisphereLight(0xe8f3ff, 0x8a7a5a, 1.1);
+  // ?himmel=av lights the forest as open ground, to compare.
+  const hemi = query.get('himmel') === 'av' ? new THREE.HemisphereLight() : new SkyLight();
   scene.add(hemi);
   const sun = new THREE.DirectionalLight(0xfff1d6, 2.4);
   sun.castShadow = true;
@@ -566,6 +568,8 @@ async function main() {
   const crowd = spots.length ? await import('./render/crowd') : null;
   if (crowd) stageGroup.add(crowd.buildCrowds(stage, spots));
   scene.add(stageGroup);
+  if (hemi instanceof SkyLight) hemi.shadeBy(stageGroup.userData.trees, stage);
+  delete stageGroup.userData.trees; // tens of thousands, not needed again
   if (far) {
     camera.far = FAR_PLANE;
     camera.updateProjectionMatrix();
