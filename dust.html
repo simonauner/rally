@@ -7,11 +7,12 @@
     <style>
       html, body { margin: 0; height: 100%; overflow: hidden; background: #cfe3ee; font: 15px/1.5 system-ui, sans-serif; }
       canvas#view { display: block; width: 100vw; height: 100vh; }
-      #panel { position: fixed; left: 12px; top: 12px; background: #fffc; padding: 8px 12px; border-radius: 8px; display: grid; gap: 6px; width: 24em; max-height: calc(100vh - 40px); overflow-y: auto; }
+      #panel { grid-template-columns: minmax(0, 1fr); position: fixed; left: 12px; top: 12px; background: #fffc; padding: 8px 12px; border-radius: 8px; display: grid; gap: 6px; width: 24em; max-height: calc(100vh - 40px); overflow-y: auto; }
       #panel label { display: grid; grid-template-columns: 7em 1fr 4.5em; gap: 8px; align-items: center; }
       #rainControls { border-top: 1px solid #0002; padding-top: 6px; }
       #rainControls label { margin-top: 6px; }
       #panel select { font: inherit; }
+      #panel select, #panel input { min-width: 0; }
       #tune { position: fixed; right: 12px; top: 12px; bottom: 12px; overflow-y: auto; background: #fffc; padding: 8px 12px; border-radius: 8px; display: grid; gap: 4px; align-content: start; width: 22em; }
       #tune label { display: grid; grid-template-columns: 6em 1fr 4em; gap: 8px; align-items: center; }
       #tune h3 { margin: 6px 0 0; font-size: 1em; }

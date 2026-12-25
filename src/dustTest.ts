@@ -107,6 +107,8 @@ const FIELDS: [Field, number, number, number][] = [
   ['drag', 0, 5, 0.1],
   ['lift', 0, 6, 0.1],
   ['carry', 0, 1, 0.05],
+  ['side', 0, 1, 0.05],
+  ['tread', 0, 45, 1],
   ['stretch', 0, 0.3, 0.01],
 ];
 const DEFAULTS: Partial<Record<Field, number>> = { carry: 0.3, mixShare: 0.5, stretch: 0, slipDelay: 0, speedMin: 0 };
