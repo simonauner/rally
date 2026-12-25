@@ -1,5 +1,6 @@
 import { Matrix4, Quaternion, Vector3 } from 'three';
-import { Car, GLASS_BROKEN, KEY_SPIN_LIMIT, LAMP_BROKEN } from '../src/physics/car';
+import { slideThrottleFloor } from '../src/physics/fwdKeys';
+import { Car, GLASS_BROKEN, keySpinLimit, LAMP_BROKEN } from '../src/physics/car';
 import { arashiTurbo, CARS, corbeauGt, kvarn240, kvarn240Turbo, henryGrpA, ljung1600, kaze18r, henryTurbo4x4, nami16, type CarParams } from '../src/physics/params';
 import { Drivetrain, splitDiff } from '../src/physics/drivetrain';
 import { applyUpgrades, tierOf, UPGRADES } from '../src/career/career';
@@ -483,7 +484,7 @@ const loggedSlide = (surface: 'gravel' | 'asphalt') => {
     });
     return max;
   };
-  const max = replay(KEY_SPIN_LIMIT);
+  const max = replay(keySpinLimit(kvarn240().frontShare));
   check('throttle key spin limit catches a logged slide', max < 45, `tail out at most ${max.toFixed(0)}° (expected < 45), ${replay(0).toFixed(0)}° without`);
 }
 
@@ -504,7 +505,7 @@ const loggedSlide = (surface: 'gravel' | 'asphalt') => {
     const car = new Car(p, new Ditch('mud'));
     car.reset(0, 0, (heading * Math.PI) / 180, 0);
     car.assists.tc = false;
-    car.assists.spinLimit = KEY_SPIN_LIMIT;
+    car.assists.spinLimit = keySpinLimit(car.params.frontShare);
     run(car, 1, () => ({ ...idle, brake: 1 }));
     run(car, 6, () => ({ ...idle, throttle: 1, steer: 1 }));
     out.push(Math.abs(car.pos.x));
@@ -616,7 +617,7 @@ const loggedSlide = (surface: 'gravel' | 'asphalt') => {
   car.drivetrain.gear = 4;
   car.assists.steerAssist = 0;
   car.assists.tc = false;
-  car.assists.spinLimit = KEY_SPIN_LIMIT;
+  car.assists.spinLimit = keySpinLimit(car.params.frontShare);
   let steer = 0;
   let heading = 0;
   let turned = 0;
@@ -645,7 +646,7 @@ const loggedSlide = (surface: 'gravel' | 'asphalt') => {
   car.drivetrain.gear = 3;
   car.assists.steerAssist = 0;
   car.assists.tc = false;
-  car.assists.spinLimit = KEY_SPIN_LIMIT;
+  car.assists.spinLimit = keySpinLimit(car.params.frontShare);
   run(car, 3.5, (t) => {
     const steer = t < 0.7 ? Math.min(1, t * 2.4) : Math.max(0, 1 - (t - 0.7) * 8);
     const throttle = t < 0.1 ? 1 : t < 0.5 ? 0 : Math.min(1, (t - 0.5) * 8);
@@ -673,7 +674,7 @@ const loggedSlide = (surface: 'gravel' | 'asphalt') => {
   car.drivetrain.gear = 3;
   car.assists.steerAssist = 0;
   car.assists.tc = false;
-  car.assists.spinLimit = KEY_SPIN_LIMIT;
+  car.assists.spinLimit = keySpinLimit(car.params.frontShare);
   let tail = 0;
   let back = 0;
   run(car, 2, (t) => {
@@ -727,7 +728,7 @@ const loggedSlide = (surface: 'gravel' | 'asphalt') => {
   car.drivetrain.gear = 3;
   car.assists.steerAssist = 0;
   car.assists.tc = false;
-  car.assists.spinLimit = KEY_SPIN_LIMIT;
+  car.assists.spinLimit = keySpinLimit(car.params.frontShare);
   let past = 0;
   let back = 0;
   run(car, 2, () => ({ ...idle, throttle: 1 }), () => {
@@ -750,12 +751,136 @@ const loggedSlide = (surface: 'gravel' | 'asphalt') => {
   car.drivetrain.rpm = 5700;
   car.assists.steerAssist = 0;
   car.assists.tc = false;
-  car.assists.spinLimit = KEY_SPIN_LIMIT;
+  car.assists.spinLimit = keySpinLimit(car.params.frontShare);
   let turned = 0;
   run(car, 1.2, (t) => ({ ...idle, steer: -1, throttle: 1, handbrake: t > 0.12 && t < 0.25 ? 1 : 0 }), () => {
     turned -= (car.angVel.y / 240) * (180 / Math.PI);
   });
   check('a front-driven car pulls through a hairpin on full throttle', car.speed * 3.6 > 36 && turned > 45, `${(car.speed * 3.6).toFixed(1)} km/h after 1.2 s from 44, turned ${turned.toFixed(0)}° (expected > 36, > 45)`);
+}
+
+// A longer pull in the same snowy hairpin leaves both front wheels spinning. Check forward speed, since the car
+// can still be moving sideways or even backwards with plenty of revs.
+{
+  const p = corbeauGt();
+  p.tyre = 'studded';
+  const car = new Car(p, new FlatWorld('snow'));
+  car.reset(0, 0, 0, 12.2);
+  car.angVel.y = -0.38;
+  car.steerAngle = -0.37;
+  Object.assign(car.assists, { steerAssist: 0, tc: false, spinLimit: keySpinLimit(car.params.frontShare) });
+  let turned = 0;
+  let minRpm = Infinity;
+  run(car, 2.9, (t) => ({ ...idle, steer: t < 1.25 ? -1 : 0, throttle: 1, handbrake: t > 0.12 && t < 0.9 ? 1 : 0 }), (t) => {
+    turned -= car.angVel.y * DT * (180 / Math.PI);
+    if (t > 1.1) minRpm = Math.min(minRpm, car.drivetrain.rpm);
+  });
+  const afterTwo = car.forwardSpeed * 3.6;
+  run(car, 0.5, () => ({ ...idle, throttle: 1 }));
+  const exit = car.forwardSpeed * 3.6;
+  check('a long handbrake turn on snow keeps front drive', minRpm > 4000 && afterTwo > 4 && exit > afterTwo + 4 && turned > 115,
+    `minimum ${minRpm.toFixed(0)} rpm, ${afterTwo.toFixed(1)} → ${exit.toFixed(1)} km/h at 2 and 2.5 s after release, turned ${turned.toFixed(0)}°`);
+}
+
+// Valsfäboda's first tight left in slush. Replay the keyboard ramps through braking, handbrake and exit.
+{
+  const def = STAGES.find((s) => s.name === 'Valsfäboda')!;
+  await loadGround(def.ground);
+  const stage = new Stage(def);
+  stage.weather = 'thaw';
+  const start = stage.poseAt(148);
+  const turn = (tyre: TyreType, speed: number, braking: number, pull: number) => {
+    const p = applyUpgrades(corbeauGt(), { rallytyres: 1, raceintake: 1, raceexhaust: 1 });
+    p.tyre = tyre;
+    const car = new Car(p, stage);
+    car.reset(start.x, start.z, -0.045, speed);
+    Object.assign(car.assists, { steerAssist: 0, tc: false, spinLimit: keySpinLimit(p.frontShare) });
+    let steer = 0;
+    let maxSlide = 0;
+    let maxOffset = 0;
+    let downshiftSpeed: number | undefined;
+    let minRpm = Infinity;
+    run(car, 5.7, (t) => {
+      const turnTime = t - braking;
+      if (turnTime >= 0) steer = Math.min(1, Math.max(0, steer + DT * (turnTime < 1.6 ? 5 / (1 + car.speed / 20) : -7)));
+      return {
+        steer, brake: turnTime < 0 ? 1 : 0, handbrake: turnTime > 0.3 && turnTime < 0.3 + pull ? 1 : 0,
+        throttle: Math.min(1, Math.max(0, (turnTime - 0.65) * 4)),
+      };
+    }, (t) => {
+      // After 2.4 s the automatic is free to kick down again.
+      const sinceRelease = t - braking - 0.3 - pull;
+      if (sinceRelease < 2.4 - DT && car.drivetrain.gear === 1) downshiftSpeed ??= car.speed;
+      if (t > 2.7) minRpm = Math.min(minRpm, car.drivetrain.rpm);
+      maxSlide = Math.max(maxSlide, Math.abs(Math.atan2(car.lateralSpeed, car.forwardSpeed)) * 180 / Math.PI);
+      maxOffset = Math.max(maxOffset, stage.project(car.pos.x, car.pos.z).d);
+    });
+    return { exit: car.forwardSpeed * 3.6, maxSlide, maxOffset, downshiftSpeed, minRpm };
+  };
+  const bend = turn('snow', 18, 1.35, 0.4);
+  check('keyboard FWD holds second during the Valsfäboda slide',
+    bend.downshiftSpeed === undefined && bend.minRpm > 4000 && bend.exit > 24 && bend.maxSlide > 30 && bend.maxOffset < 3.5,
+    JSON.stringify(bend));
+  // With a longer brake application the car slows to walking pace before the hold expires.
+  for (const [tyre, speed] of [['studded', 15], ['snow', 17]] as const) {
+    const slow = turn(tyre, speed, 1.7, 0.7);
+    check('keyboard FWD gives first back at walking pace', slow.downshiftSpeed !== undefined &&
+      slow.downshiftSpeed <= 3.1 && slow.minRpm > 4000, tyre + ' ' + JSON.stringify(slow));
+  }
+}
+
+// The throttle key can preserve drive through deep slides on matching tyres.
+{
+  const p = applyUpgrades(corbeauGt(), { rallytyres: 1, raceintake: 1, raceexhaust: 1 });
+  p.tyre = 'snow';
+  const slush = new FlatWorld('snow');
+  slush.weather = 'thaw';
+  const car = new Car(p, slush);
+  const originalGrip = car.surfaceGrip('snow');
+  car.assists.tc = false;
+  car.assists.spinLimit = 2;
+  const keyGrip = car.surfaceGrip('snow');
+  car.assists.spinLimit = 0;
+  check('switching to a trigger restores standard slush grip',
+    keyGrip > originalGrip && car.surfaceGrip('snow') === originalGrip, p.name);
+  check('deep slide throttle ramps symmetrically and requires both front tyres on the road',
+    [-0.7, 0.7].every(beta => Math.abs(slideThrottleFloor(beta, 'snow', 'thaw', 'snow', 'snow') - 0.25) < 1e-8 &&
+      slideThrottleFloor(beta, 'gravel', 'rain', 'mud', 'gravel') === 0), p.name);
+  const slideGas = (params: CarParams, lateral: number, surface: SurfaceId = 'snow', weather: Weather = 'thaw', spinLimit = keySpinLimit(params.frontShare)) => {
+    const world = new FlatWorld(surface);
+    world.weather = weather;
+    const car = new Car(params, world);
+    Object.assign(car.assists, { tc: false, spinLimit });
+    car.reset(0, 0, 0, 10);
+    car.vel.x = lateral;
+    for (const w of car.wheels) {
+      w.surface = surface;
+      w.fz = 3000;
+      w.kappa = 4;
+    }
+    car.step(DT, { ...idle, throttle: 1 });
+    return car.assistedThrottle;
+  };
+  const ljung = applyUpgrades(ljung1600(), { rallytyres: 1, raceintake: 1, raceexhaust: 1 });
+  for (const lateral of [-18, 18]) {
+    ljung.tyre = 'gravel';
+    check('deep FWD slide preserves half throttle on dry and wet gravel',
+      slideGas(ljung, lateral, 'gravel', 'clear') === 0.5 && slideGas(ljung, lateral, 'gravel', 'rain') === 0.5, String(lateral));
+    ljung.tyre = 'studded';
+    check('deep FWD slide preserves half throttle on snow and slush',
+      slideGas(ljung, lateral, 'snow', 'overcast') === 0.5 && slideGas(p, lateral) === 0.5, String(lateral));
+  }
+  check('ordinary spin limit on mismatched tyres, banks and shallow slides',
+    slideGas(ljung, 18) === 0.1 && slideGas(p, 18, 'snowbank') === 0.1 && slideGas(p, 4) === 0.1, p.name);
+  check('analogue gas stays uncut', slideGas(p, 18, 'snow', 'thaw', 0) === 1, p.name);
+  for (const other of [kvarn240(), henryTurbo4x4()]) {
+    other.tyre = 'snow';
+    const rear = new Car(other, slush);
+    const grip = rear.surfaceGrip('snow');
+    rear.assists.spinLimit = keySpinLimit(other.frontShare);
+    check('RWD and AWD retain standard grip and spin limit',
+      rear.assists.spinLimit === 1.25 && rear.surfaceGrip('snow') === grip && slideGas(other, 18) === 0.1, other.name);
+  }
 }
 
 // 5a1h. Countersteering in the front-driven Ljung on full throttle, as logged: the full countersteer key in a 16° slide
@@ -771,7 +896,7 @@ const loggedSlide = (surface: 'gravel' | 'asphalt') => {
   car.drivetrain.gear = 2;
   car.assists.steerAssist = 0;
   car.assists.tc = false;
-  car.assists.spinLimit = KEY_SPIN_LIMIT;
+  car.assists.spinLimit = keySpinLimit(car.params.frontShare);
   const steer = [...keys([[0, 6]]), -0.02, -0.09, -0.16, -0.23, -0.3, -0.37, -0.44, -0.51, -0.58, -0.65, -0.72, -0.78, -0.85, -0.92, -0.99, ...keys([[-1, 13]]), -0.82, -0.65, -0.47, -0.3, -0.12, ...keys([[0, 20]]), 0.07, 0.14, 0.21, 0.29, 0.36, 0.43, 0.5, 0.58, 0.65, 0.72, 0.8, 0.87, 0.94, ...keys([[1, 12]])];
   let max = 0;
   // The log's keys come 25 ms apart.
@@ -796,7 +921,7 @@ const loggedSlide = (surface: 'gravel' | 'asphalt') => {
   car.steerAngle = 0.31;
   car.assists.steerAssist = 0;
   car.assists.tc = false;
-  car.assists.spinLimit = KEY_SPIN_LIMIT;
+  car.assists.spinLimit = keySpinLimit(car.params.frontShare);
   const brake = [1, 1, 1, 1, 1, 1, 1, 1, 0.8, 0.5, 0.2];
   let turned = 0;
   run(car, 0.8, (t) => { const i = Math.floor(t / 0.025); return { ...idle, steer: 1, brake: brake[i] ?? 0, handbrake: i >= 3 && i < 9 ? 1 : 0 }; }, () => {

@@ -2,7 +2,8 @@ import { Quaternion, Vector3 } from 'three';
 import { collide, type DamageEvent } from './collision';
 import { Drivetrain, splitDiff } from './drivetrain';
 import type { CarParams } from './params';
-import { TYRE_SURFACES, type SurfaceId } from './surfaces';
+import { TYRE_GRIP, TYRE_SURFACES, type SurfaceId } from './surfaces';
+import { slideThrottleFloor } from './fwdKeys';
 import { gripOf } from './weather';
 import { tyreForce, type TyreOut } from './tires';
 import type { World } from './world';
@@ -44,8 +45,8 @@ const FWD_GAS_CUT = 0.65;
  */
 const FWD_RETURN_DAMPING = 0.2;
 
-/** The spin limit for a throttle key; tuned on logged keyboard slides, where it also costs no acceleration. */
-export const KEY_SPIN_LIMIT = 1.25;
+// Allow more front wheelspin to pull through a turn. Driven rear wheels need side grip to catch a slide.
+export const keySpinLimit = (frontShare: number) => frontShare === 1 ? 2 : 1.25;
 /** Below this share of its static load a wheel's spin doesn't count for the spin limit. */
 const LIGHT_WHEEL = 0.35;
 /** How fast the traction control gives the throttle back (per second), close to the ABS's. */
@@ -218,6 +219,8 @@ export class Car {
   tcActive = false;
   /** The share of the throttle the traction control lets through. */
   tcFactor = 1;
+  assistedThrottle = 0;
+  private holdSecondTime = 0;
   absActive = false;
   /** Brake disc temperature (°C), shared by all four; hard braking heats them, speed cools them. */
   brakeTemp = BRAKE_AMBIENT;
@@ -265,6 +268,7 @@ export class Car {
     }
     this.steerAngle = 0;
     this.tcFactor = 1;
+    this.holdSecondTime = 0;
     this.drivetrain.reset();
     // Pick a gear that suits the speed, so a teleport at speed doesn't start in first.
     const gb = p.gearbox;
@@ -369,6 +373,21 @@ export class Car {
     });
   }
 
+  private keyboardSlush(surface: SurfaceId) {
+    return surface === 'snow' && this.params.tyre === 'snow' && this.world.weather === 'thaw' &&
+      this.params.frontShare === 1 && this.assists.spinLimit > 0;
+  }
+
+  surfaceGrip(surface: SurfaceId) {
+    const { tyre, gripScale } = this.params;
+    const weather = this.world.weather;
+    // Replace only the thaw multiplier on the snowy road. Keep banks and other surfaces unchanged.
+    if (this.keyboardSlush(surface)) {
+      return TYRE_GRIP.snow.snow * 0.90 * gripScale;
+    }
+    return gripOf(tyre, surface, weather) * gripScale;
+  }
+
   step(dt: number, input: Input) {
     const p = this.params;
     const R = p.wheelRadius;
@@ -433,7 +452,7 @@ export class Car {
       // Yaw damper: counter-steers when the car rotates faster than the driver steers (or grip allows), but fades out as
       // the tail swings past straight behind (±0.03 rad). Without that it kept counter-steering a slide that was already
       // over and threw the car into one the other way.
-      const mu = gripOf(p.tyre, wheels[0]!.surface, this.world.weather) * p.gripScale;
+      const mu = this.surfaceGrip(wheels[0]!.surface);
       const wanted = clamp((this.forwardSpeed * Math.tan(driverAngle)) / p.wheelbase, (mu * G) / v);
       const excess = yaw - wanted;
       const tailOut = -beta * Math.sign(yaw);
@@ -537,6 +556,13 @@ export class Car {
     for (const i of driven) shaftOmega += wheels[i]!.omega;
     shaftOmega /= Math.max(1, driven.length);
 
+    const frontKeys = p.frontShare === 1 && this.assists.spinLimit > 0 && !this.assists.tc && !reversing;
+    const handbraking = input.handbrake > 0.1;
+    // Keep second through a handbrake turn, including the gap between the brake and handbrake.
+    if (!frontKeys || !dtn.autoShift || dtn.gear !== 2) this.holdSecondTime = 0;
+    else if (handbraking) this.holdSecondTime = 2.4;
+    else this.holdSecondTime = Math.max(brakePedal > 0.1 ? 0.45 : 0, this.holdSecondTime - dt);
+
     // Traction control: limit the throttle when the driven wheels' combined slip (longitudinal + lateral) reaches peak grip,
     // otherwise wheelspin eats up the lateral grip and the rear steps out. The cut comes at once and lets go over a tenth of
     // a second, as the ABS's does: let go at once, a strong rear-driven car's full torque spins the wheels within one step
@@ -558,18 +584,39 @@ export class Car {
         // carries little, hanging over a ditch, is left out: its spin would take the throttle the loaded wheels climb with.
         const spins = driven
           .filter((i) => wheels[i]!.fz >= (LIGHT_WHEEL * p.mass * G) / 4)
-          .map((i) => wheels[i]!.kappa / TYRE_SURFACES[p.tyre][wheels[i]!.surface].peakSlipRatio);
+          .map((i) => {
+            const w = wheels[i]!;
+            return w.kappa / TYRE_SURFACES[p.tyre][w.surface].peakSlipRatio;
+          });
         // In a hairpin a front-driven car's inner wheel slips past the limit while the outer one, which carries the weight,
         // barely does. Going by the inner wheel left a tenth of the throttle, so there the wheel that spins least decides.
         const spin = !spins.length ? 0 : p.frontShare === 1 ? Math.min(...spins) : Math.max(...spins);
-        if (spin > this.assists.spinLimit) gas *= Math.max(0.1, 1 - (spin - this.assists.spinLimit));
+        if (spin > this.assists.spinLimit) {
+          const floor = frontKeys && !handbraking && !input.neutral
+            ? slideThrottleFloor(beta, p.tyre, this.world.weather, wheels[0]!.surface, wheels[1]!.surface)
+            : 0;
+          gas *= Math.max(0.1, floor, 1 - (spin - this.assists.spinLimit));
+        }
       }
     }
     this.tcActive = this.tcFactor < 1;
+    this.assistedThrottle = gas;
 
     // The handbrake locks the rear wheels; with driven rear wheels the driver declutches, otherwise the engine drags the speed down and the gearbox shifts down to first.
-    const declutch = !!input.neutral || (p.frontShare < 1 && input.handbrake > 0.1);
-    const shaftTorque = dtn.update(dt, gas, shaftOmega, input.throttle, declutch, this.forwardSpeed / p.wheelRadius, driven.every((i) => !wheels[i]!.contact));
+    const declutch = !!input.neutral || (p.frontShare < 1 && handbraking);
+    const airborne = driven.every((i) => !wheels[i]!.contact);
+    // A tight turn often starts with braking below the box's normal downshift speed.
+    // Bridge the move from brake to handbrake, but give first back at walking pace.
+    const holdSecond = this.holdSecondTime > 0 && this.speed > 3;
+    const launchThrottle = frontKeys ? input.throttle : gas;
+    const higherLaunch = frontKeys && dtn.gear === 1 && !input.neutral;
+    // Fade the added clutch slip before the automatic returns to normal shifting.
+    const extraSecondRpm = holdSecond
+      ? 1000 * Math.min(1, this.holdSecondTime / 0.6)
+      : 0;
+    const shaftTorque = dtn.update(dt, gas, shaftOmega, input.throttle, declutch, this.forwardSpeed / p.wheelRadius, airborne, {
+      launchThrottle, holdSecond, higherLaunch, extraSecondRpm,
+    });
     const iRef = p.engine.inertia * dtn.ratio * dtn.ratio * dtn.engage * dtn.engage;
 
     const axleTorque = [0, 0, 0, 0];
@@ -657,7 +704,7 @@ export class Car {
       const vy = _vP.dot(_lw);
       const den = Math.max(Math.abs(vx), V_MIN);
       const sp = TYRE_SURFACES[p.tyre][surf];
-      const mu = gripOf(p.tyre, surf, this.world.weather) * p.gripScale * (1 - 0.15 * w.damage);
+      const mu = this.surfaceGrip(surf) * (1 - 0.15 * w.damage);
       const tanA = vy / den;
 
       const fxAt = (om: number) => {
@@ -678,7 +725,7 @@ export class Car {
       w.spin += om * dt;
 
       const kappa = (om * R - vx) / den;
-      tyreForce(kappa, tanA, fz, sp, mu, den, out);
+      tyreForce(kappa, tanA, fz, sp, mu, den, out, this.keyboardSlush(surf) ? 0.4 : 0);
       let fy = out.fy;
       const maxFy = ((fz / G) * Math.abs(vy)) / dt * 0.5;
       if (Math.abs(fy) > maxFy) fy = Math.sign(fy) * maxFy;

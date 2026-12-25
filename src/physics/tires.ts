@@ -26,6 +26,7 @@ export function tyreForce(
   /** The speed kappa and tanAlpha are divided by: slip velocity = vRef * (kappa, tanAlpha). */
   vRef: number,
   out: TyreOut,
+  lateralRecovery = 0,
 ): TyreOut {
   if (fz <= 0) {
     out.fx = 0;
@@ -51,6 +52,14 @@ export function tyreForce(
   out.fx = (f * sx) / s;
   out.fy = (-f * sy) / s;
   out.usage = g;
+  // On slush restore a fraction of the post-peak loss in the lateral component only.
+  // Fade in between one and three times the peak lateral slip, independent of wheelspin.
+  if (lateralRecovery > 0 && Math.abs(sy) > 1) {
+    const share = lateralRecovery * Math.min(1, (Math.abs(sy) - 1) / 2);
+    const lateralGrip = g + (1 - g) * share;
+    out.fy = -muEff * fz * lateralGrip * (sy / s);
+    out.usage = Math.hypot(g * sx, lateralGrip * sy) / s;
+  }
   if (surface.bulldoze && s > 1) {
     // Squared so it is negligible just past the peak, where ABS and normal cornering keep the tyre.
     const e = Math.min(1, (s - 1) / 2) ** 2;

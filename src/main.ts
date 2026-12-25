@@ -22,7 +22,7 @@ import { account, boardLeads, resetAccount, restore, startSync, syncAvailable, s
 import { recoveryKey, secretFromKey } from './account/recoveryKey';
 import { ProfileDriver } from './physics/autopilot';
 import { Barriers } from './physics/barriers';
-import { BRAKE_AMBIENT, Car, KEY_SPIN_LIMIT, LOOSE_CASTER } from './physics/car';
+import { BRAKE_AMBIENT, Car, keySpinLimit, LOOSE_CASTER } from './physics/car';
 import { CARS, type CarModel } from './physics/params';
 import { loadGround } from './physics/loadGround';
 import { crowdNear, crowdSpots } from './physics/crowdSpots';
@@ -639,6 +639,7 @@ async function main() {
   scene.add(debug.lines);
   const view = { vectors: false }; // the F3/GUI toggle, independent of F1 debug mode
 
+  const keyboardLimit = keySpinLimit(car.params.frontShare);
   const controls = new Controls();
   const touch = new TouchControls();
   controls.touch = touch;
@@ -1369,7 +1370,7 @@ async function main() {
     // A wheel held in the centre is held straight; only then is the caster off. Otherwise the F1 panel may tune it.
     if (settings.wheel) car.assists.caster = controls.steerSource === 'pad' ? 0 : LOOSE_CASTER;
     // A throttle key is all or nothing; a trigger, pedal or touch slider can be eased.
-    car.assists.spinLimit = controls.throttleSource === 'keys' && !autopilot ? KEY_SPIN_LIMIT : 0;
+    car.assists.spinLimit = controls.throttleSource === 'keys' && !autopilot ? keyboardLimit : 0;
     // During the countdown the driver can rev with the clutch down; at GO it bites (an automatic goes into drive).
     const counting = left > 0 || !!race?.holding || holdLeft > 0;
     const input = finished

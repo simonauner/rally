@@ -27,6 +27,7 @@ const COLUMNS = [
   'kappa', // slip ratio
   'fz', // load, N
   'surface',
+  'assistedThrottle',
 ] as const;
 
 const PER_WHEEL = new Set(['tanAlpha', 'kappa', 'fz', 'surface']);
@@ -63,6 +64,7 @@ class DriveLog {
       Math.atan2(car.lateralSpeed, Math.abs(car.forwardSpeed)), car.angVel.y, car.forwardSpeed, car.drivetrain.gear,
       car.drivetrain.rpm, car.pos.x, car.pos.z, s, car.assists.caster, car.assists.spinLimit,
       ...w.map((x) => x.tanAlpha), ...w.map((x) => x.kappa), ...w.map((x) => x.fz), ...w.map((x) => x.surface),
+      car.assistedThrottle,
     ].map((v) => (typeof v === 'number' ? Math.round(v * 1e4) / 1e4 : v)));
     if (this.rows.length >= ROWS_PER_POST) this.flush(false);
   }

@@ -133,8 +133,11 @@ export class Drivetrain {
    * @param declutch clutch disengaged (handbrake on a rear-wheel-drive car), the gear stays in
    * @param groundOmega angular velocity the driven wheels would have rolling at the car's speed (rad/s), differs from shaftOmega under wheelspin
    * @param airborne no driven wheel on the ground: the automatic holds its gear, since the revs then say nothing about the speed and an upshift would land the car a gear too high
+   * @param options A spin cut may reduce torque without reducing clutch launch rpm. During a handbrake
+   * turn the automatic can also hold second and let the clutch slip as it would in first.
    */
-  update(dt: number, throttle: number, shaftOmega: number, pedal: number, declutch = false, groundOmega = shaftOmega, airborne = false): number {
+  update(dt: number, throttle: number, shaftOmega: number, pedal: number, declutch = false, groundOmega = shaftOmega, airborne = false, options: { launchThrottle?: number; holdSecond?: boolean; higherLaunch?: boolean; extraSecondRpm?: number } = {}): number {
+    const { launchThrottle = throttle, holdSecond = false } = options;
     const { engine, gearbox } = this;
 
     this.ratio = this.totalRatio(this.gear);
@@ -143,7 +146,7 @@ export class Drivetrain {
     if (this.shiftTimer > 0) this.shiftTimer -= dt;
     if (pedal < 0.5) this.kickdownArmed = true;
 
-    if (this.autoShift && !declutch && !airborne && this.gear >= 1 && this.shiftTimer <= 0) {
+    if (this.autoShift && !holdSecond && !declutch && !airborne && this.gear >= 1 && this.shiftTimer <= 0) {
       // Upshift only if the car's speed is enough for the next gear; rpm from wheelspin would otherwise trigger an
       // upshift that the downshift below takes straight back, and the gearbox hunts 1-2 when launching on snow.
       if (
@@ -170,7 +173,11 @@ export class Drivetrain {
 
     // Engine rpm: follows the shaft, or clutch slip when pulling away in first or reverse; rolling in a higher gear the
     // clutch is in, so the engine bogs at low revs.
-    const launch = this.gear === 1 || this.gear < 0 ? engine.idleRpm + (engine.launchRpm - engine.idleRpm) * throttle : engine.idleRpm;
+    // Let revs build with wheel speed as the clutch takes up, up to 85% of the limiter.
+    const headroom = Math.max(0, 0.85 * engine.limiterRpm - engine.launchRpm);
+    const secondHeadroom = holdSecond ? Math.min(headroom, options.extraSecondRpm ?? 0) : 0;
+    const extra = (options.higherLaunch ? headroom : secondHeadroom) * clamp01(shaftRpmIn / engine.launchRpm);
+    const launch = this.gear === 1 || this.gear < 0 || holdSecond ? engine.idleRpm + (engine.launchRpm + extra - engine.idleRpm) * launchThrottle : engine.idleRpm;
     const free = this.gear === 0 || declutch;
     // With nothing to drive, full throttle runs the engine into the limiter and it bounces there.
     const bouncing = free && this.limiterCut;

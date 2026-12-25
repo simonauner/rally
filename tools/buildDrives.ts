@@ -15,7 +15,7 @@ import { carClass } from '../src/career/carClass';
 import { applyUpgrades, carWith, levelsOf, tierOf, UPGRADES, upgradesFor, type Levels, type Tier } from '../src/career/career';
 import { partCosts, repairCost } from '../src/career/championship';
 import { ProfileDriver, SORA_PROFILES, turnAt } from '../src/physics/autopilot';
-import { Car, KEY_SPIN_LIMIT, type Input } from '../src/physics/car';
+import { Car, keySpinLimit, type Input } from '../src/physics/car';
 import { loadGround } from '../src/physics/loadGround';
 import { mix, rng } from '../src/physics/rng';
 import { bestTyre, Stage, stageByName, START_S } from '../src/physics/stage';
@@ -60,7 +60,7 @@ interface Drive {
 function drive(stage: Stage, weather: Weather, car: Car, base: Tier, hands: Hands, pace: number, seed: number): Drive {
   stage.weather = weather;
   const { params: p } = car;
-  Object.assign(car.assists, { tc: false, steerAssist: 0, spinLimit: hands === 'keys' ? KEY_SPIN_LIMIT : 0 });
+  Object.assign(car.assists, { tc: false, steerAssist: 0, spinLimit: hands === 'keys' ? keySpinLimit(car.params.frontShare) : 0 });
   const from = stage.poseAt(START_S - 8);
   car.reset(from.x, from.z, from.heading, 0);
   const sora = SORA_PROFILES.Grinsbol!;

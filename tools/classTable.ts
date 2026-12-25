@@ -13,7 +13,7 @@ import { isMainThread, parentPort, Worker, workerData } from 'node:worker_thread
 import { CLASS_LIMITS, classPoints, powerToWeight } from '../src/career/carClass';
 import { TIER_PACE, type Tier } from '../src/career/career';
 import { ProfileDriver, SORA_PROFILES } from '../src/physics/autopilot';
-import { Car, KEY_SPIN_LIMIT } from '../src/physics/car';
+import { Car, keySpinLimit } from '../src/physics/car';
 import { loadGround } from '../src/physics/loadGround';
 import type { CarParams } from '../src/physics/params';
 import { FlatWorld } from '../src/physics/specs';
@@ -89,7 +89,7 @@ function lap(road: Road, params: CarParams, pace: number, keys: boolean): number
   const from = START_S - 8;
   road.start(from);
   const car = new Car({ ...params, tyre: bestTyre(stage.def) }, road);
-  if (keys) Object.assign(car.assists, { tc: false, steerAssist: 0, spinLimit: KEY_SPIN_LIMIT });
+  if (keys) Object.assign(car.assists, { tc: false, steerAssist: 0, spinLimit: keySpinLimit(car.params.frontShare) });
   const p = stage.poseAt(from);
   car.reset(p.x, p.z, p.heading, 0);
   const sora = SORA_PROFILES.Grinsbol!;
