@@ -460,7 +460,7 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
     const hint = el.querySelector('.keyhint');
     if (!hint) return;
     const tabRow = opts.hero && !opts.stepper && itemsEl && getComputedStyle(itemsEl).flexDirection === 'row';
-    const browse = buttons.length + ownStops().length < 2 ? null : shelves || leftChoice() >= 0 ? ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'] : tabRow ? ['ArrowLeft', 'ArrowRight'] : ['ArrowUp', 'ArrowDown'];
+    const browse = buttons.length + ownStops().length < 2 ? null : shelves || leftChoice() >= 0 || (tabRow && ownStops().length) ? ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'] : tabRow ? ['ArrowLeft', 'ArrowRight'] : ['ArrowUp', 'ArrowDown'];
     const onlyBack = !browse && opts.cancel !== undefined && opts.items[0]?.value === opts.cancel;
     const caps = (codes: string[]) => kbdHtml(menuKeys(codes));
     hint.innerHTML = [
@@ -551,6 +551,7 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
     }
     if (opts.hero) {
       const it = opts.items[sel]!;
+      const hadStops = ownStops().length > 0;
       // A choice with a picture shows it; without one the picture stays, with the choice's note under the text (its
       // detail is in its tab) or nothing. The way back keeps the words before it too.
       // Only the shown picture and the ones beside it are fetched; the rest of the list's wait until the choice comes near.
@@ -561,6 +562,7 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
         // A choice's detail and progress bar sit under its note.
         el.querySelector('.hero-detail')!.innerHTML = '';
       }
+      if (hadStops !== ownStops().length > 0) drawHint();
     }
     opts.onSelect?.(opts.items[sel]!.value);
     if (opts.compare) drawHint();
@@ -694,8 +696,35 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
       else select(i);
       return true;
     };
+    // The cards on a tab (the garage's cars, the trophy cabinet): ← and → in reading order, ↑ and ↓ to the nearest in the
+    // next row, with the tab between the last row and the first.
+    const toCard = (d: 1 | -1, across: boolean) => {
+      const cards = [...el.querySelectorAll<HTMLElement>('.hero-info [data-keys]:not(:disabled)')];
+      const at = cards.indexOf(document.activeElement as HTMLElement);
+      if (!cards.length || (across && at < 0)) return false;
+      const go = (card: HTMLElement) => {
+        click(3000);
+        card.focus();
+      };
+      if (across) {
+        if (cards[at + d]) go(cards[at + d]!);
+        return true;
+      }
+      const top = (b: HTMLElement) => Math.round(b.getBoundingClientRect().top);
+      const mid = (b: HTMLElement) => b.getBoundingClientRect().left + b.getBoundingClientRect().width / 2;
+      const tops = [...new Set(cards.map(top))];
+      const to = at < 0 ? tops.at(d > 0 ? 0 : -1) : tops[tops.indexOf(top(cards[at]!)) + d];
+      if (to === undefined) {
+        click(3000);
+        select(sel);
+        return true;
+      }
+      const x = mid(cards[at] ?? buttons[sel]!);
+      go(cards.filter((b) => top(b) === to).sort((a, b) => Math.abs(mid(a) - x) - Math.abs(mid(b) - x))[0]!);
+      return true;
+    };
     const vertical = (d: 1 | -1) => {
-      if (toStop(d)) return;
+      if (toCard(d, false) || toStop(d)) return;
       // Nothing to browse: the keys scroll a long page instead.
       if (buttons.length < 2) return void scroller()?.scrollBy({ top: d * 80 });
       if (opts.hero && rows) {
@@ -758,6 +787,7 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
       } else if (e.code === 'Tab') {
         if (!toStop(e.shiftKey ? -1 : 1)) step(e.shiftKey ? -1 : 1);
       }
+      else if (sidewaysKey && toCard(e.code === 'ArrowLeft' || e.code === 'KeyA' ? -1 : 1, true)) return;
       else if (!opts.stepper && opts.items[sel]!.step && sidewaysKey) {
         opts.items[sel]!.step!(e.code === 'ArrowLeft' || e.code === 'KeyA' ? -1 : 1);
         done(opts.items[sel]!.value, opts.items[sel]);
