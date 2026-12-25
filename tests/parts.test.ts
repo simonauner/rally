@@ -39,6 +39,18 @@ interface Effect {
   with?: Levels;
   ok: (before: CarParams, after: CarParams, settings: CarParams[]) => boolean;
 }
+// Medium should steady the body compared with the setup it replaces. The best
+// setting for slow body motion is the worst for tracking short corrugations.
+const coiloverRide: Effect['ok'] = (before, medium, [, soft, hard]) => {
+  const dips = rough(medium, 'dips').shake;
+  const air = rough(medium, 'washboard').airborne;
+  return corner(medium).roll < corner(before).roll &&
+    dips < rough(before, 'dips').shake &&
+    rough(hard!, 'dips').shake < dips && dips < rough(soft!, 'dips').shake &&
+    rough(soft!, 'washboard').airborne < air && air < rough(hard!, 'washboard').airborne &&
+    rough(medium).airborne > rough(before).airborne;
+};
+
 const quicker = (a: CarParams, b: CarParams) => run(b).to100 < run(a).to100;
 const stronger = (a: CarParams, b: CarParams) => hp(b) > hp(a) && run(b).from60to120 < run(a).from60to120;
 /** Raises the limiter, which pays with the cams that need the revs. */
@@ -69,10 +81,10 @@ const EFFECTS: Record<string, Effect> = {
   sequential1: { ok: (a, b) => b.gearbox.shiftTime < a.gearbox.shiftTime && b.gearbox.final === a.gearbox.final && quicker(a, b) },
   final1: { ok: finals },
   calipers1: { ok: brakes },
+  coilovers: { ok: coiloverRide },
   coilovers1: {
-    // Against the springs and dampers it takes the place of: leans and shakes less, but the wheels follow a rough road worse.
     with: { dampers: 1, springs: 1 },
-    ok: (a, b, [, soft, hard]) => corner(b).roll < corner(a).roll && rough(b).shake < rough(a).shake && rough(b).airborne > rough(a).airborne && rough(soft!).airborne < rough(hard!).airborne,
+    ok: coiloverRide,
   },
   'seat-sport': lighter(16, 15),
   'seat-pro': lighter(11, 10.5),
@@ -104,7 +116,14 @@ const EFFECTS: Record<string, Effect> = {
   smallturbo: { ok: (a, b) => quicker(a, b) && hp(b) < hp(a) && b.engine.turbo!.boostRpm < a.engine.turbo!.boostRpm && carSpecs(b).topSpeedKmh < carSpecs(a).topSpeedKmh },
   bootbattery: { ok: (a, b) => near(b.mass, a.mass - 12) && quicker(a, b) && corner(b).roll < corner(a).roll && carSpecs(b).frontWeight < carSpecs(a).frontWeight && near(b.wheels[0]!.mount[2] - b.wheels[2]!.mount[2], a.wheelbase) },
   scoopduct: { ok: (a, b) => stronger(a, b) && b.aero.cdA > a.aero.cdA },
-  roughsuspension: { ok: (a, b) => rough(b).airborne < rough(a).airborne * 0.8 && corner(b).roll > corner(a).roll && rough(b).airborne < rough(build('Sora 2.0 Turbo', { coilovers: 2 })).airborne },
+  roughsuspension: {
+    ok: (a, b) => {
+      const air = rough(b).airborne;
+      return air < rough(a).airborne * 0.8 && corner(b).roll > corner(a).roll &&
+        air < rough(build('Sora 2.0 Turbo', { coilovers: 2 })).airborne &&
+        rough(b, 'washboard').airborne < rough(a, 'washboard').airborne;
+    },
+  },
   // On the throttle: hard holds a tighter line than the car as sold, soft a wider one with less slide. The gain is small.
   reardiff2: {
     ok: (a, _b, [hard, soft]) => {
@@ -119,11 +138,12 @@ const EFFECTS: Record<string, Effect> = {
 {
   const baseline = JSON.parse(readFileSync(new URL('../tools/garageBaseline.json', import.meta.url), 'utf8')) as Record<string, { partPrices: Record<string, number> }>;
   const known = new Set(Object.values(baseline).flatMap((c) => Object.keys(c.partPrices)));
-  const added = UPGRADES.filter((u) => !known.has(u.id));
-  const missing = added.filter((u) => !EFFECTS[u.id]).map((u) => u.id);
-  const dead = Object.keys(EFFECTS).filter((id) => !added.some((u) => u.id === id));
-  check('every new part has a test of what it does', !missing.length && !dead.length, [...missing, ...dead].join(', ') || `${added.length} parts`);
-  for (const u of added) {
+  // Also exercise the original class 2 coilovers alongside the new class 1 set.
+  const tested = UPGRADES.filter((u) => !known.has(u.id) || u.id === 'coilovers');
+  const missing = tested.filter((u) => !EFFECTS[u.id]).map((u) => u.id);
+  const dead = Object.keys(EFFECTS).filter((id) => !tested.some((u) => u.id === id));
+  check('every new part has a test of what it does', !missing.length && !dead.length, [...missing, ...dead].join(', ') || `${tested.length} parts`);
+  for (const u of tested) {
     const effect = EFFECTS[u.id];
     if (!effect) continue;
     const on = cars.filter((car) => upgradesFor(car).includes(u));

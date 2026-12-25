@@ -1037,14 +1037,14 @@ for (const [v0, steer] of [[15, 0.6], [20, 0.5], [25, 0.4]] as const) {
 
 // The medium jump on level gravel. Check the wheel geometry after integration,
 // including the first frame of landing before contact forces have caught up.
-for (const model of CARS) {
+function checkLanding(model: (typeof CARS)[number], params: CarParams, label: string) {
   const jump = TEST_OBSTACLES.find((o) => o.name === 'medium jump')!;
   const road = new class extends FlatWorld {
     override heightAt(_x = 0, z = 0) {
       return z >= 35 && z < 35 + jump.length ? jump.height(z - 35) : 0;
     }
   }('gravel');
-  const car = new Car(model.make(), road);
+  const car = new Car(params, road);
   car.reset(0, 0, 0, 100 / 3.6);
   run(car, 1, () => idle);
   const lengths = car.wheels.map((w) => w.length);
@@ -1064,10 +1064,15 @@ for (const model of CARS) {
     });
   });
   check(
-    car.params.name + ' medium jump: controlled droop and landing',
+    car.params.name + label + ' medium jump: controlled droop and landing',
     air > 0.4 && extension < 2 && sink < 0.005 && load < maxLoad && car.wheels.every((w) => w.fz > 0),
     `${air.toFixed(2)} s airborne, extension ${extension.toFixed(2)} m/s, sink ${(sink * 1000).toFixed(2)} mm, peak load ${load.toFixed(2)} times weight`,
   );
+}
+
+for (const model of CARS) {
+  checkLanding(model, model.make(), '');
+  if (model.body === 'soraTurbo') checkLanding(model, applyUpgrades(model.make(), { roughsuspension: 1 }), ' rough suspension');
 }
 
 // 6. Test track: washboard, jump and landing without falling apart.

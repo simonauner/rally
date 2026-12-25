@@ -996,9 +996,9 @@ export const UPGRADES: Upgrade[] = [
       'Takes the place of both the sports springs and the dampers: 20% stiffer springs, and damping set in the garage',
     ),
     settings: [
-      { name: t('Medel', 'Medium'), effect: t('+30 % dämpning', '+30% damping') },
-      { name: t('Mjuk', 'Soft'), effect: t('+10 % dämpning: följer krön och svackor', '+10% damping: follows crests and dips') },
-      { name: t('Hård', 'Hard'), effect: t('+45 % dämpning: kränger och nickar mindre', '+45% damping: less roll and pitch') },
+      { name: t('Medel', 'Medium'), effect: t('+30 % dämpning. För blandat underlag', '+30% damping. For mixed roads') },
+      { name: t('Mjuk', 'Soft'), effect: t('+10 % dämpning. Bäst markkontakt av de tre på tvättbräda', '+10% damping. Best contact of the three on washboard') },
+      { name: t('Hård', 'Hard'), effect: t('+45 % dämpning. Mindre gung i långa svackor, sämre kontakt på tvättbräda', '+45% damping. Less body motion in long dips, less contact on washboard') },
     ],
     apply: (p, s) => {
       const d = [1.3, 1.1, 1.45][s]!;
@@ -1423,12 +1423,12 @@ export const UPGRADES: Upgrade[] = [
     group: 'Fjädring',
     name: 'Justerbara coilovers',
     price: 8000,
-    effect: t('10 % styvare fjädrar. Dämpningen ställs i garaget: mjuk för krön och svackor, hård för jämna vägar', '10% stiffer springs. Damping set in the garage: soft for crests and dips, hard for smooth roads'),
+    effect: t('10 % styvare fjädrar. Dämpningen ställs i garaget: mjuk för tvättbräda, hård för jämna vägar', '10% stiffer springs. Damping set in the garage: soft for washboard, hard for smooth roads'),
     // A spring's rate is fixed; only the damping is adjustable, as on the real thing.
     settings: [
-      { name: t('Medel', 'Medium'), effect: t('+20 % dämpning', '+20% damping') },
-      { name: t('Mjuk', 'Soft'), effect: t('+5 % dämpning: följer krön och svackor', '+5% damping: follows crests and dips') },
-      { name: t('Hård', 'Hard'), effect: t('+35 % dämpning: kränger och nickar mindre', '+35% damping: less roll and pitch') },
+      { name: t('Medel', 'Medium'), effect: t('+20 % dämpning. För blandat underlag', '+20% damping. For mixed roads') },
+      { name: t('Mjuk', 'Soft'), effect: t('+5 % dämpning. Bäst markkontakt av de tre på tvättbräda', '+5% damping. Best contact of the three on washboard') },
+      { name: t('Hård', 'Hard'), effect: t('+35 % dämpning. Mindre gung i långa svackor, sämre kontakt på tvättbräda', '+35% damping. Less body motion in long dips, less contact on washboard') },
     ],
     apply: (p, s) => {
       const d = [1.2, 1.05, 1.35][s]!;
@@ -1939,13 +1939,13 @@ export const UPGRADES: Upgrade[] = [
     name: 'Fjädring för grova vägar',
     price: 9000,
     effect: t(
-      'Mjukare än originalet: 15 % mjukare fjädrar och 10 % mindre dämpning, så hjulen följer gropar och tvättbräda. Kränger mer på jämna vägar. Tar platsen för coilovers',
-      'Softer than the original: 15% softer springs and 10% less damping, so the wheels follow holes and washboard. Leans more on smooth roads. Takes the place of the coilovers',
+      '15 % mjukare fjädrar, 10 % mindre kompressionsdämpning och 20 % mindre returdämpning. Bättre markkontakt på tvättbräda, mer gung och krängning. Ersätter coilovers',
+      '15% softer springs, 10% less compression damping and 20% less rebound damping. Better contact on washboard, more bounce and body roll. Replaces coilovers',
     ),
     fits: only('Sora 2.0 Turbo'),
     apply: (p) => {
       const s = p.susp;
-      p.susp = { ...s, kFront: s.kFront * 0.85, kRear: s.kRear * 0.85, bump: s.bump * 0.9, rebound: s.rebound * 0.9 };
+      p.susp = { ...s, kFront: s.kFront * 0.85, kRear: s.kRear * 0.85, bump: s.bump * 0.9, rebound: s.rebound * 0.8 };
     },
   },
   {

@@ -8,13 +8,19 @@ import type { SurfaceId } from '../src/physics/surfaces';
 
 const DT = 1 / 240;
 
-/** Gravel with washboard and long dips under different wheels, or as flat as a floor. */
+/** Separate short corrugations from long dips so their opposite damping responses do not mask each other. */
+type RoughProfile = 'mixed' | 'washboard' | 'dips';
+
 class Rough extends FlatWorld {
-  constructor() {
+  constructor(private readonly profile: RoughProfile) {
     super('gravel');
   }
   override heightAt(x = 0, z = 0) {
-    return 0.03 * Math.sin((2 * Math.PI * z) / 5 + (x > 0 ? 1.2 : 0)) + 0.12 * Math.sin((2 * Math.PI * z) / 26);
+    const washboard = 0.03 * Math.sin((2 * Math.PI * z) / 5 + (x > 0 ? 1.2 : 0));
+    const dips = 0.12 * Math.sin((2 * Math.PI * z) / 26);
+    if (this.profile === 'washboard') return washboard;
+    if (this.profile === 'dips') return dips;
+    return washboard + dips;
   }
 }
 
@@ -70,8 +76,8 @@ export interface Ride {
 }
 
 /** Held at 80 km/h over a rough road, steering gently from side to side. */
-export function rough(p: CarParams): Ride {
-  const car = new Car(p, new Rough());
+export function rough(p: CarParams, profile: RoughProfile = 'mixed'): Ride {
+  const car = new Car(p, new Rough(profile));
   car.reset(0, 0, 0, 80 / 3.6);
   let air = 0;
   let turn = 0;
