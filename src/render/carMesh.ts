@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { Fn, If, abs, atan, attribute, color, float, frontFacing, fwidth, length, luminance, max, mix, mx_noise_float, mx_worley_noise_vec2, normalView, normalWorld, positionLocal, positionViewDirection, positionWorld, reflectVector, select, sin, smoothstep, texture, transformNormalToView, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { bool, Fn, If, abs, atan, attribute, color, float, frontFacing, fwidth, length, luminance, max, mix, mx_noise_float, mx_worley_noise_vec2, normalView, normalWorld, positionLocal, positionViewDirection, positionWorld, reflectVector, select, sin, smoothstep, texture, transformNormalToView, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { LAMP_BROKEN, type Car, type DamageState } from '../physics/car';
 import type { DamageEvent } from '../physics/collision';
 import type { SurfaceId } from '../physics/surfaces';
@@ -372,6 +372,8 @@ export class GlazedMaterial extends THREE.MeshToonNodeMaterial {
   /** How much (0–1) of its colour is what it mirrors: a clear headlamp's silvered reflectors. */
   silver?: THREE.Node<'float'>;
   rain?: CarRain;
+  /** Where a loose part (a wing) sits on the car, for the rain's paths. All of it gets wet, bare black plastic too; without it only paint and glass. */
+  at?: ModelData['parts'][number]['at'];
   /** The paint's finish; without it glossy. A visible carbon weave keeps its clear coat. */
   finish?: Decor['finish'];
   /** How much (0–1) of a sticker covers the glass: a film mirrors less than what it is stuck on. */
@@ -397,7 +399,7 @@ export class GlazedMaterial extends THREE.MeshToonNodeMaterial {
     // strength: without more of that light in its own colour, white looks silver.
     const rain = raining;
     const coloured = outputNode.rgb.mul(select(this.paint, mix(1, 1.6, rain), 1));
-    const water = this.rain && surfaceWater(this.rain, this.glass, this.paint, this.transparent);
+    const water = this.rain && surfaceWater(this.rain, this.glass, this.at ? bool(true) : this.paint, this.transparent, this.at);
     const outside = this.gloss(coloured, rain, water);
     let rgb = mix(color(INSIDE), this.occlusion ? outside.mul(this.occlusion) : outside, float(frontFacing));
     let alpha = outputNode.a;
@@ -1533,6 +1535,11 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, model: 
       ? modelMaterial(data, paint, dirt, tailGlow, coat, undefined, front ? { head: lampGlow[side], warmth: b.lampWarmth, clear: b.clearLamps || mesa } : { brake: brakeGlow[side], reverse: reverseGlow[side] })
       : modelMaterial(data, paint, dirt, stopGlow.mul(BRAKE_GLOW), coat, flapColour && ['paint', flapColour], { brake: stopGlow });
     material.finish = flapColour ? 'matte' : decor.finish;
+    if (name === 'wing' || name === 'roofwing') {
+      labelPanes(g, data.materials.indexOf('glass')); // the rain's shader reads it
+      material.rain = rain;
+      material.at = part.at;
+    }
     const clearIndicator = b === kaze18r && name.startsWith('blinker');
     if (clearIndicator) {
       material.colorNode = kazeIndicator(data, material.colorNode as THREE.Node<'color'>, p.add(vec3(...part.at)));

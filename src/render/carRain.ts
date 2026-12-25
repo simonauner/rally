@@ -130,9 +130,9 @@ function rivulet(uv: Point, distance: Scalar, sweep: Scalar, pixel: Scalar, lane
   return { stream, swept };
 }
 
-/** Project the undeformed body in car axes (+z forward). On the front screen rearward is uphill. */
-export function surfaceWater(rain: CarRain, glass: THREE.Node<'bool'>, paint: THREE.Node<'bool'>, windows: boolean) {
-  const p = attribute('rest', 'vec3');
+/** Project the undeformed body in car axes (+z forward), a loose part's from its place `at` on the car. On the front screen rearward is uphill. */
+export function surfaceWater(rain: CarRain, glass: THREE.Node<'bool'>, paint: THREE.Node<'bool'>, windows: boolean, at: readonly [number, number, number] = [0, 0, 0]) {
+  const p = attribute('rest', 'vec3').add(vec3(...at));
   const pane = attribute('pane', 'float');
   const n = abs(normalLocal);
   const side = select(glass, pane.greaterThan(2.5), n.x.greaterThan(max(n.y, n.z)));
