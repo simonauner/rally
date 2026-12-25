@@ -254,13 +254,16 @@ export function carded(material: THREE.NodeMaterial): THREE.Node<'vec3'> {
   const isCard = kind.greaterThan(0.5).and(kind.lessThan(1.5));
   const leaf = texture(foliageTexture(), uv());
   const wood = texture(barkTexture(), vec2(uv().x.mul(2), positionGeometry.y.mul(0.6)));
-  // Far off a bough is a few pixels wide and the drawing between its needles is clear, so a cut leaves scattered dark specks in the fog, like snow on the trees: the card turns into a solid silhouette (a cut below 0 passes everything).
+  // Far off a bough is a few pixels wide and its drawing blurs to half clear, so a lower cut keeps the crowns whole. No noise in it
+  // (hashed alpha testing): the anti-aliasing can't smooth it in motion, and the treetops sparkled against the sky.
   const depth = positionView.z.negate();
-  const cut = mix(mix(0.45, 0.2, smoothstep(25, 90, depth)), -1, smoothstep(140, 240, depth));
   material.side = THREE.DoubleSide;
   const isFar = kind.greaterThan(3.5);
   const teeth = uv().x.mul(11).fract().sub(0.5).abs().mul(0.56);
-  material.maskNode = select(isCard, leaf.a.greaterThan(cut), isFar.not().or(uv().y.greaterThan(teeth)));
+  const cutAt = (cut: THREE.Node<'float'>) => select(isCard, leaf.a.greaterThan(cut), isFar.not().or(uv().y.greaterThan(teeth)));
+  material.maskNode = cutAt(mix(0.45, 0.33, smoothstep(25, 70, depth)));
+  // In the coarse shadow map a card far off is a solid silhouette (a cut below 0 passes everything).
+  material.maskShadowNode = cutAt(mix(mix(0.45, 0.2, smoothstep(25, 90, depth)), -1, smoothstep(140, 240, depth)));
   material.normalNode = normalViewGeometry;
   const mottled = vec3(mx_noise_float(positionGeometry.mul(vec3(5, 2.5, 5))).mul(0.4).add(1));
   const plain = select(isFar, mottled, vec3(1));

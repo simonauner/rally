@@ -212,6 +212,13 @@ The trees hide the sky from the ground under them, so the forest floor and the l
 its light, and open ground is a little lighter. It shows most on an overcast day. Grinsbol 700 m in, captured in WebGPU:
 `?etapp=Grinsbol&at=700&car=Sora&cam=-3,2.2,-7,6,1,6&ljus=day&vader=mulet`; `&himmel=av` shows it without.
 
+## 28. Softer trees far off, 25 Dec
+
+![Leafy crowns on the skyline](iterations/28-soft-far-trees.jpg)
+
+Boughs far off are still cut out along their drawing instead of turning into solid cards, so the crowns on the
+skyline are leafy and not jagged blocks (compare the horizon to the right in picture 27). The same address as picture 27.
+
 ## How the pictures were taken
 
 Pictures 1–25 each show a checkout of the commit named above, run on the dev server and photographed in headless Chrome with
