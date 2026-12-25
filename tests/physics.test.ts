@@ -1469,6 +1469,31 @@ for (const arrow of [0, 1] as const) {
   );
 }
 
+// 8f2. A sapling falls the way the car drives without slowing it, and stands again after a reset; a parked car lets it be.
+{
+  const runDown = (planted: boolean, speed: number) => {
+    const stage = new Stage(STAGE_SKOGSBERG);
+    withoutForest(stage);
+    const p = stage.poseAt(START_S + 30);
+    const barriers = new Barriers(stage);
+    if (planted) barriers.plant([{ x: p.x, y: stage.heightAt(p.x, p.z), z: p.z, height: 1.5 }]);
+    const [fx, fz] = [Math.sin(p.heading), Math.cos(p.heading)];
+    const car = makeCar(stage, 'gravel');
+    const back = speed ? 10 : 0;
+    car.reset(p.x - fx * back, p.z - fz * back, p.heading, speed);
+    run(car, 2, () => idle, () => barriers.update(car, DT));
+    const down = barriers.flattened.get(0);
+    const top = down && new Vector3(0, 1, 0).applyQuaternion(down.quat);
+    const lies = !!down?.resting && top!.x * fx + top!.z * fz > 0.9;
+    barriers.reset();
+    return { lies, stands: !barriers.flattened.size, at: [car.pos.x, car.pos.z, car.speed, car.damage.front].join() };
+  };
+  const hit = runDown(true, 15);
+  const free = runDown(false, 15);
+  const parked = runDown(true, 0);
+  check('stage: saplings fall without slowing the car', hit.lies && hit.stands && hit.at === free.at && !parked.lies, `${hit.lies ? 'lies' : 'stands'} after 54 km/h, the car ${hit.at === free.at ? 'the same' : 'slowed'}, ${parked.lies ? 'fell' : 'stands'} at a parked car`);
+}
+
 // 8c. The trees stay put: the car stops against the trunk and takes damage, even when the trunk hits
 // between the collision points.
 {

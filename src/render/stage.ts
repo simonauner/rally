@@ -638,7 +638,10 @@ function buildBushes(stage: Stage, keep: (s: number) => boolean): THREE.Instance
       if (kind < 2) inst.setColorAt(i, t.c);
     });
     inst.castShadow = inst.receiveShadow = true;
-    return swayed(tiled(inst), kinds[kind]!.sway);
+    const tiles = swayed(tiled(inst), kinds[kind]!.sway);
+    // The bushes let the car through; the saplings and young spruces fall to the car (buildBarriers).
+    if (kind > 0) for (const m of tiles) m.userData.sapling = true;
+    return tiles;
   });
 }
 

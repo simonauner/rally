@@ -124,6 +124,12 @@ type MovingSign = Flying & { mass: number; down: boolean };
 /** What a fallen part was: `id` is the index in stage.poles for a pole, in stage.trunks for a tree, in stage.props for the rest. */
 type FallenKind = 'pole' | 'fencePost' | 'fenceSlat' | 'bale' | 'tree';
 
+/** A small tree under the forest's (drawn by render/stage.ts), thin enough that the car doesn't feel it. */
+export interface Sapling { x: number; y: number; z: number; height: number }
+/** The car's bumper meets a sapling this high up (m) and pushes it over at its own speed; slower than SAPLING_SPEED (m/s) it lets it stand. */
+const BUMPER = 0.6;
+const SAPLING_SPEED = 1;
+
 const cellKey = (cx: number, cz: number) => (cx + 32768) * 65536 + (cz + 32768);
 const addToGrid = (grid: Map<number, number[]>, x: number, z: number, i: number) => {
   const key = cellKey(Math.floor(x / CELL), Math.floor(z / CELL));
@@ -183,6 +189,10 @@ export class Barriers {
   readonly fallen: (Flying & { kind: FallenKind; id: number })[] = [];
   /** The sponsor signs, as stage.signs. */
   signs: MovingSign[] = [];
+  /** The saplings the car has run down, by index in what `plant` was given. */
+  readonly flattened = new Map<number, Flying>();
+  private saplings: Sapling[] = [];
+  private saplingGrid = new Map<number, number[]>();
   private poleDown: Uint8Array;
   private poleGrid = new Map<number, number[]>();
   private fenceGrid = new Map<number, number[]>();
@@ -218,6 +228,12 @@ export class Barriers {
     this.reset();
   }
 
+  /** The saplings that fall when the car drives into them. Only for show: they never slow the car, so times don't depend on them. */
+  plant(saplings: Sapling[]) {
+    this.saplings = saplings;
+    saplings.forEach((t, i) => addToGrid(this.saplingGrid, t.x, t.z, i));
+  }
+
   /** Puts all barriers back up. */
   reset() {
     this.stage.barriers.forEach((r, k) => {
@@ -238,6 +254,7 @@ export class Barriers {
     for (const p of this.stage.props) if (p.trunk) p.trunk.broken = false;
     for (const list of this.treeGrid.values()) for (const k of list) this.stage.trunks[k]!.broken = false;
     this.fallen.length = 0;
+    this.flattened.clear();
     this.bales.clear();
   }
 
@@ -265,6 +282,7 @@ export class Barriers {
         for (const k of this.fenceGrid.get(cellKey(i, j)) ?? []) this.hitFence(k, car);
         for (const k of this.baleGrid.get(cellKey(i, j)) ?? []) if (!this.bales.has(k)) this.bumpBale(k, car);
         for (const k of this.treeGrid.get(cellKey(i, j)) ?? []) this.hitTree(k, car);
+        for (const k of this.saplingGrid.get(cellKey(i, j)) ?? []) if (!this.flattened.has(k)) this.hitSapling(k, car);
       }
     // The moving bales: against the car wherever they have got to, and against each other.
     for (const [k, bale] of this.bales) {
@@ -282,6 +300,7 @@ export class Barriers {
           this.place(p);
         }
     for (const p of this.fallen) (p.topple ? this.fell(p, dt) : this.fly(p, dt));
+    for (const p of this.flattened.values()) this.fell(p, dt);
   }
 
   /** Knocks the post over if it is inside the car's body box. */
@@ -377,6 +396,27 @@ export class Barriers {
       spin: new Vector3(),
       resting: false,
       topple: { axis: new Vector3().crossVectors(UP, way).normalize(), angle: 0, rate: (at * 0.5) / height },
+    });
+  }
+
+  /** Runs a sapling down if it is under the car's body and the car moves. */
+  private hitSapling(k: number, car: Car) {
+    const t = this.saplings[k]!;
+    const b = car.params.body;
+    if (car.pos.y + b.topY < t.y || car.pos.y + b.bottomY > t.y + t.height) return;
+    tmpV.set(t.x - car.pos.x, 0, t.z - car.pos.z).applyQuaternion(car.quatInv);
+    if (Math.abs(tmpV.x) > b.halfX || Math.abs(tmpV.z - (b.centerZ ?? 0)) > b.halfZ) return;
+    const way = tmpC.set(car.vel.x, 0, car.vel.z);
+    const speed = way.length();
+    if (speed < SAPLING_SPEED) return;
+    this.flattened.set(k, {
+      size: new Vector3(0, t.height, 0),
+      pos: new Vector3(t.x, t.y, t.z),
+      quat: new Quaternion(),
+      vel: new Vector3(),
+      spin: new Vector3(),
+      resting: false,
+      topple: { axis: new Vector3().crossVectors(UP, way).normalize(), angle: 0, rate: speed / BUMPER },
     });
   }
 

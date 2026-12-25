@@ -50,8 +50,17 @@ export function buildBarriers(barriers: Barriers, stageGroup: THREE.Object3D) {
   // A tree may be in more than one mesh: a birch's trunk and its crown.
   const instances = new Map<string, { mesh: THREE.InstancedMesh; n: number; matrix: THREE.Matrix4 }[]>();
   const signs: THREE.Object3D[] = [];
+  const saplings: { mesh: THREE.InstancedMesh; n: number; matrix: THREE.Matrix4 }[] = [];
   stageGroup.traverse((o) => {
     if (o.userData.signId !== undefined) signs.push(o);
+    if (o.userData.sapling) {
+      const mesh = o as THREE.InstancedMesh;
+      for (let n = 0; n < mesh.count; n++) {
+        const matrix = new THREE.Matrix4();
+        mesh.getMatrixAt(n, matrix);
+        saplings.push({ mesh, n, matrix });
+      }
+    }
     const ids = o.userData.fallIds as number[] | undefined;
     if (!ids) return;
     const mesh = o as THREE.InstancedMesh;
@@ -63,6 +72,21 @@ export function buildBarriers(barriers: Barriers, stageGroup: THREE.Object3D) {
       instances.set(key, [...(instances.get(key) ?? []), { mesh, n, matrix }]);
     });
   });
+  const foot = new THREE.Vector3();
+  const size = new THREE.Vector3();
+  barriers.plant(saplings.map(({ mesh, matrix }) => {
+    foot.setFromMatrixPosition(matrix);
+    if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+    return { x: foot.x, y: foot.y, z: foot.z, height: mesh.geometry.boundingBox!.max.y * size.setFromMatrixScale(matrix).y };
+  }));
+  /** The saplings drawn lying or falling, and whether they have come to rest: turned where they stand in their tile, so they cost no draw calls. */
+  const flat = new Map<number, boolean>();
+  const setSapling = (k: number, quat: THREE.Quaternion | null) => {
+    const { mesh, n, matrix: stood } = saplings[k]!;
+    if (quat) matrix.makeRotationFromQuaternion(quat).multiply(shift.copy(stood).setPosition(0, 0, 0)).copyPosition(stood);
+    mesh.setMatrixAt(n, quat ? matrix : stood);
+    mesh.instanceMatrix.needsUpdate = true;
+  };
   const box = new THREE.BoxGeometry(1, 1, 1);
   const fallen: THREE.Object3D[] = [];
   const setInstance = (key: string, matrix: THREE.Matrix4 | null) => {
@@ -129,6 +153,16 @@ export function buildBarriers(barriers: Barriers, stageGroup: THREE.Object3D) {
       // Drawn from its foot, the physics turns it about its middle.
       m.quaternion.copy(p.quat);
       m.position.set(0, -p.size.y / 2, 0).applyQuaternion(p.quat).add(p.pos);
+    }
+    for (const k of flat.keys()) {
+      if (barriers.flattened.has(k)) continue;
+      flat.delete(k);
+      setSapling(k, null);
+    }
+    for (const [k, p] of barriers.flattened) {
+      if (flat.get(k)) continue;
+      setSapling(k, p.quat);
+      flat.set(k, p.resting);
     }
     const keyOf = (i: number) => {
       const f = barriers.fallen[i];
