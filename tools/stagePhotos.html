@@ -1,6 +1,7 @@
 <!doctype html>
 <!-- Takes the stages', the championships' and the classes' pictures (src/images.ts). Run `npm run photos` and open the address it
-     prints. ?only=Grinsbol,Botten takes those stages' again, ?champs the championships' only, ?classes the classes' only and ?cars the cars' only.
+     prints. ?only=Grinsbol,Botten takes those stages' again, ?champs the championships' only, ?classes the classes' only and ?cars the cars' only
+     (?cars&only=Kaze 1.8 R just that car's).
      Keep the window in front: a hidden page renders nothing. -->
 <meta charset="UTF-8" />
 <title>Stage photos</title>
@@ -190,7 +191,7 @@
       for (const [of, [at, left]] of shots(name)) console.log(await take(at, cam(left), of === 'at' ? stageFile(name) : `champ-${of}`));
     }
     const classes = query.has('classes') || (!only && !champs && !query.has('cars')) ? Object.entries(CLASSES) : [];
-    const cars = query.has('cars') || (!only && !champs && !query.has('classes')) ? Object.entries(CARS) : [];
+    const cars = query.has('cars') || (!only && !champs && !query.has('classes')) ? Object.entries(CARS).filter(([n]) => !only || only.includes(n)) : [];
     for (const [tier, [name, car]] of classes) {
       status.textContent = `Class ${tier}: ${car} on ${name}`;
       Object.assign(frame, CLASS_SIZE);

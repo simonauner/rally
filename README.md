@@ -138,7 +138,7 @@ in `vite.config.ts`) follow, so smaller screens never load the big files.
 The class page (Klasser, `ladder` in `src/career/menus.ts`) shows a picture of the highlighted car itself instead
 (`src/assets/car-<name>.webp` and `-4k`, `carImage` in `src/images.ts`): the car on a stage by day, in dry weather, with its lamps lit (`&lampor`),
 in the right of the frame so the page's text panels (top left and along the bottom) leave it clear. `?cars` takes just
-those; a new car gets a line in `CARS` in `tools/stagePhotos.html`, and its picture is retaken when its model changes.
+those, `?cars&only=Kaze 1.8 R` just that car's; a new car gets a line in `CARS` in `tools/stagePhotos.html`, and its picture is retaken when its model changes.
 
 ## The stages
 
