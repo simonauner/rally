@@ -28,6 +28,7 @@
     "test:houses": "tsx tests/houses.test.ts",
     "test:farland": "tsx tests/farLand.test.ts",
     "test:sky": "tsx tests/skyLight.test.ts",
+    "test:road": "tsx tests/roadUnder.test.ts",
     "test:hints": "tsx tests/loadingTips.test.ts && tsx tests/slowLoading.test.ts && tsx tests/drivingHelp.test.ts",
     "test:sync": "tsx tests/syncServer.test.ts"
   },

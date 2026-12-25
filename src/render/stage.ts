@@ -17,6 +17,7 @@ import { swayed } from './wind';
 import { bumped, mirroredRoundCar, schlick, skyTone } from './lighting';
 import { stone, stoned } from './stones';
 import { photographed, photoSurfaces } from './photoSurfaces';
+import { ASPHALT_LUMPS, ASPHALT_POND_LEVEL, ASPHALT_RUT, GRAVEL_RIDGE, GRAVEL_RUT, LOOSE_BODY, LOOSE_RIDGE, LUMPS, PACKED_HALF, POND_LEVEL, RIDGE_HALF, SWELLS, TRACK_DRIFT, TRACK_MID, TWO_LANES, unpavedLaneMiddle } from './roadShape';
 import { mirrorAmount, mirrorLean } from './realLook';
 import { raining, slush, sunlit, wetness } from './weather';
 import type { SkyTree } from './skyLight';
@@ -1417,20 +1418,6 @@ function buildFineEdge(stage: Stage, keep: (s: number) => boolean, floor: FloorC
   return meshes;
 }
 
-/** The wheel tracks' wander to the left of the road's middle (m), s m along the stage: `a * sin(s * f + p)` per [a, f, p]. */
-export const TRACK_DRIFT = [[0.25, 0.013, 1.3], [0.08, 0.051, 0]] as const;
-/** From the pair's middle to each wheel track's (m). */
-export const TRACK_MID = 0.74;
-/** Metres from the middle of the strip between two wheel tracks to where it is all loose, and to where it ends. */
-const RIDGE_HALF = [0.12, 0.4] as const;
-/** A paved road at least this wide (m) has two lanes, each with its own pair of wheel tracks (FineEdgeMaterial). */
-const TWO_LANES = 5.5;
-/**
- * How far each lane's pair of wheel tracks lies from the middle of a gravel or winter road hw m wide on each side (m):
- * one pair down the middle up to 6 m wide, splitting in two as the road widens to one per lane at 7 m, so the tracks
- * don't jump where the width changes.
- */
-export const unpavedLaneMiddle = (hw: number) => smooth(6, 7, hw * 2) * (hw / 2);
 /** Half the width of the rut in the middle of a wheel track (m), where the water stands. */
 const RUT_HALF = 0.17;
 /** Half the width of the strip a wheel track in gravel is drawn on (m), wide enough for its widest place and frayed edge. */
@@ -1856,10 +1843,7 @@ function buildUnpavedWays(stage: Stage, ringY: (x: number, z: number) => number 
 /** How much water stands in the wheel tracks and on the road between them (the `wet` attribute). */
 const TRACK_WATER = 0.85;
 const ROAD_WATER = 0.55;
-/** Metres below the gravel road's middle that rain fills with water (FineEdgeMaterial): the lowest stretches of the wheel tracks. */
-const POND_LEVEL = -0.15;
-/** The same on asphalt, in its shallow ruts, and the slush and water in a winter road's ruts in thaw. */
-const ASPHALT_POND_LEVEL = -0.018;
+/** POND_LEVEL for the slush and water in a winter road's ruts in thaw. */
 const SNOW_POND_LEVEL = -0.06;
 /**
  * How much of a gravel road's wheel tracks and swells the light shows. The pools need tracks some 12 cm deep to stand
@@ -2019,8 +2003,6 @@ class WetMaterial extends THREE.MeshToonNodeMaterial {
 
 /** Loose gravel against packed: the stones' shadows darken it, and it is less bleached. */
 const LOOSE_TONE = 0xe0d9cf;
-/** How loose the gravel is on the road beside the wheel tracks, 0–1 (1 along the edges). */
-const LOOSE_BODY = 0.22;
 const STONES_MEAN = 0.5;
 const STONES_SD = 0.2;
 /**
@@ -2483,12 +2465,12 @@ class FineEdgeMaterial extends WetMaterial {
     const edge = attribute('edge', 'float');
     const lane = attribute('lane', 'vec4');
     // The wheels pack two smooth tracks and push the loose stuff out of them, into a ridge between and along the edges.
-    const packed = smoothstep(0.3, 0.62, this.fromTrack().add(mx_noise_float(p.mul(1.1).add(2.7)).mul(0.1))).oneMinus();
+    const packed = smoothstep(PACKED_HALF[0], PACKED_HALF[1], this.fromTrack().add(mx_noise_float(p.mul(1.1).add(2.7)).mul(0.1))).oneMinus();
     const ridge = this.ridge();
     // Swells about a metre long, and smaller lumps on them. So low a light as the headlights shows only the swells, and
     // those lower, or it would break the beam up into stripes.
-    const swells = mx_noise_float(p.mul(1.1).add(5.3)).mul(0.09);
-    const lumps = swells.add(mx_noise_float(p.mul(3.7).add(1.9)).mul(0.03));
+    const swells = mx_noise_float(p.mul(1.1).add(5.3)).mul(SWELLS);
+    const lumps = swells.add(mx_noise_float(p.mul(3.7).add(1.9)).mul(LUMPS));
     const sheen = mx_noise_float(vec2(lane.x.mul(6), lane.y.mul(0.12)).add(4.1)).mul(0.5).add(0.9);
     if (this.winter) {
       const ragged = edge.add(mx_noise_float(p.mul(0.8)).mul(0.25)).add(mx_noise_float(p.mul(2.7)).mul(0.12));
@@ -2532,7 +2514,7 @@ class FineEdgeMaterial extends WetMaterial {
     // Only on the road itself: the ground beside it is as light as gravel, and the far boost would burn it white.
     this.asphaltNode = asphalt.mul(smoothstep(0.5, 0.1, this.offRoad()));
     const shoulder = smoothstep(-1.5, -0.5, edge.add(mx_noise_float(p.mul(0.9).add(7.3)).mul(0.4)));
-    const loose = mix(max(shoulder, max(ridge.mul(0.55), LOOSE_BODY)), 0, packed).mul(gravel);
+    const loose = mix(max(shoulder, max(ridge.mul(LOOSE_RIDGE), LOOSE_BODY)), 0, packed).mul(gravel);
     // The grader and the traffic leave streaks along the road, clearest where it is packed.
     const along = vec2(lane.x.mul(5), lane.y.mul(0.06));
     const streaks = mx_noise_float(along).mul(0.07).add(mx_noise_float(along.mul(vec2(3.1, 1.7)).add(11.3)).mul(0.045)).mul(loose.oneMinus()).mul(gravel);
@@ -2545,13 +2527,13 @@ class FineEdgeMaterial extends WetMaterial {
     // The gravel's relief in metres, which GroundLighting lights as the sun falls on it: the wheel tracks worn into the
     // road with the loose ridge between, lumps and hollows, and the stones standing out of the gravel. On the road only,
     // and faded out with distance, where the lumps would glitter from pixel to pixel. Graphics only: the tyres don't feel it.
-    const ruts = packed.mul(-0.12).add(ridge.mul(0.06));
+    const ruts = packed.mul(GRAVEL_RUT).add(ridge.mul(GRAVEL_RIDGE));
     const pebbles = shot ? mix(shot.tracks.height.mul(0.008), shot.strewn.height.mul(0.04), strewn) : mix(fine.g.mul(0.003), coarse.g.mul(0.03), loose);
     // Asphalt is smoother: shallow ruts worn by studded tyres, faint swells, and the grains of its stone.
-    const paving = packed.mul(-0.015).add(lumps.mul(0.08)).add(shot ? shot.asphalt.height.mul(0.006) : fine.g.mul(0.0003));
+    const paving = packed.mul(ASPHALT_RUT).add(lumps.mul(ASPHALT_LUMPS)).add(shot ? shot.asphalt.height.mul(0.006) : fine.g.mul(0.0003));
     // In rain only the tallest stones stand above the ponds. The shallow asphalt ruts' water is deep at a few millimetres.
     const surface = lumps.add(ruts).add(pebbles).mul(gravel).add(paving.mul(asphalt));
-    const lit = swells.mul(0.35).add(ruts).mul(gravel).add(packed.mul(-0.015).add(swells.mul(0.03)).mul(asphalt));
+    const lit = swells.mul(0.35).add(ruts).mul(gravel).add(packed.mul(ASPHALT_RUT).add(swells.mul(0.03)).mul(asphalt));
     this.pond(surface, lit, mix(POND_LEVEL, ASPHALT_POND_LEVEL, asphalt), mix(0.019, 0.004, asphalt), gravel.add(asphalt), mix(1, GRAVEL_RELIEF, gravel), pebbles.mul(gravel));
     this.heightNode = this.heightNode!.add((shot ? mix(shot.strewn.height.mul(0.04), detail.height, beyond) : detail.height).mul(this.offRoad()));
     // The packed tracks are smooth and shine wet, broken by their grit; the loose gravel only a little, between its stones.

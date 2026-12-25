@@ -1,0 +1,51 @@
+// What a wheel stands on (render/roadShape.ts): packed in the wheel tracks, loose between them and along the edges, with
+// pools here and there in the tracks, as the ground's shader draws them.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { Stage, STAGES } from '../src/physics/stage';
+import { roadUnder, roadNoise, TRACK_DRIFT, TRACK_MID, unpavedLaneMiddle } from '../src/render/roadShape';
+
+const def = STAGES.find((s) => s.name.startsWith('Grinsbol'))!;
+const stage = new Stage(def);
+const seen = { track: { n: 0, loose: 0, pool: 0, pools: 0 }, ridge: { n: 0, loose: 0, pool: 0, pools: 0 }, edge: { n: 0, loose: 0, pool: 0, pools: 0 } };
+const wet = { track: false, ridge: false, edge: false };
+for (let s = 50; s < stage.length - 50; s += 0.1) {
+  const pose = stage.poseAt(s);
+  const { width, surface } = stage.project(pose.x, pose.z);
+  if (surface !== 'gravel') continue;
+  const middle = TRACK_DRIFT.reduce((sum, [a, f, p]) => sum + a * Math.sin(s * f + p), 0) + unpavedLaneMiddle(width / 2);
+  for (const [place, off] of [['track', middle + TRACK_MID], ['ridge', middle], ['edge', width / 2 - 0.2]] as const) {
+    const under = roadUnder(stage, pose.x + Math.cos(pose.heading) * off, pose.z - Math.sin(pose.heading) * off);
+    if (!under) continue;
+    const at = seen[place];
+    at.n++;
+    at.loose += under.loose;
+    if (under.pool) at.pool++;
+    if (under.pool && !wet[place]) at.pools++;
+    wet[place] = under.pool;
+  }
+}
+for (const [place, { n, loose, pool, pools }] of Object.entries(seen)) console.log(`${place}: loose ${(loose / n).toFixed(2)}, water on ${((pool / n) * 100).toFixed(1)} %, a pool every ${(n / 10 / pools).toFixed(0)} m, ${(pool / 10 / pools).toFixed(2)} m long`);
+const mean = (p: keyof typeof seen) => seen[p].loose / seen[p].n;
+assert(seen.track.n > 1000);
+assert(mean('track') < 0.05 && mean('ridge') > 0.4 && mean('edge') > 0.6);
+assert(seen.track.pool > 0 && seen.ridge.pool + seen.edge.pool < seen.track.pool / 10);
+
+// The noise repeats the shader's: 0 at every whole number, within ±1, and smooth.
+assert.equal(Math.abs(roadNoise(12, -7)), 0);
+for (let i = 0; i < 2000; i++) {
+  const [x, y] = [Math.sin(i) * 900, Math.cos(i * 1.7) * 900];
+  assert(Math.abs(roadNoise(x, y)) <= 1 && Math.abs(roadNoise(x + 1e-4, y) - roadNoise(x, y)) < 1e-3);
+}
+
+// The shader adds up the same relief: where these lines change, roadUnder must change with them.
+const shader = readFileSync(new URL('../src/render/stage.ts', import.meta.url), 'utf8');
+for (const line of [
+  'const packed = smoothstep(PACKED_HALF[0], PACKED_HALF[1], this.fromTrack().add(mx_noise_float(p.mul(1.1).add(2.7)).mul(0.1))).oneMinus();',
+  'const swells = mx_noise_float(p.mul(1.1).add(5.3)).mul(SWELLS);',
+  'const lumps = swells.add(mx_noise_float(p.mul(3.7).add(1.9)).mul(LUMPS));',
+  'const shoulder = smoothstep(-1.5, -0.5, edge.add(mx_noise_float(p.mul(0.9).add(7.3)).mul(0.4)));',
+  'const loose = mix(max(shoulder, max(ridge.mul(LOOSE_RIDGE), LOOSE_BODY)), 0, packed).mul(gravel);',
+  'const ruts = packed.mul(GRAVEL_RUT).add(ridge.mul(GRAVEL_RIDGE));',
+])
+  assert(shader.includes(line), `the ground's shader no longer has: ${line}\nBring roadUnder (src/render/roadShape.ts) in step with it.`);
