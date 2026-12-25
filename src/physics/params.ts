@@ -140,10 +140,10 @@ export function kvarn240(): CarParams {
     susp: {
       kFront: 28000,
       kRear: 26000,
-      bump: 2200,
-      rebound: 3600,
-      arbFront: 14000,
-      arbRear: 10000,
+      bump: 2250,
+      rebound: 3500,
+      arbFront: 10000,
+      arbRear: 7000,
       freeLen: 0.25,
       minLen: 0,
       maxLen: 0.25,
@@ -187,6 +187,7 @@ export function kvarn240Turbo(): CarParams {
   const p = kvarn240();
   return {
     ...p,
+    susp: { ...p.susp, bump: 2550, rebound: 4000, arbFront: 12500, arbRear: 9000 },
     name: 'Kvarn 240 Turbo',
     mass: 1310,
     inertia: boxInertia(1310, 4.82, 1.71, 1.43, 0.8),
@@ -231,11 +232,11 @@ export function ljung1600(): CarParams {
     susp: {
       kFront: 22000,
       kRear: 17000,
-      bump: 1700,
-      rebound: 2800,
-      arbFront: 8000,
+      bump: 1550,
+      rebound: 2550,
+      arbFront: 6500,
       // Stiff rear axle, so the rear helps rotate the car.
-      arbRear: 10000,
+      arbRear: 8500,
       freeLen: 0.24,
       minLen: 0,
       maxLen: 0.24,
@@ -303,11 +304,11 @@ export function corbeauGt(): CarParams {
     susp: {
       kFront: 23000,
       kRear: 19000,
-      bump: 1700,
-      rebound: 2800,
-      arbFront: 8000,
+      bump: 1600,
+      rebound: 2600,
+      arbFront: 7000,
       // A stiffer rear axle than the Ljung's: the tail comes round when you lift off.
-      arbRear: 12500,
+      arbRear: 11500,
       freeLen: 0.24,
       minLen: 0,
       maxLen: 0.24,
@@ -375,10 +376,10 @@ export function nami16(): CarParams {
     susp: {
       kFront: 22000,
       kRear: 20000,
-      bump: 1700,
-      rebound: 2800,
+      bump: 2000,
+      rebound: 2750,
       // A thicker bar in front than behind, as the original's: the nose gives way first.
-      arbFront: 9500,
+      arbFront: 8500,
       arbRear: 6000,
       freeLen: 0.24,
       minLen: 0,
@@ -450,10 +451,10 @@ export function kaze18r(): CarParams {
     susp: {
       kFront: 30000,
       kRear: 24000,
-      bump: 2400,
-      rebound: 3900,
-      arbFront: 9000,
-      arbRear: 15000,
+      bump: 2250,
+      rebound: 3400,
+      arbFront: 11000,
+      arbRear: 15500,
       freeLen: 0.25,
       minLen: 0,
       maxLen: 0.25,
@@ -530,10 +531,10 @@ function bayern3(): CarParams {
     susp: {
       kFront: 31000,
       kRear: 29000,
-      bump: 2400,
-      rebound: 3800,
-      arbFront: 13000,
-      arbRear: 8000,
+      bump: 2250,
+      rebound: 3450,
+      arbFront: 12500,
+      arbRear: 8500,
       freeLen: 0.25,
       minLen: 0,
       maxLen: 0.25,
@@ -608,7 +609,7 @@ export function henryGrpA(): CarParams {
       { mount: [0.715, y, zR], front: false, left: true },
       { mount: [-0.715, y, zR], front: false, left: false },
     ],
-    susp: { ...p.susp, kFront: 34000, kRear: 30000, bump: 2700, rebound: 4300, arbFront: 15000, arbRear: 11000 },
+    susp: { ...p.susp, kFront: 34000, kRear: 30000, bump: 2550, rebound: 3900, arbFront: 15500, arbRear: 13000 },
     brake: { total: 5600, bias: 0.64, handbrake: 3800, capacity: 1, cooling: 1, fadeTemp: 400 },
     steer: { ...p.steer, rate: 2.0, centerRate: 3.4 },
     diff: { lock: 0.4, preload: 60 },
@@ -651,6 +652,7 @@ export function henryTurbo4x4(): CarParams {
   const mass = 1290;
   return {
     ...p,
+    susp: { ...p.susp, bump: 2450, rebound: 3800, arbFront: 12000, arbRear: 9500 },
     name: 'Henry Mesa 2.0 Turbo 4x4',
     mass,
     inertia: boxInertia(mass, 4.468, 1.697, 1.359, 0.8),
@@ -704,7 +706,7 @@ function hoshiGrpA(): CarParams {
     // As the model, bumpers included: 1.99 m forward, 2.36 m back, arches 0.89 m out, roof 0.82 m above the centre
     // of gravity.
     body: { halfX: 0.89, halfZ: 2.177, centerZ: -0.186, bottomY: -0.27, topY: 0.82 },
-    susp: { ...p.susp, kFront: 32000, kRear: 29000, arbFront: 13000, arbRear: 12000 },
+    susp: { ...p.susp, kFront: 32000, kRear: 29000, bump: 2450, rebound: 4000, arbFront: 14500, arbRear: 13000 },
     // Even 50/50 split with a viscous centre diff, as in the original.
     frontShare: 0.5,
     centerDiff: { lock: 0.4, preload: 80 },
@@ -736,6 +738,7 @@ function hoshi4wd(): CarParams {
   const mass = 1390;
   return {
     ...p,
+    susp: { ...p.susp, bump: 2650, rebound: 4100, arbFront: 11500, arbRear: 9500 },
     name: 'Hoshi 2.0 4WD',
     mass,
     inertia: boxInertia(mass, 4.35, 1.78, 1.3, 0.86),
@@ -781,7 +784,7 @@ function volpeTurbo(): CarParams {
     // As the model, bumpers included: 1.821 m forward, 2.092 m back, the front flares 0.886 m out, the roof 0.827 m
     // above the centre of gravity (the roof spoiler stays under it).
     body: { halfX: 0.886, halfZ: 1.957, centerZ: -0.136, bottomY: -0.3, topY: 0.827 },
-    susp: { ...p.susp, kFront: 34000, kRear: 32000, arbFront: 12000, arbRear: 14000 },
+    susp: { ...p.susp, kFront: 34000, kRear: 32000, bump: 2350, rebound: 3700, arbFront: 12500, arbRear: 13500 },
     steer: { ...p.steer, rate: 2.2, centerRate: 3.6 },
     // 45/55, one of the original's three splits: epicyclic centre diff with a viscous coupling.
     frontShare: 0.45,
@@ -834,7 +837,7 @@ function brenner5t(): CarParams {
     // As the model, bumpers included: 1.998 m forward, 2.406 m back, flares 0.902 m out, roof 0.881 m above the
     // centre of gravity.
     body: { halfX: 0.902, halfZ: 2.202, centerZ: -0.204, bottomY: -0.3, topY: 0.881 },
-    susp: { ...p.susp, kFront: 36000, kRear: 28000, arbFront: 17000, arbRear: 9000 },
+    susp: { ...p.susp, kFront: 36000, kRear: 28000, bump: 2750, rebound: 3700, arbFront: 15500, arbRear: 8500 },
     brake: { ...p.brake, bias: 0.66 },
     steer: { ...p.steer, rate: 1.9, centerRate: 3.3 },
     frontShare: 0.5,
@@ -897,7 +900,7 @@ function soraTurbo(): CarParams {
     // centre of gravity.
     body: { halfX: 0.9, halfZ: 2.187, centerZ: -0.181, bottomY: -0.3, topY: 0.886 },
     // Stiffer rear bar and more rear brake so it turns in on the brakes without the handbrake.
-    susp: { ...p.susp, kFront: 30000, kRear: 27000, bump: 2500, rebound: 4000, arbFront: 11000, arbRear: 14000 },
+    susp: { ...p.susp, kFront: 30000, kRear: 27000, bump: 2350, rebound: 3700, arbFront: 9500, arbRear: 11500 },
     brake: { ...p.brake, bias: 0.6 },
     // Quicker, wider steering and looser axle diffs: it rotates on a lift instead of pulling straight on. The
     // centre diff sends 35 % forwards, as the original's does left alone.
@@ -963,7 +966,7 @@ function soraRally(): CarParams {
     // As the model, bumpers included: 2.04 m forward, 2.39 m back, the arches 0.92 m out, the roof 0.965 m above the
     // centre of gravity (its scoop and the wing stay under it).
     body: { halfX: 0.92, halfZ: 2.215, centerZ: -0.175, bottomY: -0.3, topY: 0.965 },
-    susp: { ...p.susp, kFront: 34000, kRear: 31000, arbFront: 12000, arbRear: 13000 },
+    susp: { ...p.susp, kFront: 34000, kRear: 31000, bump: 2750, rebound: 4050, arbFront: 15500, arbRear: 16000 },
     steer: { ...p.steer, maxAngle: 0.55, rate: 2.2, centerRate: 3.6 },
     // An even split through an active centre diff, which locks as the car needs it.
     frontShare: 0.5,
@@ -1019,7 +1022,8 @@ function henryHatch(): CarParams {
     // As the model, bumpers included: 2.063 m forward, 2.089 m back, the rear arches 0.885 m out, the roof 0.96 m
     // above the centre of gravity (its scoop stands 1 cm over it).
     body: { halfX: 0.885, halfZ: 2.076, centerZ: -0.013, bottomY: -0.271, topY: 0.96 },
-    susp: { ...p.susp, kFront: 34000, kRear: 31000, arbFront: 12000, arbRear: 13000 },
+    // Firmer roll support with a slight rear bias. Ease rebound so the wheels follow crests.
+    susp: { ...p.susp, kFront: 34000, kRear: 31000, bump: 2800, rebound: 4100, arbFront: 16500, arbRear: 17500 },
     steer: { ...p.steer, maxAngle: 0.55, rate: 2.2, centerRate: 3.6 },
     // An even split through an active centre diff, which locks as the car needs it.
     frontShare: 0.5,
@@ -1075,7 +1079,7 @@ function corbeauRally(): CarParams {
     // As the model, bumpers included: 1.87 m forward, 2.11 m back, the arches 0.91 m out, the roof 0.95 m above the
     // centre of gravity (its scoop and the wing stay under it).
     body: { halfX: 0.91, halfZ: 1.988, centerZ: -0.12, bottomY: -0.3, topY: 0.95 },
-    susp: { ...p.susp, kFront: 34000, kRear: 31000, arbFront: 12000, arbRear: 13000 },
+    susp: { ...p.susp, kFront: 34000, kRear: 31000, bump: 2750, rebound: 3950, arbFront: 16000, arbRear: 17000 },
     steer: { ...p.steer, maxAngle: 0.55, rate: 2.2, centerRate: 3.6 },
     // An even split through an active centre diff, which locks as the car needs it.
     frontShare: 0.5,
@@ -1133,7 +1137,7 @@ export function arashiTurbo(): CarParams {
     // centre of gravity.
     body: { halfX: 0.878, halfZ: 2.145, centerZ: -0.302, bottomY: -0.3, topY: 0.875 },
     // Stiffer than the Sora, most at the front, and more front brake for the heavy nose.
-    susp: { ...p.susp, kFront: 34000, kRear: 28000, arbFront: 14000, arbRear: 12000 },
+    susp: { ...p.susp, kFront: 34000, kRear: 28000, bump: 2550, rebound: 3900, arbFront: 13500, arbRear: 13000 },
     brake: { ...p.brake, bias: 0.64 },
     // The quickest steering in the class.
     steer: { ...p.steer, maxAngle: 0.55, rate: 2.4, centerRate: 3.8 },

@@ -75,6 +75,7 @@ class WheelState {
   steer = 0;
   /** Spring length (mount to wheel centre). */
   length = 0.13;
+  previousStroke: number | undefined;
   contact = false;
   fz = 0;
   fx = 0;
@@ -173,7 +174,6 @@ const _r = new Vector3();
 const _tmp = new Vector3();
 const _tmp2 = new Vector3();
 const _local = new Vector3();
-const _vMount = new Vector3();
 const _force = new Vector3();
 const _qInv = new Quaternion();
 
@@ -265,6 +265,7 @@ export class Car {
       w.steer = 0;
       w.absFactor = 1;
       w.bankHit = 0;
+      w.previousStroke = undefined;
     }
     this.steerAngle = 0;
     this.tcFactor = 1;
@@ -370,6 +371,15 @@ export class Car {
       w.mountW.copy(this.pos).add(_local);
       w.centerW.copy(w.mountW).addScaledVector(_up, -w.length);
       w.contactW.copy(w.centerW).addScaledVector(_up, -p.wheelRadius);
+      if (w.previousStroke !== undefined && _up.y > 0.5) {
+        const error = (w.contactW.y - this.world.groundAt(w.contactW.x, w.contactW.z)) / _up.y;
+        // Do not let the old wheel position penetrate a rising surface
+        // after body integration. Keep the force sample for the next damper step.
+        const shift = Math.min(w.length - p.susp.minLen, Math.max(0, -error));
+        w.length -= shift;
+        w.centerW.addScaledVector(_up, shift);
+        w.contactW.addScaledVector(_up, shift);
+      }
     });
   }
 
@@ -516,11 +526,23 @@ export class Car {
         t = 99;
       }
       const len = t - R;
-      w.contact = len <= s.maxLen;
-      w.length = Math.min(s.maxLen, Math.max(s.minLen, len));
-      comp.push(w.contact ? s.freeLen - len : 0);
-      this.pointVelocity(_r.copy(_local), _vMount);
-      vComp.push(-_vMount.dot(_up));
+      let reach = s.maxLen;
+      if (w.previousStroke !== undefined) {
+        // With no road support, the spring extends against rebound damping.
+        // Solve k*x + rebound*(x - previous)/dt = 0 for the remaining compression.
+        const k = def.front ? s.kFront : s.kRear;
+        const freeStroke = w.previousStroke / (1 + dt * k / s.rebound);
+        reach = Math.min(reach, s.freeLen - freeStroke);
+      }
+      w.contact = len <= reach;
+      const length = Math.min(len, reach);
+      const stroke = s.freeLen - length;
+      w.length = Math.max(s.minLen, length);
+      comp.push(stroke);
+      // Measure damper motion from the previous wheel position, even on touchdown.
+      const rate = (stroke - (w.previousStroke ?? stroke)) / dt;
+      w.previousStroke = stroke;
+      vComp.push(Math.max(-3, Math.min(5, rate)));
     }
 
     const normalForce: number[] = [];
@@ -537,6 +559,15 @@ export class Car {
       let F = k * Math.min(x, travel) + s.bumpStopK * Math.max(0, x - travel);
       const vc = vComp[i]!;
       F += (vc > 0 ? s.bump : s.rebound) * vc;
+      // Progressive stop over the last part of the travel. Add compression
+      // damping before bottoming so less energy is stored for the rebound.
+      const zone = 0.09;
+      const stop = Math.max(0, Math.min(1, (x - travel + zone) / zone));
+      F += 0.5 * (s.bumpStopK - k) * zone * stop * stop;
+      // Above 1 m/s, blend in extra resistance over the first 12 cm.
+      // Scale the high-speed slope with mass and cap the extra force at sharp edges.
+      const extra = Math.max(0, 5 * p.mass - s.bump) * Math.max(0, vc - 1);
+      F += Math.min(9 * p.mass, extra) * Math.min(1, x / 0.12);
       // Anti-roll bar between left and right on the same axle
       const other = i ^ 1;
       const arb = def.front ? s.arbFront : s.arbRear;

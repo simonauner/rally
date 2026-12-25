@@ -20,7 +20,7 @@ import { recordValid } from '../src/records';
 import { Lake, naturalShore } from '../src/physics/ground';
 import { loadGround } from '../src/physics/loadGround';
 import { crowdNear, crowdSpots } from '../src/physics/crowdSpots';
-import { TEST_TRACK } from '../src/physics/stage';
+import { TEST_OBSTACLES, TEST_TRACK } from '../src/physics/stage';
 import { DT, idle, makeCar, run } from './sim';
 
 /** Takes the trees off a stage, for a test of something else at the road's edge; posts and rails stay. */
@@ -93,6 +93,60 @@ function check(name: string, ok: boolean, detail: string) {
     return { name: car.params.name, deg: (Math.asin(nose.y) * 180) / Math.PI };
   });
   check('rest: every car stands level', pitches.every((x) => Math.abs(x.deg) < 0.05), pitches.map((x) => `${x.name} ${x.deg.toFixed(2)}°`).join(' · '));
+}
+
+// Braking on level ground pitches the body forward. Forward speed alone must not
+// pull the rear suspension down when the car is nose down.
+for (const model of CARS) {
+  const p = model.make();
+  const world = new FlatWorld('gravel');
+  const car = new Car(p, world);
+  car.reset(0, 0, 0, 100 / 3.6);
+  run(car, 1, () => idle);
+  const front = car.wheels[0]!.length;
+  const rear = car.wheels[2]!.length;
+  run(car, 0.6, () => ({ ...idle, brake: 1 }));
+  const dive = front - car.wheels[0]!.length;
+  const lift = car.wheels[2]!.length - rear;
+  check(
+    p.name + ' under braking: nose dips and rear rises',
+    dive > 0.015 && lift > 0.015 && car.wheels.every((w) => w.contact && w.length > p.susp.minLen),
+    `front compresses ${(1000 * dive).toFixed(1)} mm, rear extends ${(1000 * lift).toFixed(1)} mm`,
+  );
+
+  // Reset from a different stroke must give the same first damper load as a fresh start.
+  const fresh = new Car(p, world);
+  for (const c of [car, fresh]) {
+    c.reset(0, 0, 0, 0);
+    c.step(DT, idle);
+  }
+  check(p.name + ' clears damper history on reset', car.wheels.every((w, i) => w.fz === fresh.wheels[i]!.fz), 'first wheel loads');
+}
+
+// Same gravel bend for each variant, including the road and Group A cars sharing a body.
+for (const model of CARS) {
+  const [low, high] = model.body === 'kvarn240' ? [3.1, 3.8] : model.body === 'henryHatch' ? [1.4, 1.9] : [1.2, 3.8];
+  const car = new Car(model.make(), new FlatWorld('gravel'));
+  car.reset(0, 0, 0, 70 / 3.6);
+  run(car, 1, () => idle);
+  let peak = 0;
+  let minLoad = Infinity;
+  let residual = 0;
+  const left = new Vector3();
+  run(car, 2.5, (t) => ({
+    ...idle,
+    steer: 0.36 * Math.max(0, Math.min(1, t * 6, (1.25 - t) * 6)),
+  }), (t) => {
+    const roll = Math.abs(Math.asin(left.set(1, 0, 0).applyQuaternion(car.quat).y)) * 180 / Math.PI;
+    peak = Math.max(peak, roll);
+    if (t >= 2) residual = Math.max(residual, roll);
+    for (const w of car.wheels) minLoad = Math.min(minLoad, w.fz);
+  });
+  check(
+    car.params.name + ' gravel turn: body roll and recovery',
+    peak > low && peak < high && residual < 0.3 && minLoad > 0,
+    `peak ${peak.toFixed(2)}°, after exit ${residual.toFixed(2)}°, lightest wheel ${minLoad.toFixed(0)} N`,
+  );
 }
 
 // 2. Acceleration 0-100 km/h
@@ -979,6 +1033,41 @@ for (const [v0, steer] of [[15, 0.6], [20, 0.5], [25, 0.4]] as const) {
   });
   const deg = (maxBeta * 180) / Math.PI;
   check(`full throttle in corner ${v0} m/s`, deg < 30, `max slip angle ${deg.toFixed(0)}° (expected < 30)`);
+}
+
+// The medium jump on level gravel. Check the wheel geometry after integration,
+// including the first frame of landing before contact forces have caught up.
+for (const model of CARS) {
+  const jump = TEST_OBSTACLES.find((o) => o.name === 'medium jump')!;
+  const road = new class extends FlatWorld {
+    override heightAt(_x = 0, z = 0) {
+      return z >= 35 && z < 35 + jump.length ? jump.height(z - 35) : 0;
+    }
+  }('gravel');
+  const car = new Car(model.make(), road);
+  car.reset(0, 0, 0, 100 / 3.6);
+  run(car, 1, () => idle);
+  const lengths = car.wheels.map((w) => w.length);
+  let air = 0;
+  let extension = 0;
+  let sink = 0;
+  let load = 0;
+  const maxLoad = model.body === 'kvarn240' || model.body === 'henryHatch' ? 5 : 6.5;
+  run(car, 2.5, () => idle, () => {
+    if (car.wheels.every((w) => !w.contact)) air += DT;
+    load = Math.max(load, car.wheels.reduce((sum, w) => sum + w.fz, 0) / (car.params.mass * 9.81));
+    car.wheels.forEach((w, i) => {
+      extension = Math.max(extension, (w.length - lengths[i]!) / DT);
+      lengths[i] = w.length;
+      const { x, y, z } = w.contactW;
+      sink = Math.max(sink, road.heightAt(x, z) - y);
+    });
+  });
+  check(
+    car.params.name + ' medium jump: controlled droop and landing',
+    air > 0.4 && extension < 2 && sink < 0.005 && load < maxLoad && car.wheels.every((w) => w.fz > 0),
+    `${air.toFixed(2)} s airborne, extension ${extension.toFixed(2)} m/s, sink ${(sink * 1000).toFixed(2)} mm, peak load ${load.toFixed(2)} times weight`,
+  );
 }
 
 // 6. Test track: washboard, jump and landing without falling apart.

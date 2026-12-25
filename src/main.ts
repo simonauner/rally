@@ -1,6 +1,8 @@
 import * as THREE from 'three/webgpu';
 import { emissive, mrt, output, pass } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
+import { ChaseVibration } from './render/chaseVibration';
+import { ChaseHeight } from './render/chaseHeight';
 import { CRASH, Sound } from './audio';
 import { lang, locale, t, tn } from './i18n';
 import { createGui } from './gui';
@@ -749,6 +751,8 @@ async function main() {
   let rolling = false;
   /** false = the camera jumps straight to the car next frame instead of gliding there. */
   let camInit = false;
+  const vibration = new ChaseVibration();
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   /** How hard the last hit still shakes the view, 0–1, and for how long it has. */
   let jolt = 0;
   let joltFor = 0;
@@ -791,6 +795,7 @@ async function main() {
     orbit = null;
     spawn = s;
     sound.resetDrivingSounds();
+    vibration.reset();
     car.reset(s.x, s.z, s.heading, s.speed, keepDamage);
     // A new run starts with cold brakes; recover (R) keeps their heat.
     car.brakeTemp = BRAKE_AMBIENT;
@@ -813,6 +818,7 @@ async function main() {
     if (timer.state === 'running') holdLeft = RECOVER_HOLD;
     const p = stage.poseAt(stage.project(car.pos.x, car.pos.z).s);
     sound.resetDrivingSounds();
+    vibration.reset();
     car.reset(p.x, p.z, p.heading, 0, true);
     camInit = false;
     codriver.stop();
@@ -851,6 +857,7 @@ async function main() {
   const camLook = new THREE.Vector3();
   /** The car's position last frame, for the tight camera mode and the finish camera. */
   const camCar = new THREE.Vector3();
+  const chaseHeight = new ChaseHeight();
   const tmpDir = new THREE.Vector3();
   const tmpV = new THREE.Vector3();
   const tmpUp = new THREE.Vector3();
@@ -925,11 +932,14 @@ async function main() {
       const drop = Math.min(4, Math.max(0, ground - stage.heightAt(car.pos.x + fwd.x * 15, car.pos.z + fwd.z * 15)));
       const wantPos = tmpV.copy(car.pos).addScaledVector(fwd, -chase.back);
       // Never below the ground behind the car, e.g. in a dip or heading up towards a crest.
-      wantPos.y = Math.max(car.pos.y + chase.up + drop * 0.25, stage.heightAt(wantPos.x, wantPos.z) + 0.9);
+      const floorY = stage.heightAt(wantPos.x, wantPos.z) + 0.9;
+      wantPos.y = Math.max(car.pos.y + chase.up + drop * 0.25, floorY);
       const lookX = car.pos.x + fwd.x * 5;
       const lookZ = car.pos.z + fwd.z * 5;
       const lookY = car.pos.y + 0.5 - drop * 0.5;
+      let heightOffset = 0;
       if (!camInit) {
+        chaseHeight.reset();
         camPos.copy(wantPos);
         camLook.set(lookX, lookY, lookZ);
         camInit = true;
@@ -937,18 +947,20 @@ async function main() {
         const moved = tmpDir.subVectors(car.pos, camCar);
         camPos.add(moved);
         camLook.add(moved);
+        heightOffset = chaseHeight.update(moved.y, dt);
       }
       camPos.lerp(wantPos, 1 - Math.exp(-dt * 5));
       camLook.lerp(tmpV.set(lookX, lookY, lookZ), 1 - Math.exp(-dt * 9));
+      // Translate eye and aim together so suspension motion doesn't pitch the horizon.
+      if (chase.tight) heightOffset = Math.max(heightOffset, Math.min(0, floorY - camPos.y));
       camera.position.copy(camPos);
+      camera.position.y += heightOffset;
       camera.up.set(0, 1, 0);
-      const t = performance.now() / 1000;
-      // The shake stops growing at 120 km/h; any stronger is unpleasant to watch.
-      const rumble = (Math.min(car.speed, 120 / 3.6) / 40) * slow;
-      const shake = rumble * rumble * (car.wheels[0]!.surface === 'asphalt' ? 0.012 : 0.018);
-      camera.position.y += (Math.sin(t * 37) + Math.sin(t * 23.3)) * shake;
-      camera.position.x += Math.sin(t * 29.1) * shake;
-      camera.lookAt(camLook);
+      if (!reducedMotion.matches) {
+        camera.position.y += vibration.y * slow;
+        camera.position.x += vibration.x * slow;
+      }
+      camera.lookAt(camLook.x, camLook.y + heightOffset, camLook.z);
       camera.fov = 58 + fast * 16;
     } else if (mode === 'motorhuv') {
       camera.position.copy(tmpV.set(0, 0.55, 1.5).applyQuaternion(car.quat).add(car.pos));
@@ -1407,6 +1419,7 @@ async function main() {
     for (; acc >= DT; acc -= DT) {
       if (!dt) continue;
       car.step(dt, autopilot && input === driver ? autopilot.input(car) : input);
+      vibration.step(car, dt);
       sound.stepRoad(car, dt);
       barriers.update(car, dt);
       const s = stage.def.loop ? 0 : stage.project(car.pos.x, car.pos.z).s;
@@ -1459,7 +1472,7 @@ async function main() {
       // The hardest hit's share of the crash sound's loudest, a car stopped dead: a light touch barely stirs the view.
       const hit = Math.min(1, Math.max(...car.damageEvents.map((e) => e.impulse)) / CRASH.full);
       rumble(hit);
-      if (hit > jolt && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      if (hit > jolt && !reducedMotion.matches) {
         jolt = hit;
         joltFor = 0;
       }
