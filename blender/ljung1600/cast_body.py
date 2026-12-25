@@ -49,6 +49,7 @@ import numpy as np
 from mathutils import Matrix, Vector
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from rear_wipers import fit_rear_wiper  # noqa: E402
 from front_wipers import fit_front_wipers  # noqa: E402
 from side_repeaters import fit_repeaters  # noqa: E402
 from wipers import parked_wipers  # noqa: E402
@@ -999,4 +1000,5 @@ if GAME:  # the car's own file: without the source, which stays out of the repos
     here = os.path.dirname(os.path.abspath(__file__))  # blender/<car>/: the file is named after the folder
     fit_repeaters('ljung1600')
     fit_front_wipers('ljung1600')
+    fit_rear_wiper('ljung1600')
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(here, os.path.basename(here) + '.blend'))
