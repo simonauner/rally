@@ -141,6 +141,8 @@ export function realPicture(scenePass: THREE.PassNode, camera: THREE.Perspective
   const occlusion = ao(depth, null as unknown as THREE.Node, camera);
   occlusion.resolutionScale = 0.5;
   occlusion.radius.value = 1.2;
+  // Deeper than it works out, so the car and the tufts sit on the ground in flat light too.
+  occlusion.scale.value = 1.6;
   // Not far off: there a crease is a facet's edge seen from afar, and it would dim every other facet of a tree in the fog, like snow on its boughs.
   const lens = uniform(camera.projectionMatrixInverse);
   const reachAt = (at: THREE.Node<'vec2'>) => getViewPosition(at, depth.sample(at).r, lens).z.negate();
