@@ -72,6 +72,8 @@ const WINTER_FOREST = 0xf2f5f7;
 const BANK_SHADE = 0xaab9cd;
 /** How much the snowbank's lumps rise and fall (m). */
 const BANK_LUMPS = 0.16;
+/** How far from a road's edge its snowbank starts to rise (m), as snowbankHeight in the physics. */
+const BANK_FOOT = 0.3;
 const STEP = 0.75;
 /** The share of `stageSteps`' time spent on the corridor's ground (measured on Grinsbol), for its progress. */
 const GROUND = 0.9;
@@ -1311,7 +1313,9 @@ function buildFineEdge(stage: Stage, keep: (s: number) => boolean, floor: FloorC
       row.z.push(z);
       // The plough leaves the bank in lumps (drawn only; the physics has it smooth). One noise per whole metre, as poseAt:
       // every fourth row lies on the one before it, and with a height of its own it would leave a gap between them.
-      const lumps = winter && b > 0 && !row.bridge ? BANK_LUMPS * cellNoise(Math.round(s), Math.round(b * 2) * side) * smooth(0.3, 0.9, b) * (1 - smooth(2, 3, b)) : 0;
+      // None on a side road.
+      const near = winter && b > BANK_FOOT && b < 3 && !row.bridge ? stage.withWays(stage.project(x, z), x, z, false) : null;
+      const lumps = near ? BANK_LUMPS * cellNoise(Math.round(s), Math.round(b * 2) * side) * smooth(BANK_FOOT, 0.9, Math.min(b, near.d - near.width / 2)) * (1 - smooth(2, 3, b)) : 0;
       row.y.push(stage.heightAt(x, z) + lumps - FINE_SINK * smooth(FINE_HOLE - 1.1, FINE_BAND, Math.max(b, 0)) - (row.bridge && b > DECK_EDGE ? 0.5 : 0));
     }
     // The far lip on each side: from the lowest point within FINE_LIP m, out to where the ground levels out. Column m
@@ -1693,7 +1697,8 @@ function buildUnpavedWays(stage: Stage, ringY: (x: number, z: number) => number 
     const along = (s: number) => stage.wayAlong[n]!.some(([a, b]) => s >= a - 2 && s <= b + 2);
     // Across, left to right: from the frayed rim over the verge to the road's edge, then the road every 1.5 m at most.
     const m = Math.max(2, Math.ceil(sp.width / 1.5));
-    const offs = [hw + rim, hw + rim / 2, ...Array.from({ length: m + 1 }, (_, k) => hw - (2 * hw * k) / m), -hw - rim / 2, -hw - rim];
+    const verge = winter ? [BANK_FOOT, rim / 2, rim] : [rim / 2, rim];
+    const offs = [...verge.map((v) => hw + v).reverse(), ...Array.from({ length: m + 1 }, (_, k) => hw - (2 * hw * k) / m), ...verge.map((v) => -hw - v)];
     let prev = -1;
     let walked = 0;
     const p = sp.points;
@@ -1717,13 +1722,23 @@ function buildUnpavedWays(stage: Stage, ringY: (x: number, z: number) => number 
         const row = positions.length / 3;
         for (const [o, off] of offs.entries()) {
           const [vx, vz] = [x + dz * off, z - dx * off];
-          positions.push(vx, Math.max(road, hit.d < STAGE_CORRIDOR ? y(vx, vz) : -Infinity) + 0.03, vz);
+          // Over the stage's road on its own height: y() reaches up the snowbank beside it, and the ragged cut would hang in the air.
+          // Nor by the stage in winter, where the fine rows are the ground, not the grid.
+          const by = outside(vx, vz);
+          const flat = stage.heightAt(vx, vz) + 0.01;
+          const far = winter && stage.onFineGround(hit.s) ? smooth(FINE_HOLE - 2, FINE_HOLE - 0.5, by) : 1;
+          const ground = hit.d < STAGE_CORRIDOR ? flat + (y(vx, vz) - flat) * Math.min(far, smooth(0, 0.9, by)) : -Infinity;
+          // Farther off, the snowbank's outer half dives into the ground, so its ragged rim doesn't show from outside.
+          const beyond = Math.abs(off) - hw;
+          const bank = winter && beyond > BANK_FOOT && hit.d < STAGE_CORRIDOR - 4 ? flat - 0.4 * smooth(rim / 2, rim, beyond) : Infinity;
+          positions.push(vx, Math.min(bank, Math.max(road, ground)) + 0.03, vz);
           c.setHex(COLORS[sp.surface]!).multiplyScalar(0.93 + cellNoise(Math.round(walked + t), Math.round(off)) * 0.14);
           colors.push(c.r, c.g, c.b);
           sides.push(side.r, side.g, side.b);
           edges.push(Math.abs(off) - hw);
           // 0.6, the fray's middle, at the cut, rising 1 per m over the stage's road: linear, so it interpolates true.
-          frays.push(Math.max(Math.max(0, Math.abs(off) - hw) / rim, 0.6 + cut[o]!));
+          // The fine rows draw this road's snowbank too, so there it ends at the bank's foot.
+          frays.push(Math.max(Math.max(0, Math.abs(off) - hw) / (BANK_FOOT + (rim - BANK_FOOT) * far), 0.6 + cut[o]!));
           // Across from the middle and along, for the wheel tracks and the grader's streaks, on gravel or snow (FineEdgeMaterial).
           lanes.push(off, walked + t, winter ? 2 : 1, 1);
           wet.push(Math.abs(off) < hw ? ROAD_WATER : 0);
