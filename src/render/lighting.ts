@@ -484,6 +484,9 @@ const BAR_CORE = 24;
 /** How far from its middle the driving lamps' beam fades (tangent of the angle): out to the sides, up into the trees, and down, where it passes over the road near the car or the snow there burns out. */
 const BAR_CORE_SIZE = { side: 0.12, up: 0.09, down: 0.02 };
 
+/** How much of the bar's light is left on a winter stage: snow throws back so much that all of it burns the road ahead out to plain white. */
+const BAR_ON_SNOW = 0.27;
+
 /** Two headlights that follow the car; a damaged lamp shines dimmer and a broken one not at all. */
 export class Headlights {
   readonly group = new THREE.Group();
@@ -496,7 +499,7 @@ export class Headlights {
    */
   readonly bar = new THREE.SpotLight(0xf4f6ff, 0, BAR_REACH, BAR_ANGLE, 0.5, 0.6);
 
-  constructor() {
+  constructor(private snow = false) {
     this.spots = LAMP_POS.map(([x, y, z]) => {
       // Soft all the way out, so the beam has no edge: full along the road, fading over the verges and up in the trees.
       // Fades slowly with distance, or the snow at the bonnet burns out before the road ahead is lit.
@@ -538,7 +541,7 @@ export class Headlights {
     else this.bar.position.set(0, car.params.body.topY + 0.1, 0.3);
     // Level, so the driving lamps' beam runs along the road rather than into it.
     this.bar.target.position.set(0, this.bar.position.y, 30);
-    this.bar.intensity = 6.5 * car.auxiliaryIntensity;
+    this.bar.intensity = 6.5 * (this.snow ? BAR_ON_SNOW : 1) * car.auxiliaryIntensity;
   }
 
   /** Dark but still in the scene: hiding the lights changes every lit material's shaders, which recompile in one long frame. */

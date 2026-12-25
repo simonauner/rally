@@ -651,7 +651,7 @@ async function main() {
   // ?dirt=1.5 (dev server only) starts dirty, as after that much driving on the stage (CarMesh.soil).
   if (import.meta.env.DEV && query.has('dirt')) carMesh.soil(Number(query.get('dirt')), stage.def.winter ? 'snow' : 'gravel', wetRoad(weather));
   const log = driveLog({ car: car.params.name, tyre: car.params.tyre, frontShare: car.params.frontShare, mass: car.params.mass, upgrades: entered?.parts ?? (stageDef === TEST_TRACK ? fittedLevels(loadCareer().career, car.params.name) : null), stage: stage.def.name, weather });
-  const headlights = light.headlights || weatherLamps || lightBar ? new Headlights() : null;
+  const headlights = light.headlights || weatherLamps || lightBar ? new Headlights(stage.def.winter) : null;
   if (headlights) scene.add(headlights.group);
   // By day without rain the lamps are never on (setLamps below), so their glow on the ground never lights.
   if (!headlights) carMesh.dropTailGlow();
