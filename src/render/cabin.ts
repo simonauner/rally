@@ -16,6 +16,37 @@ const seats = {
   pro: geometry('pro'),
 };
 
+/** The single rear strap wraps the crossbar, then splits towards the shoulders. */
+function harness(anchor: THREE.Vector3, seat: THREE.BufferGeometry, x: number, height: number, z: number, scale: number) {
+  const width = 0.058 * scale;
+  // Shoulder slots in seat-local metres, or the top of the standard backrest.
+  const [offset, rise, depth] = seat === seats.standard ? [0.1, 0.215, 0.28]
+    : seat === seats.sport ? [0.07, 0.245, 0.24] : [0.095, 0.245, 0.22];
+  const shoulder = new THREE.Vector3(x, height + rise * scale, z - depth * scale);
+  const fork = anchor.clone().lerp(shoulder, 0.56).setX(x).setY(height + 0.258 * scale);
+  // Keep the edges parallel to the bar across folds and at the Y junction.
+  const strap = (...points: THREE.Vector3[]) => {
+    const strip = new THREE.PlaneGeometry(width, 1, 1, points.length - 1);
+    const pos = strip.getAttribute('position');
+    points.forEach(({ x, y, z }, i) => {
+      pos.setXYZ(2 * i, x - width / 2, y, z);
+      pos.setXYZ(2 * i + 1, x + width / 2, y, z);
+    });
+    strip.computeVertexNormals();
+    return strip;
+  };
+  const loop = new THREE.CylinderGeometry(0.022, 0.022, width, 12, 1, true)
+    .rotateZ(Math.PI / 2).translate(...anchor.toArray());
+  const start = anchor.clone().setY(anchor.y + 0.022);
+  const branches = [-1, 1].map(side => {
+    const end = shoulder.clone().setX(x + side * offset * scale);
+    const bend = new THREE.Vector3(end.x, height + 0.27 * scale, z - 0.36 * scale);
+    return strap(fork, bend, end);
+  });
+  const buckle = new THREE.BoxGeometry(0.078 * scale, 0.014, 0.035).translate(...fork.toArray());
+  return { webbing: mergeGeometries([loop, strap(start, fork), ...branches]), buckle };
+}
+
 /** One cabin mesh per car. Keep the headrests below the roof and inside the side windows. */
 export function buildCabin(body: CarModel['body'], b: BodyShape, crew: boolean, tier: Tier, fitted: readonly string[] = []) {
   const seat = tier === 4 || fitted.includes('seat-pro') ? seats.pro : fitted.includes('seat-sport') ? seats.sport : seats.standard;
@@ -28,10 +59,16 @@ export function buildCabin(body: CarModel['body'], b: BodyShape, crew: boolean, 
   // Keep the seat bolsters inside the coupé door crosses and align the steering wheel.
   const seatOffset = cage.seatOffset;
   const parts: THREE.BufferGeometry[] = [];
+  const belts = new Set<THREE.BufferGeometry>();
+  const beltColor = seat === seats.standard ? 0x101114 : 0xe31923;
   for (const side of [-1, 1]) {
     const x = side * seatOffset * scale;
     const size = 0.47 * scale;
     parts.push(seat.clone().scale(size, size, size).translate(x, height, z));
+    const anchor = new THREE.Vector3(x * 0.48, cage.tower[1], cage.tower[2]);
+    const { webbing, buckle } = harness(anchor, seat, x, height, z, scale);
+    belts.add(webbing);
+    parts.push(webbing, buckle);
     if (crew) {
       const drop = side > 0 ? 0.04 : 0.06;
       parts.push(occupant.clone().scale(scale, scale, scale).translate(x, height - drop * scale, z + 0.35 * scale));
@@ -65,7 +102,7 @@ export function buildCabin(body: CarModel['body'], b: BodyShape, crew: boolean, 
     for (const key of Object.keys(g.attributes)) {
       if (key !== 'position' && key !== 'normal') g.deleteAttribute(key);
     }
-    const color = new THREE.Color(g === cage.steel ? 0xb5b4b1 : g === cage.padding ? 0x131518 : 0x24262a);
+    const color = new THREE.Color(belts.has(g) ? beltColor : g === cage.steel ? 0xb5b4b1 : g === cage.padding ? 0x131518 : 0x24262a);
     const colors = new Float32Array(g.getAttribute('position').count * 3);
     for (let i = 0; i < colors.length; i += 3) color.toArray(colors, i);
     g.setAttribute('color', new THREE.BufferAttribute(colors, 3));

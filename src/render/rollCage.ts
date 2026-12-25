@@ -78,18 +78,19 @@ function henryRollCage() {
     [.551, .874, -.58], [.663, .35, -.545],
   ], .023, .082));
   bar([-.52, .845, .057], [.52, .845, .057]);
-  bar([-.49, .393, -1.436], [.49, .393, -1.436]);
+  const tower: Point = [.49, .393, -1.436];
+  bar([-tower[0], tower[1], tower[2]], tower);
   bar([-.645, .445, -.551], [.645, .445, -.551]);
   for (const sign of [-1, 1]) {
     const side = (x: number, y: number, z: number): Point => [sign * x, y, z];
-    const tower = side(.49, .393, -1.436);
+    const mount = side(...tower);
     const shoulder = side(.515, .868, -.58);
     tubes.push(bentTube([
       shoulder, side(.517, .853, .061), side(.63, .477, .693), side(.64, .35, .695),
     ], .022, .068));
-    bar(shoulder, tower);
-    bar(tower, side(.49, .353, -1.436));
-    bar(side(-.509, .869, -.58), tower);
+    bar(shoulder, mount);
+    bar(mount, side(.49, .353, -1.436));
+    bar(side(-.509, .869, -.58), mount);
     // Main hoop diagonals, door bars and roof cross.
     bar(side(.561, .814, -.576), side(-.674, .277, -.54));
     bar(side(.6, .645, -.565), side(.636, .35, .695));
@@ -98,7 +99,7 @@ function henryRollCage() {
     pads.push(bentTube([side(.519, .866, -.438), side(.517, .856, -.059)], .031, 0));
     pads.push(bentTube([side(.531, .806, .14), side(.557, .721, .283)], .03, 0));
   }
-  return { steel: mergeGeometries(tubes), padding: mergeGeometries(pads) };
+  return { tower, steel: mergeGeometries(tubes), padding: mergeGeometries(pads) };
 }
 
 /** Side profile of a cage in car coordinates. Mirror the bends, keeping the
@@ -147,7 +148,7 @@ function buildCage({ foot, top, rail, pillar, sill, tower, doorBend, braces }: C
     bar(opposite(shoulder), rail);
     bar(opposite(along(top, foot, .13)), foot);
   }
-  return { steel: mergeGeometries(tubes), padding: mergeGeometries(pads) };
+  return { tower, steel: mergeGeometries(tubes), padding: mergeGeometries(pads) };
 }
 
 // The 240 saloons share one shell. The Mesa and Hoshi get additional

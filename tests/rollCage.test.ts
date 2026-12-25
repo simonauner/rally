@@ -1,7 +1,7 @@
 // The cage shares a draw call with the crew. Check the actual triangles in
 // the undamaged car, including the widest optional seats and both works trims.
 import assert from 'node:assert/strict';
-import { Box3, Ray, Triangle, Vector3, type BufferGeometry } from 'three';
+import { Box3, Color, Ray, Triangle, Vector3, type BufferGeometry } from 'three';
 import { tierOf } from '../src/career/career';
 import { CARS } from '../src/physics/params';
 import { buildCabin } from '../src/render/cabin';
@@ -55,7 +55,17 @@ for (const model of CARS) {
     if (part.name.startsWith('body')) check(triangles(partGeometry(part).translate(...part.at)), part.name);
   }
   for (const seat of tier === 4 ? ['seat-pro'] : ['standard', 'seat-sport', 'seat-pro']) {
-    const mesh = buildCabin(body, shape, true, tier, [seat]);
+    const fitted = tier === 4 || seat === 'standard' ? [] : [seat];
+    const mesh = buildCabin(body, shape, true, tier, fitted);
+    const expected = seat === 'standard' ? 0x101114 : 0xe31923;
+    const { color, position } = mesh.geometry.attributes;
+    const sides = new Set<number>();
+    const tint = new Color();
+    for (let i = 0; i < color.count; i++) {
+      tint.fromBufferAttribute(color, i);
+      if (tint.getHex() === expected) sides.add(Math.sign(position.getX(i)));
+    }
+    assert.ok(sides.has(-1) && sides.has(1), name + ': missing ' + seat + ' harness');
     // The cage is appended last in the combined cabin geometry.
     const crewIndices = mesh.geometry.index!.count - 3 * cage.length;
     assert.ok(crewIndices > 0 && !mesh.geometry.groups.length, name + ': expected one merged cabin');
