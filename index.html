@@ -1001,7 +1001,7 @@
       #menu .chip { display: inline-block; padding: 1px 10px; font: 800 var(--fs-s)/1.4 var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--on-pick); background: var(--pick); transform: var(--skew); -webkit-text-stroke: 0; text-shadow: none; white-space: nowrap; }
       #menu h1 > .chip { margin-left: 14px; font-size: var(--fs-m); vertical-align: middle; }
       #menu h1 small.rally .chip { margin-left: 14px; font-size: var(--fs-m); vertical-align: 3px; }
-      #menu .body:has(> :is(.facts, .more, .placing, .result)):not(:has(> .stagemap)), #menu .body:has(> #party-lobby) { border-top: 3px solid var(--pick); }
+      #menu .body:has(> :is(.facts, .finances, .more, .placing, .result)):not(:has(> .stagemap)), #menu .body:has(> #party-lobby) { border-top: 3px solid var(--pick); }
       #menu .note-line { margin-top: 8px; font-size: var(--fs-s); color: var(--text); }
       /* A championship's stages (career/menus.ts), numbered in yellow, and the difficulties it is won on. */
       #menu .leg-list { margin: 12px 0 0; padding: 0; list-style: none; counter-reset: leg; columns: 2; column-gap: 16px; }
@@ -1133,6 +1133,28 @@
       #menu .board .board-rows + .chip { margin-top: 16px; }
       #menu .records td { white-space: nowrap; padding-right: 10px; vertical-align: middle; }
       #menu .records th small { display: block; font-size: var(--fs-xs); font-weight: 500; color: var(--text-secondary); }
+      /* A championship's financial result (career/menus.ts): the prize large beside its trophy, the sponsors' plates, the net on a yellow plate. */
+      #menu .finances td { text-align: right; }
+      #menu .finances .purse { display: flex; align-items: center; gap: 16px; margin-bottom: 14px; }
+      #menu .finances .purse .trophy { flex: none; width: calc(1.6 * var(--fs-display)); height: calc(1.6 * var(--fs-display)); margin: 0; }
+      #menu .finances .prize { margin: 0; }
+      #menu .finances .prize b { font-size: var(--fs-display); }
+      #menu .finances .by { display: flex; align-items: center; gap: 14px; }
+      #menu .finances .logo-plate { width: 96px; margin-left: 5px; box-shadow: none; }
+      #menu .finances .net { display: flex; align-items: center; justify-content: space-between; margin: 14px 6px 4px; padding: 6px 16px; font: 800 var(--fs-m)/1.2 var(--display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--on-pick); background: var(--pick); transform: var(--skew); text-shadow: none; }
+      #menu .finances .net > * { transform: var(--unskew); }
+      #menu .finances .net b { font: italic 700 var(--fs-xl)/1.1 var(--display); letter-spacing: 0; text-transform: none; }
+      /* On a phone a smaller prize, and upright the whole width. */
+      @media (max-width: 599px), (max-height: 499px) {
+        #menu .finances .purse { margin-bottom: 6px; }
+        #menu .finances .purse .trophy { width: var(--fs-display); height: var(--fs-display); }
+        #menu .finances .prize b { font-size: var(--fs-xxl); }
+        #menu .finances .logo-plate { width: 72px; }
+      }
+      @media (max-width: 599px) {
+        body.final-results #menu.side.hero .panel > .body:has(.finances) { width: 100%; max-width: none; }
+        #menu .finances th { white-space: normal; }
+      }
       #menu .new-record { display: inline-block; font: 800 var(--fs-xs)/1.4 var(--display); letter-spacing: 0.08em; text-transform: uppercase; padding: 1px 6px; transform: var(--skew); color: #3a2a00; background: linear-gradient(135deg, #fff6b0, #f2c200 60%, #a87b00); animation: new-record 1.2s ease-in-out infinite alternate; }
       @keyframes new-record { to { filter: brightness(1.35); } }
       @media (prefers-reduced-motion: reduce) { #menu .new-record { animation: none; } }

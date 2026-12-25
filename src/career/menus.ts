@@ -1807,10 +1807,10 @@ function legResultHtml(table: Standing[]) {
 }
 
 /**
- * The screen after the final result: the stage records in the class it was driven in (and whether this run set them), then facts about
+ * The second screen of the final result: the stage records in the class it was driven in (and whether this run set them), then facts about
  * the run and the player's earlier runs of the championship. `before` is the history before this run was logged.
  */
-function finalFactsHtml(def: ChampionshipDef, p: ChampionshipProgress, times: number[], total: number, prize: number, before: HistoryEntry[], prev: ReturnType<typeof finishedCount>, runs: ReturnType<typeof finishedCount>) {
+function finalFactsHtml(def: ChampionshipDef, p: ChampionshipProgress, times: number[], total: number, before: HistoryEntry[], prev: ReturnType<typeof finishedCount>, runs: ReturnType<typeof finishedCount>) {
   const tier = raceTier(p);
   const rivals = p.rivals!;
   const records = def.legs
@@ -1851,11 +1851,6 @@ function finalFactsHtml(def: ChampionshipDef, p: ChampionshipProgress, times: nu
     tile(t("Etappsegrar", "Stage wins"), `${wins.length}/${def.legs.length}`),
     newRecords && tile(t("Nya rekord", "New records"), `${newRecords}/${def.legs.length}`),
     tile(t("Snittfart", "Average"), `${Math.round(km / (total / 3600))} km/h`, `${decimal(km)} km`),
-    tile(
-      t("Reparationer", "Repairs"),
-      p.repairs ? `−${formatMoney(p.repairs)}` : t("inga", "none"),
-      p.repairs ? `${t("netto", "net")} ${prize - p.repairs < 0 ? "−" : "+"}${formatMoney(Math.abs(prize - p.repairs))}` : t("bilen höll hela vägen", "the car held up all the way"),
-    ),
     tile(t("Svårighet", "Difficulty"), DIFFICULTY_LABEL[difficultyOf(p)]),
     tile(t("Kört", "Driven"), runs.driven === 1 ? t("första gången", "the first time") : t(`${runs.driven} gånger`, `${runs.driven} times`), runs.driven === 1 ? "" : t(`vunnet ${runs.won}`, `won ${runs.won}`)),
   ];
@@ -1868,6 +1863,23 @@ function finalFactsHtml(def: ChampionshipDef, p: ChampionshipProgress, times: nu
     earned > 0 && row(t("Intjänat här förut", "Earned here before"), formatMoney(earned)),
   ];
   return `<div class="facts">${tiles.filter(Boolean).join("")}</div><div class="section"><h2>${t("Höjdpunkter", "Highlights")}</h2><table class="specs">${facts.filter(Boolean).join("")}</table></div><div class="section"><h2>${t("Etapprekord", "Stage records")} <span class="chip">${classLabel(tier)}</span></h2><table class="specs standings records">${records}</table></div>`;
+}
+
+/** The last screen of the final result: what the championship paid and cost. Achievements pay outside it. */
+function financesHtml(place: number, prize: number, bonus: 0 | { name: string; amount: number }, bill: ReturnType<typeof serviceBill>, repairs: number) {
+  const signed = (n: number) => `${n < 0 ? "−" : n > 0 ? "+" : ""}${formatMoney(Math.abs(n))}`;
+  const row = (label: string, amount: number, detail = "") => `<tr><th>${label}${detail ? `<small>${detail}</small>` : ""}</th><td>${signed(amount)}</td></tr>`;
+  // The bill is after the discounts, which get rows of their own; nothing is charged under ?unlock.
+  const { cost, saved, items } = devUnlock ? { cost: 0, saved: [], items: [] } : bill;
+  const discount = saved.reduce((sum, s) => sum + s.amount, 0);
+  const sponsor = (name: string, label: string) => `<span class="by">${logoPlate(companyOf(name)!.sponsor)}${label}</span>`;
+  const rows = [
+    bonus && row(sponsor(bonus.name, t("Huvudsponsor", "Main sponsor")), bonus.amount),
+    row("Service", -(cost + discount), items.length ? `${items.map((i) => i.name).join(", ")} · ${t("högst halva prissumman", "up to half the prize")}` : ""),
+    ...saved.map((s) => row(sponsor(s.name, t("Rabatt", "Discount")), s.amount)),
+    row(t("Reparationer", "Repairs"), -repairs),
+  ];
+  return `<div class="finances"><div class="purse">${place <= 3 ? trophy(place) : FLAG}${prizeLine(prize)}</div><table class="specs standings records">${rows.filter(Boolean).join("")}</table><div class="net"><span>${t("Netto", "Net")}</span><b>${signed(prize + (bonus ? bonus.amount : 0) - cost - repairs)}</b></div></div>`;
 }
 
 /** After a championship stage: its result, then the standings and service, or the final result. `first`: there was no record to beat. */
@@ -1949,7 +1961,7 @@ export async function championshipLegDone(
       body: `${resultBody}${legResultHtml(table)}`,
       items: [{ label: t("Se slutresultat", "See the final result"), value: 0 }],
     });
-    // Two screens of their own, the final result and then its numbers: just the car and them, no other UI.
+    // Three screens of their own, the final result, its numbers and its money: just the car and them, no other UI.
     document.body.classList.add("final-results");
     applause();
     if (place === 1) confetti();
@@ -1958,7 +1970,7 @@ export async function championshipLegDone(
       subtitle: t("Slutresultat", "Final result"),
       side: true,
       hero: true,
-      body: `${placingHtml(place, table.length, t("Du kom", "You finished"), t("Du vann mästerskapet!", "You won the championship!"))}${prizeLine(prize)}${bonus ? `<div class="note-line">${mainOn(career, p.car)!.sponsor.name} <span class="ahead">+${formatMoney(bonus)}</span></div>` : ""}${awardLines(earned.awards)}${serviceLine(bill)}<div class="section"><h2>${t("Slutställning", "Final standings")}</h2>${standingsHtml(table)}</div><div class="section"><h2>${t("Dina etapper", "Your stages")}</h2><table class="specs standings">${legRows}<tr class="total"><th>${t("Totalt", "Total")}</th><td>${formatTime(total)}</td></tr></table></div><div class="note-line">${t("Bilen lagas och står hel i garaget.", "The car is repaired and waits intact in the garage.")}</div>`,
+      body: `${placingHtml(place, table.length, t("Du kom", "You finished"), t("Du vann mästerskapet!", "You won the championship!"))}${prizeLine(prize)}${bonus ? `<div class="note-line">${mainOn(career, p.car)!.sponsor.name} <span class="ahead">+${formatMoney(bonus)}</span></div>` : ""}${awardLines(earned.awards)}<div class="section"><h2>${t("Slutställning", "Final standings")}</h2>${standingsHtml(table)}</div><div class="section"><h2>${t("Dina etapper", "Your stages")}</h2><table class="specs standings">${legRows}<tr class="total"><th>${t("Totalt", "Total")}</th><td>${formatTime(total)}</td></tr></table></div><div class="note-line">${t("Bilen lagas och står hel i garaget.", "The car is repaired and waits intact in the garage.")}</div>`,
       items: [{ label: t("Se siffrorna", "See the numbers"), value: 0 }],
     });
     await showMenu({
@@ -1966,7 +1978,15 @@ export async function championshipLegDone(
       subtitle: t("I siffror", "By the numbers"),
       side: true,
       hero: true,
-      body: finalFactsHtml(def, p, times, total, prize + bonus - bill.cost, career.history ?? [], finishedCount(career, def, tier), finishedCount(won, def, tier)),
+      body: finalFactsHtml(def, p, times, total, career.history ?? [], finishedCount(career, def, tier), finishedCount(won, def, tier)),
+      items: [{ label: t("Se ekonomin", "See the finances"), value: 0 }],
+    });
+    await showMenu({
+      title: tn(def.name),
+      subtitle: t("Ekonomiskt resultat", "Financial result"),
+      side: true,
+      hero: true,
+      body: financesHtml(place, prize, bonus && { name: mainOn(career, p.car)!.sponsor.name, amount: bonus }, bill, p.repairs ?? 0),
       items: [{ label: t("Avsluta mästerskapet", "Finish the championship"), value: 0 }],
     });
     document.body.classList.remove("final-results");
