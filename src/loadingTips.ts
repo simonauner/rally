@@ -31,6 +31,14 @@ const TIPS: ((keyTip: (action: Action) => string | null) => string | null)[] = [
     const c = keyTip('camera');
     return c && t(`Tryck ${c} för att byta kameravinkel.`, `Press ${c} to change the camera angle.`);
   },
+  (keyTip) => {
+    const l = keyTip('lightBar');
+    return l && t(`Har bilen extraljusramp? Tänd och släck den med ${l}.`, `Got a light bar on the car? Switch it on and off with ${l}.`);
+  },
+  (keyTip) => {
+    const b = keyTip('lookBehind');
+    return b && t(`Håll in ${b} för att titta bakåt.`, `Hold ${b} to look behind.`);
+  },
 ];
 
 export function loadingTips(device: Device, firstDrive: boolean, ownGhost: boolean): string[] {

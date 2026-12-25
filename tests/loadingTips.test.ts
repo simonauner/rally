@@ -16,6 +16,7 @@ assert.ok(!first[0]!.includes('>G<'));
 const regular = loadingTips('keyboard', false, false);
 assert.ok(regular.length > 1);
 assert.ok(!regular.join('').includes('>G<'));
+for (const key of 'LB') assert.ok(regular.join('').includes('>' + key + '<'));
 assert.ok(loadingTips('keyboard', false, true).join('').includes('>G<'));
 assert.ok(!loadingTips('touch', false, true).join('').includes('<kbd'));
 assert.match(loadingTips('pad', true, false)[0]!, /RT.*LT/);
