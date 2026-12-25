@@ -9,20 +9,20 @@ from volpeTurbo.rear import basis
 
 
 # Forward distance, bonnet seam, root and outside of the shelf (half width, height).
-# The ridge in delta_24 arches slightly above the tyre, then runs down to
-# the point beside the outer lamp in REC13954-1_56.
+# img-rally-front-fender-3 and img-rally-side: the shoulder descends
+# towards the lamp and rolls back into the door above the tapered vent.
 SECTIONS = np.array([
     (640, 699, 365, 804, 181, 807, 171),
     (700, 698, 354, 802, 179, 819, 164),
-    (770, 699, 349, 797, 182, 846, 169),
-    (850, 699, 341, 785, 188, 869, 176),
-    (960, 698, 329, 770, 194, 882, 181),
-    (1066, 696, 316, 761, 196, 885, 183),
-    (1170, 691, 305, 756, 193, 884, 180),
-    (1280, 688, 291, 751, 185, 875, 171),
-    (1390, 682, 276, 746, 174, 850, 159),
-    (1490, 676, 260, 740, 161, 805, 145),
-    (1570, 672, 248, 735, 149, 763, 133),
+    (770, 699, 349, 797, 176, 846, 163),
+    (850, 699, 341, 791, 182, 869, 165),
+    (960, 698, 329, 784, 191, 880, 171),
+    (1066, 696, 316, 777, 195, 883, 174),
+    (1170, 691, 305, 769, 190, 881, 169),
+    (1280, 688, 291, 758, 179, 873, 159),
+    (1390, 682, 276, 749, 165, 849, 146),
+    (1490, 676, 260, 740, 153, 805, 136),
+    (1570, 672, 248, 735, 144, 763, 129),
     (1630, 668, 238, 729, 137, 738, 124),
     (1685, 672, 221, 717, 123, 718, 116),
 ], dtype=float)
@@ -78,7 +78,7 @@ def section(d):
     # Quadratic fillets tangent to the shelf at both ends. Store their
     # cross derivatives as well, so the highlight stays on the small radius.
     unit = shelf/np.linalg.norm(shelf)
-    radius = min(6, shelf[0]*.20)
+    radius = min(9, shelf[0]*.20)
 
     def turn(start, corner, end):
         for t in (0, .28, .58, 1):
@@ -335,25 +335,41 @@ def wing_details():
             face([a, b, vent(-6, z+2, -5), vent(6, z+2, -5)], black)
             face([b, a, vent(6, z-2, -5), vent(-6, z-2, -5)], black)
 
-        # Rounded gasket, bevel and convex lens on the sloping flare.
-        def ring(w, h, r, depth):
-            points = []
-            for j, (sx, sz) in enumerate(((1, 1), (-1, 1), (-1, -1), (1, -1))):
-                for i in range(4):
-                    angle = (j+i/3)*pi/2
-                    u = sx*(w-r) + r*cos(angle)
-                    z = sz*(h-r) + r*sin(angle)
-                    points.append(vertex(842-.435*u+depth, 760-u, 103+z))
-            return points
+        # Widen the foot of the vent together with its stamped recess.
+        # Hold the shut line and wheel opening fixed. The outer wall of the
+        # flare rolls forward over the louvres (img-rally-front-fender-3).
+        for v in bm.verts:
+            d, z = -v.co.y*1000, v.co.z*1000
+            if not (647 < d < 750 and 0 < z < 176):
+                continue
+            u = d-(683-.07*(z-40))
+            weight = ease((d-647)/17)*ease((750-d)/46)*ease(z/36)*ease((176-z)/20)
+            spread = np.clip(u/10, -1, 1)
+            shift = spread*(2+4*ease((156-z)/112))*weight
+            v.co.y -= shift*.001
+            v.co.x += side*.001*(spread+1)*weight*(1+5*ease((156-z)/112))
 
-        base = ring(28, 18, 6, -4)
-        seal = ring(28, 18, 6, 3)
-        bezel = ring(26, 16, 5, 5)
-        glass = ring(24, 14, 4, 8)
+        # The round repeater sits above the inner roll, on the crown.
+        # Sample the pressing so the gasket follows both its rake and taper.
+        from mathutils.bvhtree import BVHTree
+        tree = BVHTree.FromBMesh(bm)
+
+        def lens_point(u, h, depth):
+            d, z = 760+u, 227+h
+            hit = tree.ray_cast((side, -d*.001, z*.001), (-side, 0, 0))[0]
+            return vertex(side*hit.x*1000+depth, d, z)
+
+        def ring(r, depth):
+            return [lens_point(-r*cos(i*pi/10), r*sin(i*pi/10), depth) for i in range(20)]
+
+        base = ring(18, -2)
+        seal = ring(18, 3)
+        bezel = ring(16, 5)
+        glass = ring(15, 11)
         band(base, seal, black)
         band(seal, bezel, dark)
         band(bezel, glass, amber)
-        centre = vertex(852, 760, 103)
+        centre = lens_point(0, 0, 14)
         for i in range(len(glass)):
             face([glass[i-1], glass[i], centre], amber)
         bm.to_mesh(mesh)
@@ -453,29 +469,109 @@ def sill_join():
                 elif z > -270:
                     v.co.x += side*.003*ease((y-555)/122)
             mesh.update()
-        sill_crease(sill, side)
+        rally_sill(sill, side)
 
 
-def sill_crease(mesh, side):
-    # The upper step catches the sky. Keep that reflection off the vertical
-    # face, even where the step flattens out at the wheel opening.
+def rally_sill(mesh, side):
+    """Sweep the rolled shoulder between the original door and floor seams."""
+    from math import cos, sin, pi
     bm = bmesh.new()
     bm.from_mesh(mesh)
     lip = bm.faces.layers.bool['lip']
     shade = bm.verts.layers.float_vector['shade']
-    top = {f for f in bm.faces if not f[lip] and all(v.co.z > -.27 for v in f.verts)}
-    edges = [e for e in bm.edges if any(f in top for f in e.link_faces)
-             and any(f not in top for f in e.link_faces)
-             and all(v.co.y < -.46 for v in e.verts)]
-    bmesh.ops.split_edges(bm, edges=edges)
-    for v in bm.verts:
-        x, y, z = v.co
-        if y > -.54 or z < -.27:
-            continue
-        if any(f in top for f in v.link_faces):
-            v[shade] = Vector((side*.62, .08, .78)).normalized()
-        elif any(not f[lip] for f in v.link_faces):
-            v[shade] = Vector((side, .16, -.19)).normalized()
+    skin = {f for f in bm.faces if not f[lip]}
+    border = {l.vert: l.link_loop_next.vert for f in skin for l in f.loops
+              if sum(g in skin for g in l.edge.link_faces) == 1}
+    verts = [next(iter(border))]
+    while border:
+        verts.append(border.pop(verts[-1]))
+    assert verts.pop() == verts[0]
+    bmesh.ops.delete(bm, geom=list(skin), context='FACES_ONLY')
+    bmesh.ops.delete(bm, geom=[e for e in bm.edges if not e.link_faces], context='EDGES')
+    boundary = list(range(len(verts)))
+    # Interpolate the actual shut line, including its rise towards the rear.
+    top = sorted((-v.co.y*1000, v.co.z*1000) for v in verts if v.co.z > -.25)
+    stations = [-1056, -990, -890, -750, -500, -250, 0, 250, 440, 540, 590, 640, 685, 718]
+    widths = [811, 811, 809, 806, 800, 795, 789, 783, 780, 780, 782, 788, 794, 797]
+
+    def height(d):
+        return np.interp(d, *zip(*top))
+
+    def width(d):
+        return np.interp(d, stations, widths)
+
+    # Fade the shoulder into each wheel return. The folded seams retain
+    # their own normals, independent of the visible side of the skirt.
+    for v in verts:
+        d, z = -v.co.y*1000, v.co.z*1000
+        tangent = (width(d+5)-width(d-5))*.1
+        fade = min(ease((d+1056)/95), ease((718-d)/105))
+        slope = 1.95*fade if z > -250 else -.22
+        v[shade] = Vector((side, tangent, slope)).normalized()
+
+    def at(d, z, offset, slope):
+        v = bm.verts.new((side*(width(d)+offset)*.001, -d*.001, z*.001))
+        tangent = (width(d+5)-width(d-5))*.1
+        v[shade] = Vector((side, tangent, slope)).normalized()
+        verts.append(v)
+        return len(verts)-1
+
+    # img-rally-front-fender-detail-2 and img-rally-side. Two recessed
+    # sockets per side. Cut the rolled edge as well as the upright face.
+    sockets = [(544, height(544)-29), (-883, height(-883)-29)]
+    edges = []
+    for drop, offset, slope in ((8, -4, 1.9), (12, -1, .7), (17, 0, .04),
+                                (50, -3, -.12), (65, -6, -.35)):
+        prev = None
+        for d in (-1030, -990, -940, -910, -883, -856, -810, -750, -620, -500,
+                  -375, -250, -125, 0, 125, 250, 370, 440, 490, 517, 544, 571, 590, 640, 685, 706):
+            if drop < 51 and any(abs(d-c) < 23 for c, _ in sockets):
+                prev = None
+                continue
+            fade = min(ease((d+1056)/95), ease((718-d)/105))
+            i = at(d, height(d)-drop, offset*(.45+.55*fade), slope*fade if drop < 17 else -.15)
+            if prev is not None:
+                edges.append((prev, i))
+            prev = i
+
+    rings = []
+    for d, z in sockets:
+        ring = []
+        for i in range(16):
+            a = i*pi/8
+            dz = 21*sin(a)
+            ring.append(at(d+18*cos(a), z+dz, -max(0, dz-12)*.48-max(0, 12-dz)*.09,
+                           max(0, dz-12)*.17-.15))
+        rings.append(ring)
+        edges.extend(zip(ring[-1:]+ring[:-1], ring))
+
+    uv = [Vector((-v.co.y*1000, v.co.z*1000)) for v in verts]
+    out = delaunay_2d_cdt(uv, edges, [boundary], 1, 1e-5)
+    assert len(out[0]) == len(verts)
+    for name in ('dark', 'black'):
+        if name not in mesh.materials:
+            mesh.materials.append(bpy.data.materials[name])
+
+    def face(ids, material):
+        f = bm.faces.new([verts[i] for i in (ids[::-1] if side == 1 else ids)])
+        f.material_index = mesh.materials.find(material)
+        f.smooth = material == 'paint'
+        f[lip] = material != 'paint'
+
+    for tri in out[2]:
+        ids = [out[3][i][0] for i in tri]
+        if not any(all(i in ring for i in ids) for ring in rings):
+            face(ids, 'paint')
+    for (d, z), ring in zip(sockets, rings):
+        for r, h, depth, mat in [(15, 18, -4, 'paint'), (13, 16, -14, 'dark')]:
+            inner = [at(d+r*cos(i*pi/8), z+h*sin(i*pi/8), depth, 0) for i in range(16)]
+            for i in range(16):
+                face([ring[i-1], ring[i], inner[i]], mat)
+                face([ring[i-1], inner[i], inner[i-1]], mat)
+            ring = inner
+        centre = at(d, z, -15, 0)
+        for i in range(16):
+            face([ring[i-1], ring[i], centre], 'black')
     bm.to_mesh(mesh)
     bm.free()
     mesh.update()

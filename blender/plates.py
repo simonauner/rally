@@ -25,7 +25,7 @@ MOUNTS = {
     'nami16': (None, (188, -1906, .211, 12)),
     'soraRally': (None, (-39, -2365, 0, 9)),
     'soraTurbo': ((-103, 1958, 0, 15), (-100, -2285, 0, 20)),
-    'volpeTurbo': ((-75, 1778, 0, 40), (249, -2037, 0, 32)),
+    'volpeTurbo': ((-142, 1819, 0, 46), (249, -2037, 0, 32)),
 }
 
 # These rear plates belong to the panel itself and dent with it.
@@ -100,8 +100,8 @@ def fit_plates(car, objects):
                 bm.faces.new((back[i-1], back[i], front[i], front[i-1])).material_index = black
             back = front
         bm.faces.new(front).material_index = white
-        if car == 'brenner5t':
-            # At the Brenner's local origins adjacent corner samples round
+        if car in ('brenner5t', 'volpeTurbo'):
+            # At these local origins adjacent corner samples round
             # onto one line in mm. Fan both caps from their centres.
             bmesh.ops.poke(bm, faces=[f for f in bm.faces if len(f.verts) > 4])
         bm.to_mesh(mesh)

@@ -1,4 +1,6 @@
 """Fair the bonnet and cut the four louvre beds into the game mesh."""
+from math import cos, sin, pi
+
 import bmesh
 import bpy
 import numpy as np
@@ -80,37 +82,63 @@ def rebuild_bonnet():
         f.material_index = mesh.materials.find(material)
         f.smooth = False
 
+    openings = []
+    # img-rally-hood-detail, -2 and -3. Leave the dark well visible
+    # between painted blades. Carry the livery over the rim and all four bays.
     for cx, cy, w, h, spans, count in vents:
         def loop(inset, dz):
-            xs = np.linspace(cx-w/2+inset, cx+w/2-inset, spans+1)
-            return [point(x, cy+s*(h/2-inset), dz) for s in (1, -1)
-                    for x in (xs if s == 1 else xs[::-1])]
+            a, b = w/2-inset, h/2-inset
+            r = 12-inset
+            row = []
+            for j, (sx, sy) in enumerate(((1, 1), (-1, 1), (-1, -1), (1, -1))):
+                # Reverse below to get CCW winding in Blender XY.
+                for k in range(4):
+                    angle = (j+k/3)*pi/2
+                    row.append(point(cx+sx*(a-r)+r*cos(angle), cy+sy*(b-r)+r*sin(angle), dz))
+                if j % 2 == 0:
+                    row.extend(point(cx+x, cy+sy*b, dz)
+                               for x in np.linspace(sx*(a-r), -sx*(a-r), spans+1)[1:-1])
+            return row[::-1]
+
         outer = loop(0, 0)
         start = len(nodes)
+        openings.append(set(outer))
         nodes.extend(outer)
         constraints.extend((start+i, start+(i+1)%len(outer)) for i in range(len(outer)))
-        for inset, dz, material in ((3, 2, 'dark'), (6, 2, 'dark'), (8, -12, 'black')):
+        for inset, dz, material in ((2, -2, 'dark'), (4, 1, 'paint'), (7, 1, 'paint'),
+                                     (9, -3, 'paint'), (9, -15, 'black')):
             inner = loop(inset, dz)
             for i in range(len(inner)):
                 face([outer[i-1], outer[i], inner[i], inner[i-1]], material)
             outer = inner
-        for i in range(spans):
-            face([inner[i], inner[i+1], inner[-i-2], inner[-i-1]], 'black')
-        pitch = (h-16)/count
-        xs = np.linspace(cx-w/2+7, cx+w/2-7, spans+1)
+        # The floor follows the bonnet crown, below the deepest blade.
+        centre = point(cx, cy, -16)
+        for i in range(len(inner)):
+            face([inner[i-1], inner[i], centre], 'black')
+
+        pitch = (h-18)/count
+        xs = np.linspace(cx-w/2+9, cx+w/2-9, spans+1)
+        # The narrow scuttle slots show a dark throat from ahead.
+        profile = ((.06, -10), (.18, -1), (.59, 2), (.70, 1), (.78, -9)) if cy == 982 else (
+            (.05, -10), (.18, -4), (.68, 2), (.81, 1), (.89, -9))
         for j in range(count):
-            y = cy-h/2+8+j*pitch
+            y = cy-h/2+9+j*pitch
             rows = [[point(x, y+t*pitch, dz) for x in xs]
-                    for t, dz in ((.06, -9), (.25, 3), (.80, 1), (.86, -10))]
-            if cx:
-                # The small side blades are straight across the recess.
-                for row in rows:
-                    for v, z in zip(row, np.linspace(row[0].co.z, row[-1].co.z, len(row))):
-                        v.co.z = z
+                    for t, dz in profile]
             for k, (back, front) in enumerate(zip(rows, rows[1:])):
-                material = ('black', 'dark', 'black')[k]
+                material = ('dark', 'paint', 'paint', 'dark' if cy == 982 else 'paint')[k]
                 for i in range(spans):
                     face([front[i], front[i+1], back[i+1], back[i]], material)
+
+        if not cx:
+            # Three narrow painted bridges divide each long opening.
+            for x in xs[3:-1:3]:
+                rows = [[point(x+dx, y, dz) for dx, dz in
+                         ((-2, -12), (-2, 3), (2, 3), (2, -12))]
+                        for y in (cy-h/2+8, cy+h/2-8)]
+                back, front = rows
+                for i in range(3):
+                    face([front[i], front[i+1], back[i+1], back[i]], 'paint')
 
     # Triangulate up to the exact perimeter of each opening.
     flat = [v.co.xy.copy() for v in nodes]
@@ -122,7 +150,7 @@ def rebuild_bonnet():
     for tri in tris:
         corners = [nodes[sources[i][0]] for i in tri]
         x, y, _ = sum((v.co for v in corners), Vector())/3
-        if inside(x, y) or tree.ray_cast((x, y, 1), (0, 0, -1))[0] is None:
+        if any(all(v in hole for v in corners) for hole in openings) or tree.ray_cast((x, y, 1), (0, 0, -1))[0] is None:
             continue
         f = bm.faces.new(corners)
         f.smooth = True

@@ -91,6 +91,7 @@ def rebuild_rear():
     rear_flares()
     rear_joins()
     lamp_shelf()
+    rear_lenses()
     pillar_vents()
     ledge_corners()
     for side, suffix in ((1, "L"), (-1, "R")):
@@ -354,6 +355,30 @@ def quarter_flank(bm, shade, side):
         slope = .02 + (max(-dz[i], .48) - .02) * above
         normal = Vector((side, -dy[i], slope)).normalized()
         v[shade] = v[shade].lerp(normal, blend).normalized()
+
+
+def rear_lenses():
+    """Keep the original wrap, gasket and four screws (img-rally-rear-detail)."""
+    for suffix in ('L', 'R'):
+        obj = bpy.data.objects['taillight_'+suffix]
+        world = obj.matrix_world
+        inv = world.inverted()
+        mesh = obj.data
+        # Reprofile the joined fields in one pass so their walls stay closed.
+        # The lower reflector spans about a third of the rear-facing panel.
+        for v in mesh.vertices:
+            p = world @ v.co
+            x, d, h = abs(p.x)*1000, p.y*1000, p.z*1000
+            if d < 1960:
+                continue
+            if h < 170 and d > 2020:
+                shift = np.interp(x, [565, 604, 610, 645], [0, 13, 13, 0])
+                p.x += np.sign(p.x)*shift*.001
+            # The central amber field stops just below the upper screw.
+            # Keep the lower row and the top and bottom seals in place.
+            p.z += .001*np.interp(h, [168, 213, 258, 261, 296, 310], [0, 2, 5, 5, 2, 0])
+            v.co = inv @ p
+        mesh.update()
 
 
 def lamp_shelf():
@@ -899,6 +924,46 @@ def spoiler_return(bm, lip, black, side):
         f[lip] = True
 
 
+def rally_blade(bm, vertex, black):
+    """img-rally-wing and both wing details. Coordinates in mm, y aft."""
+    def loft(rows, colour=0, smooth=()):
+        for a, b in zip(rows, rows[1:]):
+            for j in range(len(a)):
+                face = bm.faces.new([a[j-1], a[j], b[j], b[j-1]])
+                face.material_index = colour
+                face.smooth = j in smooth
+        for row in (rows[0], rows[-1]):
+            bm.faces.new(row).material_index = colour
+
+    def section(x, profile):
+        return [vertex(x, y, z) for y, z in profile]
+
+    # Roll the two long edges of the inclined blade and bow it gently
+    # across the hatch. Its rear face stays uninterrupted between the tips.
+    foil = [(1468, 820), (1467, 827), (1524, 940), (1529, 944),
+            (1543, 944), (1546, 940), (1489, 821), (1484, 818), (1473, 818)]
+    rows = []
+    for x in range(-540, 541, 90):
+        t = (x/540)**2
+        rows.append([vertex(x, y-18*t, z-14*t) for y, z in foil])
+    loft(rows, smooth=(0, 1, 3, 4, 5, 7, 8))
+    # The visible end plates turn down behind the blade. Black steel
+    # brackets straddle the raised ends of the hatch above the window.
+    tip = [(1444, 810), (1444, 818), (1502, 927), (1508, 932),
+           (1594, 932), (1600, 926), (1584, 839), (1579, 834),
+           (1482, 795), (1473, 796)]
+    support = [(1452, 744), (1470, 797), (1516, 868), (1528, 868),
+               (1557, 744)]
+    for side in (-1, 1):
+        loft([section(side*x, tip) for x in (537, 550)])
+        loft([section(side*x, support) for x in (522, 540)], black)
+        loft([section(side*x, [(1456, 739), (1456, 755), (1558, 755),
+                               (1558, 739)]) for x in (513, 547)], black)
+        for y, z in ((1519, 850), (1531, 773)):
+            ring = [(y+5*np.cos(a), z+5*np.sin(a)) for a in np.arange(8)*np.pi/4]
+            loft([section(side*x, ring) for x in (519, 543)], black)
+
+
 def roof_spoiler():
     """Loft the blade and its two painted supports as one detachable part."""
     obj = bpy.data.objects['wing']
@@ -984,6 +1049,20 @@ def roof_spoiler():
                 for e in v.link_edges:
                     e.smooth = False
 
+    # Keep the original seal over the rear glass as the low mounting
+    # plinth. Shorten its overhang without moving the cast roof seam.
+    for v in blade_verts:
+        p = world @ v.co
+        if p.y > 1.43:
+            p.y = 1.43+(p.y-1.43)*.64
+            v.co = local @ p
+    # Continue each cheek up to the seat under the bracket.
+    for v in set(bm.verts) - blade_verts:
+        p = world @ v.co
+        if p.z > .70:
+            p.z += .016
+            v.co = local @ p
+    rally_blade(bm, vertex, black)
     bmesh.ops.triangulate(bm, faces=list(bm.faces))
     bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
     bm.normal_update()

@@ -2,15 +2,18 @@ import type { CarModel } from '../physics/params';
 
 /** Millimetres in body space. Each row follows the back wall of the wheel well
  * from the inner edge to the outer edge. The last row is the free lower edge. */
-type Row = [y: number, innerZ: number, outerZ?: number];
+type Row = [y: number, innerZ: number, outerZ?: number, bendScale?: number];
 export interface FlapMount {
   inner: number;
   outer: number;
   /** Bends across the width, measured from the inner profile towards the tyre. */
   bends?: [x: number, forward: number][];
   rows: Row[];
+  /** Folded clips: panel width, height, sheet depth and slope dz/dy. */
+  clips?: [x: number, y: number, z: number, slope: number][];
 }
 export interface FlapPair {
+  factoryColour?: number;
   front: FlapMount;
   rear: FlapMount;
 }
@@ -58,6 +61,21 @@ export const FLAP_MOUNTS = {
   arashiTurbo: {
     front: { inner: 625, outer: 832, rows: [[-190, 629], [-230, 637], [-270, 645], [-315, 647], [-430, 626]] },
     rear: { inner: 625, outer: 836, bends: [[790, 0], [812, 12], [831, 20]], rows: [[-150, -1873], [-190, -1856], [-230, -1861], [-280, -1867], [-430, -1891]] },
+  },
+  // img-rally-splash-guard-2 and front-fender-detail-2. The outer strip
+  // bends forward around the arch return, then hangs clear of the sill.
+  volpeTurbo: {
+    factoryColour: 0xc8141c,
+    front: {
+      inner: 609, outer: 856, bends: [[724, 0], [744, 39], [796, 37], [832, 34]],
+      rows: [[-128, 703], [-150, 698], [-190, 693], [-240, 689], [-320, 684], [-477, 675, 675, 0.3]],
+      clips: [[815, -153, 735, 0.21], [797, -227, 728, 0.08]],
+    },
+    rear: {
+      inner: 581, outer: 883, bends: [[720, 0], [756, 40], [804, 40]],
+      rows: [[-70, -1765], [-110, -1785], [-150, -1802], [-200, -1814], [-249, -1805, -1805, 0.65], [-477, -1825, -1825, 0.15]],
+      clips: [[824, -103, -1739, 0.5], [792, -181, -1767, 0.24]],
+    },
   },
   soraRally: {
     front: { inner: 653, outer: 885, rows: [[-190, 749], [-215, 756], [-240, 759], [-425, 718]] },

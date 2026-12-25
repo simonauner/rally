@@ -1598,8 +1598,12 @@ if GAME:  # the car's own file: without the source, which stays out of the repos
     door_mirrors()
     rebuild_bonnet()
     rebuild_rear()
+    from volpeTurbo.rear_wiper import fit_rear_wiper
+    fit_rear_wiper()
     bpy.context.view_layer.update()
     fit_headlights()
+    from volpeTurbo.front import rally_bumper
+    rally_bumper()
     bpy.data.objects.remove(shown)
     for copy in list(collection('Show').objects):
         collection('Reference').objects.link(copy)

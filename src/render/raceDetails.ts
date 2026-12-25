@@ -65,18 +65,38 @@ export function flapGeometry(data: ModelData, mount: FlapMount, side: number, at
   for (let i = 0; i < pos.count; i++) {
     // Reverse the columns on the right, keeping the triangle winding intact.
     const [x, bend] = columns[Math.round((0.5 + pos.getX(i) * side) * width)]!;
-    const [y, z, outerZ = z] = rows[Math.round((0.5 - pos.getY(i)) * segments)]!;
-    const depth = THREE.MathUtils.lerp(z, outerZ, (x - inner) / (outer - inner)) + bend + (pos.getZ(i) > 0 ? 8 : -2);
+    const [y, z, outerZ = z, bendScale = 1] = rows[Math.round((0.5 - pos.getY(i)) * segments)]!;
+    const depth = THREE.MathUtils.lerp(z, outerZ, (x - inner) / (outer - inner)) + bend * bendScale + (pos.getZ(i) > 0 ? 8 : -2);
     pos.setXYZ(i, side * x / 1000 - at.x, y / 1000 - at.y, depth / 1000 - at.z);
   }
   g.computeVertexNormals();
-  return asPart(g, data, material);
+  const sheet = asPart(g, data, material);
+  if (!mount.clips) return sheet;
+  // The return of each clip grips the sheet. Keep both bolts and the
+  // folded plate on the same detachable part when the flap is torn off.
+  const pieces = [sheet];
+  for (const [x, y, z, slope] of mount.clips) {
+    const angle = Math.atan(slope);
+    const add = (piece: THREE.BufferGeometry, dx: number, dy: number, dz: number, metal: string) => {
+      piece.translate(dx * side, dy, dz).rotateX(angle).translate(x * side, y, z).scale(0.001, 0.001, 0.001);
+      piece.translate(-at.x, -at.y, -at.z);
+      pieces.push(asPart(piece, data, metal));
+    };
+    add(new THREE.BoxGeometry(4, 33, 32), 3, 0, -7, 'chrome');
+    add(new THREE.BoxGeometry(19, 33, 3), 12, 0, 9, 'chrome');
+    for (const h of [-9, 9]) {
+      add(new THREE.CylinderGeometry(4, 4, 4, 6).rotateZ(Math.PI / 2), 6, h, -14, 'dark');
+      add(new THREE.CylinderGeometry(4, 4, 4, 6).rotateX(Math.PI / 2), 13, h, 12, 'dark');
+    }
+  }
+  return mergeGeometries(pieces);
 }
 
 /** The parts of the player's decor that are shapes of their own on this model. */
 export function extraParts(data: ModelData, mounts: Mounts, decor: Decor): Extra[] {
   const out: Extra[] = [];
-  if (decor.mudflaps !== undefined && mounts.mudflaps && !data.parts.some((p) => p.name.startsWith('flap_'))) {
+  const flapColour = decor.mudflaps ?? mounts.mudflaps?.factoryColour;
+  if (flapColour !== undefined && mounts.mudflaps && !data.parts.some((p) => p.name.startsWith('flap_'))) {
     for (const axle of ['front', 'rear'] as const) {
       const mount = mounts.mudflaps[axle];
       const { inner, outer, rows } = mount;
@@ -88,7 +108,7 @@ export function extraParts(data: ModelData, mounts: Mounts, decor: Decor): Extra
           geometry: flapGeometry(data, mount, side, at, 'black'),
           at,
           material: 'black',
-          colour: new THREE.Color(decor.mudflaps),
+          colour: new THREE.Color(flapColour),
         });
       }
     }

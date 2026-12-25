@@ -101,6 +101,18 @@ for (const model of CARS) {
   const panels = data.parts.filter((p) => p.name.startsWith('body') && !p.name.includes('@')).map((p) => new THREE.Mesh(partGeometry(p), material));
   const extras = extraParts(data, mounts, { mudflaps: 0 });
   assert.equal(factory.length + extras.length, 4, car.name);
+  if (model.body === 'volpeTurbo') {
+    // The works car carries four red flaps even without a decor selection.
+    const stock = extraParts(data, mounts, {});
+    assert.equal(stock.length, 4);
+    for (const flap of stock) {
+      assert.equal(flap.colour?.getHex(), 0xc8141c);
+      assert.equal(extras.find((e) => e.name === flap.name)?.colour?.getHex(), 0);
+      const mat = flap.geometry.getAttribute('mat');
+      assert.ok(Array.from(mat.array).includes(data.materials.indexOf('chrome')), flap.name);
+      flap.geometry.dispose();
+    }
+  }
   for (const wheel of car.wheels) {
     const [x, y, z] = wheel.mount;
     const axle = wheel.front ? 'front' : 'rear';

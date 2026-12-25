@@ -468,14 +468,11 @@ function unlitLamp(bulb: boolean): THREE.Node<'color'> {
   return glass.mul(ribs.oneMinus()).mul(smoothstep(0.93, 0.97, out).mul(0.5).oneMinus()) as unknown as THREE.Node<'color'>;
 }
 
-// The rectangular fog reflector sits just behind the glass in a narrow black frame.
-function volpeFoglamp(point: THREE.Node<'vec3'>) {
-  const u = abs(point.x).sub(0.524).div(0.053);
-  const v = point.y.add(0.196).div(0.031);
-  const strips = smoothstep(0.13, 0.24, abs(u)).mul(smoothstep(0.55, 0.7, abs(u)).oneMinus());
-  const ribs = sin(v.mul(16)).mul(smoothstep(0.08, 0.2, fwidth(v)).oneMinus());
-  const silver = vec3(0.42, 0.51, 0.64).mul(abs(v).mul(0.6).add(0.8));
-  return silver.mul(strips.mul(ribs.mul(0.82).add(1)).add(1)) as unknown as THREE.Node<'color'>;
+// Fade the fine bumper wires into their mean coverage at driving distance.
+function volpeMesh(u: THREE.Node<'float'>, v: THREE.Node<'float'>) {
+  const wire = (p: THREE.Node<'float'>) =>
+    mix(smoothstep(0.78, 0.97, sin(p.mul(785))), 0.16, smoothstep(0.0015, 0.005, fwidth(p)));
+  return max(wire(u), wire(v));
 }
 
 // The diagonal wires sit on the recessed black panel, behind the painted lip.
@@ -565,28 +562,33 @@ function soraHeadlamp(data: ModelData, material: GlazedMaterial, point: THREE.No
   if (material.silver) material.silver = select(unlit, 0.32, material.silver);
 }
 
-/** Volpe's round halogen lamps have a closely fluted outer lens and a broader
- * clear band across the inner driving light. Keep the pattern on the bowl in
- * rest coordinates and let the existing cover supply the moving reflections. */
+/** The outer projector has a deep, dark centre behind its lower flutes.
+ * The driving beam has a small bulb shield and a bright open reflector. */
 function volpeHeadlamp(point: THREE.Node<'vec3'>) {
   const x = abs(point.x);
-  const outer = x.greaterThan(0.528);
-  const u = x.sub(select(outer, 0.612, 0.455));
-  const v = point.y.sub(select(outer, 0.117, 0.112));
-  const radius = select(outer, 0.072, 0.06);
-  const r = length(vec2(u, v)).div(radius);
-  const band = smoothstep(0.014, 0.018, abs(v));
-  const ground = smoothstep(-0.003, 0.012, v);
-  const sky = smoothstep(0.003, 0.02, v.negate());
-  const silver = mix(vec3(0.45, 0.59, 0.81), vec3(0.20, 0.28, 0.47), ground);
-  const bowl = silver.add(vec3(0.54, 0.69, 0.91).mul(sky)).mul(mix(1, 0.52, smoothstep(0.76, 1, r)));
-  const phase = u.mul(1256).add(band.mul(1.7));
-  const fine = smoothstep(0.0007, 0.0025, fwidth(u)).oneMinus();
-  const ribs = sin(phase).mul(0.22).add(sin(phase.mul(2)).mul(0.08));
-  const cross = sin(v.mul(1450)).mul(0.13).mul(smoothstep(0.0007, 0.0022, fwidth(v)).oneMinus());
-  const fluting = select(outer, ribs.mul(fine).add(cross.mul(band.oneMinus())), ribs.mul(band).mul(fine));
-  const shield = select(attribute('lens', 'vec4').z.lessThan(0.025), 0.65, 1);
-  return bowl.mul(fluting.add(1)).mul(shield) as unknown as THREE.Node<'color'>;
+  const outer = x.greaterThan(0.538);
+  const u = x.sub(select(outer, 0.616, 0.460));
+  const v = point.y.sub(0.130);
+  const r = length(vec2(u, v));
+  const fine = smoothstep(0.001, 0.004, fwidth(u)).oneMinus();
+  const ribs = sin(u.mul(925).add(v.mul(26)).add(sin(r.mul(112)).mul(0.8))).mul(fine);
+  const arc = v.add(u.mul(u).mul(5)).add(ribs.mul(0.003));
+  const lower = smoothstep(-0.018, -0.004, arc).oneMinus();
+  const flash = smoothstep(0.001, 0.009, abs(arc.sub(0.019))).oneMinus();
+  const silver = vec3(0.75, 0.88, 1.11).mul(lower.mul(0.87).add(0.72).add(flash.mul(0.53)));
+  const glass = smoothstep(0.029, 0.031, r);
+  const spot = length(vec2(u.add(0.008), v.sub(0.009)));
+  const optic = vec3(0.059, 0.067, 0.085).add(vec3(0.41, 0.44, 0.5).mul(smoothstep(0, 0.017, spot).oneMinus()));
+  const cut = smoothstep(-0.013, -0.010, v).oneMinus();
+  const projector = mix(optic.add(cut.mul(ribs.mul(0.34).add(0.36))), silver.mul(0.85), glass)
+    .mul(ribs.mul(lower).mul(0.28).add(1));
+  const shield = smoothstep(0.009, 0.012, r);
+  const driving = silver.mul(ribs.mul(0.33).add(1)).mul(shield.mul(0.75).add(0.25));
+  const bowl = select(outer, projector, driving).mul(smoothstep(0.052, 0.061, r).mul(-0.46).add(1));
+  const glow = select(outer, smoothstep(0.022, 0.04, r).mul(-0.84).add(1), shield.mul(0.78).add(0.22)).mul(ribs.mul(0.14).add(1));
+  const vent = r.greaterThan(0.074).and(point.y.lessThan(0.096).or(point.y.greaterThan(0.17)));
+  const net = vec3(volpeMesh(x.mul(1.7), v.mul(1.7)).mul(0.17).add(0.015));
+  return { bowl, glow, vent, net };
 }
 
 /** The glass of a tail lamp's reversing lamp. */
@@ -749,22 +751,40 @@ function volpeIndicator(data: ModelData, base: THREE.Node<'color'>, point: THREE
   const facets = sin(u.mul(1047)).mul(smoothstep(0.001, 0.003, fwidth(u)).oneMinus());
   const prisms = rows.mul(0.29).add(facets.mul(0.085)).add(1);
   const tint = vec3(1.12, 0.305, 0.012).mul(bowl.mul(0.85).add(0.94)).mul(rim.mul(-0.45).add(1));
-  return select(amber, tint.mul(prisms), base) as THREE.Node<'color'>;
+  // img-rally-front-detail-2: behind the diagonal mesh a light baffle
+  // with a circular aperture adjoins the dark inner duct.
+  const x = abs(point.x);
+  const duct = x.greaterThan(0.389).and(x.lessThan(0.616)).and(abs(v).lessThan(0.033));
+  const hole = smoothstep(0.018, 0.021, length(vec2(x.sub(0.514), v)));
+  const backing = smoothstep(0.463, 0.466, x).mul(hole).mul(0.66).add(0.024);
+  const net = volpeMesh(x.add(v), x.sub(v));
+  const insert = color(vec3(mix(backing, 0.012, net)));
+  return select(amber, tint.mul(prisms), select(duct, insert, base)) as THREE.Node<'color'>;
 }
 
 // Side repeater on the front wing. The centre of the bulb shows through
 // the ribbed amber lens and the upper bevel catches a narrow highlight.
-function volpeRepeater(data: ModelData, base: THREE.Node<'color'>, point: THREE.Node<'vec3'>) {
+function volpeTrim(data: ModelData, base: THREE.Node<'color'>, point: THREE.Node<'vec3'>) {
   const amber = abs(attribute('mat', 'float').sub(data.materials.indexOf('amber'))).lessThan(0.5);
   const u = point.z.sub(0.76);
-  const v = point.y.sub(0.103);
+  const v = point.y.sub(0.227);
   const bulb = smoothstep(0.003, 0.008, length(vec2(u, v)));
   const ribs = sin(u.mul(1570)).mul(0.14).mul(smoothstep(0.001, 0.002, fwidth(u)).oneMinus());
-  const rim = smoothstep(0.78, 1, max(abs(u).div(0.026), abs(v).div(0.016)));
+  const rim = smoothstep(0.78, 1, length(vec2(u, v)).div(0.016));
   const tint = mix(vec3(0.78, 0.16, 0.01), vec3(1.7, 0.68, 0.028), bulb);
   const glint = smoothstep(0.001, 0.004, abs(v.sub(0.01))).oneMinus();
   const lens = tint.mul(ribs.add(1)).add(vec3(0.85, 0.62, 0.3).mul(glint)).mul(rim.mul(-0.56).add(1));
-  return select(amber, lens, base) as THREE.Node<'color'>;
+  const dark = abs(attribute('mat', 'float').sub(data.materials.indexOf('dark'))).lessThan(0.5);
+  const screen = dark.and(point.z.greaterThan(1.69)).and(abs(point.x).greaterThan(0.445)).and(point.y.lessThan(-0.15));
+  const weave = volpeMesh(point.x, point.y);
+  const fins = dark.and(point.z.greaterThan(1.73)).and(abs(point.x).lessThan(0.35)).and(point.y.lessThan(-0.008)).and(point.y.greaterThan(-0.14));
+  const lower = abs(attribute('mat', 'float').sub(data.materials.indexOf('black'))).lessThan(0.5)
+    .and(point.z.greaterThan(1.69)).and(point.z.lessThan(1.71)).and(abs(point.x).lessThan(0.43))
+    .and(point.y.lessThan(-0.15)).and(point.y.greaterThan(-0.26));
+  const net = volpeMesh(point.x.add(point.y), point.x.sub(point.y));
+  const backing = select(lower, color(vec3(net.mul(0.35).add(0.025))), base);
+  const panel = select(screen, color(vec3(weave.mul(1.6).add(0.16))), select(fins, color(0xc9bfb1), backing));
+  return select(amber, lens, panel) as THREE.Node<'color'>;
 }
 
 /** Unroll the Nami cover using the same cylinder as REAR_VIEW in cast_body.py. */
@@ -836,22 +856,30 @@ function turboRearLens(data: ModelData, base: THREE.Node<'color'>, point: THREE.
 function volpeLens(data: ModelData, base: THREE.Node<'color'>, point: THREE.Node<'vec3'>) {
   const mat = attribute('mat', 'float');
   const field = (name: string) => abs(mat.sub(data.materials.indexOf(name))).lessThan(0.5);
-  const x = abs(point.x);
+  // Continue the flutes round the corner instead of stretching them on the side.
+  const x = abs(point.x).add(point.z.add(2.033).max(0).mul(0.88));
   const y = point.y;
   const amber = field('amber');
   const reflector = field('reflector');
-  const centre = select(amber, 0.214, select(reflector, 0.294, 0.122));
-  const across = x.sub(0.663).div(0.094);
-  const up = y.sub(centre).div(0.047);
-  const bowl = smoothstep(1.2, 0.1, length(vec2(across, up.add(0.24))));
-  // Fade the 6 mm prisms as they approach the pixel grid.
-  const detail = smoothstep(0.003, 0.0007, max(fwidth(x), fwidth(y)));
-  const ribs = sin(x.mul(1047)).mul(0.18).add(sin(y.mul(1500)).mul(0.045));
-  const diamonds = sin(x.add(y).mul(900)).mul(sin(x.sub(y).mul(900))).mul(0.38);
   const insert = reflector.and(y.lessThan(0.17));
-  const pattern = select(insert, diamonds, ribs).mul(detail).add(1);
-  const tint = select(insert, 0.86, bowl.mul(0.79).add(0.46));
-  return select(amber.or(reflector).or(field('tail')), base.mul(tint).mul(pattern), base) as THREE.Node<'color'>;
+  const centre = select(amber, 0.217, select(reflector, 0.298, 0.122));
+  const u = x.sub(0.672);
+  const v = y.sub(centre);
+  const radius = length(vec2(u.div(0.073), v.div(0.046)));
+  const fine = smoothstep(0.0007, 0.0024, max(fwidth(x), fwidth(y))).oneMinus();
+  const ribs = sin(x.mul(1366)).mul(0.18).add(sin(y.mul(1570)).mul(0.15));
+  const diamonds = sin(x.add(y).mul(960)).mul(sin(x.sub(y).mul(960))).mul(0.53);
+  const prisms = select(insert, diamonds, select(amber, ribs, ribs.mul(0.47))).mul(fine).add(1);
+  const edge = abs(y.sub(0.169)).min(abs(y.sub(0.264)));
+  const bead = smoothstep(0.0008, 0.003, abs(edge.sub(0.005))).oneMinus();
+  const frame = max(abs(x.sub(0.589)).div(0.029), abs(y.sub(0.123)).div(0.041));
+  const border = select(insert, smoothstep(0.81, 0.96, frame), 0);
+  const centreLight = smoothstep(0.12, 1.16, radius).oneMinus();
+  const tint = select(amber, vec3(1.13, 0.93, 0.6), vec3(0.88, 0.37, 0.46));
+  const shade = select(insert, 1.28, centreLight.mul(0.33).add(0.66)).add(bead.mul(0.33)).sub(border.mul(0.66));
+  const glass = color(base.rgb.mul(tint).mul(shade).mul(prisms));
+  const gain = centreLight.mul(0.66).add(0.34).mul(prisms).mul(vec3(1, 0.42, 0.55));
+  return { glass: select(amber.or(reflector).or(field('tail')), glass, base) as THREE.Node<'color'>, gain };
 }
 
 // Fluted amber corner and a broad reflector behind the clear glass (DSC03794).
@@ -1323,7 +1351,7 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, model: 
     : b === arashiTurbo ? arashiIntakes(data, panelColour, p)
     : b === henryHatch ? hatchScreens(data, panelColour, p) : panelColour;
   panelMaterial.clean = panelBase;
-  const [panelDirt, thick, veil] = muddy(b === volpeTurbo ? volpeRepeater(data, panelBase, p) : b === soraTurbo ? turboTrim(data, panelBase, p) : panelBase, p);
+  const [panelDirt, thick, veil] = muddy(b === volpeTurbo ? volpeTrim(data, panelBase, p) : b === soraTurbo ? turboTrim(data, panelBase, p) : panelBase, p);
   panelMaterial.colorNode = cracked(panelDirt, p, cracks);
   // Even the thin film takes most of the gloss.
   panelMaterial.coat = panelMaterial.coat.mul(thick.oneMinus().max(0));
@@ -1450,11 +1478,14 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, model: 
       if (b === soraTurbo && name.startsWith('headlight')) turboHeadlamp(data, material, point, lampGlow[side]);
       if (b === nami16 && name.startsWith('headlight')) namiHeadlamp(data, material, point, lampGlow[side]);
       if (b === soraRally && name.startsWith('headlight')) soraHeadlamp(data, material, point, lampGlow[side]);
-      if (b === volpeTurbo && front) {
+      if (b === volpeTurbo && name.startsWith('headlight')) {
         const bowl = abs(attribute('mat', 'float').sub(data.materials.indexOf('lamp'))).lessThan(0.5);
         const unlit = bowl.and(lampGlow[side].equal(0));
-        const reflector = name.startsWith('foglight') ? volpeFoglamp(point) : volpeHeadlamp(point);
-        material.colorNode = select(unlit, reflector, material.colorNode as THREE.Node<'color'>);
+        const optics = volpeHeadlamp(point);
+        const mesh = abs(attribute('mat', 'float').sub(data.materials.indexOf('dark'))).lessThan(0.5).and(optics.vent);
+        const mask = select(mesh, color(optics.net), material.colorNode as THREE.Node<'color'>);
+        material.colorNode = select(unlit, color(optics.bowl), mask);
+        material.emissiveNode = (material.emissiveNode as THREE.Node<'vec3'>).mul(select(bowl, optics.glow, 1));
         if (material.occlusion) material.occlusion = select(unlit, max(material.occlusion, 0.84), material.occlusion);
       }
       if (b === brenner5t && name.startsWith('headlight')) {
@@ -1486,7 +1517,11 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, model: 
       if (b === kaze18r && name === 'foglight') lens = kazeFogLens(data, base, point);
       if (name.startsWith('taillight')) {
         lens = namiTail ? namiRearLens(data, base, point) : rearOptics(body, b.trim, data, base, point);
-        if (b === volpeTurbo) lens = volpeLens(data, base, point);
+        if (b === volpeTurbo) {
+          const optics = volpeLens(data, base, point);
+          lens = optics.glass;
+          material.emissiveNode = (material.emissiveNode as THREE.Node<'vec3'>).mul(optics.gain);
+        }
         if (b === soraTurbo) lens = turboRearLens(data, base, point);
         if (b === soraRally) lens = soraRearLens(data, base, point);
         if (b === brenner5t) {
@@ -1531,7 +1566,7 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, model: 
     detail.mesh.position.set(...part.at);
     const glass = clearIndicator ? ['reverse'] : namiTail || brennerCorner || (b === soraRally && name.startsWith('blinker')) ? ['lens'] : indicator || castCorner ? ['amber'] : front || mesaCorner || (mesa && rear) ? [data.materials.includes('lens') ? 'lens' : 'lamp'] : rear ? REAR_GLASS : null;
     const arashiTail = b === arashiTurbo && name.startsWith('taillight');
-    const cover = glass ? lensCover(g, data, arashiTail ? ['lens', 'tail', 'reflector', 'amber'] : glass, rear ? -1 : 1, namiTail || brennerCorner || (b === brenner5t && rear) || ((mesa || b === soraRally || b === soraTurbo) && name.startsWith('taillight')), castCorner || clearIndicator || (b === kaze18r && name.startsWith('taillight'))) : null;
+    const cover = glass ? lensCover(g, data, arashiTail ? ['lens', 'tail', 'reflector', 'amber'] : glass, rear ? -1 : 1, namiTail || brennerCorner || (b === brenner5t && rear) || ((mesa || b === soraRally || b === soraTurbo || b === volpeTurbo) && name.startsWith('taillight')), castCorner || clearIndicator || (b === kaze18r && name.startsWith('taillight'))) : null;
     if (cover && mesa) cover.material = mesaCover(mesaCorner, side === 0 ? 1 : -1, rear);
     if (cover) detail.mesh.add(cover);
     if (cover && decor.headTape && name.startsWith('headlight')) detail.mesh.add(headTape(cover.geometry, mounts.headTape === 'largest'));
