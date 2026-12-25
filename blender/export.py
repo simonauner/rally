@@ -286,6 +286,9 @@ def main():
     name = os.path.splitext(os.path.basename(blend))[0]
     root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(blend))))
     out = os.path.join(root, 'src', 'render', 'models', f'{name}.ts')
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from plates import fit_plates
+    fit_plates(name, bpy.data.collections['Export'].objects)
     depsgraph = bpy.context.evaluated_depsgraph_get()
     materials, parts = [], []
     objs = sorted(bpy.data.collections['Export'].objects, key=lambda o: (o.name != 'body', o.name))
