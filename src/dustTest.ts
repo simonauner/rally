@@ -9,7 +9,8 @@ import { FlatWorld } from './physics/specs';
 import { SURFACES, type SurfaceId } from './physics/surfaces';
 import type { Weather } from './physics/weather';
 import { CarMesh, loadCarModel } from './render/carMesh';
-import { Dust, STYLES, WET_STYLES, type DustStyle } from './render/dust';
+import { Dust, POOL, stylesFor, type DustStyle } from './render/dust';
+import { LOOSE_BODY, LOOSE_RIDGE, type RoadUnder } from './render/roadShape';
 import { TyreMarks } from './render/tyreMarks';
 import { raining } from './render/weather';
 import { applyLight, LIGHTS } from './render/lighting';
@@ -73,7 +74,7 @@ addEventListener('resize', resize);
 
 const rainInputs = ['dropSize', 'dropAmount', 'streakAmount', 'flowSpeed'] as const;
 const UNITS: Record<string, string> = { kmh: 'km/h', slide: '°', steer: '°', spin: 'm/s', slow: '×', dropSize: '×', dropAmount: '×', streakAmount: '×', flowSpeed: '×' };
-const inputs = ['car', 'surface', 'weather', 'kmh', 'slide', 'steer', 'spin', 'slow', ...rainInputs] as const;
+const inputs = ['car', 'surface', 'road', 'weather', 'kmh', 'slide', 'steer', 'spin', 'slow', ...rainInputs] as const;
 const value = (id: (typeof inputs)[number]) => $<HTMLInputElement>(id).value;
 const carSelect = $<HTMLSelectElement>('car');
 carSelect.innerHTML = CARS.map((m) => `<option>${m.make().name}</option>`).join('');
@@ -110,6 +111,8 @@ const FIELDS: [Field, number, number, number][] = [
   ['side', 0, 1, 0.05],
   ['tread', 0, 45, 1],
   ['stretch', 0, 0.3, 0.01],
+  ['grains', 0, 0.05, 0.001],
+  ['streak', 0, 3, 0.1],
 ];
 const DEFAULTS: Partial<Record<Field, number>> = { carry: 0.3, mixShare: 0.5, stretch: 0, slipDelay: 0, speedMin: 0 };
 const hex = (n: number) => `0x${n.toString(16).padStart(6, '0')}`;
@@ -126,12 +129,22 @@ const listChanges = () => {
   if (rain.length) lines.push('Regn på bilen: ' + rain.map((id) => id + '=' + value(id)).join(', '));
   $<HTMLTextAreaElement>('changes').value = lines.length ? [scene_(), ...lines].join('\n') : '';
 };
+const onRoad = () => value('surface') === 'gravel' || value('surface') === 'asphalt';
+/** The road under the wheels as `Väg` says; pools a metre long, seven metres apart, or one the car never leaves. */
+const under = (z: number): RoadUnder => {
+  const road = value('road');
+  const pool = road === 'pöl' || (road === 'spår med pölar' && ((z % 7) + 7) % 7 < 1);
+  return { loose: road === 'löst grus' ? LOOSE_RIDGE : road === 'bredvid spåren' ? LOOSE_BODY : 0, pool };
+};
 const tuneFields = () => {
+  $('roadRow').hidden = !onRoad();
   $('rainControls').hidden = value('weather') !== 'rain';
-  const main = (value('weather') === 'clear' ? STYLES : WET_STYLES)[value('surface') as SurfaceId];
+  const wet = value('weather') !== 'clear';
+  const main = stylesFor(wet)[value('surface') as SurfaceId];
+  const pools = wet && onRoad() ? ([[POOL, 'pöl'], [POOL.mix!, 'pöl: droppar']] as [DustStyle, string][]) : [];
   const box = $('fields');
   box.replaceChildren();
-  for (const [st, name] of [[main, value('surface')], ...(main.mix ? [[main.mix, `${value('surface')} mix`]] : [])] as [DustStyle, string][]) {
+  for (const [st, name] of [[main, value('surface')], ...(main.mix ? [[main.mix, `${value('surface')} mix`]] : []), ...(main.mix?.mix ? [[main.mix.mix, `${value('surface')} droppar`]] : []), ...pools] as [DustStyle, string][]) {
     if (!original.has(st)) original.set(st, { name, values: { ...st } });
     const head = document.createElement('h3');
     head.textContent = name;
@@ -253,6 +266,7 @@ const tick = (dt: number) => {
   mesh.rain.streakAmount.value = +value('streakAmount');
   mesh.rain.speed = +value('flowSpeed');
   mesh.update(dt);
+  dust.under = onRoad() ? under(car.pos.z) : null;
   dust.update(car, car.world, dt, camera.position, mesh);
   marks.update(car, dt);
   last.subVectors(car.pos, last);

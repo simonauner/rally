@@ -11,6 +11,7 @@
       #panel label { display: grid; grid-template-columns: 7em 1fr 4.5em; gap: 8px; align-items: center; }
       #rainControls { border-top: 1px solid #0002; padding-top: 6px; }
       #rainControls label { margin-top: 6px; }
+      #panel label[hidden] { display: none; }
       #panel select { font: inherit; }
       #panel select, #panel input { min-width: 0; }
       #tune { position: fixed; right: 12px; top: 12px; bottom: 12px; overflow-y: auto; background: #fffc; padding: 8px 12px; border-radius: 8px; display: grid; gap: 4px; align-content: start; width: 22em; }
@@ -26,6 +27,7 @@
       <span>Dra för att vrida, rulla för att zooma. Kameran följer bilen.</span>
       <label>Bil <select id="car"></select><span></span></label>
       <label>Underlag <select id="surface"><option>gravel</option><option>mud</option><option>snow</option><option>snowbank</option><option>water</option><option>asphalt</option></select><span></span></label>
+      <label id="roadRow">Väg <select id="road"><option>packat spår</option><option>spår med pölar</option><option>bredvid spåren</option><option>löst grus</option><option>pöl</option></select><span></span></label>
       <label>Väder <select id="weather"><option>clear</option><option>rain</option><option>thaw</option></select><span></span></label>
       <label>Fart <input id="kmh" type="range" min="0" max="180" step="1" value="60" /><output></output></label>
       <label>Sladdvinkel <input id="slide" type="range" min="-60" max="60" step="1" value="0" /><output></output></label>
