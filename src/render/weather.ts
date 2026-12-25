@@ -23,7 +23,7 @@ const LOOK: Record<Weather, Look> = {
   wetOvercast: OVERCAST,
   // Dark under the clouds against a pale sky, the colours drained, as on a wet forest stage.
   rain: { fog: [40, 320], grey: 0.7, sun: 0.15, hemi: 0.8, grade: [0.93, 1, 0.98, 0.6], rays: 0, dim: 0.85, mist: [0.6, 1] },
-  fog: { fog: [6, 80], grey: 0.8, sun: 0.15, hemi: 1.4, grade: [0.96, 1.03, 0.95, 1.6], rays: 0, dim: 0.58, mist: [2.8, 1.6] },
+  fog: { fog: [6, 100], grey: 0.8, sun: 0.15, hemi: 1.4, grade: [0.96, 1.03, 0.95, 1.6], rays: 0, dim: 0.58, mist: [2.8, 1.6] },
   snowfall: { fog: [20, 150], grey: 0.7, sun: 0.15, hemi: 1.35, grade: [0.95, 0.98, 1.05, 0.8], rays: 0 },
   thaw: { fog: [40, 250], grey: 0.6, sun: 0.2, hemi: 1.4, grade: [0.95, 0.98, 1.02, 0.75], rays: 0 },
 };
