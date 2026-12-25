@@ -57,6 +57,19 @@ by its `drag`, where it now slows towards standing air.
    wake did not show, as the car is gone before the dust has caught its air. Light particles follow up to five times as closely.
 4. The wake lies along the way the car travels, not the way it points.
 
+**C. What the wheel stands on** (added 26 Dec, after A and B). `src/render/roadShape.ts` works out, on the processor, the same tracks,
+loose gravel and pools as the ground's shader draws, and `Dust` asks it for each wheel. A style's `from` says which part of the
+road throws it; `POOL` is thrown by the metre of pool, whatever the speed. `npm run test:road` holds the two in step.
+
+What it took for water to look like water in the game, and not only on `dust.html`, which has neither speed blur nor TRAA:
+
+- Soft round wisps of mist looked like puffs of smoke. Left out.
+- The speed blur smeared the drops into puffs too, so grains and drops are kept out of it, as the rain is (`ownStreak`).
+- Sheets that shone near white, or had a bright rim (a simple Fresnel), looked like sparklers against the dark road. They are now
+  a soft veil that takes on a part of the sky's light, and the speed blur draws it out.
+- Measured in the game at 1920 × 1080 in rain, with 56 sheets and 236 sprays of grains and drops alive: about 0.4 ms of a 17 ms
+  frame. All 1,200 particles as sheets took 4.2 ms. `?dpr=1` holds the resolution, which otherwise drops on a slow run.
+
 ## Watch out for
 
 - The rates are fitted to films of real cars: a wet gravel road throws up next to nothing. Change where it goes, not how much.

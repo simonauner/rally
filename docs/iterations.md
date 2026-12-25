@@ -258,6 +258,15 @@ The trees by the road bend in gusts that travel over the forest, their boughs tr
 the sun, more in the rain. It shows best standing still and at low speed; a still picture only shows them lean. This 1600 × 900
 WebGPU capture uses the usual camera with `vader=regn`.
 
+## 34. Water off a wet gravel road, 26 Dec
+
+![Water thrown out beside the Sora](iterations/34-water-off-the-road.jpg)
+
+Each wheel throws up what it stands on: water from the packed tracks, a splash to the sides from a pool, and dark grit from the
+loose gravel beside them. The water is a thin veil the road shows through, with small sharp drops in it. Dry gravel and snow also
+throw separate grains now, which shows little at speed. This 1280 × 720 WebGPU capture is a frame of the near chase camera, as the
+autopilot drives `?autopilot&car=Sora&etapp=Granlundsberget&vader=regn&dpr=1`; on Grinsbol it keeps between the tracks and meets few pools.
+
 ## How the pictures were taken
 
 Pictures 1–25 each show a checkout of the commit named above, run on the dev server and photographed in headless Chrome with
