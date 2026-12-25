@@ -5,6 +5,7 @@ import { lite } from '../quality';
 import { cloudiness, fogLayerFar, mistDensity, mistPower, fogLayerNear, fogLevel, NO_FOG_LAYER, gradeSaturation, gradeTint, skyTone, SUN_OFF, sunwardAmount } from './lighting';
 import { ownStreak } from './realLook';
 import { sunDisc, sunStrength } from './sunRays';
+import { WIND_WAY } from './wind';
 
 /**
  * Visibility and light per weather, on top of time of day. `grey` = how much the sky is greyed out; `sun` and `hemi` =
@@ -111,7 +112,7 @@ const SNOW_BOX = new THREE.Vector3(36, 24, 36);
  * only the lamps show it.
  */
 const FALLING = {
-  rain: { count: 16000, box: new THREE.Vector3(32, 16, 32), vel: new THREE.Vector3(1.5, -10, 0.8), stretch: 0, drift: false, geo: () => new THREE.PlaneGeometry(2, 2), mat: () => new THREE.MeshBasicNodeMaterial({ color: 0xaab6c4, transparent: true, depthWrite: false, side: THREE.DoubleSide }) },
+  rain: { count: 16000, box: new THREE.Vector3(32, 16, 32), vel: new THREE.Vector3(WIND_WAY.x * 1.7, -10, WIND_WAY.y * 1.7), stretch: 0, drift: false, geo: () => new THREE.PlaneGeometry(2, 2), mat: () => new THREE.MeshBasicNodeMaterial({ color: 0xaab6c4, transparent: true, depthWrite: false, side: THREE.DoubleSide }) },
   snowfall: { count: 3200, box: SNOW_BOX, vel: new THREE.Vector3(0, -1.3, 0), stretch: 0.05, drift: true, geo: () => new THREE.IcosahedronGeometry(0.05, 0), mat: () => new THREE.MeshBasicNodeMaterial({ color: 0xffffff }) },
   glitter: { count: 3200, box: SNOW_BOX, vel: new THREE.Vector3(0, -0.3, 0), stretch: 1, drift: true, geo: () => new THREE.OctahedronGeometry(0.01, 0), mat: glitter },
 };

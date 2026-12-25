@@ -250,6 +250,14 @@ The dust from the rear wheels is drawn in behind the car into one rolling cloud,
 out to the sides, and mud flies in arcs off the tread. This 1280 × 720 WebGPU capture is a frame of the far chase camera on the test track,
 as the autopilot drives `?testbana&autopilot&car=Sora`; a parked car throws no dust.
 
+## 33. Wind in the trees, 25 Dec
+
+![The forest leaning in the rain](iterations/33-wind.jpg)
+
+The trees by the road bend in gusts that travel over the forest, their boughs tremble, and the bushes and the grass follow: a breeze in
+the sun, more in the rain. It shows best standing still and at low speed; a still picture only shows them lean. This 1600 × 900
+WebGPU capture uses the usual camera with `vader=regn`.
+
 ## How the pictures were taken
 
 Pictures 1–25 each show a checkout of the commit named above, run on the dev server and photographed in headless Chrome with

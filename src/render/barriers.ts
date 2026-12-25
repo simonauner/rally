@@ -81,7 +81,7 @@ export function buildBarriers(barriers: Barriers, stageGroup: THREE.Object3D) {
     if (kind === 'tree') {
       const tree = new THREE.Group();
       for (const { mesh, n } of all) {
-        const one = new THREE.InstancedMesh(mesh.geometry, mesh.material, 1);
+        const one = new THREE.InstancedMesh(mesh.geometry, mesh.userData.still ?? mesh.material, 1); // a felled tree doesn't sway
         if (mesh.instanceColor) one.setColorAt(0, color.fromArray(mesh.instanceColor.array, n * 3));
         one.castShadow = true;
         one.frustumCulled = false;

@@ -5,11 +5,10 @@ import { rng } from '../physics/rng';
 import type { StageDef } from '../physics/stage';
 import { cloudySky, skylineHaze } from './lighting';
 import { TURBINE_SITES } from './turbineSites';
+import { WIND_FROM } from './wind';
 
 /** The camera's far plane on a stage with turbines (m). */
 export const TURBINE_FAR = 3500;
-/** They all face the wind: from the south-west, the most common in Sweden (rad in the stage's frame, z north and x west). */
-const WIND = (3 / 4) * Math.PI;
 /** How fast the blades' tips move (m/s), about that of a large turbine in a fresh breeze. */
 const TIP_SPEED = 65;
 /** The lowest part of a tower stands in the forest's haze, which has let go of it this high up (m). */
@@ -106,7 +105,7 @@ export function buildTurbines(turbines: Turbine[]): { group: THREE.Group; update
     body.setAttribute('hazed', new THREE.Float32BufferAttribute(Array.from({ length: up.count }, (_, i) => Math.max(0, 1 - up.getY(i) / HAZE_TOP)), 1));
     const whole = new THREE.Group().add(new THREE.Mesh(body, rotor ? standing : steel));
     whole.position.set(x, y, z);
-    whole.rotation.y = WIND;
+    whole.rotation.y = WIND_FROM; // They all face the wind.
     group.add(whole);
     if (!rotor) {
       whole.add(new THREE.Mesh(guys(hub), held));

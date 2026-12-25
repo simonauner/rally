@@ -5,11 +5,12 @@ import type { CarMesh } from './carMesh';
 import type { Stage } from '../physics/stage';
 import type { FogLayer } from '../physics/weather';
 import { lite } from '../quality';
+import { WIND_WAY } from './wind';
 import { type Headlights, skyAt, mistDensity } from './lighting';
 
 export const fogDefaults = {
   density: 0.6, height: 0, softness: 2, size: 85, variation: 0.65,
-  ground: 0.6, depth: 1.5, wind: 0.65, direction: 35,
+  ground: 0.6, depth: 1.5, wind: 0.65, direction: THREE.MathUtils.radToDeg(WIND_WAY.angle()),
   beams: 1, spread: 1, pitch: -0.5, upward: 0.3, tails: 1, halo: 1,
   sunShade: 0.5, beamShade: lite ? 0 : 0.85, tailShade: lite ? 0 : 0.8,
 };

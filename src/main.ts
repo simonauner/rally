@@ -83,6 +83,7 @@ import { aimSpeedBlur, speedBlurBox } from './render/speedBlur';
 import type { FogPreview } from './fogTest';
 import { FogShadows } from './render/fogShadows';
 import { FogBanks } from './render/fogBanks';
+import { blow, setWind } from './render/wind';
 import { applyWeather, followFog, Precipitation, wetness } from './render/weather';
 import { garageRoom, serviceTent } from './render/workshop';
 import { Lightning } from './render/lightning';
@@ -604,6 +605,7 @@ async function main() {
   const layer = dips ? fogLayer(stage.ys, coverage + (fogTest ? 0.1 : 0.2 * Math.random())) : undefined;
   const volume = layer || weather === 'fog';
   applyWeather(scene, hemi, sun, weather, layer, stage.def.winter);
+  setWind(weather);
   const glitter = stage.def.winter && light.headlights && weather === 'clear';
   const precipitation = weather === 'rain' || weather === 'snowfall' ? new Precipitation(weather, light.headlights) : glitter ? new Precipitation('glitter') : null;
   if (precipitation) scene.add(mirrorless(precipitation.mesh, camera));
@@ -1603,6 +1605,7 @@ async function main() {
     }
     lightning?.update(frameDt, along);
     turbines?.update(frameDt);
+    blow(frameDt * slow);
     const logging = timer.state === 'running' && !paused && !finishShown;
     fogLog?.begin(now, logging);
     if (banks) {
