@@ -1679,6 +1679,13 @@ function buildUnpavedWays(stage: Stage, ringY: (x: number, z: number) => number 
     const h = stage.project(x, z);
     return h.s <= 0 || h.s >= stage.xs.length - 1 ? Infinity : h.d - h.width / 2;
   };
+  /** 0 by the stage in winter, where the fine rows are the ground, to 1 out on the grid. */
+  const offGrid = (x: number, z: number, s: number) => (winter && stage.onFineGround(s) ? smooth(FINE_HOLE - 2, FINE_HOLE - 0.5, outside(x, z)) : 1);
+  /** y(), but by the stage's road and the fine rows on their own height: y() reaches up the snowbank there, and a ragged edge would hang in the air. */
+  const groundY = (x: number, z: number, s: number) => {
+    const flat = stage.heightAt(x, z) + 0.01;
+    return flat + (y(x, z) - flat) * Math.min(offGrid(x, z, s), smooth(0, 0.9, outside(x, z)));
+  };
   stage.ways.forEach((sp, n) => {
     if (sp.surface !== (winter ? 'snow' : 'gravel')) return;
     const hw = sp.width / 2;
@@ -1712,15 +1719,11 @@ function buildUnpavedWays(stage: Stage, ringY: (x: number, z: number) => number 
         const row = positions.length / 3;
         for (const [o, off] of offs.entries()) {
           const [vx, vz] = [x + dz * off, z - dx * off];
-          // Over the stage's road on its own height: y() reaches up the snowbank beside it, and the ragged cut would hang in the air.
-          // Nor by the stage in winter, where the fine rows are the ground, not the grid.
-          const by = outside(vx, vz);
-          const flat = stage.heightAt(vx, vz) + 0.01;
-          const far = winter && stage.onFineGround(hit.s) ? smooth(FINE_HOLE - 2, FINE_HOLE - 0.5, by) : 1;
-          const ground = hit.d < STAGE_CORRIDOR ? flat + (y(vx, vz) - flat) * Math.min(far, smooth(0, 0.9, by)) : -Infinity;
+          const far = offGrid(vx, vz, hit.s);
+          const ground = hit.d < STAGE_CORRIDOR ? groundY(vx, vz, hit.s) : -Infinity;
           // Farther off, the snowbank's outer half dives into the ground, so its ragged rim doesn't show from outside.
           const beyond = Math.abs(off) - hw;
-          const bank = winter && beyond > BANK_FOOT && hit.d < STAGE_CORRIDOR - 4 ? flat - 0.4 * smooth(rim / 2, rim, beyond) : Infinity;
+          const bank = winter && beyond > BANK_FOOT && hit.d < STAGE_CORRIDOR - 4 ? stage.heightAt(vx, vz) + 0.01 - 0.4 * smooth(rim / 2, rim, beyond) : Infinity;
           positions.push(vx, Math.min(bank, Math.max(road, ground)) + 0.03, vz);
           c.setHex(COLORS[sp.surface]!).multiplyScalar(0.93 + cellNoise(Math.round(walked + t), Math.round(off)) * 0.14);
           colors.push(c.r, c.g, c.b);
@@ -1807,10 +1810,9 @@ function buildUnpavedWays(stage: Stage, ringY: (x: number, z: number) => number 
           for (const off of [-1.5, -TRACK_MID, 0, TRACK_MID, 1.5]) {
             const [vx, vz] = [px + lx * (off + w), pz + lz * (off + w)];
             const near = stage.withWays(stage.project(vx, vz), vx, vz, false);
-            // On the road's own height (y()) where it is drawn, but on the stage's road past its ragged cut: y() is the
-            // highest ground within 0.7 m, which there lies above the road, by up to a metre near its edge.
+            // On the road's own height (groundY()) where it is drawn, but closer to the stage's road past its ragged cut.
             const flat = stage.heightAt(vx, vz) + lift / 4;
-            positions.push(vx, flat + (y(vx, vz) + lift - flat) * smooth(-JUNCTION_OVERLAP - 0.5, -JUNCTION_OVERLAP + 0.3, outside(vx, vz)), vz);
+            positions.push(vx, flat + (groundY(vx, vz, s0) + lift - flat) * smooth(-JUNCTION_OVERLAP - 0.5, -JUNCTION_OVERLAP + 0.3, outside(vx, vz)), vz);
             c.setHex(COLORS[sp.surface]!).multiplyScalar(0.93 + cellNoise(Math.round(a), Math.round(off)) * 0.14);
             colors.push(c.r, c.g, c.b);
             sides.push(side.r, side.g, side.b);
