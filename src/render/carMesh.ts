@@ -613,6 +613,8 @@ const COVER = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: f
 // separately when its pitch approaches two pixels.
 function mesaCover(corner: boolean, side: number, rear: boolean) {
   const cover = COVER.clone();
+  // Under the tail lamp's seal, which stands 4 mm over the glass: level with it the two cut through each other.
+  if (rear) cover.positionNode = pushedOut(0.001);
   const u = positionLocal.x.mul(side * (corner ? 0.66 : 0.97)).sub(positionLocal.z.mul(corner ? 0.75 : 0.24));
   const v = positionLocal.y.sub(positionLocal.z.mul(corner ? 0.06 : 0.25));
   function flute(distance: THREE.Node<'float'>, pitch: number) {
@@ -1446,7 +1448,7 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, body: C
     detail.mesh.position.set(...part.at);
     const glass = clearIndicator ? ['reverse'] : namiTail || brennerCorner || (b === soraRally && name.startsWith('blinker')) ? ['lens'] : indicator || castCorner ? ['amber'] : front || mesaCorner || (mesa && rear) ? [data.materials.includes('lens') ? 'lens' : 'lamp'] : rear ? REAR_GLASS : null;
     const arashiTail = b === arashiTurbo && name.startsWith('taillight');
-    const cover = glass ? lensCover(g, data, arashiTail ? ['lens', 'tail', 'reflector', 'amber'] : glass, rear ? -1 : 1, namiTail || brennerCorner || ((b === soraRally || b === soraTurbo) && name.startsWith('taillight')), castCorner || clearIndicator || (b === kaze18r && name.startsWith('taillight'))) : null;
+    const cover = glass ? lensCover(g, data, arashiTail ? ['lens', 'tail', 'reflector', 'amber'] : glass, rear ? -1 : 1, namiTail || brennerCorner || ((mesa || b === soraRally || b === soraTurbo) && name.startsWith('taillight')), castCorner || clearIndicator || (b === kaze18r && name.startsWith('taillight'))) : null;
     if (cover && mesa) cover.material = mesaCover(mesaCorner, side === 0 ? 1 : -1, rear);
     if (cover) detail.mesh.add(cover);
     if (cover && decor.headTape && name.startsWith('headlight')) detail.mesh.add(headTape(cover.geometry, mounts.headTape === 'largest'));

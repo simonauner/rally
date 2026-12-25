@@ -566,6 +566,8 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
       nextMesh.setLamps(LIGHTS[light].headlights, c.lamps, false);
       // Compiled off-screen while the old car keeps turning: compiled at its first frame, the shaders froze the page for up to a second.
       await compile(staged);
+      // Again: the first update leaves the dark holes behind the lamps showing, to be compiled with the rest.
+      nextMesh.update();
       // The showroom has closed and freed the cars it kept.
       if (!wanted) return nextMesh.dispose();
       next = { car: c, mesh: nextMesh, stands: on };
