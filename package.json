@@ -21,6 +21,7 @@
     "test:garage": "tsx tests/garage.test.ts && tsx tests/carClass.test.ts && tsx tests/classChoice.test.ts && tsx tests/rims.test.ts && tsx tests/garageChoices.test.ts && tsx tests/carbonPanels.test.ts && tsx tests/decor.test.ts && tsx tests/levels.test.ts",
     "test:parts": "tsx tests/parts.test.ts",
     "test:windows": "tsx tests/windows.test.ts",
+    "test:cages": "tsx tests/rollCage.test.ts",
     "test:custom": "tsx tests/custom.test.ts",
     "test:party": "tsx tests/party.test.ts",
     "test:houses": "tsx tests/houses.test.ts",

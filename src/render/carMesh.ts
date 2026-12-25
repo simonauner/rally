@@ -1995,7 +1995,7 @@ export class CarMesh {
     this.parts.forEach((p) => this.group.add(p.mesh));
     this.detailGroup = built.details;
     this.group.add(this.detailGroup);
-    this.group.add(buildCabin(b, crew, tier, car.params.fitted));
+    this.group.add(buildCabin(model.body, b, crew, tier, car.params.fitted));
     this.details = built.bending.map((part) => {
       const mesh = part.mesh;
       let socket: THREE.Mesh | undefined;
