@@ -51,6 +51,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import rim as wheel_rim  # noqa: E402
 from wipers import parked_wipers  # noqa: E402
 from finish_mesh import finish  # noqa: E402
+from henryHatch.details import front, rear, shoulders  # noqa: E402
+from henryHatch.trim import refine  # noqa: E402
 from cast import (CHUNKS, COLOURS, GAP, Source, box, built, collection, crossing, joined, knit, laid, met, panel, reference,  # noqa: E402
                   rested, rod, seam, skinned, solid, sunk, turned)
 import cast_lamp  # noqa: E402
@@ -563,10 +565,7 @@ made += panel(bare, seams, 'taillight', 'amber', CORNER_VIEW,
 made += panel(Even(source), seams, 'body_tailgate', 'glass', 'rear',
               [[(0.0, 0.6), (0.0, 0.94)], 'rglass_top', 'rglass_side', '-rglass_low'], mirror=True, rolled=False,
               order=3, limit=300)
-# The band beside it, out to the tail lamp, in the same part: the source has it as the tailgate's frame, and on the
-# car this one is modelled on it is the glass's dark rim (the user's photos): black.
-made += panel(source, seams, 'body_tailgate', 'black', 'rear', ['~rglass_side', 'band_low', 'lamp_inner', '-band_top'],
-              two_sides=True, limit=120)
+# rear_window() uses this cast to fit a single pane including the ceramic border.
 # The tailgate under the window, in the same part, in two pieces. The upper one: from the ledge over the number
 # plate, where it ends 14 mm before the drop's foot and its edge goes 5 cm in to it, out along the crease, up
 # the side seam to the lamp, in under the lamp and the band and along the window's lower edge.
@@ -628,8 +627,9 @@ made += panel(source, seams, 'rearfog', 'fog', REAR_VIEW, ['fog'], pair=True, ro
 # bumper's on the car's middle.
 knit('body_tailgate')
 knit('body_bumper_rear')
-knit('taillight_L', 0.004)
-knit('taillight_R', 0.004)
+# The two lens fields meet 4.7 mm apart at the inboard corner.
+knit('taillight_L', 0.006)
+knit('taillight_R', 0.006)
 knit('headlight_L', 0.004)
 knit('headlight_R', 0.004)
 joined(made)
@@ -1435,6 +1435,10 @@ shown = reference(source)
 resize(shown)
 parked_wipers(((290, 519), (215, 544), (-216, 548)), ((-206, 523), (-249, 549), (-602, 547)))
 finish('body_screen', 'body_grille', 'body_intake', 'headlight_L', 'headlight_R', 'wheel')
+shoulders()
+rear()
+front()
+refine()
 bpy.ops.wm.save_as_mainfile(filepath=args[1])
 if GAME:  # the car's own file: without the source, which stays out of the repository
     bpy.data.objects.remove(shown)

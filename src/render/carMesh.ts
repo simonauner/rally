@@ -18,7 +18,7 @@ import { ljung1600 } from './bodies/ljung1600';
 import { corbeauGt } from './bodies/corbeauGt';
 import { nami16 } from './bodies/nami16';
 import { kaze18r } from './bodies/kaze18r';
-import { rearOptics } from './rearOptics';
+import { hatchBumperLens, rearOptics } from './rearOptics';
 import { kazeFogLens, kazeHeadlamp, kazeIndicator, kazeDrivingLens, kazeLens } from './kazeLens';
 import { brenner5t } from './bodies/brenner5t';
 import { volpeTurbo } from './bodies/volpeTurbo';
@@ -874,7 +874,7 @@ function hatchScreens(data: ModelData, base: THREE.Node<'color'>, p: THREE.Node<
   const upper = p.y.greaterThan(0.1);
   const u = select(bonnet, p.x, p.x.add(p.y));
   const v = select(bonnet, p.z, p.x.sub(p.y));
-  const pitch = select(bonnet, 0.008, select(upper, 0.023, 0.013));
+  const pitch = select(bonnet, 0.008, select(upper, 0.023, 0.015));
   const wire = (s: THREE.Node<'float'>) => {
     const phase = s.div(pitch);
     const fade = smoothstep(0.14, 0.5, fwidth(phase));
@@ -883,7 +883,15 @@ function hatchScreens(data: ModelData, base: THREE.Node<'color'>, p: THREE.Node<
   const screen = max(wire(u), wire(v));
   const fins = sin(p.y.mul(875)).mul(smoothstep(0.001, 0.004, fwidth(p.y)).oneMinus());
   const behind = select(upper, 0.012, fins.mul(0.024).add(0.062));
-  return select(mesh, color(0xd1d6dd).mul(mix(behind, 0.26, screen)), base) as THREE.Node<'color'>;
+  // The lower screen continues over the stays and cooler lines. Use the same
+  // pitch and phase on the metal and the core so the pattern stays aligned.
+  const metal = abs(attribute('mat', 'float').sub(data.materials.indexOf('chrome'))).lessThan(0.5);
+  const cooler = metal.and(p.z.greaterThan(1.92)).and(p.y.lessThan(0.03)).and(abs(p.x).lessThan(0.4));
+  const ferrule = p.z.lessThan(1.986).and(abs(p.x.sub(0.278)).lessThan(0.014));
+  const tube = vec3(base.r, base.g, base.b).mul(select(ferrule, vec3(0.08, 0.38, 0.68), vec3(1, 0.91, 0.78)));
+  const screened = mix(tube, vec3(0.066, 0.069, 0.075), screen.mul(0.86));
+  const backing = color(0xd1d6dd).mul(mix(behind, select(upper, 0.26, 0.38), screen));
+  return select(mesh, backing, select(cooler, screened, base)) as THREE.Node<'color'>;
 }
 
 // The two silvered bowls sit at different heights under a single swept lens.
@@ -1288,7 +1296,11 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, body: C
   windows.alphaTest = 0; // modelMaterial normally cuts out lamp lenses below 50% opacity.
   windows.depthWrite = false;
   const pane = mix(0.96, b === soraTurbo ? 0.57 : 0.68, windows.coat);
-  windows.opacityNode = stickers ? max(pane, stickers.a) : pane;
+  const opacity = stickers ? max(pane, stickers.a) : pane;
+  windows.opacityNode = opacity;
+  if (b === henryHatch) {
+    windows.opacityNode = select(p.z.lessThan(-1.5), opacity.mul(0.86), opacity);
+  }
   windows.sticker = panelMaterial.sticker;
   // The default shadow pass draws only back faces, which leaves holes in the shadow of a body that is an open outer
   // shell (a model without a floor or panel insides).
@@ -1379,6 +1391,9 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, body: C
     if (indicator) {
       const lensTint = b === nami16 ? namiIndicator : b === soraTurbo ? turboIndicator : volpeIndicator;
       material.colorNode = lensTint(data, material.colorNode as THREE.Node<'color'>, p.add(vec3(...part.at)));
+    }
+    if (b === henryHatch && name.startsWith('rearfog_')) {
+      material.colorNode = hatchBumperLens(data, material.colorNode as THREE.Node<'color'>, p.add(vec3(...part.at)));
     }
     if (front || rear) {
       // The lamps get the body's dirt where they sit, and shine dimmer through it.

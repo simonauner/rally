@@ -9,6 +9,19 @@ function ribs(distance: Node<'float'>, pitch: number) {
   return sin(phase.mul(2 * Math.PI)).mul(smoothstep(0.18, 0.5, fwidth(phase)).oneMinus());
 }
 
+/** Fluted lower inserts on the Lens. The right unit has a clear lower field. */
+export function hatchBumperLens(data: ModelData, base: Node<'color'>, p: Node<'vec3'>) {
+  const mat = attribute('mat', 'float');
+  const clear = abs(mat.sub(data.materials.indexOf('reverse'))).lessThan(0.5);
+  const seal = abs(mat.sub(data.materials.indexOf('black'))).lessThan(0.5);
+  const u = abs(p.x).add(p.z.mul(0.45));
+  const prism = ribs(u, 0.007).mul(0.32).add(ribs(p.y, 0.009).mul(0.13)).add(1);
+  const ring = length(vec2(u.add(0.19).div(0.078), p.y.add(0.11).div(0.031)));
+  const cup = smoothstep(0.16, 0.7, ring).mul(smoothstep(0.72, 1.2, ring).oneMinus()).mul(0.56).add(0.65);
+  const tint = select(clear, vec3(0.64, 0.86, 1.24), vec3(1.4, 0.64, 0.72));
+  return select(seal, base, vec3(base.r, base.g, base.b).mul(tint).mul(prism).mul(cup)) as Node<'color'>;
+}
+
 /** Reflector centres measured in the assembled car's rest frame. The light
  * sources, reversing lamps and brake circuits still use the model's fields. */
 export function rearOptics(body: CarModel['body'], trim: string | undefined, data: ModelData, base: Node<'color'>, p: Node<'vec3'>) {
@@ -75,13 +88,20 @@ export function rearOptics(body: CarModel['body'], trim: string | undefined, dat
       break;
     }
     case 'henryHatch': {
-      // The tall lamp runs up the sloping pillar. Follow it in depth as well as height.
-      const u = x.sub(0.59).add(y.sub(0.659).mul(0.32));
-      const v = y.add(p.z.add(1.748).mul(0.24));
-      const centre = select(field('amber'), 0.594, 0.747);
-      const radius = length(vec2(u.div(0.063), v.sub(centre).div(0.079)));
-      const bowl = smoothstep(0.04, 0.51, radius).mul(smoothstep(0.57, 1.08, radius).oneMinus());
-      gain = bowl.mul(0.82).add(0.55).mul(ribs(v, 0.009).mul(0.29).add(1));
+      // Bend the prism rows around the pillar. The red lens has a fine
+      // reflector above the main bowl, the indicator has vertical fluting.
+      const amber = field('amber');
+      const u = x.sub(0.59).add(y.sub(0.659).mul(0.32)).add(p.z.add(1.74).mul(0.095));
+      const v = y.add(p.z.add(1.748).mul(0.16));
+      const centre = select(amber, 0.602, 0.716);
+      const radius = length(vec2(u.div(0.063), v.sub(centre).div(0.062)));
+      const bowl = smoothstep(0.04, 0.63, radius).mul(smoothstep(0.66, 1.09, radius).oneMinus());
+      const rows = ribs(v, 0.008);
+      const columns = ribs(u, 0.006);
+      const facets = select(amber, columns.mul(0.4).add(rows.mul(0.12)),
+        rows.mul(0.27).add(columns.mul(0.27).mul(smoothstep(0.741, 0.77, v))));
+      const seam = smoothstep(0.002, 0.006, abs(v.sub(0.766))).mul(0.45).add(0.55);
+      gain = bowl.mul(1.03).add(0.56).mul(facets.add(1)).mul(seam);
       break;
     }
     case 'corbeauRally': {

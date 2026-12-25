@@ -40,6 +40,16 @@ Saknas en förebild, återskapa den från rätt sparad version i en separat kata
 4. Spara vyernas URL, bildstorlek, ljus, bilens skick och beskärningsrektanglar. Använd samma inställningar före och efter, gärna 2048 × 1280 för närbilder. Kontrollera att bilen är färdigladdad. Vid helbil, ta front, bak, båda profiler, alla fyra hörn, ovanifrån och normal körvy när tillgänglig. Vid del, välj fotots vinkel, en avslöjande motvinkel och motsatt sida för par. Kontrollera lampor släckta och tända när möjligt. Separera körvy från studiovy.
 5. Kör medföljande Python-skript på kopian av exporten. Kör samma kontroll på separat fälg om den finns. Spara resultatet per del även när det är noll.
 
+## Lägg fotots konturer över spelbilden
+
+Använd konturöverlägg när form, proportioner eller anslutningar är avgörande och det finns ett tydligt foto från en vinkel som går att återskapa.
+
+1. Rita på fotot först. Följ synliga ytterkanter och skarvar, skilj dem från dekor, skuggor och reflexer. Ge varje del egen färg, markera osäkra sträckor eller lämna dem öppna. Spara fotots utsnitt och kurvor i bildkoordinater.
+2. Matcha kamerahöjd, riktning, avstånd och synfält. Välj minst två tydliga, väl separerade fästpunkter utanför de kanter som bedöms. Vid kontroll av baklyktornas ytterkanter kan de nedre innerhörnen fungera. Markera punkterna och kontrollera inpassningen mot ytterligare detaljer. Fästpunkterna själva säger inget om träffsäkerheten. Kontrollera också hur mycket som syns av något på ett annat djup, exempelvis en ytterbackspegel bakom en bakskärm. Variera kameraavståndet och kompensera med synfältet så att fästpunkternas avstånd i bilden förblir lika. Testa kamerahöjden separat.
+3. Flytta, rotera och skala alla linjer likformigt tillsammans. Undvik lokal töjning och separata passningar som döljer fel mellan delar. Om perspektivet skiljer sig, justera kameran. Extrapolera aldrig en lokal passning över hela bilen.
+4. Läs av avstånd och riktning vid hörn, mittpunkter och längs kurvor. Ange bildstorlek och uppskattad osäkerhet. Prova ett annat rimligt kameraavstånd eller andra fästpunkter. Skilj stabila avvikelser från perspektivkänsliga och verifiera i 3D innan du anger millimeter eller ändrar geometri.
+5. Visa fotot och spelbilden med samma linjer och färgförklaring. Vid ändring, lås kameran och återanvänd exakt samma överlägg före och efter. Vid många linjer, gör det möjligt att släcka en del i taget och visa originalen.
+
 ## Arbeta från observation till verifiering
 
 - Jämför först silhuett, hjulcentrum, linjer och fästpunkter. Ta hänsyn till perspektiv och brännvidd. Mät i modellens koordinater före slutsatser om lutning eller bredd. Mät en profil på flera stationer genom hörnet, glipor vid flera höjder och lampglasens över- och underkant i djupled. Skilj höjdskillnad mellan lyktor från glasets egen lutning. Överför inte en tidigare bils mått till nästa.
