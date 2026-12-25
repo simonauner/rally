@@ -14,6 +14,7 @@ export const kvarn240Turbo: BodyShape = {
   belt: 0.41,
   roof: 0.876,
   screen: [0.65, 0.11],
+  hoodSponsorZ: 0.79, // clear of the air intake below the windscreen
   backlight: [-1.87, -1.43],
   cabinHalfX: 0.76,
   archY: -0.244,

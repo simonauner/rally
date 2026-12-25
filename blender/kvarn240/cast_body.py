@@ -1080,6 +1080,334 @@ for x, y, z in ((-WHEEL[0], *WHEEL[1:]), REAR, (-REAR[0], *REAR[1:])):
 place_brakes(blender, BRAKE, WHEEL, bpy.data.objects['wheel@turbo'])
 shown = reference(source)
 bpy.ops.wm.save_as_mainfile(filepath=args[1])
+
+
+def fit_a_posts():
+    """Fit the windscreen corners and front door frames at game scale."""
+    roof = bpy.data.objects['body_roof'].data
+    screen = bpy.data.objects['body_screen'].data
+    cowl = bpy.data.objects['body_cowl'].data
+    bonnet = bpy.data.objects['body_bonnet'].data
+    for side, suffix in ((1, 'L'), (-1, 'R')):
+        def p(x, d, h):
+            return Vector((side*x, -d, h)) / 1000
+
+        door = bpy.data.objects['body_door_front_'+suffix].data
+        wing = bpy.data.objects['body_wing_'+suffix].data
+        r, g, c, d, w = roof.vertices, screen.vertices, cowl.vertices, door.vertices, wing.vertices
+        skin, fold, lip, glass, seal = (0, 0, 0, 0, 0) if side == 1 else (508, 487, 97, 68, 152)
+
+        # The post ends above the door-to-wing seam. All three returns
+        # must meet here, not down at the next station on the door.
+        r[478+fold].co = w[634].co = d[277].co = p(788, 437, 394)
+        r[477+fold].co = d[465].co = p(790, 415, 404)
+        r[94+skin].co = p(792, 414, 411)
+        r[95+skin].co = p(791, 436, 399)
+        d[69].co = p(793, 434, 395)
+        d[333].co = p(794, 405, 412)
+        r[480+fold].co = c[79+lip].co = p(754, 459, 422)
+        d[278].co = p(789, 426, 399)
+        for i in range(5):
+            d[460+i].co = d[284-i].co + p(0, 0, -1)
+
+        # The glass was cast past the seal. Follow the cowl's folded
+        # edge, including the two extra samples at the rounded corner.
+        for i in range(18, 25):
+            g[glass+i].co = c[lip+54+i].co
+        g[27+glass].co = r[480+fold].co
+        g[25+glass].co = p(744, 483, 416)
+        g[26+glass].co = p(751, 471, 419)
+        g[28+glass].co = p(753, 437, 439)
+        g[29+glass].co = p(754, 412, 457)
+        for i, coords in enumerate(((739, 435, 450), (745, 436, 452), (757, 437, 444), (759, 437, 431),
+                                    (737, 446, 445), (743, 448, 446), (755, 451, 435), (757, 451, 425),
+                                    (732, 457, 440), (738, 460, 442), (748, 466, 428), (751, 467, 419))):
+            g[228+seal+i].co = p(*coords)
+
+        # Narrow the rear of the bonnet, fading the change into its original
+        # side line ahead of the wheel. Both returns follow the same taper.
+        scuttle = 0 if side == 1 else 99
+        b = bonnet.vertices
+        for mesh, vertices in ((bonnet, b), (wing, [w[j] for j in (*range(103, 109), *range(619, 621))])):
+            for v in vertices:
+                x, y, z = v.co
+                x *= 1000*side
+                if x < 565 or not -1.548 < y < -.630 or z < .305:
+                    continue
+                t = min(1., (1.548+y)/.91)
+                shift = 44*t*t*(3-2*t)
+                if mesh == bonnet:
+                    shift *= min(1., (x-565)/185)
+                v.co += p(-shift, 0, shift*.15)
+
+        # Keep the returns seated after rounding to whole millimetres.
+        w[618].co = p(718, 1484, 321)
+        w[621].co = p(711, 1047, 356)
+        w[622].co = p(708, 835, 371)
+        w[623].co = p(707, 750, 376)
+        b[527 if side == 1 else 557].co = p(707, 750, 376)
+        b[528 if side == 1 else 556].co = p(707, 682, 382)
+
+        # The rear shut line continues out to the wing. Each row gives
+        # the bonnet edge, the scuttle edge and the shared bottom of the gap.
+        for i, (hood, surround, joint) in enumerate((
+            ((706, 608, 394), (705, 602, 394), (707, 605, 389)),
+            ((679, 620, 397), (679, 614, 397), (679, 617, 392)),
+            ((647, 648, 400), (647, 642, 400), (647, 645, 395)),
+            ((612, 687, 404), (612, 681, 404), (612, 684, 399)),
+            ((579, 723, 407), (579, 717, 407), (579, 720, 402)),
+        )):
+            b[485-i if side == 1 else 459+i].co = p(*hood)
+            b[529+i if side == 1 else 555-i].co = p(*joint)
+            c[29+scuttle+2*i+(i == 4)].co = p(*surround)
+            c[86+lip+2*i+(i == 4)].co = p(*joint)
+        for j, t in ((30, .5), (32, .5), (34, .5), (36, 1/3), (37, 2/3)):
+            start = min(j-1, 35)
+            end = 38 if start == 35 else j+1
+            for offset in (scuttle, 57+lip):
+                c[j+offset].co = c[start+offset].co.lerp(c[end+offset].co, t)
+        c[30+scuttle].co = p(692, 604, 396)
+        # Blend the shoulder into the central pressing. Keep the two
+        # returns on the same line across the extra scuttle samples.
+        b[480 if side == 1 else 464].co.y += .012
+        b[534 if side == 1 else 550].co.y += .012
+        for j, shift in ((39, .019), (40, .013), (41, .004)):
+            c[j+scuttle].co.y += shift
+            c[j+57+lip].co.y += shift
+        c[56+98*(side < 0)].co = p(689, 588, 402)
+        c[57+98*(side < 0)].co = p(634, 622, 410)
+        c[60+98*(side < 0)].co = p(733, 552, 399)
+
+        # Cubic Bezier from the door shut to the bonnet corner. Approach
+        # the bonnet transversely, tangent to the scuttle's front edge.
+        def seam(t):
+            u = 1-t
+            return (p(788, 437, 394)*u**3 + p(790, 535, 390)*(3*t*u*u)
+                    + p(777, 599, 386)*(3*t*t*u) + c[86+lip].co*t**3)
+
+        for i, t in enumerate((.13, .32, .48, .63, .76, .89)):
+            j = 118 if i == 0 else 115-i
+            base = seam(t)
+            c[80+lip+i].co = w[j+515].co = base
+            offset = p(2*(1-t), 3*t, 0)
+            w[j].co = base + offset + p(1, 0, 4)
+            c[23+scuttle+i].co = base - offset + p(0, 0, 5)
+        # The wing samples this span four times. Keep all four steps
+        # integral so the game export retains the single straight cowl edge.
+        w[633].co = c[80+lip].co = p(787, 471, 393)
+        w[629].co = c[81+lip].co = p(783, 515, 389)
+        for i in range(1, 4):
+            w[633-i].co = w[633].co.lerp(w[629].co, i/4)
+            w[118-i].co = w[118].co.lerp(w[114].co, i/4) - p(.55*i*(4-i), 0, .45*i*(4-i))
+        w[394].co = p(799, 465, 384)
+        w[219].co = p(803, 502, 371)
+        w[109].co = p(711, 608, 393)
+        w[624].co = c[86+lip].co
+        r[479+fold].co = c[80+lip].co
+        c[22+scuttle].co = p(758, 458, 424)
+        for i in range(2):
+            a, b_index = 96+skin+i, 23+scuttle-i
+            r[a].co = c[b_index].co
+            normal = Vector((side*.50, -.29, .82)).normalized()
+            roof.attributes['shade'].data[a].vector = normal
+            cowl.attributes['shade'].data[b_index].vector = normal
+        roof.attributes['shade'].data[95+skin].vector = Vector((side*.60, -.26, .76)).normalized()
+        cowl.attributes['shade'].data[24+scuttle].vector = Vector((side*.42, -.24, .87)).normalized()
+        roof.attributes['shade'].data[98+skin].vector = Vector((side*.56, -.33, .76)).normalized()
+        door.update()
+        wing.update()
+    for mesh in (roof, screen, cowl, bonnet):
+        mesh.update()
+
+    fit_windscreen_sill()
+    fit_c_pillars(roof)
+
+
+def fit_windscreen_sill():
+    """Match the two edges of the painted strip in the head-on view."""
+    def ramp(x, low, high):
+        t = min(1., max(0., (x-low)/(high-low)))
+        return t*t*(3-2*t)
+
+    for name in ('screen', 'cowl', 'roof', 'bonnet', 'wing_L', 'wing_R'):
+        mesh = bpy.data.objects['body_'+name].data
+        for v in mesh.vertices:
+            x, d, h = (round(value*1000) for value in v.co)
+            x, d = abs(x), -d
+            # Bring the lower corners of the seal inboard with their painted
+            # edges. Leave the outside of each pillar and the door shut fixed.
+            if name in ('screen', 'roof', 'cowl'):
+                corner = ramp(x, 595, 744) * (1-ramp(x, 766, 770))
+                corner *= ramp(d, 312, 405) * (1-ramp(d, 490, 558))
+                v.co.x -= (1 if v.co.x > 0 else -1)*round(14*corner)/1000
+                if name == 'roof':
+                    continue
+            # The glass and seal sit behind the raised edge of the scuttle.
+            # Reduce its crown, keeping the outer corners on the posts.
+            rear = (16 - 4*ramp(x, 100, 580)) * (1-ramp(x, 600, 735))
+            rear *= 1-ramp(h, 465, 650)
+            # Drop the bonnet shoulders outside the raised central pressing.
+            # Fade the same profile into the wing without moving the door.
+            front = (12 + 6*ramp(x, 535, 690))*ramp(x, 502, 534)
+            front *= (1-ramp(d, 796, 1280))*ramp(h, 285, 380)
+            front *= 1-ramp(x, 708, 789)
+            blend = ramp(d, max(475, 648-.00025*x*x), max(596, 793-.00032*x*x))
+            drop = rear if name == 'screen' else rear*(1-blend)+front*blend
+            if name.startswith('wing'):
+                drop = front*blend
+            v.co.z -= round(drop)/1000
+        mesh.update()
+
+    fit_cowl_intake(bpy.data.objects['body_cowl'].data)
+
+
+def fit_cowl_intake(mesh):
+    """Press a single bank of longitudinal slots into the shared scuttle."""
+    import bmesh
+
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    bm.verts.ensure_lookup_table()
+    vertices = list(bm.verts)
+    shade = bm.verts.layers.float_vector['shade']
+    black = mesh.materials.find('black')
+    assert black >= 0
+
+    # Retain the perimeter of the centre patch, including both shut lines.
+    rear = [vertices[i] for i in (109, 108, 107, 106, 105, 5, 6, 7, 8, 9, 10)]
+    front = [vertices[i] for i in (141, 142, 143, 144, 145, 47, 46, 45, 44, 43, 42)]
+    left = [vertices[i] for i in (109, 150, 141)]
+    right = [vertices[i] for i in (10, 52, 42)]
+    inside = (0, 1, 2, 3, 4, 50, 51, 54, 55, 148, 149, 152, 153)
+    bmesh.ops.delete(bm, geom=[vertices[i] for i in inside], context='VERTS')
+
+    border = set(rear + front + left + right)
+    corners = [f for f in bm.faces if all(v in border for v in f.verts)]
+    bmesh.ops.delete(bm, geom=corners, context='FACES')
+
+    def face(points, dark=False):
+        f = bm.faces.new(points)
+        if dark:
+            f.material_index = black
+
+    # The slot bottoms sit below the painted ribs. The outer slots on
+    # either side are progressively shorter to round off the opening.
+    rows = []
+    slots, pitch = 54, 14  # millimetres between slot centres
+    for i in range(slots):
+        for dx in (-5, 0, 5):
+            x = pitch*(i-(slots-1)/2)+dx
+            u = x/376
+            centre = 731-9*u*u
+            crown = 433-7*u*u
+            half = 34*(1-max(0, (abs(x)-342)/36)**2)**.5
+            # A painted strip spans the gap between adjacent slot edges.
+            # Form the shallow arch of each strip and sink the slot centre.
+            row = []
+            for t in (1, .78, .42, 0, -.42, -.78, -1):
+                d = round(centre-t*half)
+                h = round(crown+.075*t*half+5*(1-t*t))
+                if dx == 0:
+                    h -= round(7*(1-t*t)**.5)
+                v = bm.verts.new(Vector((x, -d, h))/1000)
+                slope = -.075-.31*t if abs(t) < 1 else .27*t
+                v[shade] = Vector((.04*u, slope, 1)).normalized()
+                row.append(v)
+            rows.append(row)
+            if len(rows) > 1:
+                prev = rows[-2]
+                for j in range(len(row)-1):
+                    face((prev[j], prev[j+1], row[j+1], row[j]), dx != -5)
+
+    def stitch(a, b, axis):
+        """Join two ordered boundaries without splitting their edges."""
+        i = j = 0
+        while i+1 < len(a) or j+1 < len(b):
+            if j+1 == len(b) or (i+1 < len(a) and
+                                 abs(a[i+1].co[axis]-b[j].co[axis]) <= abs(b[j+1].co[axis]-a[i].co[axis])):
+                face((a[i], b[j], a[i+1]))
+                i += 1
+            else:
+                face((a[i], b[j], b[j+1]))
+                j += 1
+
+    # A narrow stamped rim follows the curved opening. Its outer edge
+    # uses fewer samples than the slot tips so it blends into the scuttle.
+    for sign, edge, boundary in ((1, 0, rear), (-1, -1, front)):
+        rim = []
+        for x in (-380, -374, -364, -350, -336, *range(-308, 309, 44), 336, 350, 364, 374, 380):
+            u = x/376
+            half = 40*(1-max(0, (abs(x)-342)/40)**2)**.5
+            d = round(731-9*u*u-sign*half)
+            h = round(436-7*u*u+.075*sign*half)
+            v = bm.verts.new(Vector((x, -d, h))/1000)
+            v[shade] = Vector((.04*u, -.075-.24*sign, 1)).normalized()
+            rim.append(v)
+        tips = [r[edge] for r in rows]
+        if sign == 1:
+            stitch(boundary, rim, 0)
+            stitch(rim, tips, 0)
+        else:
+            stitch(tips, rim, 0)
+            stitch(rim, boundary, 0)
+        for row, end in ((rows[0], rim[0]), (rows[-1], rim[-1])):
+            row.insert(0 if sign == 1 else len(row), end)
+    stitch(rows[0], left, 1)
+    stitch(right, rows[-1], 1)
+    bm.to_mesh(mesh)
+    bm.free()
+    mesh.update()
+
+
+def fit_c_pillars(roof):
+    """Cut the shallow joint between the rear side glass and the backlight."""
+    import bmesh
+    bm = bmesh.new()
+    bm.from_mesh(roof)
+    bm.verts.ensure_lookup_table()
+    vertices = list(bm.verts)
+    shade = bm.verts.layers.float_vector['shade']
+    first_joint = len(roof.polygons)
+    for side in (1, -1):
+        def index(i):
+            return i if side == 1 else i + (508 if i < 128 else 487)
+
+        path = [vertices[index(i)] for i in (435, 52, 159, 329, 150, 223, 14, 397)]
+        for v, (x, y, z) in zip(path[2:6], ((662, 1400, 733), (644, 1412, 744),
+                                                 (622, 1430, 751), (604, 1446, 753))):
+            v.co = Vector((side*x, y, z)) / 1000
+        # Split the long central span so the seam rounds into the rear seal.
+        a, b = path[3:5]
+        _, middle = bmesh.utils.edge_split(bm.edges.get((a, b)), a, .5)
+        middle.co = Vector((side*633, 1421, 749)) / 1000
+        middle[shade] = (a[shade]+b[shade]).normalized()
+        path.insert(4, middle)
+        edges = [bm.edges.get(pair) for pair in zip(path, path[1:])]
+        lower = {vertices[index(i)] for i in (51, 434, 163, 283, 339, 167, 15, 398)}
+        faces = {f for e in edges for f in e.link_faces if lower.intersection(f.verts)}
+        bmesh.ops.split_edges(bm, edges=edges)
+        # Identify each half by the adjacent faces below the joint.
+        pairs = []
+        for v in path:
+            pair = sorted((w for w in bm.verts if (w.co-v.co).length < .00001),
+                          key=lambda w: bool(faces.intersection(w.link_faces)))
+            a, b = pair
+            delta = Vector((0, .0015, -.001))
+            a.co -= delta
+            b.co += delta
+            mid = bm.verts.new((a.co+b.co)/2 - a[shade]*.002)
+            pairs.append((b, mid, a))
+        for first, last in zip(pairs, pairs[1:]):
+            for j in (0, 1):
+                quad = (first[j], last[j], last[j+1], first[j+1])
+                bm.faces.new(quad if side == 1 else quad[::-1])
+    bm.to_mesh(roof)
+    bm.free()
+    for i in range(first_joint, len(roof.polygons)):
+        roof.attributes['lip'].data[i].value = True
+    roof.update()
+
+
 if GAME:  # the car's own file: without the source, which stays out of the repository
     bpy.data.objects.remove(shown)
     for copy in list(collection('Show').objects):
@@ -1114,6 +1442,7 @@ if GAME:  # the car's own file: without the source, which stays out of the repos
     if not original.users:
         bpy.data.meshes.remove(original)
     bpy.data.objects['body_grille@turbo']['occlusion_floor'] = 1.0  # or its black grid, set back in the frame, does not show
+    fit_a_posts()
     fit_handles('kvarn240')
     fit_repeaters('kvarn240')
     fit_front_wipers('kvarn240')
