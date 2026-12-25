@@ -129,7 +129,7 @@ show what sets each stage apart: a bridge, a farm, a lake, a view. `tools/stageP
 open the address it prints in Chrome) drives
 the real game to each place in its list and saves the view, so they are all retaken in one go when the look of the
 stages changes; `?only=Grinsbol,Botten` takes just those stages', `?champs` the championships' only. A new stage gets
-a line in that list. The class picker's pictures (`src/assets/class-*.webp`), one car of each class at dusk with its
+a line in that list. The classes' pictures (`src/assets/class-*.webp`), one car of each class at dusk with its
 lamps lit (the Ljung on Åsterud, the Kaze on Broby, the Sora on Valsfäboda and the Volpe on Holmbäck), are taken in
 the same run, or alone with `?classes`; retake a class's picture when its car's model changes. Each class picture is also
 saved at 3840 × 2160 (`class-*-4k.webp`), rendered at that size, for screens of 3200 physical pixels (width × pixel ratio)

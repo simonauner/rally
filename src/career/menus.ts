@@ -347,7 +347,7 @@ function noticesOf(u: Unlocks, prize: number): Notice[] {
 export async function careerMenu(
   pick: Pick,
   showCar: ShowCar,
-  photos: (cards: HTMLElement, models: Map<string, CarModel>) => void,
+  photos: Photos,
   gained = 0,
   resume = false,
 ): Promise<Launch | null> {
@@ -515,9 +515,7 @@ export async function careerMenu(
       cancel: "back",
       until: left,
       onSelect: (tab) => {
-        if (tab !== "garage") return;
-        const cards = document.querySelector<HTMLElement>("#menu .garage-fleet");
-        if (cards) photos(cards, new Map(CARS.filter((m) => snapshot.garage[nameOf(m)]).map((m) => [nameOf(m), modelIn(m, () => snapshot)])));
+        if (tab === "garage") fillCards(photos, snapshot);
       },
     });
     // The tab's contents are replaced on hover. Listen on the panel that stays in place.
@@ -604,7 +602,7 @@ export async function careerMenu(
     if (c === "champ" || via?.champ) {
       const launch = ongoing
         ? await ongoingMenu(showCar)
-        : await championshipMenu(career, pick, showCar, via?.champ);
+        : await championshipMenu(career, pick, showCar, photos, via?.champ);
       if (launch) return launch;
     }
     if (c === "history") await history(career);
@@ -616,7 +614,7 @@ export async function careerMenu(
     if (c === "dealer" || via?.cars) {
       const next = await dealer(pick, via?.cars);
       if (next && "champ" in next) {
-        const launch = await pickClass(next.champ, pick, showCar, next.tier);
+        const launch = await pickClass(next.champ, pick, showCar, photos, next.tier);
         if (launch) return launch;
       } else if (next) await garage(pick, next.garage);
       // With the first car bought, on to what the guide says is next.
@@ -928,6 +926,7 @@ async function championshipMenu(
   career: CareerState,
   pick: Pick,
   showCar: ShowCar,
+  photos: Photos,
   show?: ChampionshipDef,
 ): Promise<Launch | null> {
   const unseen = new Set(loadNew("championships"));
@@ -960,7 +959,7 @@ async function championshipMenu(
     if (!entryTiers(career, def).length) continue;
     if (unseen.delete(id)) saveNew("championships", [...unseen]);
     // Back from the class page goes to this list.
-    const launch = await pickClass(def, pick, showCar);
+    const launch = await pickClass(def, pick, showCar, photos);
     if (launch) return launch;
   }
 }
@@ -1143,6 +1142,33 @@ async function achievements() {
 /** The cars of the class, cheapest first. */
 const carsOf = (tier: Tier) => Object.keys(CAR_PRICES).filter((car) => tierOf(car) === tier).sort((a, b) => CAR_PRICES[a]! - CAR_PRICES[b]!);
 
+type Photos = (cards: HTMLElement, models: Map<string, CarModel>) => void;
+
+/** Puts the photos of the player's cars, as they are built, on the car cards on screen. */
+function fillCards(photos: Photos, career: CareerState) {
+  const cards = document.querySelector<HTMLElement>("#menu .garage-fleet");
+  if (cards) photos(cards, new Map(CARS.filter((m) => career.garage[nameOf(m)]).map((m) => [nameOf(m), modelIn(m, () => career)])));
+}
+
+/** What is on a car's card: its picture, which fillCards replaces with a photo, its name and a tag. */
+const carCardHtml = (car: string, tag: string, detail = "") =>
+  `<img loading="lazy" src="${carImage(car, false)}" alt=""><b>${car}${detail && `<span>${detail}</span>`}</b><small>${tag}</small>`;
+
+/** The player's cars for a class: those in it, then those built past it, which can't enter as they are. */
+function classCards(career: CareerState, tier: Tier) {
+  const card = (car: string) => {
+    const now = classOf(career, car);
+    const wrong = now.tier !== tier;
+    return `<div class="fleet-card${wrong ? " wrong" : ""}" data-garage-car="${car}">${carCardHtml(
+      car,
+      wrong ? `⚠ ${t(`För stark: klass ${now.tier}`, `Too strong: class ${now.tier}`)}` : `${now.points} ${t("poäng", "points")}`,
+      wrong ? t(`Måste byggas ner till klass ${tier}`, `Must be built down to class ${tier}`) : `${now.hp} ${t("hk", "hp")}`,
+    )}</div>`;
+  };
+  const cars = [...carsIn(career, tier), ...tooHigh(career, tier)];
+  return cars.length ? `<div class="garage-fleet"><section><div>${cars.map(card).join("")}</div></section></div>` : "";
+}
+
 /** Same sales classes and order as Classes, with only the player's cars. */
 function garageCards(career: CareerState) {
   const groups = TIERS.map((tier) => {
@@ -1150,10 +1176,7 @@ function garageCards(career: CareerState) {
     if (!cars.length) return "";
     const cards = cars.map((car) => {
       const level = carLevel(statsOf(career, car), isWorks(car));
-      return `<button data-keys="press" data-garage-car="${car}">
-        <img loading="lazy" src="${carImage(car, false)}" alt="">
-        <b>${car}</b><small>${t("Nivå", "Level")} ${level}</small>
-      </button>`;
+      return `<button class="fleet-card" data-keys="press" data-garage-car="${car}">${carCardHtml(car, `${t("Nivå", "Level")} ${level}`)}</button>`;
     });
     return `<section><h3>${tierLabel(tier)}</h3><div>${cards.join("")}</div></section>`;
   });
@@ -1473,12 +1496,12 @@ async function browseLegs(def: ChampionshipDef) {
 }
 
 /**
- * The class and difficulty to drive the championship in, step by step on one page over a picture of one of its cars:
+ * The class and difficulty to drive the championship in, step by step on one page over the championship's picture, with the player's cars for the class:
  * the classes first; once one is picked the difficulties appear under them, and once one is picked the prize money, the results
  * and Start. Until Start, any class or difficulty can be picked again and the page follows. A class without a car of the
  * player's goes to the dealer's cars of the class first. Null = back.
  */
-async function pickClass(def: ChampionshipDef, pick: Pick, showCar: ShowCar, startTier?: Tier): Promise<Launch | null> {
+async function pickClass(def: ChampionshipDef, pick: Pick, showCar: ShowCar, photos: Photos, startTier?: Tier): Promise<Launch | null> {
   // What is picked so far, and where the highlight goes next. `startTier`: the class is known already (the car just bought).
   let tier: Tier | undefined = startTier;
   let difficultyPicked = false;
@@ -1496,7 +1519,6 @@ async function pickClass(def: ChampionshipDef, pick: Pick, showCar: ShowCar, sta
     // Only the championship's card under the heading: the prize money and the results once both are picked.
     const ready = tier !== undefined && difficultyPicked;
     const card = championshipCard(career, def, ready ? tier : undefined);
-    const noteOf = () => card;
     // Why a class can't be driven yet, and how near it is to opening (the wins in the class below): under the card
     // while the highlight is on the class, so the tabs stay short enough for all four to fit.
     const whyNot = (k: Tier) => {
@@ -1504,32 +1526,31 @@ async function pickClass(def: ChampionshipDef, pick: Pick, showCar: ShowCar, sta
       const why = !open(k)
         ? `${unlockHint(career, def, k)}${tierUnlocked(career, k) ? "" : ` ${t(`eller bygg en bil till klass ${k}`, `or build a car up to class ${k}`)}`}`
         : owned(k)
-          ? carsIn(career, k).map((car) => {
-              const { points, hp } = classOf(career, car);
-              return `${car}, ${points} ${t("poäng", "points")} · ${hp} ${t("hk", "hp")}`;
-            }).join("<br>")
+          ? ""
           : down
             ? t("Ingen bil byggd för klassen: se förslag för en du har", "No car built for the class: see a suggestion for one you have")
             : t("Ingen bil i klassen: köp en först", "No car in the class: buy one first");
       const near = tierUnlocked(career, k) ? "" : `<i class="bar"><b style="width: ${Math.round(Math.min(1, tierWins(career, (k - 1) as Tier) / TIER_WINS) * 100)}%"></b></i>`;
       return why ? `<div class="stat">${why}${near}</div>` : "";
     };
-    // The rows below the classes keep the picture and text of the class picked, or last driven.
+    // On a class there are its cars in place of the prize money, which is for the class picked.
+    const about = (k: Tier) => championshipCard(career, def) + whyNot(k) + (open(k) ? classCards(career, k) : "");
+    // The other rows keep the cars of the class picked, or last driven, until the prize money needs the room.
     const shown = tier ?? (open(lastTier) ? lastTier : TIERS.find(open)!);
-    const row = (value: Choice, label: string, detail?: string) => ({ label, detail, title: "", note: noteOf(), value });
+    const row = (value: Choice, label: string, detail?: string) => ({ label, detail, title: "", note: ready ? card : about(shown), value });
     const k: Choice = await showMenu<Choice>({
       title: tn(def.name),
       side: true,
       hero: true,
-      // The picture stays while the highlight is on a row without one (Start).
-      heroImage: classImage(shown),
+      heroImage: CHAMPIONSHIP_IMAGES[def.id],
+      onSelect: () => fillCards(photos, career),
       items: [
         { ...row("legs", t("Se etapper", "See the stages")), up: true },
         ...TIERS.map((k, i) => ({
           heading: i === 0 ? `<span class="call">${t("Välj klass", "Choose a class")}</span>` : undefined,
           label: tierLabel(k),
           title: "",
-          note: noteOf() + whyNot(k),
+          note: about(k),
           value: k,
           chosen: k === tier,
           locked: !open(k),

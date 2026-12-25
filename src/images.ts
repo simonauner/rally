@@ -47,7 +47,7 @@ export const CHAMPIONSHIP_IMAGES: Record<string, string> = {
 const classFiles = import.meta.glob<string>('./assets/class-*.webp', { eager: true, import: 'default' });
 
 /**
- * A car class's picture behind the class picker: one of its cars on a stage at dusk (see "Menus" in README.md). A 4K
+ * A car class's picture, behind the career's tabs and a class without a car built for it: one of its cars on a stage at dusk (see "Menus" in README.md). A 4K
  * screen gets the 4K version (index.html decides), others the smaller one so they need not load it.
  */
 export const classImage = (tier: number): string | undefined =>
