@@ -18,6 +18,7 @@ npm run test:career   # career: purchases, daily bonus, prizes, upgrades; a new 
 npm run test:garage   # garage: the save format's migration, fitting and removing parts, looks, builds (docs/garage/02.md); the competition class (docs/garage/04a.md), staying in one and the car frozen at entry (docs/garage/05.md); what its pages offer and show (docs/garage/06.md); carbon fibre panels (docs/garage/09b.md); start numbers, names, finishes, stripes and details (docs/garage/10.md); what a car's level earns (docs/garage/11.md)
 npm run test:parts    # each newer part before and after, on every car it fits; the automatic gearbox with every engine; the 240 GL's turbo kit (docs/garage/07.md)
 npm run test:windows  # car windows: their shading survives a dent
+npm run test:decals   # sponsors, start numbers and a main sponsor's name lie on paint, clear of handles, locks, lamps and vents, on every car; run after a change to a car's model
 npm run test:custom   # own stages (?bygg): routing, profile, forest encoding, TIFF readers
 npm run test:party    # party rooms: joining, start, finish window, DNFs, standings
 npm run test:houses   # the map's buildings: ids in step with the houses, the same look on every stage and both ways

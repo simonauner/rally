@@ -22,6 +22,7 @@
     "test:parts": "tsx tests/parts.test.ts",
     "test:windows": "tsx tests/windows.test.ts",
     "test:cages": "tsx tests/rollCage.test.ts",
+    "test:decals": "tsx tests/decalFit.test.ts",
     "test:custom": "tsx tests/custom.test.ts",
     "test:party": "tsx tests/party.test.ts",
     "test:houses": "tsx tests/houses.test.ts",

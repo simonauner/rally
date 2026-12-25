@@ -20,6 +20,7 @@ export const soraRally: BodyShape = {
   fenderSponsorZ: 1.55, // in front of it the flank turns round the nose and the headlamp begins
   fenderTop: [[0.9, 0.415], [1.5, 0.318]], // the bonnet's shut line, measured on the model
   doorSeams: [-0.4, -1.31],
+  mainSponsorY: [-0.18, 0.03], // over the sill, measured on the model
   tailY: [0.23, 0.44], // the red of each lamp
   tailX: 0.42,
   tailOuterX: 0.75,

@@ -21,6 +21,12 @@ export const bayern3: BodyShape = {
   numberFrontFor: 'lowRear', // behind the rear arch the bumper's dark lip cuts in
   doorSeams: [0.68, -0.52],
   doorNumberZ: 0.08, // the middle of the door: the windscreen's base lies over the wing, ahead of it
+  hoodSponsorZ: 0.885, // the black cowl under the wipers reaches z = 0.875, measured on the model
+  clearOf: [
+    { z: [-0.49, -0.34], y: [0.215, 0.325] }, // the door handle and its lock, measured on the model
+    { z: [-1.885, -1.715], y: [0.09, 0.25] }, // the fuel flap
+    { z: [0.74, 0.885], y: [-0.015, 0.025] }, // the repeater on the wing
+  ],
   tailY: [0.167, 0.324], // the red lens of each lamp
   tailX: 0.39,
   tailOuterX: 0.695,

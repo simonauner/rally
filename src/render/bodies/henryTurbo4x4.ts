@@ -22,6 +22,8 @@ export const henryTurbo4x4: BodyShape = {
   doorNumberY: [-0.02, 0.24], // between the rubbing strip and the window
   fenderSponsorZ: 1.45, // in front of it the flank turns round the nose
   fenderTop: [[0.6, 0.345], [1.5, 0.178]], // the bonnet's shut line, measured on the model
+  clearOf: [{ z: [-1.965, -1.795], y: [0.025, 0.2] }], // the fuel cap, measured on the model
+  mainSponsorY: [-0.31, -0.125], // under the rubbing strip, measured on the model
   tailY: [0.061, 0.192],
   tailX: 0.61, // the brake lamps' fields: the reversing and fog lamps are inside them, the indicators outside
   tailOuterX: 0.73,

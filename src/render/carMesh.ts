@@ -1978,7 +1978,7 @@ export class CarMesh {
   ) {
     const c = new THREE.Color(model.paint);
     const shape = BODIES[model.body];
-    const b = model.trim ? { ...shape, trim: model.trim } : shape;
+    const b = model.trim ? { ...shape, ...shape.trims?.[model.trim], trim: model.trim } : shape;
     this.lampWarmth = b.lampWarmth ?? 0;
     // The glass bulges up to 0.1 m ahead of the straight line between its base and top.
     this.eye = new THREE.Vector3(0, (b.belt + b.roof) / 2, (b.screen[0] + b.screen[1]) / 2 + 0.2);

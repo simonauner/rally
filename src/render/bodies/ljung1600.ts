@@ -22,12 +22,13 @@ export const ljung1600: BodyShape = {
   fenderSponsorZ: 1.25,
   doorNumberZ: -0.08, // on the door, ahead of its handle
   stripTop: 0,
+  moulding: [0.155, 0.185], // the thin black line along the side, measured on the model
   tailY: [0.2, 0.325],
   tailX: 0.5,
   tailOuterX: 0.73,
   bumperY: [-0.05, -0.03],
   rearBumper: { y: [-0.245, -0.15], halfX: 0.55 }, // the apron under the bumper, which is too narrow, measured on the model
-  tailPanel: { y: [0.04, 0.18], halfX: 0.62 },
+  tailPanel: { y: [0.04, 0.18], halfX: 0.62, lockHalfX: 0.04 }, // the boot lid's lock
   modelUnderbody: true, // blender/ljung1600/cast_body.py
   lampWarmth: 0.6, // a 70s hatchback: halogen lamps behind tungsten-yellow glass
 };

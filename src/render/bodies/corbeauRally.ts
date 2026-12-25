@@ -21,6 +21,14 @@ export const corbeauRally: BodyShape = {
   fenderSponsorZ: 1.38, // in front of it the headlamp's tip begins
   fenderTop: [[0.68, 0.475], [1.3, 0.328]], // the bonnet's shut line, measured on the model
   doorSeams: [0.6, -0.68],
+  doorNumberZ: 0.2, // on the door: the windscreen's base lies over the wheel arch, far ahead of it
+  doorNumberY: [0.02, 0.36], // under the window's seal
+  hoodSponsorZ: 0.97, // the black cowl under the wipers reaches z = 0.965, measured on the model
+  clearOf: [
+    { z: [-0.57, -0.415], y: [0.225, 0.25] }, // the door handle, measured on the model
+    { z: [-1.92, -1.49], y: [0.28, 0.42] }, // the tail lamp round the corner
+  ],
+  mainSponsorY: [-0.205, -0.01], // over the sill's rivets, measured on the model
   tailY: [0.28, 0.45], // the red pods on the corners
   tailX: 0.51,
   tailOuterX: 0.81,

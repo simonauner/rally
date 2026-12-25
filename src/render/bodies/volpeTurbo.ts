@@ -21,6 +21,11 @@ export const volpeTurbo: BodyShape = {
   archY: -0.22,
   archR: [0.36, 0.34],
   doorSeams: [-0.42, -1.4],
+  fenderSponsorZ: 1.42, // behind the bonnet's outer louvres
+  clearOf: [
+    { z: [-0.37, -0.2], y: [0.245, 0.31] }, // the door handles, measured on the model
+    { z: [-1.325, -1.155], y: [0.275, 0.34] },
+  ],
   tailY: [0.073, 0.17], // the red lower third of each lamp, under its amber band
   tailX: 0.57,
   tailOuterX: 0.75,

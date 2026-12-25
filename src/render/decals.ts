@@ -157,7 +157,10 @@ export function decalTexture(b: BodyShape, wheelZ: Range, paint: THREE.Color, nu
     ctx.fillText(s, cx, cy + size * 0.05);
   };
   /** Number plate: white with a band at the top, blue unless `own` says otherwise, and a black number. */
+  /** Where the number plates and a main sponsor's name are, for tests/decalFit.test.ts. */
+  const plates: { at: [number, number][]; w: number; h: number }[] = [];
   const plate = (cx: number, cy: number, w: number, h: number, own?: Decor['plate']) => {
+    plates.push({ at: [[cx, cy]], w, h });
     const colour = own ? `#${own.color.toString(16).padStart(6, '0')}` : '#1d4f91';
     box(cx, cy, w, h, '#f4f4f0');
     const band = h * 0.24;
@@ -248,7 +251,13 @@ export function decalTexture(b: BodyShape, wheelZ: Range, paint: THREE.Color, nu
     const m = b.moulding;
     if (m && !plate && y0 < m[1] && y1 > m[0]) [y0, y1] = m[0] - y0 >= y1 - m[1] ? [y0, m[0] - 0.01] : [m[1] + 0.01, y1];
     for (const { z, y } of plate ? [] : (b.clearOf ?? []))
-      if (z0 < z[1] && z1 > z[0] && y0 < y[1] && y1 > y[0]) [y0, y1] = y[0] - y0 >= y1 - y[1] ? [y0, y[0] - 0.01] : [y[1] + 0.01, y1];
+      if (z0 < z[1] && z1 > z[0] && y0 < y[1] && y1 > y[0]) {
+        const parts = [[z0, z1, y0, y[0] - 0.01], [z0, z1, y[1] + 0.01, y1], [z0, z[0] - 0.01, y0, y1], [z[1] + 0.01, z1, y0, y1]] as const;
+        // The largest part with room for a row; without one the field is left empty.
+        const room = ([za, zb, ya, yb]: (typeof parts)[number]) => (zb - za >= 0.25 && yb - ya >= 0.075 ? (zb - za) * (yb - ya) : 0);
+        const best = parts.reduce((a, c) => (room(c) > room(a) ? c : a));
+        [z0, z1, y0, y1] = room(best) ? best : [z0, z1, y0, y0];
+      }
     const z = (z0 + z1) / 2;
     const top = M + (belt - y1) * S;
     return { at: [[M + (nose - z) * S, top], [M + (z - tail) * S, ROW + top]], w: z1 - z0, h: y1 - y0, rowH: 0.075 };
@@ -256,7 +265,10 @@ export function decalTexture(b: BodyShape, wheelZ: Range, paint: THREE.Color, nu
   // The top surfaces in z: the hood has its far edge towards the windscreen, the boot lid and roof towards the front.
   const hoodArea = (z0: number, z1: number, half = b.halfX - 0.14): Area => ({ at: [[HOOD_X, TOPS + (z0 - screen[0]) * S]], w: 2 * half, h: z1 - z0, rowH: 0.1 });
   const trunkArea = (z0: number, z1: number): Area => ({ at: [[TRUNK_X, TOPS + (backlight[0] - z1) * S]], w: 2 * (b.halfX - 0.14), h: z1 - z0, rowH: 0.1 });
-  const tailArea = ([y0, y1]: Range, half: number): Area => ({ at: [[TRUNK_X, TAIL_Y0 - y1 * S]], w: 2 * half, h: y1 - y0, rowH: Math.min(0.1, y1 - y0) });
+  const tailArea = ([y0, y1]: Range, half: number, x = 0): Area => ({ at: [[TRUNK_X - x * S, TAIL_Y0 - y1 * S]], w: 2 * half, h: y1 - y0, rowH: Math.min(0.1, y1 - y0) });
+  // The tail panel's field, or one on each side of a lock in its middle.
+  const tp = b.tailPanel;
+  const tailPanels = !tp ? [] : tp.lockHalfX === undefined ? [tailArea(tp.y, tp.halfX)] : [1, -1].map((s) => tailArea(tp.y, (tp.halfX - tp.lockHalfX!) / 2, (s * (tp.halfX + tp.lockHalfX!)) / 2));
   const roofHalf = b.cabinHalfX * 0.83 - 0.09;
   const roofArea = (z0: number, z1: number): Area => ({ at: [[ROOF_X, TOPS + (screen[1] - z1) * S]], w: 2 * roofHalf, h: z1 - z0, rowH: 0.12 });
   const center = (a: Area, draw: (cx: number, cy: number) => void) => a.at.forEach(([cx, top]) => draw(cx, top + (a.h * S) / 2));
@@ -301,7 +313,7 @@ export function decalTexture(b: BodyShape, wheelZ: Range, paint: THREE.Color, nu
   const name = livery?.large ? sideArea(rearArch, archEnd, ...(b.mainSponsorY ?? ([bottom + 0.05, Math.min(door.y0 - 0.03, (strip ?? belt) - 0.05)] as const))) : undefined;
   const nameTop = name && belt - (name.at[0]![1] - M) / S;
   const low = nameTop === undefined ? bottom + 0.2 : nameTop + 0.02;
-  if (name) center(name, (cx, cy) => (ctx.save(), ctx.translate(cx, cy), drawLogo(ctx, livery!.sponsor, name.w * S * 0.9, name.h * S), ctx.restore()));
+  if (name) center(name, (cx, cy) => (plates.push({ at: [[cx, cy]], w: name.w * 0.9, h: name.h }), ctx.save(), ctx.translate(cx, cy), drawLogo(ctx, livery!.sponsor, name.w * S * 0.9, name.h * S), ctx.restore()));
   // Ahead of the door number up to the front wheel arch, under the front fender's field where it reaches it. Without a
   // strip along the side it takes the place of the boot lid's (or of the low ones behind the rear arch), where it fits.
   const numberFront = sideArea(door.z + door.w / 2 + 0.05, archEnd, low, archEnd > screen[0] + 0.06 ? Math.min(belt - 0.03, archY + archR[0] + 0.04 - GAP) : belt - 0.03);
@@ -315,7 +327,7 @@ export function decalTexture(b: BodyShape, wheelZ: Range, paint: THREE.Color, nu
       ? [sideArea(door.z + door.w / 2 + 0.05, wheelZ[0] - archR[0] - 0.04, strip, belt - 0.03), sideArea(rearArch, b.doorSeams.at(-1)! - 0.03, strip, belt - 0.03)]
       : [sideArea(rearArch, door.z - door.w / 2 - 0.05, low, belt - 0.03)]),
     ...(front === 'lid' ? [numberFront] : b.lidUnderWing ? [] : [trunkArea(tail + 0.12, backlight[0] - 0.06)]), // boot lid
-    ...(b.tailPanel ? [tailArea(b.tailPanel.y, b.tailPanel.halfX)] : []), // tail, under the number plate
+    ...tailPanels, // tail, under the number plate
     ...(b.rearBumper ? [tailArea(b.rearBumper.y, b.rearBumper.halfX)] : []), // rear bumper, beside or under the number plate
     roofArea(roofZ[0] + 0.48, roofZ[1]), // roof in front of the number
     scoop ? hoodBack : hoodFront, // hood in front of the plate (with an intake: behind the intake)
@@ -369,6 +381,7 @@ export function decalTexture(b: BodyShape, wheelZ: Range, paint: THREE.Color, nu
   tex.flipY = false;
   tex.anisotropy = 8;
   tex.userData.key = key;
+  Object.assign(tex.userData, { slots: slots.slice(0, sponsors.length), plates }); // for tests/decalFit.test.ts
   cache.set(key, { tex, users: 1 });
   return tex;
 }

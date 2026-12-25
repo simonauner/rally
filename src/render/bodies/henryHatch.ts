@@ -22,6 +22,7 @@ export const henryHatch: BodyShape = {
   doorSeams: [0.77, -0.54],
   doorNumberZ: 0.1, // the middle of the door: the windscreen's base lies over the wing, far ahead of it
   clearOf: [{ z: [-0.46, -0.23], y: [0.34, 0.385] }], // the door handle
+  hoodSponsorZ: 1.145, // ahead of the washer jets at z = 1.12-1.14, measured on the model
   tailY: [0.655, 0.825], // the red of each lamp, beside the rear window
   tailX: 0.493,
   tailOuterX: 0.652,

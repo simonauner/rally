@@ -45,7 +45,7 @@ export interface BodyShape {
   numberFrontFor?: 'lowRear';
   /** A thin moulding level along the side (y from, to): a side field across it keeps to the larger part, above or under it. */
   moulding?: Range;
-  /** Parts on the side (z from, to; y from, to), such as a door handle or a mirror low on the door: a side field across one keeps to the larger part, above or under it. */
+  /** Parts on the side (z from, to; y from, to), such as a door handle, a repeater or a fuel cap: a side field across one keeps to the largest part above, under, behind or ahead of it. */
   clearOf?: { z: Range; y: Range }[];
   /** With a strip, the doors' paint under it (y from, to), where a row of sponsors runs along the door. */
   underStrip?: Range;
@@ -60,8 +60,8 @@ export interface BodyShape {
   /** Outer edge of the tail lights, when they stop short of the body's side (defaults to `halfX`). */
   tailOuterX?: number;
   bumperY: Range;
-  /** A flat panel across the tail (under the number plate recess, or between the tail lights): y from, to and half its width, where a sponsor goes. */
-  tailPanel?: { y: Range; halfX: number };
+  /** A flat panel across the tail (under the number plate recess, or between the tail lights): y from, to and half its width, where a sponsor goes. With a lock in the middle, half the width kept clear for it: sponsors then go on either side. */
+  tailPanel?: { y: Range; halfX: number; lockHalfX?: number };
   /** The rear bumper's upright face (or the apron under it), clear of the number plate: y from, to and half its width, where sponsors go. */
   rearBumper?: { y: Range; halfX: number };
   /** The boot lid's top lies under a wing, which carries no decals: no sponsor goes on it. */
@@ -74,6 +74,8 @@ export interface BodyShape {
   hoodScoopZ?: Range;
   /** The car's trim, for a model shared by several cars: it gets the model's parts named '<part>@<trim>', the others don't. */
   trim?: string;
+  /** What differs in the shape on the cars with a trim, such as a scoop that only one of them has. */
+  trims?: Record<string, Partial<BodyShape>>;
   /** The tailpipes are hidden in the rear bumper, so no exhaust pipe is drawn under the car. */
   hiddenExhaust?: boolean;
   /** How warm the headlamps' light is, from -1 (a cold white projector or xenon lamp) through 0 (halogen) to 1 (an old yellow tungsten bulb); without it 0. */
