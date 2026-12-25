@@ -1399,6 +1399,7 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, body: C
       const woven = !!carbon?.parts.includes(part);
       if (woven) weave(data, g);
       const panel = new DeformablePart(g, panelMaterial, PANEL_SIDE);
+      if (name === REMOVABLE_AERIAL) panel.mesh.name = name;
       if (name !== 'body') panel.mesh.add(shutLines(g, woven ? BLACK : paint, data.materials.indexOf('black')));
       separateWindows(panel.mesh, data.materials.indexOf('glass'), windows);
       panels.push(panel);
@@ -2015,6 +2016,8 @@ interface LightBarMount {
   roof: [rearInner: number, rearOuter: number, frontInner: number, frontOuter: number];
 }
 
+export const REMOVABLE_AERIAL = 'body_antenna_no_bar';
+
 const kvarnBar: LightBarMount = { x: 480, z: -10, underside: 874, roof: [834, 830, 824, 819] };
 const LIGHT_BAR_MOUNTS: Record<CarModel['body'], LightBarMount> = {
   kvarn240: kvarnBar,
@@ -2092,6 +2095,7 @@ export class CarMesh {
   /** The roof light bar's lenses; only on cars with the bar. */
   private barGlow: FloatUniform = uniform(0.5);
   private lightBar?: THREE.Group;
+  private removableAerial?: THREE.Mesh;
   /** The light bar as chosen for the next stage (fitLightBar), on the roof or off whatever the light. */
   private barChoice?: boolean;
   /** The tail lights' red glow: always on, brighter with the headlights and much brighter under braking. */
@@ -2348,7 +2352,12 @@ export class CarMesh {
       bumper.target.position.set(s * tailLightX, b.bumperY[1], b.tail);
       this.group.add(spot, spot.target, bumper, bumper.target);
     });
-    if (car.params.lightBar) this.group.add((this.lightBar = buildLightBar(model.body, this.barGlow)));
+    if (car.params.lightBar) {
+      this.lightBar = buildLightBar(model.body, this.barGlow);
+      this.group.add(this.lightBar);
+      this.removableAerial = this.parts.find((p) => p.mesh.name === REMOVABLE_AERIAL)?.mesh;
+      this.showLightBar(true);
+    }
     for (let i = 0; i < 4; i++) {
       const w = modelWheel(built.wheel, car.params.wheels[i]!.mount[0] > 0, built.caliper, car.params.wheels[i]!.front, built.disc);
       // In the same light as the body, or they look sunlit on a car that stands in the trees' shade.
@@ -2513,10 +2522,16 @@ export class CarMesh {
     for (const l of [...this.tailLights, ...this.bumperLights]) this.group.remove(l, l.target);
   }
 
+  private showLightBar(visible: boolean) {
+    if (this.lightBar) this.lightBar.visible = visible;
+    if (this.removableAerial) this.removableAerial.visible = !visible;
+  }
+
   /** Puts the car's light bar on the roof or takes it off, its lamp with it: the setup's choice for the next stage, seen in the service tent. */
   fitLightBar(on?: boolean) {
     if (!this.lightBar) return;
     this.barChoice = on;
+    if (on !== undefined) this.showLightBar(on);
     this.car.params.lightBar = on ?? true;
   }
 
@@ -2524,7 +2539,7 @@ export class CarMesh {
   setLamps(on: boolean, lamps: number[], braking: boolean, reversing = false) {
     lamps.forEach((l, i) => (this.lampGlow[i]!.value = !on || l >= LAMP_BROKEN ? 0 : 1 - 0.6 * l));
     // Unchosen, fitted only with the lights on, so the garage puts it on the roof when its lights go out.
-    if (this.lightBar) this.lightBar.visible = this.barChoice ?? on;
+    this.showLightBar(this.barChoice ?? on);
     const roof = this.car.damage.roof;
     this.barGlow.value = !this.car.params.lightBar || roof >= LAMP_BROKEN ? 0 : 1 - 0.6 * roof;
     // The lens glows with the headlights on and brighter under braking, always below 2 where the hot core starts

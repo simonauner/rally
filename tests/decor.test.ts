@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { uniform } from 'three/tsl';
-import { buildLightBar, tailpipeStyle } from '../src/render/carMesh';
+import { buildLightBar, REMOVABLE_AERIAL, tailpipeStyle } from '../src/render/carMesh';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { isCareerState, type CareerState } from '../src/account/protocol';
 import { carClass } from '../src/career/carClass';
@@ -143,7 +143,10 @@ for (const model of CARS) {
   const [rail, left, right, ...lamps] = bar.children as THREE.Mesh[];
   const beam = new THREE.Box3().setFromObject(rail!);
   const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
-  const panels = data.parts.filter((p) => p.name.startsWith('body') || p.name === 'antenna').map((p) => {
+  // Only the Corbeau 5 aerial comes off with the bar fitted. All fixed aerials must clear it.
+  const removable = data.parts.filter((p) => p.name === REMOVABLE_AERIAL);
+  assert.equal(removable.length, model.body === 'corbeauGt' ? 1 : 0, model.body);
+  const panels = data.parts.filter((p) => (p.name.startsWith('body') || p.name === 'antenna') && p.name !== REMOVABLE_AERIAL).map((p) => {
     const mesh = new THREE.Mesh(partGeometry(p), material);
     mesh.position.set(...p.at);
     mesh.updateMatrixWorld();

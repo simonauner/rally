@@ -58,6 +58,7 @@ from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from antennas import fit_antennas  # noqa: E402
 from front_wipers import fit_front_wipers  # noqa: E402
 from fuel_fillers import fit_filler  # noqa: E402
 from side_repeaters import fit_repeaters  # noqa: E402
@@ -1486,4 +1487,5 @@ if GAME:  # the car's own file: without the source, which stays out of the repos
     fit_repeaters('hoshi4wd')
     fit_filler('hoshi4wd')
     fit_front_wipers('hoshi4wd')
+    fit_antennas('hoshi4wd')
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(here, os.path.basename(here) + '.blend'))

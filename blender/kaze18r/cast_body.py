@@ -63,6 +63,7 @@ from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from antennas import fit_antennas  # noqa: E402
 from rear_wipers import fit_rear_wiper  # noqa: E402
 from fuel_fillers import fit_filler  # noqa: E402
 from door_mirrors import fit_mirrors  # noqa: E402
@@ -1511,4 +1512,5 @@ if GAME:  # the car's own file: without the source, which stays out of the repos
     fit_mirrors('kaze18r')
     fit_filler('kaze18r')
     fit_rear_wiper('kaze18r')
+    fit_antennas('kaze18r')
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(here, os.path.basename(here) + '.blend'))
