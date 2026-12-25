@@ -4,11 +4,13 @@ import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 type Point = [number, number, number];
+/** Sides of a tube. */
+const SIDES = 10;
 
 /** Centreline bends in car coordinates. Keep the long runs straight between the bends. */
 function bentTube(points: Point[], radius: number, bend: number) {
   const path = points.map(p => new THREE.Vector3(...p));
-  if (path.length === 2) return new THREE.TubeGeometry(new THREE.LineCurve3(path[0]!, path[1]!), 1, radius, 10);
+  if (path.length === 2) return new THREE.TubeGeometry(new THREE.LineCurve3(path[0]!, path[1]!), 1, radius, SIDES);
   const curve = new THREE.CurvePath<THREE.Vector3>();
   let start = path[0]!;
   for (let i = 1; i < path.length; i++) {
@@ -32,7 +34,37 @@ function bentTube(points: Point[], radius: number, bend: number) {
   }
   const spans = rings.length - 1;
   curve.getUtoTmapping = u => rings[Math.round(u * spans)]! / curve.getLength();
-  return new THREE.TubeGeometry(curve, spans, radius, 10);
+  return new THREE.TubeGeometry(curve, spans, radius, SIDES);
+}
+
+export interface Ball { x: number; y: number; z: number; r: number }
+/** Metres between the spheres along a tube. */
+const SPACING = 0.025;
+
+/** The cage as spheres along its tubes, for what must not pass through it (cageHold.ts). */
+export function cageBalls({ steel, padding }: { steel: THREE.BufferGeometry; padding: THREE.BufferGeometry }): Ball[] {
+  const balls: Ball[] = [];
+  const v = new THREE.Vector3();
+  for (const g of [steel, padding]) {
+    const pos = g.getAttribute('position');
+    const centre = (ring: number) => {
+      const c = new THREE.Vector3();
+      for (let i = 0; i < SIDES; i++) c.add(v.fromBufferAttribute(pos, ring + i));
+      return c.divideScalar(SIDES);
+    };
+    // Every span of a tube is SIDES quads between two rings, each with its first vertex twice.
+    for (let i = 0; i < g.index!.count; i += SIDES * 6) {
+      const ring = g.index!.getX(i);
+      const [from, to] = [centre(ring), centre(ring + SIDES + 1)];
+      const r = from.distanceTo(v.fromBufferAttribute(pos, ring));
+      const n = Math.ceil(from.distanceTo(to) / SPACING);
+      for (let k = 0; k <= n; k++) {
+        v.lerpVectors(from, to, k / n);
+        balls.push({ x: v.x, y: v.y, z: v.z, r });
+      }
+    }
+  }
+  return balls;
 }
 
 /** Henry Lens. The rear braces cross between the main hoop and the two rear towers.

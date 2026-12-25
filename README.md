@@ -549,8 +549,8 @@ disc and the long red caliper that Fyrkolvsok puts on.
 - Air: drag with the square of the speed, from each car's own drag area (`aero.cdA`: the original's published drag
   coefficient times its frontal area), and on a car with a wing a downforce over the rear axle with the square of
   its forward speed (`aero.rearClA`, estimated from the wing's size on the model), gone once the wing has fallen off.
-- Damage: collisions give impulses per contact point. The panels dent (vertex displacement on the body),
-  and the damage affects power, wheel alignment and grip.
+- Damage: collisions give impulses per contact point. The panels dent (vertex displacement on the body)
+  until they meet the rigid roll cage and then lie over its tubes (`src/render/cageHold.ts`), and the damage affects power, wheel alignment and grip.
 
 ### Measured values (see `npm run test:physics`)
 

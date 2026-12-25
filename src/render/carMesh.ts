@@ -10,6 +10,8 @@ import { tierOf } from '../career/career';
 import { bodyDecals, decalTexture, releaseDecals, roofDecals, startNumber } from './decals';
 import type { BodyShape, Range } from './bodies/shape';
 import { buildCabin } from './cabin';
+import { holdUp, nearCage, type Dented } from './cageHold';
+import { cageBalls, rollCage, type Ball } from './rollCage';
 import { kvarn240 } from './bodies/kvarn240';
 import { kvarn240Turbo } from './bodies/kvarn240Turbo';
 import { henryTurbo4x4 } from './bodies/henryTurbo4x4';
@@ -84,16 +86,23 @@ function valueNoise(x: number, y: number, z: number, cell: number): number {
 }
 
 /** Deepest dent: the panel folds or dents coarsely, it doesn't crumple up like an accordion. */
-const MAX_DENT = 0.15;
+export const MAX_DENT = 0.15;
 /** Dent strength varies smoothly over the panel in cells of this size, so it gets uneven but coarse. */
 const DENT_CELL = 0.35;
 
 /** A body part whose vertices can move when the car is damaged. */
-class DeformablePart {
+export class DeformablePart implements Dented {
   readonly mesh: THREE.Mesh;
   private pos: THREE.BufferAttribute;
-  private orig: Float32Array;
-  private disp: Float32Array;
+  readonly orig: Float32Array;
+  readonly disp: Float32Array;
+  /** How much of its dents the roll cage lets each vertex show (holdUp). */
+  readonly share: Float32Array;
+  near?: Dented['near'];
+  /** Whether a vertex is one of `near`'s. */
+  private guarded?: Uint8Array;
+  /** How far the guarded vertices have moved at most since `share` was worked out (m). */
+  moved = 0;
   /** Dent strength per vertex, from smooth spatial noise: vertices at the same position (at a colour edge) get the same. */
   private noise: Float32Array;
 
@@ -102,7 +111,7 @@ class DeformablePart {
     geo: THREE.BufferGeometry,
     material: THREE.Material,
     private side = 1,
-    private at = new THREE.Vector3(),
+    readonly at = new THREE.Vector3(),
   ) {
     this.mesh = new THREE.Mesh(geo, material);
     this.mesh.castShadow = true;
@@ -111,14 +120,24 @@ class DeformablePart {
     this.pos = geo.getAttribute('position') as THREE.BufferAttribute;
     this.orig = new Float32Array(this.pos.array as Float32Array);
     this.disp = new Float32Array(this.orig.length);
+    this.share = new Float32Array(this.pos.count).fill(1);
     const o = this.orig;
     this.noise = new Float32Array(this.pos.count);
     for (let i = 0; i < this.pos.count; i++) this.noise[i] = valueNoise(o[i * 3]! + at.x, o[i * 3 + 1]! + at.y, o[i * 3 + 2]! + at.z, DENT_CELL);
   }
 
+  /** Lets the roll cage inside the car stop this panel. */
+  brace(cage: Ball[]) {
+    const g = this.mesh.geometry;
+    this.near = nearCage(this.orig, ((g.userData.whole as THREE.BufferAttribute | undefined) ?? g.index!).array, cage, MAX_DENT);
+    this.guarded = new Uint8Array(this.pos.count);
+    for (const { v } of this.near) for (const i of v) this.guarded[i] = 1;
+  }
+
   dent(local: THREE.Vector3, dir: THREE.Vector3, amount: number, radius: number) {
     const r2 = radius * radius;
     amount *= 1 + (this.side - 1) * Math.abs(dir.x);
+    let most = 0;
     for (let i = 0; i < this.pos.count; i++) {
       // Distance from the undamaged surface, so repeated hits deepen the same dent instead of creeping inward.
       const dx = this.orig[i * 3]! + this.at.x - local.x;
@@ -137,25 +156,29 @@ class DeformablePart {
         y *= s;
         z *= s;
       }
+      if (this.guarded?.[i]) most = Math.max(most, Math.hypot(x - this.disp[i * 3]!, y - this.disp[i * 3 + 1]!, z - this.disp[i * 3 + 2]!));
       this.disp[i * 3] = x;
       this.disp[i * 3 + 1] = y;
       this.disp[i * 3 + 2] = z;
     }
+    this.moved += most;
   }
 
   commit() {
     const a = this.pos.array as Float32Array;
-    for (let i = 0; i < a.length; i++) a[i] = this.orig[i]! + this.disp[i]!;
+    for (let i = 0; i < a.length; i++) a[i] = this.orig[i]! + this.disp[i]! * this.share[(i / 3) | 0]!;
     this.pos.needsUpdate = true;
     shade(this.mesh.geometry);
   }
 
   reset() {
     this.disp.fill(0);
+    this.share.fill(1);
+    this.moved = 0;
     this.commit();
   }
 
-  /** Shrinks the dents towards k (0 = intact), for a visible repair. */
+  /** Shrinks the dents towards k (0 = intact), for a visible repair. They stay clear of the cage: they came in the same way. */
   scale(k: number) {
     for (let i = 0; i < this.disp.length; i++) this.disp[i]! *= k;
     this.commit();
@@ -2001,6 +2024,8 @@ export class CarMesh {
     const clear = CLEAR.map((name) => data.materials.indexOf(name));
     this.reverseIn = ['taillight', 'reverse'].find((part) => built.bending.some(({ mesh }) => mesh.name === `${part}_L` && mesh.geometry.getAttribute('mat').array.some((m) => clear.includes(m))));
     this.parts = built.panels;
+    const cage = cageBalls(rollCage(model.body, tier));
+    for (const p of this.parts) p.brace(cage);
     this.parts.push(cabinDeck(b));
     this.parts.forEach((p) => this.group.add(p.mesh));
     this.detailGroup = built.details;
@@ -2174,6 +2199,11 @@ export class CarMesh {
         d.dent += amount * Math.exp(-d2 / (radius * radius));
         if (detach && d.dent > detachAt(d)) this.detach(d, fall);
       }
+    }
+    // A scrape along a body already dented to its limit moves next to nothing, well within the panels' margin to the cage.
+    if (this.parts.some((p) => p.moved > 0.001)) {
+      holdUp([...this.parts, ...this.details.filter((d) => !d.loose).map((d) => d.part)]);
+      for (const p of this.parts) p.moved = 0;
     }
     for (const part of this.parts) part.commit();
     for (const d of this.details) d.part.commit();
