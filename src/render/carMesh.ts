@@ -769,7 +769,7 @@ function volpeIndicator(data: ModelData, base: THREE.Node<'color'>, point: THREE
 function volpeTrim(data: ModelData, base: THREE.Node<'color'>, point: THREE.Node<'vec3'>) {
   const amber = abs(attribute('mat', 'float').sub(data.materials.indexOf('amber'))).lessThan(0.5);
   const u = point.z.sub(0.76);
-  const v = point.y.sub(0.227);
+  const v = point.y.sub(0.254);
   const bulb = smoothstep(0.003, 0.008, length(vec2(u, v)));
   const ribs = sin(u.mul(1570)).mul(0.14).mul(smoothstep(0.001, 0.002, fwidth(u)).oneMinus());
   const rim = smoothstep(0.78, 1, length(vec2(u, v)).div(0.016));
@@ -786,7 +786,11 @@ function volpeTrim(data: ModelData, base: THREE.Node<'color'>, point: THREE.Node
   const net = volpeMesh(point.x.add(point.y), point.x.sub(point.y));
   const backing = select(lower, color(vec3(net.mul(0.35).add(0.025))), base);
   const panel = select(screen, color(vec3(weave.mul(1.6).add(0.16))), select(fins, color(0xc9bfb1), backing));
-  return select(amber, lens, panel) as THREE.Node<'color'>;
+  // The mesh spans the diagonal return behind each front wheel.
+  const outlet = dark.and(abs(point.x).greaterThan(0.79)).and(point.z.greaterThan(0.65))
+    .and(point.z.lessThan(0.75)).and(point.y.greaterThan(0.035)).and(point.y.lessThan(0.17));
+  const wire = volpeMesh(abs(point.x).add(point.z).mul(0.87), point.y.mul(1.2));
+  return select(amber, lens, select(outlet, color(vec3(wire.mul(0.105).add(0.012))), panel)) as THREE.Node<'color'>;
 }
 
 // Lens centre and half extents in the side view, in mm (blender/side_repeaters.py).

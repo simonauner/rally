@@ -9,21 +9,24 @@ from volpeTurbo.rear import basis
 
 
 # Forward distance, bonnet seam, root and outside of the shelf (half width, height).
-# img-rally-front-fender-3 and img-rally-side: the shoulder descends
-# towards the lamp and rolls back into the door above the tapered vent.
+# img-rally2-3, -9 and -10. Pull the shoulder back to the vent and keep
+# a broad, nearly level outer rail across the crown of the opening.
 SECTIONS = np.array([
-    (640, 699, 365, 804, 181, 807, 171),
-    (700, 698, 354, 802, 179, 819, 164),
-    (770, 699, 349, 797, 176, 846, 163),
-    (850, 699, 341, 791, 182, 869, 165),
-    (960, 698, 329, 784, 191, 880, 171),
-    (1066, 696, 316, 777, 195, 883, 174),
-    (1170, 691, 305, 769, 190, 881, 169),
-    (1280, 688, 291, 758, 179, 873, 159),
-    (1390, 682, 276, 749, 165, 849, 146),
-    (1490, 676, 260, 740, 153, 805, 136),
-    (1570, 672, 248, 735, 144, 763, 129),
-    (1630, 668, 238, 729, 137, 738, 124),
+    (624, 699, 367, 805, 184, 806, 179),
+    (645, 699, 364, 804, 193, 808, 183),
+    (662, 699, 361, 802, 202, 821, 189),
+    (692, 698, 356, 800, 209, 851, 193),
+    (725, 698, 352, 797, 212, 870, 194),
+    (770, 699, 349, 791, 214, 877, 196),
+    (850, 699, 341, 782, 217, 881, 199),
+    (960, 698, 329, 770, 219, 883, 201),
+    (1066, 696, 316, 761, 218, 884, 200),
+    (1170, 691, 305, 754, 213, 883, 195),
+    (1280, 688, 291, 747, 205, 878, 187),
+    (1390, 682, 276, 739, 191, 863, 172),
+    (1490, 676, 260, 730, 172, 828, 154),
+    (1570, 672, 248, 724, 152, 782, 136),
+    (1630, 668, 238, 719, 135, 740, 122),
     (1685, 672, 221, 717, 123, 718, 116),
 ], dtype=float)
 
@@ -70,7 +73,7 @@ def section(d):
 
     # Trim the upper cubic where it meets the inside radius.
     shelf = outer-root
-    r = min(23, rise*.23, shelf[0]*.36)
+    r = min(15, rise*.20, shelf[0]*.36)
     join = 1-r/(rise*1.26)
     for t in np.linspace(0, join, 7)[1:-1]:
         row.append((upper(t), upper(t+.001)-upper(t-.001)))
@@ -78,7 +81,7 @@ def section(d):
     # Quadratic fillets tangent to the shelf at both ends. Store their
     # cross derivatives as well, so the highlight stays on the small radius.
     unit = shelf/np.linalg.norm(shelf)
-    radius = min(9, shelf[0]*.20)
+    radius = min(8, shelf[0]*.20)
 
     def turn(start, corner, end):
         for t in (0, .28, .58, 1):
@@ -104,10 +107,12 @@ def loft(mesh, side):
 
     def replace(v):
         _, d, z = xyz(v)
-        return d > 785 or z > 165 or (d > 692 and z > 153)
+        return d > 785 or z > 12
 
-    # Weld the split ridge inside the patch only. Leave the vent, repeater
-    # seat, lower rear corner and all folded returns in the delivered mesh.
+    # Remove the old slit and repeater before retriangulating the full
+    # pressing. Retain the perimeter at the door, arch and folded returns.
+    inserts = [v for v in bm.verts if all(f.material_index != paint for f in v.link_faces)]
+    bmesh.ops.delete(bm, geom=inserts, context='VERTS')
     def patch():
         return {f for f in bm.faces if not f[lip] and f.material_index == paint
                 and all(replace(v) for v in f.verts)}
@@ -116,10 +121,11 @@ def loft(mesh, side):
     border = {loop.vert: loop.link_loop_next.vert for f in skin for loop in f.loops
               if sum(g in skin for g in loop.edge.link_faces) == 1}
     boundary = [min(border, key=lambda v: v.co.y)]
-    while border:
+    while border[boundary[-1]] != boundary[0]:
         boundary.append(border.pop(boundary[-1]))
-    closing = boundary.pop()
-    assert closing == boundary[0]
+    del border[boundary[-1]]
+    assert len(border) == 8
+    # The other loop belongs to the old opening and goes with the skin.
     bmesh.ops.delete(bm, geom=list(skin), context='FACES')
     perimeter = list(map(xyz, boundary))
 
@@ -144,14 +150,14 @@ def loft(mesh, side):
     normals = {}
     edges = []
     prev = {}
-    for d in (705, 726, 736, 747, 756, 766, 776, 784, 795, 805, 840, 880,
+    for d in (654, 662, 670, 681, 692, 704, 718, 734, 750, 770, 790, 805, 840, 880,
               925, 970, 1015, 1066, 1115, 1160,
               1205, 1250, 1295, 1340, 1385, 1430, 1475, 1515, 1550, 1580, 1605, 1628):
         row = profile(d)
         behind, ahead = profile(d-1), profile(d+1)
         current = {}
         for j, (point, across) in enumerate(row):
-            if (d < 726 and j >= 5) or (d < 784 and j >= 11):
+            if d < 662 and j >= 5:
                 continue
             x, z = point
             current[j] = len(verts)
@@ -168,8 +174,38 @@ def loft(mesh, side):
                 crown = Vector((side, -.035, .34+.10*ease((z-210)/100))).normalized()
                 fade = ease((1015-d)/285)*ease((305-z)/45)
                 normal = normal.slerp(crown, fade)
+            if j >= 10 and d < 730:
+                # The rail curls around the back of the pressing. Blend its
+                # tangent into the rear-facing outlet before it reaches the door.
+                wall = Vector((side, .84, 0)).normalized()
+                normal = normal.slerp(wall, ease((730-d)/46)*ease((j-10)/3))
             normals[v] = normal
         prev = current
+
+    # Rear-facing outlet, narrower at the top. The diagonal wall between
+    # the door and the wheel turns the grille towards the back of the car.
+    def outlet(inset, depth):
+        row = []
+        for u, h in ((0, 7), (6, 0), (74, 0), (80, 7), (80, 126), (74, 133), (6, 133), (0, 126)):
+            t = (inset+u*(1-inset/40))/80
+            z = 36+inset+h*(1-2*inset/133)
+            k = (z-36)/133
+            x = 807+4*k+t*(56-19*k)-depth*.72
+            d = 665-9*k+t*(73-30*k)+depth*.69
+            row.append(bm.verts.new((side*x*.001, -d*.001, z*.001)))
+        return row[::-1]
+
+    opening = outlet(0, 0)
+    first = len(verts)
+    verts.extend(opening)
+    edges.extend((first+i-1, first+i) for i in range(1, len(opening)))
+    edges.append((len(verts)-1, first))
+    # Continue the outer wall around the outboard edge of the aperture.
+    for d, x in ((744, 870), (763, 875), (786, 878)):
+        for z in (60, 113, 162):
+            v = bm.verts.new((side*(x-.0006*(z-156)**2)*.001, -d*.001, z*.001))
+            verts.append(v)
+            normals[v] = Vector((side, .12, -.0012*(156-z))).normalized()
 
     # In this oblique projection the plateau and the vertical wall are both
     # single-valued. Constrain every longitudinal rail through the fillets.
@@ -179,6 +215,8 @@ def loft(mesh, side):
     mapped = [verts[ids[0]] for ids in out[3]]
     faces = []
     for tri in out[2]:
+        if all(mapped[i] in opening for i in tri):
+            continue
         f = bm.faces.new([mapped[i] for i in (tri if side == 1 else tri[::-1])])
         f.material_index = paint
         f.smooth = True
@@ -199,19 +237,22 @@ def loft(mesh, side):
             base = Vector((side, -.43, .14)).normalized()
             normal = base.lerp(normal, ease((1650-d)/90)).normalized()
         v[shade] = normal
-    # The cast splits the crease at the vent into several copies. Let all
-    # of them meet the same door normal before the ridge disappears.
-    for v in bm.verts:
-        _, d, z = xyz(v)
-        if d >= 920 or not 130 < z < 320:
-            continue
-        if not any(f.material_index == paint and not f[lip] for f in v.link_faces):
-            continue
-        base = Vector((side, -.035, .34+.10*ease((z-210)/100))).normalized()
-        weight = ease((845-d)/135)*ease((z-130)/22)*ease((320-z)/55)
-        n = v[shade] if v[shade].length else v.normal
-        # Fade the angle instead of the components of a unit normal.
-        v[shade] = n.normalized().slerp(base, weight) if n.length else base
+    for v in opening:
+        v[shade] = Vector((side, .84, 0)).normalized()
+    if mesh.materials.find('dark') < 0:
+        mesh.materials.append(bpy.data.materials['dark'])
+    for inset, depth, colour in ((3, 0, 'paint'), (5, 2, 'black'), (7, 12, 'black')):
+        inner = outlet(inset, depth)
+        for i in range(len(inner)):
+            ring = [opening[i-1], opening[i], inner[i], inner[i-1]]
+            f = bm.faces.new(ring if side == 1 else ring[::-1])
+            f.material_index = mesh.materials.find(colour)
+            f[lip] = True
+        opening = inner
+    backing = bm.faces.new(inner if side == 1 else inner[::-1])
+    backing.material_index = mesh.materials.find('dark')
+    backing[lip] = True
+    bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts)>3])
     bm.to_mesh(mesh)
     bm.free()
     mesh.update()
@@ -251,6 +292,37 @@ def rebuild_wings():
     sill_join()
 
 
+def finish_wheel_wells():
+    # The floor fan follows the source bumper beyond the actual opening.
+    # Pull its tips back inside the rear bumper, behind the mud flaps.
+    for vertex in bpy.data.objects['body_floor'].data.vertices:
+        x, y, z = vertex.co
+        if abs(x) > .76 and 1.68 < y < 1.8 and -.23 < z < -.22:
+            vertex.co.y = 1.8 + (y - 1.8) * .2
+
+    black_arch_returns()
+
+
+def black_arch_returns():
+    """The cast turns the sheet 80 mm into each wheel well. Keep the
+    shallow seam folds, vent surround and painted outer faces intact."""
+    for suffix in ('L', 'R'):
+        for panel in ('body_wing_', 'body_door_rear_', 'body_quarter_'):
+            mesh = bpy.data.objects[panel+suffix].data
+            lip = mesh.attributes['lip'].data
+            paint = mesh.materials.find('paint')
+            black = mesh.materials.find('black')
+            for face in mesh.polygons:
+                if face.material_index != paint or not lip[face.index].value:
+                    continue
+                x, _, z = face.center
+                if abs(x) < .7 or z > .15:
+                    continue
+                widths = [mesh.vertices[i].co.x for i in face.vertices]
+                if max(widths) - min(widths) > .06:
+                    face.material_index = black
+
+
 def door_shoulder(side, suffix):
     """Continue the door crown across the shut line, above the flared arch."""
     for part in ('body_door_front_', 'body_wing_'):
@@ -282,8 +354,8 @@ def door_shoulder(side, suffix):
 
 
 def wing_details():
-    """Fit the inset louvres and amber repeaters to the finished wing skins."""
-    from math import atan2, cos, sin, pi
+    """Fit the amber repeaters to the finished wing skins."""
+    from math import cos, sin, pi
 
     for side, suffix in ((1, 'L'), (-1, 'R')):
         mesh = bpy.data.objects['body_wing_'+suffix].data
@@ -291,18 +363,7 @@ def wing_details():
             mesh.materials.append(bpy.data.materials['dark'])
         bm = bmesh.new()
         bm.from_mesh(mesh)
-        paint, black, amber, dark = (mesh.materials.find(k) for k in ('paint', 'black', 'amber', 'dark'))
-        # Keep the actual cutout in the sheet, replacing its insert and lens.
-        rim = []
-        inserts = []
-        for v in bm.verts:
-            mats = {f.material_index for f in v.link_faces}
-            if mats == {paint, black}:
-                rim.append(v)
-            elif mats == {black} or mats == {amber}:
-                inserts.append(v)
-        bmesh.ops.delete(bm, geom=inserts, context="VERTS")
-        assert len(rim) == 8
+        black, amber, dark = (mesh.materials.find(k) for k in ('black', 'amber', 'dark'))
 
         def vertex(x, y, z):
             return bm.verts.new((side*x/1000, -y/1000, z/1000))
@@ -316,46 +377,13 @@ def wing_details():
             for i in range(len(a)):
                 face([a[i-1], a[i], b[i], b[i-1]], material)
 
-        # Follow the tilt of the stamped opening, in millimetres.
-        def vent(u, z, depth):
-            return vertex(803.5 + .066*(z-40) + .13*u + depth, 683-.07*(z-40)+u, z)
-
-        outline = [(5,43), (-5,43), (-7,46), (-7,149), (-5,152), (5,152), (7,149), (7,46)]
-        # Start at the bottom left, looking from outside.
-        outer = sorted(rim, key=lambda v: atan2(v.co.z-.0975, v.co.y+.679))
-        start = min(range(len(outer)), key=lambda i: (round(outer[i].co.z, 3), outer[i].co.y))
-        outer = outer[start:] + outer[:start]
-        edge = [vent(u, z, 1) for u, z in outline]
-        inner = [vent(u*.82, z, -5) for u, z in outline]
-        band(outer, edge, dark)
-        band(edge, inner, black)
-        face(inner, black)
-        for z in range(49, 149, 7):
-            a, b = [vent(u, z, -1) for u in (6, -6)]
-            face([a, b, vent(-6, z+2, -5), vent(6, z+2, -5)], black)
-            face([b, a, vent(6, z-2, -5), vent(-6, z-2, -5)], black)
-
-        # Widen the foot of the vent together with its stamped recess.
-        # Hold the shut line and wheel opening fixed. The outer wall of the
-        # flare rolls forward over the louvres (img-rally-front-fender-3).
-        for v in bm.verts:
-            d, z = -v.co.y*1000, v.co.z*1000
-            if not (647 < d < 750 and 0 < z < 176):
-                continue
-            u = d-(683-.07*(z-40))
-            weight = ease((d-647)/17)*ease((750-d)/46)*ease(z/36)*ease((176-z)/20)
-            spread = np.clip(u/10, -1, 1)
-            shift = spread*(2+4*ease((156-z)/112))*weight
-            v.co.y -= shift*.001
-            v.co.x += side*.001*(spread+1)*weight*(1+5*ease((156-z)/112))
-
         # The round repeater sits above the inner roll, on the crown.
         # Sample the pressing so the gasket follows both its rake and taper.
         from mathutils.bvhtree import BVHTree
         tree = BVHTree.FromBMesh(bm)
 
         def lens_point(u, h, depth):
-            d, z = 760+u, 227+h
+            d, z = 760+u, 254+h
             hit = tree.ray_cast((side, -d*.001, z*.001), (-side, 0, 0))[0]
             return vertex(side*hit.x*1000+depth, d, z)
 

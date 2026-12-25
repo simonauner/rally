@@ -7,23 +7,23 @@ from mathutils.geometry import delaunay_2d_cdt
 
 
 # Distance aft, width at z=268, inner and outer break (half width, height),
-# and side slope dx per mm down. img-rally-rear-fender and img-rally-side show the ridge
-# growing along the door and turning in quite sharply beside the tail lamp.
+# and side slope dx per mm down. img-rally2-3, -6 and -11 show a broad
+# shoulder emerging on the rear door and running almost to the tail.
 SECTIONS = np.array([
     (400, 805, 814, 175, 818, 165, -.030),
     (560, 803, 814, 178, 823, 168, -.035),
-    (700, 802, 814, 182, 833, 172, -.070),
-    (850, 801, 817, 185, 845, 171, -.090),
-    (1000, 804, 818, 191, 856, 175, -.100),
-    (1150, 802, 816, 196, 864, 179, -.055),
-    (1300, 800, 811, 199, 868, 182, .005),
-    (1414, 796, 806, 200, 869, 183, .015),
-    (1530, 791, 800, 197, 866, 180, .030),
-    (1630, 785, 793, 190, 856, 173, .040),
-    (1740, 774, 784, 179, 833, 163, .035),
-    (1840, 759, 771, 172, 800, 159, .015),
-    (1900, 747, 756, 170, 772, 159, .010),
-    (1954, 737, 741, 170, 743, 165, .010),
+    (700, 802, 813, 185, 836, 172, -.070),
+    (850, 801, 813, 197, 856, 182, -.125),
+    (1000, 804, 813, 210, 871, 194, -.145),
+    (1150, 802, 808, 219, 880, 202, -.105),
+    (1300, 800, 801, 225, 884, 208, -.045),
+    (1414, 796, 796, 227, 885, 210, -.025),
+    (1530, 791, 790, 226, 884, 209, -.020),
+    (1630, 785, 786, 218, 881, 204, -.035),
+    (1740, 774, 777, 210, 863, 192, -.075),
+    (1840, 759, 764, 193, 818, 176, -.095),
+    (1900, 747, 752, 180, 781, 164, -.06),
+    (1954, 737, 741, 170, 746, 165, .010),
     (2000, 725, 728, 166, 729, 158, .010),
 ], dtype=float)
 
@@ -41,8 +41,8 @@ def section(d):
     root, edge = np.array([x, z]), np.array([w, h])
     shelf = edge-root
     unit = shelf/np.linalg.norm(shelf)
-    r = min(14, (w-x)*.35)
-    radius = min(8, (w-x)*.26)
+    r = min(13, (w-x)*.35)
+    radius = min(12, (w-x)*.26)
     wall = np.array([slope, -1.])
 
     # Meet the existing upper door below the pull.
@@ -53,7 +53,7 @@ def section(d):
         tangent = np.array([x-belt+bow*(2*u-1), z-268])
         return p, tangent
 
-    row = [crown(u) for u in (.72, .44)]
+    row = [crown(u) for u in (.62, .41)]
 
     # Both bends are tangent to the central flat and to the adjacent skins.
     def bend(start, corner, end):
@@ -65,7 +65,7 @@ def section(d):
     bend(crown(r/(268-z))[0], root, root+r*unit)
     row.append(((root+edge)/2, shelf))
     bend(edge-radius*unit, edge, edge+radius*wall)
-    row.append((edge+wall*25, wall))
+    row.append((edge+wall*18, wall))
     return row
 
 
@@ -147,8 +147,6 @@ def loft(mesh, side, door):
         result = []
         before, after = section(d-1), section(d+1)
         for k, ((x, z), across) in enumerate(section(d)):
-            if seam and door and k == 9:
-                continue
             y = shut_line(x)+(-2.5 if door else 2.5) if seam else d
             v = vertex(x, y, z)
             dx, dz = (after[k][0]-before[k][0])*.5
@@ -164,6 +162,18 @@ def loft(mesh, side, door):
             v[shade] = base.slerp(normal, fade*fade*(3-2*fade))
             result.append(v)
         return result
+
+    # The door has a longer retained hem than the quarter. Carry its
+    # lower points along the same straight run from the new wall to the
+    # original wheel lip, including the back of the folded edge.
+    if door:
+        x0, d0, h0 = xyz(anchor(869, 1401, 127))
+        x1, h1 = section(1414)[-1][0]
+        for v in bm.verts:
+            x, d, z = xyz(v)
+            if 1398 < d < 1410 and 126 < z < 175 and x > 860:
+                t = np.clip((z-h0)/(h1-h0), 0, 1)
+                v.co.x = side*.001*(x0+t*(x1-x0)-(4 if x < 867 else 0))
 
     seam = row(1414, True)
     boundary[i+1:j] = seam if boundary[i] == hi else seam[::-1]

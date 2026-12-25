@@ -71,7 +71,7 @@ from cast import (DEPTH, GAP, OVER, Source, box, built, collection, joined, knit
 from volpeTurbo.headlights import fit_headlights  # noqa: E402
 from volpeTurbo.rear import rebuild_rear  # noqa: E402
 from volpeTurbo.refine import refine  # noqa: E402
-from volpeTurbo.wings import rebuild_wings  # noqa: E402
+from volpeTurbo.wings import finish_wheel_wells, rebuild_wings  # noqa: E402
 from volpeTurbo.handles import door_handles  # noqa: E402
 from volpeTurbo.mirrors import door_mirrors  # noqa: E402
 from volpeTurbo.bonnet import rebuild_bonnet  # noqa: E402
@@ -1606,6 +1606,7 @@ if GAME:  # the car's own file: without the source, which stays out of the repos
     fit_headlights()
     from volpeTurbo.front import rally_bumper
     rally_bumper()
+    finish_wheel_wells()
     bpy.data.objects.remove(shown)
     for copy in list(collection('Show').objects):
         collection('Reference').objects.link(copy)
