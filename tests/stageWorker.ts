@@ -5,6 +5,7 @@
 
 import { parentPort, workerData } from 'node:worker_threads';
 import { Vector3 } from 'three';
+import { generateNotes, NoteCaller } from '../src/physics/pacenotes';
 import { groundOf } from '../src/physics/ground';
 import { loadGround } from '../src/physics/loadGround';
 import { STAGE_LENGTHS } from '../src/physics/real/lengths';
@@ -29,6 +30,28 @@ function checkStage(def: StageDef): StageCheck[] {
   const out: StageCheck[] = [];
   const check = (name: string, ok: boolean, detail: string) => out.push({ name, ok, detail });
   const stage = new Stage(def);
+  if (def.landings) {
+    const caller = new NoteCaller(generateNotes(stage, START_S, stage.finish));
+    const warnings = [];
+    for (let s = START_S; s < stage.finish; s++)
+      for (const n of caller.update(s, 30)) if (n.kind === 'warning') warnings.push({ at: s, note: n });
+    const loaded = def.landings.filter((l) => l.stacks.length);
+    check(`${def.name}: advance warning only for loaded landings`, warnings.length === loaded.length && warnings.every(({ at, note }, i) => {
+      const { stacks, side } = loaded[i]!;
+      return note.s === stacks[0]![0] && at < note.s && note.speech.sv.includes(side > 0 ? 'till vänster' : 'till höger');
+    }), warnings.map(({ note }) => note.speech.sv).join(', '));
+    let banks = 0;
+    for (const { from, to, side } of def.landings) {
+      for (let s = from + 26; s < to - 26; s++) {
+        const p = stage.poseAt(s);
+        for (let d = 4; d <= 12; d++) {
+          const h = stage.roadAt(p.x + side * d * Math.cos(p.heading), p.z - side * d * Math.sin(p.heading));
+          if (h.d > h.width / 2) banks++;
+        }
+      }
+    }
+    check(`${def.name}: no snowbanks across landings`, banks === 0, `${banks} samples outside the ploughed area`);
+  }
   let minSep = Infinity;
   for (let i = 0; i < stage.xs.length; i += 2)
     for (let j = i + 150; j < stage.xs.length; j += 2)

@@ -521,6 +521,22 @@ const NAS_LANDINGS: TimberLanding[] = [
   ] },
 ];
 
+const RICKLEAN_LANDINGS: TimberLanding[] = [
+  // Empty by the bog.
+  { from: 245, to: 350, side: -1, stacks: [] },
+  { from: 500, to: 635, side: -1, stacks: [
+    [528, 15, 3.6, 0.35], [546, 9, 2.1, 0.42], [565, 19, 3.2, 0.31], [588, 12, 2.7, 0.38],
+  ] },
+  // Just two low stacks on the approach to the crest.
+  { from: 740, to: 915, side: -1, stacks: [
+    [774, 8, 1.6, 0.32], [788, 10, 1.9, 0.37],
+  ] },
+  // Leave the junction at 2243 m clear.
+  { from: 2160, to: 2300, side: -1, stacks: [
+    [2188, 13, 2.5, 0.39], [2205, 16, 3.4, 0.34], [2260, 10, 1.8, 0.3],
+  ] },
+];
+
 /**
  * Stage along a spline (centripetal Catmull-Rom) through the control points.
  * The road is flat across; beyond it comes a ditch and then hilly terrain.
@@ -1478,7 +1494,11 @@ export class Stage extends World {
   withWays(h: StageHit, x: number, z: number, withPaved = true, skip = -1): StageHit {
     // Keep project() and the driving line centred on the original road. For roadAt,
     // half the returned width is the distance to the edge on the queried side.
-    h.width += 2 * this.landingWidth(h.s, h.side);
+    const extra = this.landingWidth(h.s, h.side);
+    h.width += 2 * extra;
+    // A nearby spur must not put its snowbank across a ploughed landing.
+    if (extra && h.d <= h.width / 2) return h;
+    let nearest = h.d - extra;
     let paved = h.surface === 'asphalt' && h.d <= h.width / 2;
     const { ax, az, ex, ez, way, at } = this.segs;
     const cx = Math.floor(x / CELL);
@@ -1498,7 +1518,8 @@ export class Stage extends World {
             const t = Math.min(1, Math.max(0, ((x - ax[k]!) * ex[k]! + (z - az[k]!) * ez[k]!) / (ex[k]! * ex[k]! + ez[k]! * ez[k]! || 1)));
             const d = Math.hypot(ax[k]! + ex[k]! * t - x, az[k]! + ez[k]! * t - z);
             const onPaved = this.wayThrough[w]! && sp.surface === 'asphalt' && d <= sp.width / 2;
-            if (onPaved ? !paved || d < h.d : !paved && d < h.d) {
+            if (onPaved ? !paved || d < nearest : !paved && d < nearest) {
+              nearest = d;
               h.d = d;
               h.width = sp.width;
               h.surface = sp.surface;
@@ -2118,9 +2139,11 @@ export const [STAGE_NAS, STAGE_RICKLEAN, STAGE_VALSFABODA] = realStages('Bäck i
   StageDef,
 ];
 
-// 1.7.0: the three timber landings leave the driving line unchanged.
+// 1.7.0: the timber landings on Näs and Rickleån leave the driving line unchanged.
 STAGE_NAS.version = '1.7.0';
 STAGE_NAS.landings = NAS_LANDINGS;
+STAGE_RICKLEAN.version = '1.7.0';
+STAGE_RICKLEAN.landings = RICKLEAN_LANDINGS;
 
 const ROYAL = 'i Royal Rally of Scandinavia';
 
@@ -2306,6 +2329,7 @@ function fullStage(source: string, parts: RealStagePart[], winter: boolean, vers
   const turns: { x: number; z: number }[] = [];
   const ground: GroundPart[] = [];
   const starts: number[] = [];
+  const landings: TimberLanding[] = [];
   let [ox, oz, oy, os] = [0, 0, 0, 0];
   parts.forEach((part, i) => {
     const a = part.road;
@@ -2323,6 +2347,13 @@ function fullStage(source: string, parts: RealStagePart[], winter: boolean, vers
     if (hasGround(part.name)) ground.push({ part: part.name, x: ox, y: oy, z: oz, ...(i ? { from: os } : {}), ...(next ? { to: os + along } : {}) });
     for (const t of roads([ROADSIDE[part.name]?.turns ?? []], ox, oz)[0]!) if (!turns.some((o) => Math.hypot(o.x - t.x, o.z - t.z) < 10)) turns.push(t);
     starts.push(os);
+    const local = part.name === 'Näs' ? NAS_LANDINGS : part.name === 'Rickleån' ? RICKLEAN_LANDINGS : [];
+    for (const { from, to, side, stacks } of local) {
+      landings.push({
+        from: from + os, to: to + os, side,
+        stacks: stacks.map(([s, length, height, diameter]) => [s + os, length, height, diameter]),
+      });
+    }
     for (const lm of LANDMARKS[part.name] ?? [])
       if (!next || lm.from < along) landmarks.push({ ...lm, from: lm.from + os, to: (next ? Math.min(lm.to, along) : lm.to) + os });
     if (next) [ox, oz, oy, os] = [ox + a[k]![0], oz + a[k]![1], oy + a[k]![2], os + along];
@@ -2342,7 +2373,7 @@ function fullStage(source: string, parts: RealStagePart[], winter: boolean, vers
     credit: `${source}, hela sträckan · kartdata © OpenStreetMap contributors (ODbL) · höjd © Lantmäteriet (CC BY 4.0)${forest ? FOREST_CREDIT : ''}`,
     points: withRunout(road).map(([x, z, y, width = 6], i) => ({ x, z, y, width, surface: paved[Math.min(i, paved.length - 1)] ? ('asphalt' as const) : surface })),
     ways: mergeWays(ways),
-    ...(parts[0]!.name === 'Näs' ? { landings: NAS_LANDINGS } : {}),
+    ...(landings.length ? { landings } : {}),
     runout: FINISH_MARGIN + RUNOUT_EXTRA,
     straightRunout: true,
     landmarks,
@@ -2454,7 +2485,7 @@ export const FULL_STAGES: StageDef[] = [
   // 1.1.0: laser heights and a redrawn end, as its parts. 1.2.0: widths.
   fullStage('Bygdsiljum i Rally Sweden', BYGDSILJUM, true, '1.4.0', '1.4.0'),
   // 1.1.0: laser heights and redrawn stretches, as its parts. 1.2.0: widths.
-  fullStage('Bäck i Rally Sweden', BACK, true, '1.5.0', '1.4.0'),
+  fullStage('Bäck i Rally Sweden', BACK, true, '1.6.0', '1.4.0'),
   // 1.1.0: laser heights, as its parts.
   fullStage('Andersvattnet i Rally Sweden', ANDERSVATTNET, true, '1.3.0', '1.3.0'),
   // 1.2.0: heights from Lantmäteriet's laser scan, as its parts.

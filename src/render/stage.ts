@@ -1691,7 +1691,7 @@ function buildUnpavedWays(stage: Stage, ringY: (x: number, z: number) => number 
   /** How far (m) (x, z) lies outside the stage's road; behind the start and past the finish there is none. */
   const outside = (x: number, z: number) => {
     const h = stage.project(x, z);
-    return h.s <= 0 || h.s >= stage.xs.length - 1 ? Infinity : h.d - h.width / 2;
+    return h.s <= 0 || h.s >= stage.xs.length - 1 ? Infinity : h.d - h.width / 2 - stage.landingWidth(h.s, h.side);
   };
   /** 0 by the stage in winter, where the fine rows are the ground, to 1 out on the grid. */
   const offGrid = (x: number, z: number, s: number) => (winter && stage.onFineGround(s) ? smooth(FINE_HOLE - 2, FINE_HOLE - 0.5, outside(x, z)) : 1);

@@ -255,6 +255,7 @@ export function generateNotes(stage: Stage, startS: number, finishS: number): Pa
   // Warn once per landing, at the first stack. Keep the warning separate so a driver
   // starting partway through the bend still hears it before reaching the timber.
   for (const { stacks, side } of stage.def.landings ?? []) {
+    if (!stacks.length) continue;
     const [s, length] = stacks[0]!;
     if (s < startS || s > finishS) continue;
     const left = side > 0;

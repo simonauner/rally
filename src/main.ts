@@ -28,7 +28,7 @@ import { BRAKE_AMBIENT, Car, keySpinLimit, LOOSE_CASTER } from './physics/car';
 import { CARS, type CarModel } from './physics/params';
 import { loadGround } from './physics/loadGround';
 import { crowdNear, crowdSpots } from './physics/crowdSpots';
-import { FULL_STAGES, START_S, Stage, STAGE_GRINSBOL, STAGES, TEST_TRACK, type StageDef } from './physics/stage';
+import { bestTyre, FULL_STAGES, START_S, Stage, STAGE_GRINSBOL, STAGES, TEST_TRACK, type StageDef } from './physics/stage';
 import { pickStage, showStagePage, stagePreviewHtml, stageTitle, unlockedStageCount, WREATH } from './stageMenu';
 import { showToast } from './toast';
 import { carImage, stageBackdrop } from './images';
@@ -503,7 +503,12 @@ async function main() {
     const cars = CARS.map((m) => owned.find((o) => o.make().name === m.make().name) ?? m);
     while ((picked = carRoom ? await pickCar(renderer, cars, { locked: (m) => !freeCars().includes(m.make().name), room: carRoom }) : model)) {
       model = picked;
-      if (choice === 'test' || photoAt !== null || (tyre = await pickTyre(stageDef, weather, model, false, 0, null, carRoom))) break;
+      if (choice === 'test') break;
+      if (photoAt !== null) {
+        tyre = bestTyre(stageDef, weather);
+        break;
+      }
+      if ((tyre = await pickTyre(stageDef, weather, model, false, 0, null, carRoom))) break;
     }
     if (picked) break;
     carRoom?.close();
