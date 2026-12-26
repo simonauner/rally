@@ -461,6 +461,8 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
         { geo: stone(0.35, 41), color: 0x8a857c, every: 7, near: 0.6, far: 4, size: [0.4, 1.2], mossy: true },
       ];
   const r = rng(23);
+  const blade = new THREE.Color();
+  const straw = new THREE.Color(autumn ? 0xf1c98b : 0xf5dfaa);
   for (const k of kinds) {
     const n = Math.floor(stage.length / k.every) * 2;
     // Tufts as the meadows' and the forest floor's.
@@ -486,8 +488,20 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
         // Embed the plough debris in the bank and break up the even spacing of the scrub.
         if (k.twigs) scale.multiplyScalar(0.73 + 0.36 * Math.sin(s * 0.34 + side) + 0.25 * Math.cos(s * 0.15));
         if (k.clods) scale.multiplyScalar(0.68 + 0.32 * Math.sin(s * 0.8 + side) + 0.2 * Math.sin(s * 0.25));
+        if (k.tufts) {
+          const growth = vergeGrowth(x, z);
+          const height = smooth(0.28, 1.65, road.d - road.width / 2);
+          // Broad, low mats on the gravel give way to taller grass in the ditch.
+          const spread = 0.82 + growth * 0.72;
+          scale.x *= spread;
+          scale.z *= spread;
+          scale.y *= (0.36 + height * 0.84) * (0.38 + growth * 1.03);
+          blade.setRGB(1, 1, 1).lerp(straw, 0.8 * (1 - growth)).multiplyScalar(0.86 + height * 0.32);
+          inst.setColorAt(ki, blade);
+        }
         const lift = winter ? (k.twigs || k.clods ? -0.02 : 0.015) : k.tufts ? -0.03 : 0.1 * scale.y;
-        pos.set(x, stage.heightAt(x, z) + lift, z);
+        const relief = !winter && stage.onFineGround(road.s) ? ditchRelief(x, z, road) : 0;
+        pos.set(x, stage.heightAt(x, z) + lift + relief, z);
         inst.setMatrixAt(ki++, mat.compose(pos, q, scale));
       }
     }
@@ -571,6 +585,24 @@ function tuft(r: () => number, blades: number, h0: number, dh: number, half: num
   return geo;
 }
 
+/** Green runs interrupted by patches of exposed soil. Sample the same pattern
+ * for the ground and plants, in world space so the two verges vary independently. */
+function vergeGrowth(x: number, z: number) {
+  const long = Math.sin(x * 0.21 + Math.sin(z * 0.17) * 2) * Math.sin(z * 0.25 - x * 0.09);
+  return smooth(-0.57, 0.52, long + 0.28 * Math.sin(z * 0.84 + x * 0.72));
+}
+
+/** A shallow gutter and uneven outer bank, confined to the drawn ditch.
+ * Use the same offset for its plants. Leave junctions and the driving surface flat. */
+function ditchRelief(x: number, z: number, hit: ReturnType<Stage['roadAt']>) {
+  const d = hit.d - hit.width / 2;
+  if (hit.way >= 0 || d <= 0.35 || d >= 3.5) return 0;
+  const growth = vergeGrowth(x, z);
+  const rise = smooth(0.9, 2.3, d);
+  return smooth(0.35, 1, d) * (1 - smooth(2.3, 3.5, d)) *
+    (rise * (0.08 + 0.17 * growth) - 0.08 - 0.035 * Math.sin(x * 0.54 - z * 0.33));
+}
+
 /** The forest floor's colour at (x, z), s m along the road (the corridor's, the fine edge's and the ring's ground). */
 type FloorColor = (x: number, z: number, s: number, out: THREE.Color) => THREE.Color;
 
@@ -614,7 +646,7 @@ function buildUnderbrush(stage: Stage, keep: (s: number) => boolean): THREE.Inst
   const r = rng(83);
   const fernColor = new THREE.Color((stage.def.autumn ? AUTUMN_FLOOR : FLOOR).fern);
   // Blueberry: low and leafy. Grass: thin blades. Fern: a few broad fronds arching far out.
-  const geos = [tuft(r, 16, 0.15, 0.12, 0.09, 0.5, 0.5), tuft(r, 10, 0.25, 0.2, 0.03, 0.15, 0.25), tuft(r, 7, 0.3, 0.2, 0.1, 0.9, 0.4)];
+  const geos = [tuft(r, 16, 0.15, 0.12, 0.09, 0.5, 0.5), tuft(r, 10, 0.25, 0.2, 0.03, 0.15, 0.25), tuft(r, 7, 0.3, 0.2, 0.055, 1.1, 0.65)];
   const lists: { m: THREE.Matrix4; c: THREE.Color }[][] = geos.map(() => []);
   const q = new THREE.Quaternion();
   const axis = new THREE.Vector3(0, 1, 0);
@@ -641,12 +673,13 @@ function buildUnderbrush(stage: Stage, keep: (s: number) => boolean): THREE.Inst
         if (kind < 0) continue;
         // Blueberry spreads in mats, wider than it is tall.
         const k = (kind ? 0.8 : 1.2) + r() * 0.8;
-        const height = kind === 2 ? 1 + 0.75 * fringe * f.clump : 1;
+        const height = kind === 2 ? 0.72 + 0.64 * fringe * f.clump : 1;
         scale.set(k, height * (0.65 + r() * 0.85), k);
         q.setFromAxisAngle(axis, r() * Math.PI * 2);
         const c = floorColor(stage, f, new THREE.Color());
         if (kind === 2) c.lerp(fernColor, 0.65);
-        lists[kind]!.push({ m: new THREE.Matrix4().compose(at.set(x, stage.heightAt(x, z) - 0.03, z), q, scale), c: c.multiplyScalar(TIPS) });
+        const relief = edge < 3.5 && stage.onFineGround(hit.s) ? ditchRelief(x, z, hit) : 0;
+        lists[kind]!.push({ m: new THREE.Matrix4().compose(at.set(x, stage.heightAt(x, z) + relief - 0.03, z), q, scale), c: c.multiplyScalar(TIPS) });
       }
     }
   }
@@ -714,11 +747,27 @@ function buildBushes(stage: Stage, keep: (s: number) => boolean): THREE.Instance
       const kind = r() < 0.25 + 0.6 * f.birch ? (r() < 0.6 ? 0 : 1) : r() < 0.7 ? 2 : 0;
       const k = kinds[kind]!.size[0]! + r() * (kinds[kind]!.size[1]! - kinds[kind]!.size[0]!);
       // Broad, uneven thickets in the lush patches, with low growth at their margins.
-      const spread = kind === 0 ? 0.8 + f.clump * 0.55 : 1;
+      const spread = kind === 0 ? 0.95 + f.clump * 0.65 : 1;
       scale.set(k * spread, k * (0.75 + r() * 0.55), k);
       q.setFromAxisAngle(up, r() * Math.PI * 2);
       const c = new THREE.Color(colors[Math.floor(r() * colors.length)]!).multiplyScalar(0.7 + r() * 0.25);
-      lists[kind]!.push({ m: new THREE.Matrix4().compose(at.set(x, stage.heightAt(x, z) - 0.05, z), q, scale), c });
+      // Bring the low, non-colliding bushes forward in leafy patches. Keep
+      // saplings and their collision positions independent of this dressing.
+      at.set(x, 0, z);
+      if (kind === 0 && edge < 6 && hit.way < 0) {
+        const reach = Math.min(edge - 1.45, 2.6) * vergeGrowth(x, z);
+        const bx = x - Math.cos(p.heading) * side * reach;
+        const bz = z + Math.sin(p.heading) * side * reach;
+        const bank = stage.roadAt(bx, bz);
+        if (bank.way < 0 && bank.d > bank.width / 2 + 1.4 && !stage.clearAt(bx, bz) && !stage.inStream(bx, bz)
+            && stage.project(bx, bz).surface !== 'water') {
+          at.set(bx, stage.onFineGround(bank.s) ? ditchRelief(bx, bz, bank) : 0, bz);
+          scale.x = Math.min(scale.x, bank.d - bank.width / 2);
+          scale.z = Math.min(scale.z, bank.d - bank.width / 2);
+        }
+      }
+      at.y += stage.heightAt(at.x, at.z) - 0.05;
+      lists[kind]!.push({ m: new THREE.Matrix4().compose(at, q, scale), c });
     }
   }
   return lists.flatMap((list, kind) => {
@@ -1502,6 +1551,7 @@ function buildFineEdge(stage: Stage, keep: (s: number) => boolean, floor: FloorC
         lift = clear * (crest * (0.01 + pile + 0.21 * broken)
           + (0.13 * broken - 0.07 * cut) * (1 - smooth(0, 0.5, Math.abs(b - 0.75))));
       }
+      if (!winter && b > 0.35 && b < 3.5 && !row.bridge) lift = ditchRelief(x, z, stage.roadAt(x, z));
       row.x.push(x - lx * side * inset);
       row.z.push(z - lz * side * inset);
       row.y.push(stage.heightAt(x, z) + lift - FINE_SINK * smooth(FINE_HOLE - 1.1, FINE_BAND, Math.max(b, 0)) - (row.bridge && b > DECK_EDGE ? 0.5 : 0));
@@ -1524,6 +1574,8 @@ function buildFineEdge(stage: Stage, keep: (s: number) => boolean, floor: FloorC
   const mat = new FineEdgeMaterial(verge, winter, trackReach);
   const c = new THREE.Color();
   const snow = new THREE.Color(verge);
+  const turf = new THREE.Color(stage.def.autumn ? AUTUMN_FLOOR.grass : FLOOR.grass);
+  const litter = new THREE.Color(stage.def.autumn ? AUTUMN_FLOOR.litter : FLOOR.litter);
   // A mesh per 256 rows (192 m), each starting on the previous one's last row, so the ones out of sight are culled.
   for (const rows of runs) {
     for (let r0 = 0; r0 + 1 < rows.length; r0 += 256) {
@@ -1556,11 +1608,19 @@ function buildFineEdge(stage: Stage, keep: (s: number) => boolean, floor: FloorC
           if (winter) c.lerpColors(snow, c, smooth(hit.width / 2 + 2, hit.width / 2 + 6, hit.d));
           const area = winter ? null : stage.areaAt(hit.s, hit.side);
           if (area && area.lm.kind !== 'lake') c.lerp(new THREE.Color(areaColors[areaKey(area.lm)]!), area.t * smooth(row.hw + 3, row.hw + 7, row.hw + Math.max(b, 0)));
+          let bareWidth = lip[sd > 0 ? 0 : 1]!;
+          if (!winter && b > 0 && b < 5 && hit.way < 0) {
+            const growth = vergeGrowth(x, z);
+            const weight = 1 - smooth(2, 5, b);
+            c.lerp(litter, (1 - growth) * weight * 0.76).lerp(turf, growth * weight * 0.65);
+            // Reuse the lip attribute to carry changing widths of exposed soil.
+            bareWidth = Math.max(0.22, bareWidth * (1.3 - growth) + 0.34 - growth * 0.45);
+          }
           c.multiplyScalar(noise);
           sides.push(c.r, c.g, c.b);
           // How far past the nearest road's edge, and past the lip on the stage's side.
           edges.push(hit.d - hit.width / 2, bend);
-          lips.push((b < 0 ? (Math.abs(f) - 1) * row.hw : b) - lip[sd > 0 ? 0 : 1]!);
+          lips.push((b < 0 ? (Math.abs(f) - 1) * row.hw : b) - bareWidth);
           // Where on the stage's own road: m left of its middle and m along it, for the wheel tracks and the grader's streaks,
           // and where FineEdgeMaterial draws the wheel tracks: on gravel 1 more, on a winter road's snow 2 more and on
           // asphalt -1 less how far each lane's pair of tracks lies from the middle (on a road wide enough for two lanes).
@@ -2791,7 +2851,7 @@ class FineEdgeMaterial extends WetMaterial {
     // The stones from photographs, in the pictures' own sizes, instead of drawn (the lite mode's): packed ground in the
     // wheel tracks, stony ground where the gravel lies loose and on the verge of either kind of road, and smooth asphalt.
     const shot = photoSurfaces ? { tracks: photographed('ground_grey', p, 1, 1.3), strewn: photographed('rock_ground_02', p, 3, 1.3), asphalt: photographed('asphalt_track', p, 2, 1.2) } : null;
-    const beyond = smoothstep(-0.25, 0.3, attribute('lip', 'float').add(fray));
+    const beyond = smoothstep(-0.36, 0.49, attribute('lip', 'float').add(fray.mul(1.35)));
     const bare = mix(color(this.verge), attribute('side', 'vec3'), beyond);
     const earth = bare.mul(shot ? mix(shot.strewn.tone, detail.tone, beyond) : detail.tone);
     // Gravel as on a forest road in summer: the wheels pack two pale, smooth tracks and throw the stones out of them, so
