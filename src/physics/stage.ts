@@ -256,6 +256,8 @@ export interface StageDef {
   hazards?: Hazard[];
   /** Turning places on the road from the map data: the road widens into a round pad of radius TURN_R around each. */
   turns?: { x: number; z: number }[];
+  /** One-sided ploughed timber landings, in metres along the stage. */
+  landings?: TimberLanding[];
   /** Winter stage: snow off the road and in the forest, even where the road is ploughed down to gravel. */
   winter?: boolean;
   /** Autumn stage: birches and aspens in autumn colours among the spruces, withered ground, more rain and fog. */
@@ -495,6 +497,30 @@ const forestNoise = (x: number, z: number) =>
 export const standHeight = (x: number, z: number) =>
   0.95 + 0.1 * Math.sin(x * 0.11 + 1.3 * Math.sin(z * 0.047)) + 0.1 * Math.sin(z * 0.13 + 1.7 * Math.sin(x * 0.039) + 2);
 
+// Logs across the driving direction, stacks parallel to it, in metres.
+export const LOG_LENGTH = 6;
+interface TimberLanding {
+  from: number;
+  to: number;
+  side: number;
+  stacks: [start: number, length: number, height: number, diameter: number][];
+}
+
+// The mapped road temporarily runs beside the driven line here, then rejoins it.
+const NAS_LANDINGS: TimberLanding[] = [
+  { from: 1030, to: 1180, side: 1, stacks: [
+    [1056, 16, 3.8, 0.33], [1074, 9, 1.7, 0.43], [1088, 20, 3.1, 0.29],
+    [1117, 8, 2.4, 0.38], [1130, 13, 3.5, 0.34],
+  ] },
+  { from: 1295, to: 1385, side: 1, stacks: [
+    [1321, 10, 2.2, 0.3], [1334, 18, 3.9, 0.41],
+  ] },
+  { from: 2160, to: 2310, side: -1, stacks: [
+    [2186, 11, 3.2, 0.36], [2205, 17, 2.6, 0.32], [2224, 9, 2, 0.42],
+    [2240, 14, 4, 0.38], [2260, 11, 1.6, 0.29],
+  ] },
+];
+
 /**
  * Stage along a spline (centripetal Catmull-Rom) through the control points.
  * The road is flat across; beyond it comes a ditch and then hilly terrain.
@@ -581,6 +607,16 @@ export class Stage extends World {
    */
   readonly lakes: Lake[] | null;
   readonly props: Prop[] = [];
+  readonly timberStacks: { x: number; z: number; yaw: number; s: number; length: number; height: number; diameter: number }[] = [];
+
+  /** Extra metres from the normal road edge, tapering into each end of the landing. */
+  landingWidth(s: number, side: number): number {
+    if (!this.def.landings) return 0;
+    for (const l of this.def.landings) {
+      if (l.side === side && s > l.from && s < l.to) return 10 * smooth(0, 25, Math.min(s - l.from, l.to - s));
+    }
+    return 0;
+  }
 
   constructor(def: StageDef) {
     super();
@@ -715,7 +751,9 @@ export class Stage extends World {
       // Where the map's line wanders off the stage's for a few metres, the stretches either side are one.
       for (let i = 0, last = -1; i < pts.length; i++) {
         if (state[i] !== 1) continue;
-        if (last >= 0 && i - last > 1 && (i - last - 1) * WAY_STEP <= WAY_GAP) {
+        const landing = last >= 0 && i - last > 1 && def.landings?.some(({ from, to }) =>
+          Math.min(at[last]!, at[i]!) >= from - 20 && Math.max(at[last]!, at[i]!) <= to + 20);
+        if (last >= 0 && i - last > 1 && (landing || (i - last - 1) * WAY_STEP <= WAY_GAP)) {
           const gap = Array.from({ length: i - last - 1 }, (_, k) => last + 1 + k);
           const hits = gap.map((k) => this.project(pts[k]!.x, pts[k]!.z));
           const ahead = Math.abs(at[i]! - at[last]!) <= (i - last) * WAY_STEP + 20;
@@ -1050,6 +1088,7 @@ export class Stage extends World {
       const p = this.poseAt(s);
       const hw = this.project(p.x, p.z).width / 2 + 1.2;
       for (const k of [-1, 1]) {
+        if (this.landingWidth(s, k)) continue;
         // Left of the direction of travel: heading 0 = +Z, left = +X.
         const x = p.x + Math.cos(p.heading) * hw * k;
         const z = p.z - Math.sin(p.heading) * hw * k;
@@ -1250,6 +1289,21 @@ export class Stage extends World {
       this.trunks.push(t);
       return t;
     };
+    for (const { stacks, side } of this.def.landings ?? []) {
+      for (const [start, length, height, diameter] of stacks) {
+        const s = start + length / 2;
+        const { x, z, heading: yaw } = this.poseAt(s);
+        const c = Math.cos(yaw), sn = Math.sin(yaw);
+        const off = side * (this.project(x, z).width / 2 + 2.5 + LOG_LENGTH / 2);
+        const stack = { x: x + c * off, z: z - sn * off, yaw, s, length, height, diameter };
+        this.timberStacks.push(stack);
+        // Solid perimeter, like the mapped buildings. Logs lie across the road direction.
+        const halfX = (LOG_LENGTH - 1) / 2, halfZ = (length - 1) / 2;
+        for (let i = -halfX; i <= halfX; i++) for (let j = -halfZ; j <= halfZ; j++) {
+          if (Math.abs(i) === halfX || Math.abs(j) === halfZ) hidden(stack.x + i * c + j * sn, stack.z - i * sn + j * c, 0.5);
+        }
+      }
+    }
     const free = (x: number, z: number, clear: number) => {
       const h = this.roadAt(x, z);
       return h.d > h.width / 2 + clear;
@@ -1422,6 +1476,9 @@ export class Stage extends World {
    * ends at a paved one's edge, not across it. `skip` leaves one way out.
    */
   withWays(h: StageHit, x: number, z: number, withPaved = true, skip = -1): StageHit {
+    // Keep project() and the driving line centred on the original road. For roadAt,
+    // half the returned width is the distance to the edge on the queried side.
+    h.width += 2 * this.landingWidth(h.s, h.side);
     let paved = h.surface === 'asphalt' && h.d <= h.width / 2;
     const { ax, az, ex, ez, way, at } = this.segs;
     const cx = Math.floor(x / CELL);
@@ -1531,7 +1588,7 @@ export class Stage extends World {
     const stageS = stage.s;
     const stageSide = stage.side;
     const area = this.landmarks.length ? this.areaAt(stage.s, stage.side) : null;
-    const stageHw = stage.width / 2;
+    const stageHw = stage.width / 2 + this.landingWidth(stageS, stageSide);
     const nearY = stage.roadY;
     const { d, width, way, wayAt } = this.withWays(stage, x, z);
     const hw = width / 2;
@@ -2061,6 +2118,10 @@ export const [STAGE_NAS, STAGE_RICKLEAN, STAGE_VALSFABODA] = realStages('Bäck i
   StageDef,
 ];
 
+// 1.7.0: the three timber landings leave the driving line unchanged.
+STAGE_NAS.version = '1.7.0';
+STAGE_NAS.landings = NAS_LANDINGS;
+
 const ROYAL = 'i Royal Rally of Scandinavia';
 
 /** Värmskog in three parts (see real/varmskog.ts). The last part is run at dusk. */
@@ -2281,6 +2342,7 @@ function fullStage(source: string, parts: RealStagePart[], winter: boolean, vers
     credit: `${source}, hela sträckan · kartdata © OpenStreetMap contributors (ODbL) · höjd © Lantmäteriet (CC BY 4.0)${forest ? FOREST_CREDIT : ''}`,
     points: withRunout(road).map(([x, z, y, width = 6], i) => ({ x, z, y, width, surface: paved[Math.min(i, paved.length - 1)] ? ('asphalt' as const) : surface })),
     ways: mergeWays(ways),
+    ...(parts[0]!.name === 'Näs' ? { landings: NAS_LANDINGS } : {}),
     runout: FINISH_MARGIN + RUNOUT_EXTRA,
     straightRunout: true,
     landmarks,
@@ -2392,7 +2454,7 @@ export const FULL_STAGES: StageDef[] = [
   // 1.1.0: laser heights and a redrawn end, as its parts. 1.2.0: widths.
   fullStage('Bygdsiljum i Rally Sweden', BYGDSILJUM, true, '1.4.0', '1.4.0'),
   // 1.1.0: laser heights and redrawn stretches, as its parts. 1.2.0: widths.
-  fullStage('Bäck i Rally Sweden', BACK, true, '1.4.0', '1.4.0'),
+  fullStage('Bäck i Rally Sweden', BACK, true, '1.5.0', '1.4.0'),
   // 1.1.0: laser heights, as its parts.
   fullStage('Andersvattnet i Rally Sweden', ANDERSVATTNET, true, '1.3.0', '1.3.0'),
   // 1.2.0: heights from Lantmäteriet's laser scan, as its parts.

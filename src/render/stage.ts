@@ -9,6 +9,7 @@ import { POLE_HEIGHT, POLE_RADIUS, snapSpeed } from '../physics/barriers';
 import { poleColor } from './barriers';
 import { COLORS } from './terrain';
 import { BARE_BOUGHS, bareCrown, CROWN_STRETCHES, TONES, edgeLooks, grassTuft, leafClump, leafyCrown, pine, spruce, SPRUCE_REACH, stick, TintMaterial, towards, treeGeometry, treeMaterial, type TreeKind, type TreePart } from './trees';
+import { buildTimber } from './timber';
 import { buildLandmarks, facingUp, WATER_F0, waterColor, waterMaterial } from './landmarks';
 import { buildSponsorSigns } from './sponsorSigns';
 import { buildTestSigns } from './testSigns';
@@ -223,7 +224,7 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
         // Beside a bridge's deck the rows leave the ground to the grid, and near its ends the two overlap.
         const span = stage.underBridge(x, z, 2 * FINE_ROW);
         // Not behind the start or past the end, where the nearest point is the end itself and no row reaches.
-        const hole = fine && !(span && stage.underBridge(x, z)) && hit.d < hit.width / 2 + FINE_HOLE && hit.s > FINE_ROW && hit.s < stage.xs.length - 1 - FINE_ROW;
+        const hole = fine && !(span && stage.underBridge(x, z)) && hit.d < hit.width / 2 + stage.landingWidth(hit.s, hit.side) + FINE_HOLE && hit.s > FINE_ROW && hit.s < stage.xs.length - 1 - FINE_ROW;
         const onDeck = hit.d <= hit.width / 2 + DECK_EDGE;
         // Not the paved roads, drawn on top (buildPavedWays): the ground and the stage's edge run on under them.
         const { d, width, surface, s, side: lr } = stage.withWays(hit, x, z, false);
@@ -313,6 +314,8 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
     t.userData.fallIds = (t.userData.source as number[]).map((n) => poleIds[n]!);
     group.add(t);
   }
+
+  if (stage.timberStacks.length) group.add(buildTimber(stage, keep));
 
   // Start and finish gantry (graphics only, no collision)
   const postMat = new THREE.MeshToonMaterial({ color: 0x2b2b2b });
@@ -1317,9 +1320,10 @@ function buildFineEdge(stage: Stage, keep: (s: number) => boolean, floor: FloorC
     const row: Row = { s, x: [], y: [], z: [], hw, lip: [0, 0], bridge: stage.underBridge(p.x, p.z) };
     const curve = curveAt(stage, s);
     for (const [col, f, side] of cols) {
-      const wide = col < 0 ? f * hw : side * (hw + col);
+      const edge = hw + stage.landingWidth(s, side);
+      const wide = col < 0 ? f * edge : side * (edge + col);
       const o = wide * curve > 1 ? 1 / curve : wide;
-      const b = col < 0 ? col : Math.abs(o) - hw;
+      const b = col < 0 ? col : Math.abs(o) - edge;
       const x = p.x + lx * o;
       const z = p.z + lz * o;
       row.x.push(x);
@@ -1390,7 +1394,8 @@ function buildFineEdge(stage: Stage, keep: (s: number) => boolean, floor: FloorC
           const unpaved = unpavedLaneMiddle(row.hw);
           const tracks = winter ? (hit.surface === 'snow' ? 2 + unpaved : 0) : hit.surface === 'gravel' ? 1 + unpaved : hit.surface === 'asphalt' ? -1 - (row.hw >= TWO_LANES / 2 ? row.hw / 2 : 0) : 0;
           // The fourth: 0 where a paved road draws the asphalt and its lines along its own road, not the stage's.
-          lanes.push(b < 0 ? f * row.hw : sd * (row.hw + b), row.s, tracks, hit.surface === 'asphalt' && linedByWay(stage, x, z) ? 0 : 1);
+          const edge = row.hw + stage.landingWidth(row.s, sd);
+          lanes.push(b < 0 ? f * edge : sd * (edge + b), row.s, tracks, hit.surface === 'asphalt' && linedByWay(stage, x, z) ? 0 : 1);
           positions.push(x, row.y[k]!, z);
           wet.push(hit.d < hit.width / 2 ? ROAD_WATER : 0);
         });

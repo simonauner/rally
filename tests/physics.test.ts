@@ -1710,6 +1710,18 @@ for (const arrow of [0, 1] as const) {
     const stage = new Stage(STAGES.find((d) => d.name === n)!);
     return generateNotes(stage, START_S, stage.finish);
   };
+  const nas = notesOn('Näs');
+  const warnings = nas.filter((n) => n.kind === 'warning');
+  const approach = new NoteCaller(nas);
+  approach.seek(950);
+  const bend = approach.update(970, 15);
+  check('pacenotes: timber on the correct side once per landing', warnings.length === 3 && warnings.every((n, i) =>
+    n.speech.sv.startsWith('Varning, hinder till ' + (i < 2 ? 'vänster' : 'höger')) && n.speech.en.includes(i < 2 ? 'left' : 'right')),
+    warnings.map((n) => n.speech.sv).join(', '));
+  check('pacenotes: timber warning with the bend, preserving the next turn', bend[0]?.dir === -1 && bend[1] === warnings[0] &&
+    bend[2]?.speech.sv.startsWith('in i vänster') && !approach.update(1000, 15).length, bend.map((n) => n.speech.sv).join(', '));
+  approach.seek(1042);
+  check('pacenotes: start in the bend before the first stack', approach.update(1042, 0)[0] === warnings[0], 'warning after teleport');
   const tightens = notesOn('Grinsbol').filter((n) => / nyper till /.test(n.speech.sv));
   const consistent = tightens.every((n) => Number(new RegExp(`^(?:» )?(?:korsning )?[VH](\\d)›${n.grade}`).exec(n.label.sv)?.[1]) > n.grade! && / tightens into /.test(n.speech.en));
   const bridges = notesOn('Larssäter').filter((n) => n.kind === 'bridge');

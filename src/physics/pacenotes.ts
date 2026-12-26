@@ -4,7 +4,7 @@ import type { SurfaceId } from './surfaces';
 /** The languages of the notes, and of the UI (i18n.ts). */
 export type Lang = 'sv' | 'en';
 
-type NoteKind = 'corner' | 'crest' | 'bridge' | 'surface' | 'finish';
+type NoteKind = 'corner' | 'crest' | 'bridge' | 'surface' | 'warning' | 'finish';
 
 export interface PaceNote {
   kind: NoteKind;
@@ -21,7 +21,7 @@ export interface PaceNote {
   grade?: number;
   /** Smallest smoothed radius in metres, for estimating the approach speed. */
   radius?: number;
-  /** Called together with the note before: a corner straight after a corner ("into"), or a corner just over a crest. */
+  /** Called together with the note before: a corner straight after a corner ("into"), a corner just over a crest or a hazard in the bend. */
   linked?: boolean;
 }
 
@@ -252,13 +252,31 @@ export function generateNotes(stage: Stage, startS: number, finishS: number): Pa
     });
   }
 
+  // Warn once per landing, at the first stack. Keep the warning separate so a driver
+  // starting partway through the bend still hears it before reaching the timber.
+  for (const { stacks, side } of stage.def.landings ?? []) {
+    const [s, length] = stacks[0]!;
+    if (s < startS || s > finishS) continue;
+    const left = side > 0;
+    notes.push({
+      kind: 'warning', s, end: s + length,
+      speech: { sv: `Varning, hinder till ${left ? 'vänster' : 'höger'}`, en: `Caution, obstacle on the ${left ? 'left' : 'right'}` },
+      label: { sv: left ? 'Hinder vänster' : 'Hinder höger', en: left ? 'Obstacle left' : 'Obstacle right' },
+    });
+  }
+  if (stage.def.landings) notes.sort((a, b) => a.s - b.s);
+
   // Distance from where everything so far ends to the next note, rounded down to 50 m; a corner close after a corner comes "into" it,
   // and one just over a crest is called with the crest.
   let end = -Infinity;
   for (let i = 0; i < notes.length - 1; i++) {
     end = Math.max(end, notes[i]!.end);
     const next = notes[i + 1]!;
-    if (next.kind === 'corner' && notes[i]!.kind === 'corner' && next.s - end < INTO_GAP) {
+    const current = notes[i]!;
+    if (next.kind === 'warning' && current.kind === 'corner' && next.s <= current.end) next.linked = true;
+    // A warning in a bend does not break an 'into' between its two corners.
+    const previous = current.kind === 'warning' && current.linked ? notes[i - 1]! : current;
+    if (next.kind === 'corner' && previous.kind === 'corner' && next.s - end < INTO_GAP) {
       next.linked = true;
       for (const lang of ['sv', 'en'] as const) (next.speech[lang] = `${WORDS[lang].into} ${next.speech[lang]}`), (next.label[lang] = `» ${next.label[lang]}`);
     }
