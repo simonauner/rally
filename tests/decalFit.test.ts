@@ -44,7 +44,30 @@ for (const m of CARS) {
       mesh.name = p.name;
       return mesh;
     });
-  const boxes = meshes.map((mesh) => new THREE.Box3().setFromObject(mesh));
+  // Each triangle's box in car coordinates: a ray is only tried on the few in its way, which is most of the test's time.
+  const triangles = meshes.flatMap((mesh) => {
+    mesh.geometry.computeBoundingSphere();
+    const pos = mesh.geometry.getAttribute('position');
+    const index = mesh.geometry.getIndex()!;
+    return Array.from({ length: index.count / 3 }, (_, i) => {
+      const corners = [0, 1, 2].map((k) => index.getX(i * 3 + k));
+      return { mesh, corners, box: new THREE.Box3().setFromPoints(corners.map((c) => new THREE.Vector3().fromBufferAttribute(pos, c).add(mesh.position))) };
+    });
+  });
+  /** Those in the way of rays from `from` along `d`, which may start up to `margin` m beside it. */
+  const inTheWay = (all: typeof triangles, from: THREE.Vector3[], d: THREE.Vector3, margin: number) => {
+    const reach = new THREE.Box3().setFromPoints(from).union(new THREE.Box3().setFromPoints(from.map((o) => o.clone().addScaledVector(d, 10)))).expandByScalar(margin);
+    return all.filter((t) => t.box.intersectsBox(reach));
+  };
+  /** The meshes with only these triangles. */
+  const cut = (some: typeof triangles) =>
+    [...new Set(some.map((t) => t.mesh))].map((mesh) => {
+      const part = mesh.clone();
+      part.geometry = new THREE.BufferGeometry().setIndex(some.filter((t) => t.mesh === mesh).flatMap((t) => t.corners));
+      part.geometry.boundingSphere = mesh.geometry.boundingSphere;
+      for (const key of ['position', 'mat']) part.geometry.setAttribute(key, mesh.geometry.getAttribute(key));
+      return part;
+    });
   const wheels = m.make().wheels;
   const wheelZ = [wheels.find((w) => w.front)!.mount[2], wheels.find((w) => !w.front)!.mount[2]] as const;
 
@@ -62,18 +85,23 @@ for (const m of CARS) {
     const found = new Map<string, number>();
     let all = 0;
     const [from, along] = ray(cx - (w * S) / 2, cy - (h * S) / 2, cx, cy);
-    const reach = new THREE.Box3().setFromPoints([from, ray(cx + (w * S) / 2, cy + (h * S) / 2, cx, cy)[0]]).expandByScalar(0.1).expandByPoint(from.clone().addScaledVector(along, 6));
-    const near = meshes.filter((_, i) => boxes[i]!.intersectsBox(reach));
-    for (let u = -w / 2; u <= w / 2; u += STEP)
+    const near = inTheWay(triangles, [from, ray(cx + (w * S) / 2, cy + (h * S) / 2, cx, cy)[0]], along, 0.1);
+    for (let u = -w / 2; u <= w / 2; u += STEP) {
+      const column: THREE.Vector3[] = [];
       for (let v = -h / 2; v <= h / 2; v += STEP) {
         if (ratios && !ratios.some((r) => Math.abs(v) <= Math.min(h, w / r) / 2 && Math.abs(u) <= (r * Math.min(h, w / r)) / 2)) continue;
-        const [o, d] = ray(cx + u * S, cy + v * S, cx, cy);
+        const [o] = ray(cx + u * S, cy + v * S, cx, cy);
         o.y += (o.z - ray(cx, cy, cx, cy)[0].z) * slope;
+        column.push(o);
+      }
+      const ahead = cut(inTheWay(near, column, along, 0.001));
+      for (const o of column) {
         all++;
-        const hit = new THREE.Raycaster(o, d).intersectObjects(near)[0];
+        const hit = new THREE.Raycaster(o, along).intersectObjects(ahead)[0];
         const material = hit && data.materials[(hit.object as THREE.Mesh).geometry.getAttribute('mat').getX(hit.face!.a)]!;
         if (material !== 'paint') found.set(`${hit?.object.name}:${material}`, (found.get(`${hit?.object.name}:${material}`) ?? 0) + 1);
       }
+    }
     return [...found.values()].reduce((a, n) => a + n, 0) > SLACK * all ? [...found.keys()].join(' ') : '';
   };
 
