@@ -1,6 +1,7 @@
 import { onVolumeChange, volume } from './volume';
 import { SUSPENSION_SECONDS, SuspensionDetector, renderSuspension, type SuspensionKind } from './suspensionSound';
 import { AsphaltSound } from './asphaltSound';
+import { BodyNoise, SNOW_SECONDS, renderKnock, renderSnow } from './bodySound';
 import { GravelSound, gravelMix, gravelSlip } from './gravelSound';
 import { KNOCK_DUCK, knockOverEngine, outputCeiling } from './soundMix';
 import { balance, placed, type SoundPart, type SoundView, ViewBus } from './soundView';
@@ -17,12 +18,10 @@ type CrashHit = { impulse: number; local: { x: number } };
 
 /**
  * Surface sound: filter frequency and Q for rolling noise and slip sound respectively. Gravel has its own, see GRAVEL,
- * and so does asphalt (asphaltSound.ts).
+ * and so do asphalt (asphaltSound.ts) and snow (bodySound.ts).
  */
-const SURFACE_SOUND: Record<Exclude<SurfaceId, 'gravel' | 'asphalt'>, { roll: number; slip: number; q: number; level: number }> = {
+const SURFACE_SOUND: Record<'mud' | 'water', { roll: number; slip: number; q: number; level: number }> = {
   mud: { roll: 300, slip: 500, q: 1.2, level: 0.7 },
-  snow: { roll: 1500, slip: 2500, q: 0.7, level: 0.5 },
-  snowbank: { roll: 700, slip: 1200, q: 0.6, level: 0.9 },
   water: { roll: 600, slip: 900, q: 0.5, level: 1 },
 };
 
@@ -58,6 +57,12 @@ const GRAVEL = {
 };
 
 /**
+ * Snow under the car (bodySound.ts): `roll` at 40 m/s, `slide` with every wheel at full slip, and `plough` at `bank` N
+ * through a snowbank, which in the film is as loud as the road at speed even when the car has slowed down.
+ */
+const SNOW_LEVEL = { roll: 0.75, slide: 0.4, plough: 0.6, bank: 5000, most: 0.9 };
+
+/**
  * A crash, from a recording of a car driving into a tree. The crash is a dense crunch, not separate clicks: flat in
  * every third octave from 63 Hz to 1.6 kHz and 4 dB down at 4 kHz, 6 dB at 8 kHz and 12 dB at 12.5 kHz, which pink noise
  * through `lowpass` (Hz, dB) matches within 3 dB. It rises in `envelope[0]` s and stays 12 dB over the car driving
@@ -79,6 +84,12 @@ export const CRASH = { full: 20000, least: 150, level: 9, lowpass: [10000, -9] a
  * gravel at 30 m/s (33 before), with every octave band's level unchanged within 0.5 dB.
  */
 const ROAR = { lowpass: 700, level: [0.1, 0.3] };
+
+/** How loud a knock of full strength is beside a landing. */
+const KNOCK_LEVEL = 0.5;
+
+/** A sapling run down at 20 m/s or more. */
+const SAPLING_LEVEL = 1.5;
 
 const NO_PULSES = { share: 0, level: 1, scatter: 1 };
 
@@ -601,8 +612,11 @@ export class Sound {
   private rollFilter!: BiquadFilterNode;
   private slipGain!: GainNode;
   private slipFilter!: BiquadFilterNode;
+  private snowSide!: StereoPannerNode;
+  private snowGain!: GainNode;
+  private bodyNoise = new BodyNoise();
   private suspension = new SuspensionDetector();
-  private suspensionBuffers = new Map<SuspensionKind, AudioBuffer[]>();
+  private suspensionBuffers = new Map<SuspensionKind | 'knock', AudioBuffer[]>();
   private suspensionVoices = new Set<AudioBufferSourceNode>();
   suspensionEnabled = true;
   private stoneGain!: GainNode;
@@ -812,6 +826,16 @@ export class Sound {
     tyres.start();
     [this.rollFilter, this.rollGain] = this.noiseBranch(tyres, 'lowpass', this.otherSide);
     [this.slipFilter, this.slipGain] = this.noiseBranch(tyres, 'bandpass', this.otherSide);
+    const snow = ctx.createBufferSource();
+    snow.buffer = ctx.createBuffer(2, ctx.sampleRate * SNOW_SECONDS, ctx.sampleRate);
+    for (const c of [0, 1]) renderSnow(snow.buffer.getChannelData(c), ctx.sampleRate);
+    snow.loop = true;
+    snow.start();
+    this.snowGain = ctx.createGain();
+    this.snowGain.gain.value = 0;
+    // Against the underbody, but stepping back for the pace notes and the knocks.
+    this.snowSide = ctx.createStereoPanner();
+    snow.connect(this.snowGain).connect(this.snowSide).connect(this.view('body', this.noteMix));
 
     // Gravel: pink hiss and stones clicking against the underbody, and pink noise through a band-pass for wheelspin.
     const sr = ctx.sampleRate;
@@ -925,13 +949,16 @@ export class Sound {
       const ground = car.damageEvents.some(e => e.kind === 'ground' && e.impulse >= CRASH.least);
       const hit = this.suspension.step(car, dt, ground);
       if (hit) this.playSuspension(hit.kind, hit.strength, hit.pan);
+      const knock = this.bodyNoise.step(car, dt);
+      if (knock) this.playSuspension('knock', knock.strength * KNOCK_LEVEL, knock.pan);
     }
     this.stepGravel(car, dt);
   }
 
-  playSuspension(kind: SuspensionKind, strength: number, pan = 0) {
+  playSuspension(kind: SuspensionKind | 'knock', strength: number, pan = 0) {
     const ctx = this.ctx;
-    if (!ctx || !this.suspensionEnabled || this.muted || this.suspensionVoices.size >= 5) return;
+    // The knocks leave room for a landing.
+    if (!ctx || !this.suspensionEnabled || this.muted || this.suspensionVoices.size >= (kind === 'knock' ? 3 : 5)) return;
     let buffers = this.suspensionBuffers.get(kind);
     if (!buffers) {
       buffers = [];
@@ -941,7 +968,8 @@ export class Sound {
     const variant = buffers.length < 3 ? buffers.length : Math.floor(Math.random() * 3);
     if (!buffers[variant]) {
       const buffer = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * SUSPENSION_SECONDS), ctx.sampleRate);
-      renderSuspension(buffer.getChannelData(0), ctx.sampleRate, kind);
+      if (kind === 'knock') renderKnock(buffer.getChannelData(0), ctx.sampleRate);
+      else renderSuspension(buffer.getChannelData(0), ctx.sampleRate, kind);
       buffers.push(buffer);
     }
     const source = ctx.createBufferSource();
@@ -950,7 +978,7 @@ export class Sound {
     const gain = ctx.createGain();
     gain.gain.value = strength * this.knockLevel;
     const t = ctx.currentTime;
-    if (KNOCK_DUCK[kind] < 1) {
+    if (kind !== 'knock') {
       this.rest.gain.setTargetAtTime(1 + (KNOCK_DUCK[kind] - 1) * strength, t, 0.004);
       this.rest.gain.setTargetAtTime(1, t + 0.1, 0.06);
     }
@@ -970,6 +998,7 @@ export class Sound {
 
   resetDrivingSounds() {
     this.suspension.reset();
+    this.bodyNoise.reset();
     for (const voice of this.suspensionVoices) voice.stop();
     this.suspensionVoices.clear();
     this.stones?.reset();
@@ -1083,8 +1112,11 @@ export class Sound {
     let gravel = 0;
     let asphalt = 0;
     let spin = 0;
+    let snow = 0;
+    let snowSlide = 0;
+    let plough = 0;
     /** Left and right wheels' share of each sound, for its side. */
-    const sides = { gravel: [0, 0], spin: [0, 0], other: [0, 0] };
+    const sides = { gravel: [0, 0], spin: [0, 0], snow: [0, 0], other: [0, 0] };
     const count: Partial<Record<SurfaceId, number>> = {};
     for (const [i, w] of car.wheels.entries()) {
       if (!w.contact) continue;
@@ -1098,6 +1130,13 @@ export class Sound {
         sides.spin[side]! += slide;
         continue;
       }
+      if (w.surface === 'snow' || w.surface === 'snowbank') {
+        snow++;
+        snowSlide += gravelSlip(w, car.speed, car.params.wheelRadius);
+        plough += w.plough;
+        sides.snow[side]! += 1 + w.plough / 1000;
+        continue;
+      }
       if (w.surface === 'asphalt') {
         asphalt++;
         continue;
@@ -1107,24 +1146,26 @@ export class Sound {
       slip += Math.min(1, Math.abs(w.kappa) * 2 + Math.abs(w.tanAlpha) * 2.5);
     }
     if (contacts === 0) {
-      for (const g of [this.rollGain, this.slipGain, this.gravelGain, this.spinGain]) g.gain.setTargetAtTime(0, t, 0.08);
+      for (const g of [this.rollGain, this.slipGain, this.gravelGain, this.spinGain, this.snowGain]) g.gain.setTargetAtTime(0, t, 0.08);
       return;
     }
-    for (const [pan, [left, right]] of [[this.gravelSide, sides.gravel], [this.spinSide, sides.spin], [this.otherSide, sides.other]] as [StereoPannerNode, [number, number]][])
+    for (const [pan, [left, right]] of [[this.gravelSide, sides.gravel], [this.spinSide, sides.spin], [this.snowSide, sides.snow], [this.otherSide, sides.other]] as [StereoPannerNode, [number, number]][])
       if (left + right) pan.pan.setTargetAtTime(balance(left, right), t, 0.05);
     const speed = Math.min(1, car.speed / 40);
     const roadLevel = gravel ? gravelMix(car.speed, throttle, spin / gravel) : 1;
     this.stoneGain.gain.setTargetAtTime(roadLevel, t, 0.065);
     this.gravelGain.gain.setTargetAtTime(speed * gravel / 4 * GRAVEL.level[0] * Math.sqrt(roadLevel), t, tau);
     this.spinGain.gain.setTargetAtTime(spin / 4 * GRAVEL.level[1], t, tau);
-    // Keep the dominant other surface beside the actual shares of gravel and asphalt.
-    const other = contacts - gravel - asphalt;
+    const { roll, slide, bank, most } = SNOW_LEVEL;
+    this.snowGain.gain.setTargetAtTime(Math.min(most, speed * snow / 4 * roll + snowSlide / 4 * slide + plough / bank * SNOW_LEVEL.plough), t, tau);
+    // Keep the dominant other surface beside the actual shares of gravel, snow and asphalt.
+    const other = contacts - gravel - snow - asphalt;
     if (!other) {
       this.rollGain.gain.setTargetAtTime(0, t, tau);
       this.slipGain.gain.setTargetAtTime(0, t, tau);
       return;
     }
-    const surf = (Object.keys(count) as Exclude<SurfaceId, 'gravel' | 'asphalt'>[]).reduce((a, b) => (count[a]! >= count[b]! ? a : b));
+    const surf = (Object.keys(count) as (keyof typeof SURFACE_SOUND)[]).reduce((a, b) => (count[a]! >= count[b]! ? a : b));
     const s = SURFACE_SOUND[surf];
     const slipAmt = Math.max(0, slip / other - 0.15) * Math.min(1, car.speed / 3);
     this.rollGain.gain.setTargetAtTime(speed * (other / 4) * 0.25 * s.level, t, tau);
@@ -1286,7 +1327,7 @@ export class Sound {
    * A burst of crackle between `hp` and `lp` Hz, tilted up `shelfDb` below `shelfHz` (clicks are white, with most
    * energy in the top octaves), rising in `rise` s and falling 20 dB in `fall` s.
    */
-  private burst(level: number, t: number, hp: number, lp: number, shelfHz: number, shelfDb: number, rise: number, fall: number) {
+  private burst(level: number, t: number, hp: number, lp: number, shelfHz: number, shelfDb: number, rise: number, fall: number, output = this.exhaust) {
     const ctx = this.ctx!;
     const src = ctx.createBufferSource();
     src.buffer = this.crackle;
@@ -1304,7 +1345,7 @@ export class Sound {
     g.gain.setValueAtTime(0, t);
     g.gain.linearRampToValueAtTime(level, t + rise);
     g.gain.setTargetAtTime(0, t + rise, fall / Math.log(10));
-    src.connect(high).connect(low).connect(tilt).connect(g).connect(this.exhaust);
+    src.connect(high).connect(low).connect(tilt).connect(g).connect(output);
     src.start(t, Math.random() * 1.5);
     src.stop(t + rise + fall * 2.5);
   }
@@ -1355,6 +1396,15 @@ export class Sound {
     }
     // 3: the clip is quiet next to the engine (peaks at -9.5 dB, so 3 brings it to full scale).
     this.cheerGain.gain.setTargetAtTime(3 * level, ctx.currentTime, 0.1);
+  }
+
+  /**
+   * A sapling goes down under the bumper at `speed` m/s: twigs snapping, about as loud in every third octave up to 5 kHz
+   * and 20 dB down in a quarter of a second. From the same film as the snow (bodySound.ts), where a small tree goes down at the snowbank.
+   */
+  sapling(speed: number) {
+    if (!this.ctx || this.muted) return;
+    this.burst(SAPLING_LEVEL * Math.min(1, speed / 20), this.ctx.currentTime, 250, 4500, 700, 8, 0.004, 0.22, this.body);
   }
 
   /** A crash, louder and longer the bigger the impulse, see CRASH. */

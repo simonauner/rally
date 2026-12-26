@@ -1513,7 +1513,9 @@ async function main() {
       car.step(dt, autopilot && input === driver ? autopilot.input(car) : input);
       vibration.step(car, dt);
       sound.stepRoad(car, dt);
+      const felled = barriers.flattened.size;
       barriers.update(car, dt);
+      if (barriers.flattened.size > felled) sound.sapling(car.speed);
       const s = stage.def.loop ? 0 : stage.project(car.pos.x, car.pos.z).s;
       if (!stage.def.loop) timer.update(s, dt);
       log?.record(dt, car, input, s);

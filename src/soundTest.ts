@@ -129,7 +129,7 @@ function pick() {
   const dtn = new Drivetrain(p.engine, p.gearbox);
   dtn.reset();
   // Only what Sound.update reads; the wheels stand on gravel, silent until the sliders give them speed and slip.
-  const wheels = p.wheels.map(() => ({ contact: true, surface: 'gravel', kappa: 0, tanAlpha: 0, omega: 0, fz: p.mass * 9.81 / 4 }));
+  const wheels = p.wheels.map(() => ({ contact: true, surface: 'gravel', kappa: 0, tanAlpha: 0, omega: 0, plough: 0, fz: p.mass * 9.81 / 4 }));
   car = { params: p, drivetrain: dtn, wheels, speed: 0, world: { weather: 'clear' } } as unknown as Car;
   $('corbeauTrack').hidden = p.name !== corbeau;
   const works = !!CARS[+carSelect.value]!.livery;
@@ -285,6 +285,13 @@ for (const [kind, name, speed, load] of [
   button.onclick = () => sound.playSuspension(kind, kind === 'stop' ? 0.9 : landingStrength(car.params.name, speed, load));
   $('suspension').append(button);
 }
+const knock = document.createElement('button');
+knock.textContent = 'Duns';
+knock.onclick = () => sound.playSuspension('knock', 0.2 + 0.3 * Math.random());
+$('suspension').append(knock);
+const snow = $('snow') as HTMLInputElement;
+const bank = $('bank') as HTMLInputElement;
+$('sapling').onclick = () => sound.sapling(car.speed || 20);
 const soloAsphalt = $('soloAsphalt') as HTMLInputElement;
 const wet = $('wet') as HTMLInputElement;
 // Speed (km/h), then the front wheels' and the rear wheels' slip ratio and slip angle.
@@ -443,7 +450,8 @@ function frame(now: number) {
   if (d.engine.turbo) d.boost = spoolBoost(d.boost, d.engine.turbo, d.rpm, thr && !d.limiterCut ? 1 : 0, dt);
   car.wheels.forEach((w, i) => {
     w.contact = !airborne.checked && (car.params.wheels[i]!.left || !leftOnly.checked);
-    w.surface = gravel[i]!.checked ? 'gravel' : 'asphalt';
+    w.surface = bank.checked || snow.checked ? 'snow' : gravel[i]!.checked ? 'gravel' : 'asphalt';
+    w.plough = bank.checked ? 1000 : 0;
     w.omega = (car.speed + 20 * w.kappa) / car.params.wheelRadius;
   });
   car.world.weather = wet.checked ? 'rain' : 'clear';
