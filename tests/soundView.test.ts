@@ -9,6 +9,7 @@ for (const part of parts) {
   const h = heard('bakifrån nära', part, 1, 0);
   assert.equal(h.level, 1);
   assert.equal(h.treble, 0);
+  assert.equal(h.cabin, 0);
   near(h.ears, [1, 0, 0, 1]);
 }
 for (const view of Object.keys(SOUND_VIEWS) as SoundView[])
@@ -24,8 +25,9 @@ near(heard('sidovy (skador)', 'road', 0, -1).ears, [0.5, 0.5, 0.5, 0.5]);
 const tail = heard('sidovy (skador)', 'exhaust', 0, -1).ears;
 const nose = heard('sidovy (skador)', 'front', 0, -1).ears;
 assert.ok(tail[3] > tail[0] && nose[0] > nose[3]);
-// The driver hears the body more and the outside less, and duller.
+// The driver hears the body more and the outside a little duller, but the road louder than from behind, and boxier.
 assert.ok(heard('förarvy', 'body', 1, 0).level > 1 && heard('förarvy', 'road', 1, 0).treble < 0);
+assert.ok(heard('förarvy', 'road', 1, 0).level > 1 && heard('förarvy', 'exhaust', 1, 0).cabin > 0);
 assert.ok(heard('motorhuv', 'front', 1, 0).level > heard('motorhuv', 'exhaust', 1, 0).level);
 
 assert.equal(balance(2, 2), 0);
