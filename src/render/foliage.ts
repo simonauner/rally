@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { attribute, cameraProjectionMatrixInverse, mix, mx_noise_float, normalViewGeometry, positionGeometry, positionView, referenceAttribute, select, smoothstep, step, texture, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { attribute, cameraProjectionMatrixInverse, mix, mx_noise_float, normalViewGeometry, positionGeometry, positionView, positionWorld, referenceAttribute, select, smoothstep, step, texture, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { SHADOW_SIZE } from '../quality';
 import { rng } from '../physics/rng';
 
@@ -302,6 +302,49 @@ function foliageTexture(): THREE.DataTexture {
   return foliage;
 }
 
+// A side view rooted at (0, 0.46). Branches arch upwards before the
+// fine shoots hang down. Positive canvas Y is up in a DataTexture.
+let winterTwigs: THREE.DataTexture | undefined;
+function twigTexture(): THREE.DataTexture {
+  if (winterTwigs) return winterTwigs;
+  const r = rng(467);
+  const data = drawn(512, 512, 190, (ctx) => {
+    const stroke = (x: number, y: number, dx: number, rise: number, drop: number, width: number) => {
+      ctx.lineWidth = width;
+      ctx.strokeStyle = grey(0.64 + 0.32 * r());
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.quadraticCurveTo(x + dx * 0.5, y + rise * 0.5, x + dx, y + rise - drop);
+      ctx.stroke();
+    };
+    for (let i = 0; i < 4; i++) {
+      const span = 324 + 100 * r();
+      const lift = 42 + i * 109;
+      const sag = 128 + i * 10 + r() * 55;
+      stroke(0, 236, span, lift, sag, 4.5);
+      for (let j = 0; j < 8; j++) {
+        const t = 0.19 + (j + r()) * 0.098;
+        const x = t * span;
+        const y = 236 + t * (lift - sag * t);
+        const dx = (0.62 - t * 0.46) * (130 + r() * 108);
+        const rise = 55 + r() * 90 - t * 93;
+        const fall = 60 + r() * 77;
+        stroke(x, y, dx, rise, fall, 3.2);
+        for (const u of [0.4, 0.72]) {
+          stroke(x + u * dx, y + u * (rise - fall * u), 14 + r() * 36, 20 * r(), 24 + r() * 48, 2.1);
+        }
+      }
+    }
+  });
+  const tile = new THREE.DataTexture(data, 512, 512);
+  tile.colorSpace = THREE.SRGBColorSpace;
+  tile.generateMipmaps = true;
+  tile.minFilter = THREE.LinearMipmapLinearFilter;
+  tile.needsUpdate = true;
+  winterTwigs = tile;
+  return tile;
+}
+
 const BARK_SIZE = 512;
 let bark: THREE.DataTexture | undefined;
 /** Bark that repeats both ways: in red a conifer's, grey with dark furrows up it; in green a birch's, white with dark scars across it. */
@@ -340,6 +383,18 @@ function barkTexture(): THREE.DataTexture {
     tile.needsUpdate = true;
   };
   image.src = new URL('../assets/pine-bark.webp', import.meta.url).href;
+  // TextureCan Wood 0027 (CC0), https://www.texturecan.com/details/221/
+  // Keep the procedural marks as a fallback and a few larger scars for distant mips.
+  const birch = new Image();
+  birch.onload = () => {
+    const pixels = drawn(BARK_SIZE, BARK_SIZE, 0, (ctx) => ctx.drawImage(birch, 0, 0, BARK_SIZE, BARK_SIZE));
+    for (let i = 1; i < smooth.length; i += 4) {
+      const light = THREE.MathUtils.clamp((pixels[i]! - 118) * 3.4 + 135, 14, 255);
+      smooth[i] = light * (0.52 + smooth[i]! / 480);
+    }
+    tile.needsUpdate = true;
+  };
+  birch.src = new URL('../assets/birch-bark.webp', import.meta.url).href;
   bark = tile;
   bark.wrapS = bark.wrapT = THREE.RepeatWrapping;
   bark.generateMipmaps = true;
@@ -363,13 +418,13 @@ export const FAR = 4;
  * cut out along their drawing, less strictly far off where the drawing blurs, and lit by the normals they were given
  * whichever side is seen, so a crown is lit as one rounded thing; the wood takes its bark.
  */
-export function carded(material: THREE.NodeMaterial, edge = false): THREE.Node<'vec3'> {
+export function carded(material: THREE.NodeMaterial, edge = false, bare = false): THREE.Node<'vec3'> {
   const kind = attribute('card', 'vec2').x;
-  // One wrap around a conifer, two around a birch. V follows local height even on tapered trunks.
-  const wood = texture(barkTexture(), vec2(uv().x.mul(step(1.5, kind).add(1)), positionGeometry.y.mul(0.6)));
+  // One wrap per trunk keeps dark birch scars visible from the road. V follows local height even on tapered trunks.
+  const wood = texture(barkTexture(), vec2(uv().x, positionGeometry.y.mul(0.6)));
   material.side = THREE.DoubleSide;
   material.normalNode = normalViewGeometry;
-  const bark = vec3(mix(wood.r.mul(1.2), wood.g.mul(0.85), step(1.5, kind)));
+  const bark = vec3(mix(wood.r.mul(1.2), wood.g.mul(1.26), step(1.5, kind)));
   // Only the edge forest has solid, mottled crowns. Keep its noise out of the
   // detailed foliage shader and the alpha texture out of the edge forest.
   if (edge) {
@@ -381,22 +436,27 @@ export function carded(material: THREE.NodeMaterial, edge = false): THREE.Node<'
     return select(isFar, mottled, select(kind.greaterThan(2.5), vec3(1), bark));
   }
   const isCard = kind.greaterThan(0.5).and(kind.lessThan(1.5));
-  const leaf = texture(foliageTexture(), uv());
+  const leaf = texture(bare ? twigTexture() : foliageTexture(), uv());
   // Far off a bough is a few pixels wide and its drawing blurs to half clear, so a lower cut keeps the crowns whole. No noise in it
   // (hashed alpha testing): the anti-aliasing can't smooth it in motion, and the treetops sparkled against the sky.
   const depth = positionView.z.negate();
   const cutAt = (cut: THREE.Node<'float'>) => isCard.not().or(leaf.a.greaterThan(cut));
-  material.maskNode = cutAt(mix(0.45, 0.33, smoothstep(25, 70, depth)));
+  material.maskNode = cutAt(bare ? mix(0.34, 0.16, smoothstep(12, 70, depth)) : mix(0.45, 0.33, smoothstep(25, 70, depth)));
   // The sun's orthographic camera sits far above even the nearest branches. Use metres per
   // shadow texel to keep gaps in the first two cascades and fill in blurred needles farther out.
   const texel = cameraProjectionMatrixInverse.mul(vec4(2 / SHADOW_SIZE, 0, 0, 0)).x;
   material.maskShadowNode = cutAt(mix(0.55, 0.22, smoothstep(0.035, 0.24, texel)));
+  if (bare) {
+    // Vary rime in stands. Only the terminal sprays catch it, leaving the wood dark.
+    const frost = varying(smoothstep(-0.7, 0.86, positionWorld.x.mul(0.12).sin().add(positionWorld.z.mul(0.17).cos())));
+    return select(isCard, leaf.rgb.mul(mix(vec3(0.24, 0.18, 0.16), vec3(1.02, 1.09, 1.19), frost)), bark);
+  }
   return select(isCard, leaf.rgb.mul(1.9), select(kind.greaterThan(2.5), vec3(1), bark));
 }
 
 /** The tree material for trees in their own colours: lit smoothly, cards and bark as `carded`. */
-export function cardMaterial(edge = false): THREE.MeshLambertNodeMaterial {
+export function cardMaterial(edge = false, bare = false): THREE.MeshLambertNodeMaterial {
   const material = new THREE.MeshLambertNodeMaterial({ vertexColors: true });
-  material.colorNode = carded(material, edge);
+  material.colorNode = carded(material, edge, bare);
   return material;
 }

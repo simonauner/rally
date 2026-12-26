@@ -226,7 +226,9 @@ function boughs(kind: 'spruce' | 'pine', tiers: number, y0: number, y1: number, 
       const weight = irregular ? variation() : 0;
       const load = snowy ? 0.26 + 0.58 * weight + 0.24 * Math.cos(yaw + k * 4) : weight;
       const sweep = irregular ? (variation() - 0.5) * 0.46 : 0;
-      const len = reach(k) * (0.66 + r() * 0.34) * (1 - 0.32 * notch);
+      // Group shorter limbs on one side, with open windows between pine fans.
+      const shelter = snowy ? 1 : 1 - (kind === 'pine' ? 0.32 : 0.16) * Math.max(0, Math.sin(yaw + k * 1.7));
+      const len = shelter * reach(k) * (0.66 + r() * 0.34) * (1 - 0.32 * notch);
       const [c, s] = [Math.cos(yaw), Math.sin(yaw)];
       const y = Math.min(6, y0 + (y1 - y0 - 0.3) * k + (r() - 0.5) * (0.55 - 0.35 * k) + (irregular ? (load - 0.5) * (0.56 - 0.35 * k) : 0));
       // Preserve the two samples once used for a separate snow cap, including on summer trees.
@@ -239,7 +241,7 @@ function boughs(kind: 'spruce' | 'pine', tiers: number, y0: number, y1: number, 
       const droop = len * (0.21 + 0.09 * Math.sin(yaw * 3 + t)) * (1 - 0.6 * k);
       const bend = droop * (snowy ? 0.38 + 1.46 * load : irregular ? 0.56 + 0.55 * load : 1);
       const end = len * Math.sqrt(1 - sweep * sweep);
-      const tipY = -0.16 - bend + (snowy ? 0.18 * (1 - load) : 0);
+      const tipY = (irregular ? -0.16 - bend : -0.06 - bend * 0.54 + 0.13 * Math.sin(3 * yaw + k)) + (snowy ? 0.18 * (1 - load) : 0);
       const [root, back, tip] = [at(0, 0, 0.3), at(len * 0.6, -sweep * len * 0.3, 0.08 - bend * 0.45 + (snowy ? load * 0.13 : 0)), at(end, len * sweep, tipY)];
       const wing = (side: number) => at(len * (0.55 + side * sweep * 0.52), half * side, -0.14 - bend * 0.6 + side * sweep * 0.5);
       const [left, right] = [wing(1), wing(-1)];
@@ -284,6 +286,44 @@ function boughs(kind: 'spruce' | 'pine', tiers: number, y0: number, y1: number, 
   ];
 }
 
+// Use the same centre line for the trunk rings and the branch sockets.
+// The foot and leader stay on axis. Instancing rotates the bend with the tree.
+function stemOffset(kind: TreeKind, h: number): number {
+  const bend = kind === 'birch' ? 0.125 : kind === 'pine' ? 0.055 : 0.032;
+  return bend * Math.max(0, Math.min((h - 0.11) / 0.41, (1 - h) / 0.48));
+}
+
+/** Redistribute the existing rings. A low ring ends the root flare, leaving
+ * the middle one for a bend. Distant stems retain their single taper. */
+export function trunk(kind: TreeKind, fine: boolean, winter: boolean): THREE.BufferGeometry {
+  const height = kind === 'birch' ? 5 : 6.3;
+  const foot = kind === 'pine' ? 0.17 : 0.2;
+  const tip = kind === 'birch' ? 0.13 : kind === 'pine' ? (winter ? 0.012 : 0.06) : 0.02;
+  const geo = new THREE.CylinderGeometry(tip, foot, height, 6, fine ? 3 : 1, true).translate(0, height / 2, 0);
+  if (!fine) return geo;
+  const pos = geo.getAttribute('position');
+  const uv = geo.getAttribute('uv');
+  const rings = [1, 0.52, 0.11, 0];
+  for (let i = 0; i < pos.count; i++) {
+    const h = rings[Math.round((1 - uv.getY(i)) * 3)]!;
+    const a = uv.getX(i) * Math.PI * 2;
+    const oval = 1 + 0.065 * Math.cos(2 * a + h * 2);
+    const flare = h === 0 ? 1.53 + 0.26 * Math.cos(3 * a) : 1;
+    const radius = (foot + (tip - foot) * h) * oval * flare;
+    pos.setXYZ(i, stemOffset(kind, h) + radius * Math.sin(a), height * h, radius * Math.cos(a));
+    uv.setY(i, h);
+  }
+  geo.computeVertexNormals();
+  // Smooth the duplicated bark seam.
+  const normals = geo.getAttribute('normal');
+  const n = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i += 7) {
+    n.fromBufferAttribute(normals, i).add(new THREE.Vector3().fromBufferAttribute(normals, i + 6)).normalize();
+    for (const j of [i, i + 6]) normals.setXYZ(j, n.x, n.y, n.z);
+  }
+  return geo;
+}
+
 // Bake darker roots and softer shade under the crown into the trunk vertices.
 export const trunkShade = (_x: number, y: number) => y < 0.1 ? 0.57 : y > 3 ? 0.78 : 1;
 
@@ -315,7 +355,7 @@ export function spruce(fine: boolean, winter: boolean, mature = false): THREE.Bu
   const reach = (k: number) => (SPRUCE_REACH - 0.2) * (1 - k) ** 0.75 + 0.2;
   return treeGeometry([
     // Up to the top shoot, or the uppermost boughs hang in the air.
-    { geo: new THREE.CylinderGeometry(0.02, 0.2, 6.3, 6, fine ? 3 : 1, true).translate(0, 3.15, 0), color: c.bark, shade: trunkShade },
+    { geo: trunk('spruce', fine, winter), color: c.bark, shade: trunkShade },
     spruceCore(base, winter ? 0xc5cbd1 : c.spruceTop),
     ...(fine && !lite ? boughs('spruce', mature ? 8 : 11, base, 6.25, reach, (k) => 12 - 6 * k, c.spruce, c.spruceTop) : boughs('spruce', 6, base + 0.1, 6.1, reach, (k) => 6 - 3 * k, c.spruce, c.spruceTop, true)),
   ]);
@@ -327,45 +367,66 @@ export function pine(fine: boolean, winter: boolean): THREE.BufferGeometry {
   const full = fine && !lite;
   const r = rng(97);
   const dead: TreePart[] = Array.from({ length: full ? 14 : 3 }, (_, i) => {
-    const k = i / (full ? 13 : 2);
-    return { geo: stick(new THREE.Vector3(0, 1.5 + 2.8 * k, 0), towards(i * 2.4 + r() * 0.5, 1.45 + r() * 0.2), winter ? 0.28 + r() * 0.98 : 0.9 + r() * 0.8, winter ? 0.023 : 0.035), color: c.bark, snowy: winter };
+    const y = 1.5 + 2.8 * (i / (full ? 13 : 2));
+    return { geo: stick(new THREE.Vector3(fine ? stemOffset('pine', y / 6.3) : 0, y, 0), towards(i * 2.4 + r() * 0.5, 1.45 + r() * 0.2), winter ? 0.28 + r() * 0.98 : 0.9 + r() * 0.8, winter ? 0.023 : 0.035), color: c.bark, snowy: winter };
   });
   return treeGeometry([
-    { geo: new THREE.CylinderGeometry(winter ? 0.012 : 0.06, 0.17, 6.3, 6, fine ? 3 : 1, true).translate(0, 3.15, 0), color: c.pineBark, shade: winter ? pineShade : trunkShade },
+    { geo: trunk('pine', fine, winter), color: c.pineBark, shade: winter ? pineShade : trunkShade },
     ...dead,
     ...boughs('pine', full ? 5 : 3, winter ? 3.95 : 4.3, 6.1, (k) => 1.7 * Math.sqrt(1 - (winter ? 0.52 : 0.8) * k), () => (full ? 7 : 4), c.pine, c.pineTop, !full),
   ]);
 }
 
 /**
- * A leafless crown in the tree's scale, as one geometry: a leader above the trunk and boughs that reach out low
+ * A leafless crown in the tree's scale, with a leader above the trunk and boughs that reach out low
  * down and up near the top, forking into finer twigs near the road. Each tree turns and stretches the crown. The boughs
  * lie flatter here than they should look, since the trees are stretched upwards.
  */
-export function bareCrown(fine = true): THREE.BufferGeometry {
+export function bareCrown(fine = true, bent = fine): TreePart[] {
   const r = rng(67);
   const sticks = [stick(new THREE.Vector3(0, 4.8, 0), new THREE.Vector3(0, 1, 0), 2.6, 0.12)];
+  const v: number[] = [], uvs: number[] = [], normals: number[] = [];
+  const spray = (base: THREE.Vector3, angle: number, span: number, lift: number) => {
+    const c = Math.cos(angle), s = Math.sin(angle);
+    for (const [u, h] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]] as const) {
+      v.push(base.x + c * u * span, base.y + (h - 0.46) * span * 0.86 + u * lift, base.z + s * u * span);
+      normals.push(c * 0.8, 0.6, s * 0.8);
+      uvs.push(u, h);
+    }
+  };
+  // The upper leader otherwise projects above the last side branch like a pole.
+  // Cluster fine upright shoots around it, with a few descending tips below.
+  for (let i = 0; i < (fine ? 8 : 5); i++) {
+    const k = i / (fine ? 7 : 4);
+    spray(new THREE.Vector3(0, 5.25 + 1.77 * k, 0), i * 2.4, 1.65 - k * 0.72, 0.48 + 0.35 * k);
+  }
   const BOUGHS = fine ? 10 : 7;
   for (let i = 0; i < BOUGHS; i++) {
     const k = i / (BOUGHS - 1);
     // The golden angle apart, so no two boughs stand above each other.
     const yaw = i * 2.4 + r() * 0.5;
-    const pitch = 1.3 - 0.5 * k + (r() - 0.5) * 0.2;
+    const pitch = 1.42 - 0.62 * k + (r() - 0.5) * 0.2;
     const len = (2.7 - 1.4 * k) * (0.82 + 0.21 * Math.sin(yaw * 3));
-    const from = new THREE.Vector3(0, 2.8 + 3.4 * k, 0);
+    const y = 2.65 + 3.65 * k + 0.16 * Math.sin(i * 4);
+    const from = new THREE.Vector3(bent ? stemOffset('birch', y / 5) : 0, y, 0);
     const dir = towards(yaw, pitch);
     // A crooked leader turns upwards at the fork. Drop the fine tips behind the first rows.
     const fork = from.clone().addScaledVector(dir, len * 0.54);
     const turn = towards(yaw + 0.55 * Math.sin(i * 3.7), pitch * 0.64);
     sticks.push(stick(from, dir, len * 0.54, 0.056, 3), stick(fork, turn, len * 0.49, 0.029, 3));
+    spray(fork, yaw + 0.36 * Math.sin(i * 3.7), len * 0.82, len * (0.14 + k * 0.28));
     for (const side of [-1, 1]) {
       const foot = from.clone().addScaledVector(dir, len * (0.36 + side * 0.12));
       const twig = towards(yaw + side * (0.55 + r() * 0.45), pitch * (0.63 + r() * 0.45));
-      sticks.push(stick(foot, twig, len * 0.48, 0.022, 3));
-      if (fine) sticks.push(stick(foot.addScaledVector(twig, len * 0.28), towards(yaw + side * 1.25, 0.43), len * 0.26, 0.012, 3));
+      if (fine) sticks.push(stick(foot, twig, len * 0.4, 0.024, 3));
+      const start = fine ? foot.addScaledVector(twig, len * 0.14) : foot;
+      spray(start, Math.atan2(twig.z, twig.x), len * (fine ? 0.65 : 0.74), len * (side * 0.15 + k * 0.32));
     }
   }
-  return mergeGeometries(sticks)!;
+  return [
+    { geo: mergeGeometries(sticks)!, color: BARE_BOUGHS, snowy: true },
+    { geo: cards(v, uvs, normals), color: 0xffffff, card: CARD },
+  ];
 }
 
 /** How much taller than wide the birches by the road are drawn with `leafyCrown`; each tree takes the nearest. */
@@ -391,18 +452,26 @@ export function leafyCrown(stretch: number): TreePart[] {
     const width = 1.65 * Math.sin(Math.PI * (0.18 + 0.76 * k)) ** 0.7 + 0.35;
     for (let b = 0; b < 2; b++) {
       // Opposite each other, the golden angle on from the tier below, so no two clumps hang above each other.
-      const yaw = (b + r() * 0.3) * Math.PI + t * 2.4;
+      const yaw = (b + r() * 0.46) * Math.PI + t * 2.4;
+      const exposed = Math.cos(yaw + stretch * 3 + k * 0.8);
       // Some near the trunk, some far out: they overlap into one crown with holes, not a string of balls.
-      const out = width * (0.48 + r() * 0.62);
-      const rise = 0.1 + r() * 0.65;
+      const out = width * (0.54 + r() * 0.48) * (1 + exposed * 0.22);
+      const rise = 0.06 + r() * 0.72 + exposed * 0.28;
       const at = new THREE.Vector3(Math.cos(yaw) * out, y + rise, Math.sin(yaw) * out);
       // The bough rises from the trunk a little below its clump, which hangs from its end.
-      const from = new THREE.Vector3(0, y - 0.6, 0);
+      const from = new THREE.Vector3(stemOffset('birch', (y - 0.6) / top), y - 0.6, 0);
       const to = at.clone().addScaledVector(up, 0.2).sub(from);
-      parts.push({ geo: stick(from, to.clone().normalize(), to.length(), 0.06), color: bark, card: BIRCH_WOOD });
+      // Spend the fourth side of the upper sticks on visible low forks.
+      parts.push({ geo: stick(from, to.clone().normalize(), to.length(), 0.075, 3), color: bark, card: BIRCH_WOOD });
+      if (t < Math.floor(tiers / 3)) {
+        const fork = from.clone().addScaledVector(to, 0.43);
+        parts.push({ geo: stick(fork, towards(yaw + 0.76, 0.94), out * 0.58, 0.04, 3), color: bark, card: BIRCH_WOOD });
+      }
       // Split the same seven sprays into a dense core and a sparse outer tip.
       const size = (1.05 + r() * 0.4) * (1 - 0.28 * k);
-      const tip = at.clone().addScaledVector(towards(yaw + 0.5, 1.3), size * 0.9);
+      // Tall birches trail fine sprays below the branch. Shorter crowns fan out.
+      const pitch = 1.38 + Math.min(0.84, (stretch - 1.3) * 0.62) + 0.24 * Math.sin(yaw * 3) - 0.26 * k;
+      const tip = at.clone().addScaledVector(towards(yaw + 0.38, pitch), size * 0.94);
       parts.push(leafClump(at, size, r, 5), leafClump(tip, size * 0.62, r, 2));
     }
   }

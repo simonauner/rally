@@ -10,7 +10,7 @@ import { smooth, TREE_TOP } from '../physics/world';
 import { POLE_HEIGHT, POLE_RADIUS, snapSpeed } from '../physics/barriers';
 import { poleColor } from './barriers';
 import { COLORS } from './terrain';
-import { BARE_BOUGHS, bareCrown, CROWN_STRETCHES, TONES, edgeLooks, fernPatch, groundCover, leafClump, leafyCrown, pine, spruce, SPRUCE_REACH, stick, TintMaterial, towards, trunkShade, treeGeometry, treeMaterial, type TreeKind, type TreePart } from './trees';
+import { BARE_BOUGHS, bareCrown, CROWN_STRETCHES, TONES, edgeLooks, fernPatch, groundCover, leafClump, leafyCrown, pine, spruce, SPRUCE_REACH, stick, TintMaterial, towards, trunk, treeGeometry, treeMaterial, type TreeKind, type TreePart } from './trees';
 import { buildTimber } from './timber';
 import { buildLandmarks, facingUp, WATER_F0, waterColor, waterMaterial } from './landmarks';
 import { buildSponsorSigns } from './sponsorSigns';
@@ -411,7 +411,7 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
       // The boughs reach out over the verge, but not over the road.
       const wide = Math.min(t.scale, (t.room - 0.3) / SPRUCE_REACH);
       // Vary crown width within the available clearance, keeping the trunk centred.
-      const breadth = winter ? wide * (0.91 + 0.09 * Math.sin(t.x * 2.7 + t.z)) : wide;
+      const breadth = wide * (1 - (winter ? 0.09 : 0.05) * (1 - Math.sin(t.x * 2.7 + t.z)));
       scale.set(breadth, t.tall ?? t.scale, wide);
       q.setFromAxisAngle(up, tr() * Math.PI * 2);
       spruces.setMatrixAt(i, mat.compose(pos.set(t.x, t.y, t.z), q, scale));
@@ -947,13 +947,13 @@ function exposedSpruces<T extends Tree & { room: number }>(all: T[], candidates:
 }
 
 /** The trees by the road (`fine`) sway in the wind; the ones behind them stand still. A felled one (barriers.ts) wears `userData.still`. */
-function swayedTrees(meshes: THREE.InstancedMesh[], fine: boolean, sway?: Sway): THREE.InstancedMesh[] {
+function swayedTrees(meshes: THREE.InstancedMesh[], fine: boolean, sway?: Sway, bare = false): THREE.InstancedMesh[] {
   if (!meshes.length) return meshes;
   if (!fine) {
     outsideCar(meshes[0]!.material as THREE.NodeMaterial);
     return meshes;
   }
-  const still = meshes[0]!.material instanceof TintMaterial ? new TintMaterial() : treeMaterial();
+  const still = meshes[0]!.material instanceof TintMaterial ? new TintMaterial() : cardMaterial(false, bare);
   outsideCar(still as THREE.NodeMaterial);
   for (const m of meshes) m.userData.still = still;
   return swayed(meshes, sway);
@@ -1006,9 +1006,11 @@ function buildBroadleaf(trees: Tree[], colors: number[], bare: boolean, fine: bo
   // The far crowns are two clumps of leaf cards.
   const clumps = rng(71);
   const far: TreePart[] = [leafClump(new THREE.Vector3(0, 5.2, 0), 1.9, clumps, 6), leafClump(new THREE.Vector3(0.75, 4.2, 0.2), 1.25, clumps, 4)];
-  const crown: TreePart[] = bare ? [{ geo: bareCrown(fine && !lite), color: BARE_BOUGHS, snowy: true }] : leafy ? [] : far;
-  const parts: TreePart[] = [{ geo: new THREE.CylinderGeometry(0.13, 0.2, 5, 6, fine ? 3 : 1, true).translate(0, 2.5, 0), color: 0xe6e1d6, shade: trunkShade, card: BIRCH_WOOD }, ...crown];
-  const broadleaf = new THREE.InstancedMesh(treeGeometry(parts), bare ? treeMaterial() : new TintMaterial(), trees.length);
+  const crown: TreePart[] = bare ? bareCrown(fine && !lite, fine) : leafy ? [] : far;
+  // Older, fissured bark gives way to white paper above the root flare.
+  const birchShade = (x: number, y: number, z: number) => y < 0.1 ? 0.15 : y < 1 ? 0.56 + 0.26 * Math.sin(x * 23 + z * 14) : 1;
+  const parts: TreePart[] = [{ geo: trunk('birch', fine, bare), color: 0xfffdf7, shade: birchShade, card: BIRCH_WOOD }, ...crown];
+  const broadleaf = new THREE.InstancedMesh(treeGeometry(parts), bare ? cardMaterial(false, true) : new TintMaterial(), trees.length);
   // The leafy crowns are their own meshes, one per stretch, not stretched upwards with the trunk, or their round
   // clumps would turn into tall ovals.
   const crowns = leafy ? CROWN_STRETCHES.map(() => [] as { m: THREE.Matrix4; c: THREE.Color; fall: number }[]) : null;
@@ -1037,7 +1039,7 @@ function buildBroadleaf(trees: Tree[], colors: number[], bare: boolean, fine: bo
   });
   broadleaf.castShadow = true;
   broadleaf.receiveShadow = true;
-  group.add(...swayedTrees(fellable(tiled(broadleaf), trees), fine));
+  group.add(...swayedTrees(fellable(tiled(broadleaf), trees), fine, undefined, bare));
   crowns?.forEach((list, v) => {
     if (!list.length) return;
     const inst = new THREE.InstancedMesh(treeGeometry(leafyCrown(CROWN_STRETCHES[v]!)), new TintMaterial(), list.length);
