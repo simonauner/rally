@@ -153,25 +153,45 @@ export function leafClump(at: THREE.Vector3, radius: number, r: () => number, co
   return { geo: cards(v, uvs, normals), color: 0xffffff, tint: true, card: CARD, shade };
 }
 
-/**
- * A tussock of grass in `color`, half a metre tall and as wide: three cards of the grass's drawing
- * crossed through its middle and leaning out, dark at the foot and lit as the ground they stand on.
- */
-export function grassTuft(color: number): THREE.BufferGeometry {
+/** Tilt sprays of small leaves out from staggered roots. Each frond
+ * uses one strip from the leaf atlas and is lit mainly from above. */
+export function fernPatch(): THREE.BufferGeometry {
   const v: number[] = [];
   const uvs: number[] = [];
   const normals: number[] = [];
-  for (let i = 0; i < 3; i++) {
-    const [c, s] = [Math.cos((i * Math.PI) / 3 + 0.3), Math.sin((i * Math.PI) / 3 + 0.3)];
-    // Leaning 12 cm out at the top, to the side the card faces.
-    const at = (across: number, up: number): [number, number, number] => [c * across - s * up * 0.24, up - 0.03, s * across + c * up * 0.24];
+  for (let i = 0; i < 6; i++) {
+    const yaw = i * 2.4;
+    const c = Math.cos(yaw), s = Math.sin(yaw);
+    const reach = 0.41 + 0.17 * Math.cos(i * 1.7);
     for (const [x, y] of [[-1, 0], [1, 0], [1, 1], [-1, 0], [1, 1], [-1, 1]] as const) {
-      v.push(...at(x * 0.42, y * 0.5));
-      uvs.push(...grassUv((x + 1) / 2, y));
-      normals.push(-s * 0.25, 0.95, c * 0.25);
+      const along = 0.06 + reach * y;
+      const across = x * (0.06 + 0.095 * y) + 0.13 * Math.sin(i * 3.8);
+      v.push(c * along - s * across, y * (0.63 - reach * 0.52) - 0.04, s * along + c * across);
+      uvs.push(...cellUv(SPRAY, 0.5 + x * 0.24, 0.08 + y * 0.42));
+      normals.push(c * 0.25, 0.95, s * 0.25);
     }
   }
-  return treeGeometry([{ geo: cards(v, uvs, normals), color, card: CARD, shade: (_x, y) => 0.5 + 1.2 * y }]);
+  return treeGeometry([{ geo: cards(v, uvs, normals), color: 0xffffff, card: CARD, shade: (_x, y) => 0.53 + y * 1.85 }]);
+}
+
+/** Stagger three strips of grass or low leafy scrub. Offset the shorter
+ * strips so the same six triangles cover a patch instead of a single star. */
+export function groundCover(color: number, leafy = false): THREE.BufferGeometry {
+  const v: number[] = [];
+  const uvs: number[] = [];
+  const normals: number[] = [];
+  for (const [yaw, offset, height] of [[0.3, 0, 1], [1.46, 0.18, 0.68], [2.54, -0.21, 0.82]] as const) {
+    const c = Math.cos(yaw), s = Math.sin(yaw);
+    for (const [x, y] of [[-1, 0], [1, 0], [1, 1], [-1, 0], [1, 1], [-1, 1]] as const) {
+      const along = x * (leafy ? 0.34 : 0.56);
+      const across = offset + y * (leafy ? 0.17 : 0.09);
+      v.push(c * along - s * across, y * height * (leafy ? 0.37 : 0.55) - 0.04, s * along + c * across);
+      const u = (1 + (offset < 0 ? -x : x)) / 2;
+      uvs.push(...(leafy ? cellUv(SPRAY, u, y / 2) : grassUv(u, y)));
+      normals.push(-s * 0.10, 0.99, c * 0.10);
+    }
+  }
+  return treeGeometry([{ geo: cards(v, uvs, normals), color, card: CARD, shade: (_x, y) => 0.66 + 1.23 * y }]);
 }
 
 /**

@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { attribute, cameraProjectionMatrixInverse, mix, mx_noise_float, normalViewGeometry, positionGeometry, positionView, select, smoothstep, step, texture, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { attribute, cameraProjectionMatrixInverse, mix, mx_noise_float, normalViewGeometry, positionGeometry, positionView, referenceAttribute, select, smoothstep, step, texture, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { SHADOW_SIZE } from '../quality';
 import { rng } from '../physics/rng';
 
@@ -121,30 +121,112 @@ function drawSpray(ctx: CanvasRenderingContext2D, x0: number) {
   }
 }
 
-/** Where (u, v) of the tussock of grass lies in the whole picture: it has the upper half of the spray's cell, its foot at v = 0. */
-export const grassUv = (u: number, v: number): [number, number] => cellUv(SPRAY, u, 0.515 + v * 0.47);
+// Four patches share the old grass cell. Inset the UVs to leave a strip
+// of clear pixels between neighbours as the mipmaps blend at distance.
+export const grassUv = (u: number, v: number): [number, number] => cellUv(SPRAY, 0.008 + u * 0.484, 0.51 + v * 0.23);
 
-/** A tussock of grass from the side, in the upper half of the cell at `x0`: blades from a foot in the middle, fanning out and bending over, darker at the foot and behind, lighter at the tips. */
-function drawGrass(ctx: CanvasRenderingContext2D, x0: number) {
-  const r = rng(229);
-  const [cx, foot, top] = [x0 + CELL_W / 2, CELL_H * 0.515, CELL_H * 0.985];
-  const blades = Array.from({ length: 150 }, () => ({ x: (r() - 0.5) * CELL_W * 0.5, lean: (r() - 0.5) * 1.5, tall: 0.35 + r() * 0.65, light: 0.4 + r() * 0.6, wide: 5 + r() * 5 }));
+/** Shadow-receiving ground plants have no bark. Keep the same brightness
+ * as the tree cards, without fetching their wood texture or testing card IDs. */
+export function groundPlantMaterial(grass = false) {
+  const mat = new THREE.MeshLambertNodeMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  const coords = grass ? varying(uv().add(referenceAttribute('userData.grassOffset', 'vec2') as unknown as THREE.Node<'vec2'>)) : uv();
+  const blade = texture(foliageTexture(), coords);
+  mat.normalNode = normalViewGeometry;
+  mat.maskNode = blade.a.greaterThan(mix(0.45, 0.33, smoothstep(25, 70, positionView.z.negate())));
+  mat.colorNode = blade.rgb.mul(1.9);
+  return mat;
+}
+
+export function grassOffsets(ids: number[], types: Uint8Array) {
+  const offsets = new Float32Array(ids.length * 2);
+  ids.forEach((id, i) => {
+    const type = types[id]!;
+    offsets[i * 2] = (type % 2) * 0.5 / CELLS;
+    offsets[i * 2 + 1] = type >= 2 ? 0.25 : 0;
+  });
+  return new THREE.InstancedBufferAttribute(offsets, 2);
+}
+
+/** Several overlapping feet in one card. Short blades hold together in
+ * the mipmaps while the sparse stalks break up the skyline at close range. */
+function drawGrass(ctx: CanvasRenderingContext2D, type: number) {
+  const r = rng(229 + type * 17);
+  const foot = 15;
+  const blades = Array.from({ length: type === 1 ? 145 : 265 }, () => {
+    const x = 0.08 + r() * 0.84;
+    const tuft = Math.sin(17 * x + 0.6) + Math.cos(32 * x);
+    const seed = r() < (type === 0 ? 0.09 : 0.018);
+    const tall = (seed ? 0.74 : 0.28 + r() * 0.36) + tuft * 0.095;
+    const lean = (r() - 0.5) * 0.37 + 0.075 * Math.cos(17 * x);
+    return { x, tall, lean, seed, light: 0.52 + r() * 0.48, wide: seed ? 2 : 3 + r() * 4 };
+  });
   blades.sort((a, b) => a.light - b.light);
   for (const b of blades) {
-    const h = (top - foot) * b.tall;
-    // Bending further over the higher it gets, away from the middle.
-    const sway = (b.lean + b.x / CELL_W) * h * 0.55;
-    const [bx, tx, ty] = [cx + b.x, cx + b.x + sway, foot + h];
-    for (const [from, to, tone] of [[0, 0.55, 0.55], [0.5, 1, 1]] as const) {
-      const at = (k: number): [number, number] => [bx + sway * k * k, foot + (ty - foot) * k];
-      ctx.strokeStyle = grey(b.light * tone);
-      ctx.lineWidth = b.wide * (1 - from * 0.6);
+    const x = b.x * CELL_W;
+    const h = CELL_H * 0.47 * b.tall * (type === 0 ? 1 : 0.73);
+    const dx = Math.max(0.02 - b.x, Math.min(0.98 - b.x, b.lean)) * CELL_W;
+    const tip = x + dx;
+    // Taper each blade along a bowed centre line.
+    const tone = b.light * 255;
+    ctx.fillStyle = b.seed ? `rgb(${tone},${tone * 0.87},${tone * 0.61})` : grey(b.light);
+    ctx.beginPath();
+    ctx.moveTo(x - b.wide, foot);
+    ctx.quadraticCurveTo(x + dx * 0.22 - b.wide * 0.5, foot + h * 0.68, tip, foot + h);
+    ctx.quadraticCurveTo(x + dx * 0.22 + b.wide * 0.5, foot + h * 0.68, x + b.wide, foot);
+    ctx.fill();
+    if (b.seed) {
       ctx.beginPath();
-      ctx.moveTo(...at(from));
-      ctx.quadraticCurveTo(...at((from + to) / 2), to === 1 ? tx : at(to)[0], to === 1 ? ty : at(to)[1]);
-      ctx.stroke();
+      ctx.ellipse(tip, foot + h, 2.5, 15, -Math.atan2(dx, h), 0, Math.PI * 2);
+      ctx.fill();
     }
   }
+}
+
+/** Broad leaves in the shade, daisies or willowherb on open banks.
+ * Draw the stalks and flowers here once, without any extra meshes. */
+function drawPatch(ctx: CanvasRenderingContext2D, type: number) {
+  ctx.save();
+  ctx.translate(CELL_W * (SPRAY + (type % 2) * 0.5), CELL_H * (type >= 2 ? 0.75 : 0.5));
+  ctx.scale(0.5, 0.5);
+  ctx.beginPath();
+  ctx.rect(4, 8, 504, 490);
+  ctx.clip();
+  drawGrass(ctx, type);
+  const stems = type === 1 ? 17 : type === 0 ? 0 : 7;
+  const r = rng(843 + type);
+  for (let i = 0; i < stems; i++) {
+    const x = 89 + r() * 334;
+    const dx = (r() - 0.5) * 138;
+    const y = 214 + r() * 166;
+    ctx.strokeStyle = '#9baf68';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(x, 12);
+    ctx.quadraticCurveTo(x, y * 0.7, x + dx, y);
+    ctx.stroke();
+    if (type === 1) {
+      // Offset pairs of leaves along the same curve as the stem.
+      for (let j = 0; j < 8; j++) {
+        const t = 0.26 + j * 0.10;
+        const side = j % 2 ? 1 : -1;
+        const reach = 20 + 20 * r();
+        ctx.fillStyle = grey(0.62 + 0.36 * r());
+        ctx.beginPath();
+        ctx.ellipse(x + dx * t * t + side * reach * 0.72, 12 + (y - 12) * t * (1.4 - 0.4 * t), reach, 8 + r() * 9, side * (0.25 + 0.6 * r()), 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else {
+      const purple = type === 3;
+      ctx.fillStyle = purple ? '#eb9aff' : i % 3 ? '#fffef5' : '#ffcc35';
+      for (let j = 0; j < (purple ? 9 : 5); j++) {
+        const a = j * Math.PI * 0.4;
+        ctx.beginPath();
+        ctx.ellipse(x + dx + (purple ? (j % 2 ? 8 : -8) : 11 * Math.cos(a)), y + (purple ? j * 10 : 10 * Math.sin(a)), 10, 7, a, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+  ctx.restore();
 }
 
 /** A canvas `w` by `h` filled with `fill` and drawn on by `draw` nine times over, so what crosses an edge comes back in at the other: it repeats both ways. */
@@ -207,7 +289,7 @@ function foliageTexture(): THREE.DataTexture {
   const data = drawn(CELL_W * CELLS, CELL_H, 150, (ctx) => {
     drawBough(ctx, CELL_W * BOUGH);
     drawSpray(ctx, CELL_W * SPRAY);
-    drawGrass(ctx, CELL_W * SPRAY);
+    for (let type = 0; type < 4; type++) drawPatch(ctx, type);
     drawSpruceProfile(ctx, CELL_W * SPRUCE_PROFILE);
   });
   foliage = new THREE.DataTexture(data, CELL_W * CELLS, CELL_H, THREE.RGBAFormat);
