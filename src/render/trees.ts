@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { attribute, cameraPosition, diffuseColor, instanceColor, mix, normalWorld, positionWorld, smoothstep, vec3, vec4, vertexColor } from 'three/tsl';
 import { rng } from '../physics/rng';
+import { addDistantIndices } from './tiles';
 import { lite } from '../quality';
 import { BIRCH_WOOD, BOUGH, CARD, carded, cardMaterial, cellUv, FAR, grassUv, PLAIN, SPRUCE_PROFILE, SPRAY, WOOD } from './foliage';
 import { forestDay, sunDirection } from './lighting';
@@ -26,6 +27,8 @@ const conifers = (winter: boolean) =>
 /** A part of a tree in its own colour; `tint` parts also take the tree's colour (setColorAt), through `TintMaterial`. */
 export interface TreePart {
   geo: THREE.BufferGeometry;
+  /** Offsets in this part's triangle stream to draw at distance, before welding. */
+  distant?: number[];
   color: number;
   tint?: boolean;
   /** Snow on what faces up. */
@@ -44,7 +47,7 @@ export function treeGeometry(parts: TreePart[]): THREE.BufferGeometry {
   const c = new THREE.Color();
   const shaded = new THREE.Color();
   const snow = new THREE.Color(TREE_SNOW);
-  return mergeGeometries(
+  const full = mergeGeometries(
     parts.map(({ geo, color, tint, snowy, card, shade }) => {
       // The icosahedra come without an index; the others have one, and they can only be merged all alike.
       const g = geo.index ? geo : mergeVertices(geo);
@@ -69,6 +72,21 @@ export function treeGeometry(parts: TreePart[]): THREE.BufferGeometry {
       return g;
     }),
   )!;
+  if (parts.some((part) => part.distant)) {
+    const indices: number[] = [];
+    let start = 0;
+    for (const { geo, distant } of parts) {
+      const count = geo.index?.count ?? geo.getAttribute('position').count;
+      if (distant) {
+        for (const i of distant) indices.push(full.index!.getX(start + i));
+      } else {
+        for (let i = 0; i < count; i++) indices.push(full.index!.getX(start + i));
+      }
+      start += count;
+    }
+    addDistantIndices(full, indices);
+  }
+  return full;
 }
 
 /**
@@ -107,6 +125,22 @@ export class TintMaterial extends THREE.MeshToonNodeMaterial {
 export function stick(from: THREE.Vector3, dir: THREE.Vector3, len: number, thick: number, sides = 4): THREE.BufferGeometry {
   const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
   return new THREE.CylinderGeometry(thick * 0.3, thick, len, sides, 1, true).translate(0, len / 2, 0).applyQuaternion(q).translate(from.x, from.y, from.z);
+}
+
+// A thin branch becomes a two-sided strip between opposite edges of its
+// original end rings. Pick the widest vertical span for the driver's view.
+function distantStick(geo: THREE.BufferGeometry): number[] {
+  const p = geo.getAttribute('position');
+  const sides = geo.index!.count / 6;
+  let low = 0, high = 0;
+  for (let i = 1; i < sides; i++) {
+    if (p.getY(i) < p.getY(low)) low = i;
+    if (p.getY(i) > p.getY(high)) high = i;
+  }
+  if (low === high) high = Math.floor(sides / 2);
+  // The first two indices of each cylinder face are the tip and base.
+  const a = low * 6, b = high * 6;
+  return [a, a + 1, b, b, a + 1, b + 1];
 }
 
 /** The direction `pitch` from straight up, towards `yaw`. */
@@ -209,6 +243,8 @@ function boughs(kind: 'spruce' | 'pine', tiers: number, y0: number, y1: number, 
   const irregular = snowy || kind === 'spruce';
   const variation = rng(241);
   const hanging: number[] = snowy ? [] : green;
+  const farGreen: number[] = [];
+  const farHanging = snowy ? [] : farGreen;
   const hangingUvs: number[] = snowy ? [] : uvs;
   const hangingNormals: number[] = snowy ? [] : normals;
   for (let t = 0; t < tiers; t++) {
@@ -246,6 +282,13 @@ function boughs(kind: 'spruce' | 'pine', tiers: number, y0: number, y1: number, 
       const wing = (side: number) => at(len * (0.55 + side * sweep * 0.52), half * side, -0.14 - bend * 0.6 + side * sweep * 0.5);
       const [left, right] = [wing(1), wing(-1)];
       // Behind the first rows use a single flat diamond plus the hanging spray. The silhouette stays ragged.
+      // Keep the entire bottom whorl. Higher up, join the same four
+      // outside corners across the fold, keeping the original UVs.
+      const offset = green.length / 3;
+      if (!simple) {
+        if (t === 0) for (let i = 0; i < 12; i++) farGreen.push(offset + i);
+        else farGreen.push(offset, offset + 1, offset + 5, offset + 1, offset + 7, offset + 5);
+      }
       if (simple) green.push(...root, ...left, ...right, ...left, ...tip, ...right);
       else green.push(...root, ...left, ...back, ...root, ...back, ...right, ...left, ...tip, ...back, ...back, ...tip, ...right);
       // The same folded blade as a card of the bough's drawing, and a second card hanging from its back with the
@@ -257,6 +300,10 @@ function boughs(kind: 'spruce' | 'pine', tiers: number, y0: number, y1: number, 
       const [rootDown, tipDown] = [at(0, 0, 0.3 - hang * 0.5), at(end, len * sweep, tipY - hang)];
       // At distance only the outer half breaks the silhouette.
       const short = simple && irregular;
+      if (!simple) {
+        const start = hanging.length / 3;
+        for (let i = t === 0 ? 0 : 3; i < 6; i++) farHanging.push(start + i);
+      }
       if (!short) {
         hanging.push(...root, ...rootDown, ...tipDown);
         hangingUvs.push(...u.root, ...u.rootEdge, ...u.tipEdge);
@@ -273,7 +320,7 @@ function boughs(kind: 'spruce' | 'pine', tiers: number, y0: number, y1: number, 
   const shade = (x: number, y: number, z: number) => (0.42 + 0.75 * Math.min(1, Math.hypot(x, z) / (widest * Math.max(0.25, 1 - (y - y0) / (y1 - y0 + 1))))) * (0.82 + 0.26 * Math.min(1, (y - y0) / (y1 - y0)));
   // Snow follows the folded needle silhouette. The hanging sprays stay green under it.
   const frost = (x: number, y: number, z: number) => shade(x, y, z) * (0.95 + 0.31 * Math.sin(x * 3 + y * 5 + z * 2) + 0.13 * Math.cos(x * 6 - z * 4));
-  if (!snowy) return [{ geo: cards(green, uvs, normals), color, card: CARD, shade }];
+  if (!snowy) return [{ geo: cards(green, uvs, normals), distant: simple ? undefined : farGreen, color, card: CARD, shade }];
   // Patchy frost on the hanging sprays. Bake it into the vertex colours
   // to keep the dark needles visible between patches without another texture.
   const spray = (x: number, y: number, z: number) => {
@@ -281,8 +328,8 @@ function boughs(kind: 'spruce' | 'pine', tiers: number, y0: number, y1: number, 
     return shade(x, y, z) * (0.65 + 3.8 * drift * drift);
   };
   return [
-    { geo: cards(green, uvs, normals), color: top, card: CARD, shade: frost },
-    { geo: cards(hanging, hangingUvs, hangingNormals), color: 0x455356, card: CARD, shade: spray },
+    { geo: cards(green, uvs, normals), distant: simple ? undefined : farGreen, color: top, card: CARD, shade: frost },
+    { geo: cards(hanging, hangingUvs, hangingNormals), distant: simple ? undefined : farHanging, color: 0x455356, card: CARD, shade: spray },
   ];
 }
 
@@ -368,7 +415,8 @@ export function pine(fine: boolean, winter: boolean): THREE.BufferGeometry {
   const r = rng(97);
   const dead: TreePart[] = Array.from({ length: full ? 14 : 3 }, (_, i) => {
     const y = 1.5 + 2.8 * (i / (full ? 13 : 2));
-    return { geo: stick(new THREE.Vector3(fine ? stemOffset('pine', y / 6.3) : 0, y, 0), towards(i * 2.4 + r() * 0.5, 1.45 + r() * 0.2), winter ? 0.28 + r() * 0.98 : 0.9 + r() * 0.8, winter ? 0.023 : 0.035), color: c.bark, snowy: winter };
+    const geo = stick(new THREE.Vector3(fine ? stemOffset('pine', y / 6.3) : 0, y, 0), towards(i * 2.4 + r() * 0.5, 1.45 + r() * 0.2), winter ? 0.28 + r() * 0.98 : 0.9 + r() * 0.8, winter ? 0.023 : 0.035);
+    return { geo, distant: distantStick(geo), color: c.bark, snowy: winter };
   });
   return treeGeometry([
     { geo: trunk('pine', fine, winter), color: c.pineBark, shade: winter ? pineShade : trunkShade },
@@ -424,7 +472,7 @@ export function bareCrown(fine = true, bent = fine): TreePart[] {
     }
   }
   return [
-    { geo: mergeGeometries(sticks)!, color: BARE_BOUGHS, snowy: true },
+    ...sticks.map((geo, i) => ({ geo, distant: i > (fine ? 4 : 2) ? distantStick(geo) : undefined, color: BARE_BOUGHS, snowy: true })),
     { geo: cards(v, uvs, normals), color: 0xffffff, card: CARD },
   ];
 }
@@ -462,7 +510,8 @@ export function leafyCrown(stretch: number): TreePart[] {
       const from = new THREE.Vector3(stemOffset('birch', (y - 0.6) / top), y - 0.6, 0);
       const to = at.clone().addScaledVector(up, 0.2).sub(from);
       // Spend the fourth side of the upper sticks on visible low forks.
-      parts.push({ geo: stick(from, to.clone().normalize(), to.length(), 0.075, 3), color: bark, card: BIRCH_WOOD });
+      const geo = stick(from, to.clone().normalize(), to.length(), 0.075, 3);
+      parts.push({ geo, distant: t > 0 ? distantStick(geo) : undefined, color: bark, card: BIRCH_WOOD });
       if (t < Math.floor(tiers / 3)) {
         const fork = from.clone().addScaledVector(to, 0.43);
         parts.push({ geo: stick(fork, towards(yaw + 0.76, 0.94), out * 0.58, 0.04, 3), color: bark, card: BIRCH_WOOD });
@@ -472,7 +521,20 @@ export function leafyCrown(stretch: number): TreePart[] {
       // Tall birches trail fine sprays below the branch. Shorter crowns fan out.
       const pitch = 1.38 + Math.min(0.84, (stretch - 1.3) * 0.62) + 0.24 * Math.sin(yaw * 3) - 0.26 * k;
       const tip = at.clone().addScaledVector(towards(yaw + 0.38, pitch), size * 0.94);
-      parts.push(leafClump(at, size, r, 5), leafClump(tip, size * 0.62, r, 2));
+      const core = leafClump(at, size, r, 5);
+      // The lower fringe and both tip sprays stay intact. Thin only the
+      // overlapping sprays inside the upper crown.
+      if (t > 0) {
+        const p = core.geo.getAttribute('position');
+        const sprays = Array.from({ length: 5 }, (_, j) => {
+          const first = j * 6;
+          let reach = 0;
+          for (let i = first; i < first + 6; i++) reach = Math.max(reach, p.getX(i) ** 2 + p.getZ(i) ** 2);
+          return { first, reach };
+        });
+        core.distant = sprays.sort((a, b) => b.reach - a.reach).slice(0, 3).flatMap(({ first }) => Array.from({ length: 6 }, (_, i) => first + i));
+      }
+      parts.push(core, leafClump(tip, size * 0.62, r, 2));
     }
   }
   return parts;
