@@ -1634,7 +1634,7 @@ async function main() {
     }
     fitShadows();
     aim();
-    mirrorSurroundings(renderer, scene, sun, camera, tmpV.copy(car.pos).setY(car.pos.y + 0.6), carMesh.group, carMesh.fallen);
+    mirrorSurroundings(renderer, scene, sun, camera, tmpV.copy(car.pos).setY(car.pos.y + 0.6), carMesh.group, ...carMesh.wheels, carMesh.fallen);
     pipeline.render();
     perf?.lap(t('rendering', 'render'));
     perf?.end();

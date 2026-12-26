@@ -129,7 +129,7 @@ function mirroredAt(way: THREE.Node<'vec3'>): THREE.Node<'vec3'> {
 /** What stands round the car, drawn by mirrorSurroundings from the car's middle: sharp at level 0, blurred in its mipmaps. */
 const surroundings = new THREE.CubeRenderTarget(256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
 const surroundingsCamera = new THREE.CubeCamera(0.3, 150, surroundings);
-/** Where a side is drawn before it is copied in: the wheels mirror the cube too, and nothing may be drawn into what it reads. */
+/** Where a side is drawn before it is copied in: the wet road mirrors the cube too, and nothing may be drawn into what it reads. */
 const sideDrawn = new THREE.RenderTarget(256, 256, { type: THREE.HalfFloatType });
 const sidePlace = new THREE.Vector3();
 /** Which cascades' shadow maps are asked for this frame, kept while the cube is drawn. */
@@ -228,13 +228,13 @@ export const mirroredRoundCar = (way: THREE.Node<'vec3'>, blur: THREE.Node<'floa
 
 /**
  * Draws one more side of what stands round `at` (the car's middle) for its paint and glass to mirror, with `car`
- * and what has `fallen` off it out of the picture: drawn there, a part that comes off would need shaders of its
- * own, which froze the game for a second and a half at the first hit. Six calls make it whole; then the sides `camera`
+ * and what stands in the scene beside it (`others`: its wheels, what has fallen off it) out of the picture: a wheel
+ * mirrors the cube and would mirror itself, and a part that comes off would need shaders of its own there, which froze the game for a second and a half at the first hit. Six calls make it whole; then the sides `camera`
  * (the one the car is seen by) sees most of in the car are drawn more often (`nextSide`).
  * shortcut: a side is some frames old (about three upwards and ahead, twelve elsewhere; from the side about four, what the doors mirror too), and `whereDrawn` takes all beside the road to stand equally far off, so what is nearer or farther sits a little out of place at speed; correct by the real distance (a depth cube) if it shows.
  * shortcut: the shadows are the ones fitted to the driver's view, so some of what the driver cannot see is sunlit in the mirror; nothing to upgrade to short of a shadow map of its own.
  */
-export function mirrorSurroundings(renderer: THREE.WebGPURenderer, scene: THREE.Scene, sun: THREE.DirectionalLight, camera: THREE.Camera, at: THREE.Vector3, car: THREE.Object3D, ...fallen: THREE.Object3D[]) {
+export function mirrorSurroundings(renderer: THREE.WebGPURenderer, scene: THREE.Scene, sun: THREE.DirectionalLight, camera: THREE.Camera, at: THREE.Vector3, car: THREE.Object3D, ...others: THREE.Object3D[]) {
   if (surroundingsCamera.coordinateSystem !== renderer.coordinateSystem) {
     surroundingsCamera.coordinateSystem = renderer.coordinateSystem;
     surroundingsCamera.updateCoordinateSystem();
@@ -242,7 +242,7 @@ export function mirrorSurroundings(renderer: THREE.WebGPURenderer, scene: THREE.
   surroundingsCamera.position.copy(at);
   surroundingsCamera.updateMatrixWorld();
   const first = ages.every((age) => age === Infinity);
-  const hidden = [car, ...fallen];
+  const hidden = [car, ...others];
   const side = nextSide(camera, car);
   // The cascades' shadow maps are drawn anew for every camera that looks, which would be the whole forest once more;
   // what cascadedShadows has asked for this frame waits for the picture. A sun of one shadow map (the car screens') has none.
