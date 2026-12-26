@@ -392,7 +392,7 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
   let farSpruces = distant;
   // A lone spruce across a clearing still fills the frame. Decide once at build
   // time and reuse the existing detailed batch, including its shadow and sway.
-  if (winter && !lite) {
+  if (!lite) {
     const exposed = exposedSpruces(all, distant);
     nearSpruces.push(...exposed);
     farSpruces = distant.filter((t) => !exposed.has(t));

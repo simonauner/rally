@@ -11,7 +11,7 @@ const CELL_H = 1024;
 /** The cells: a bough from above, leaves and grass sharing a cell, and a spruce in profile. */
 export const BOUGH = 0;
 export const SPRAY = 1;
-export const SNOW_SPRUCE = 2;
+export const SPRUCE_PROFILE = 2;
 const CELLS = 3;
 
 /** Where (u, v) of cell `cell` lies in the whole picture; v = 0 is the foot of a drawing. */
@@ -162,9 +162,9 @@ export const drawnTile = (w: number, h: number, fill: string, draw: (ctx: Canvas
     }
   });
 
-/** Side view of the shorter sprays inside a snow-laden spruce. Positive canvas Y
+/** Side view of the shorter sprays inside a spruce. Positive canvas Y
  * runs up the trunk in the data texture. The long branches are still geometry. */
-function drawWinterSpruce(ctx: CanvasRenderingContext2D, x0: number) {
+function drawSpruceProfile(ctx: CanvasRenderingContext2D, x0: number) {
   const r = rng(131);
   const mid = x0 + CELL_W / 2;
   for (let tier = 0; tier < 25; tier++) {
@@ -174,7 +174,7 @@ function drawWinterSpruce(ctx: CanvasRenderingContext2D, x0: number) {
       const span = (14 + 218 * (1 - k) ** 0.72) * (0.66 + 0.34 * r());
       const drop = 14 + span * (0.31 + 0.19 * r());
       const light = 0.68 + 0.25 * r();
-      // Hang the darkest needles below, then lay broken cushions of snow on top.
+      // Dark hanging needles below. The highlights take the colour of sunlit tips or snow.
       for (let i = 0; i < 2; i++) {
         for (let u = 0; u < 1; u += 5 / span) {
           const x = mid + side * span * u;
@@ -208,7 +208,7 @@ function foliageTexture(): THREE.DataTexture {
     drawBough(ctx, CELL_W * BOUGH);
     drawSpray(ctx, CELL_W * SPRAY);
     drawGrass(ctx, CELL_W * SPRAY);
-    drawWinterSpruce(ctx, CELL_W * SNOW_SPRUCE);
+    drawSpruceProfile(ctx, CELL_W * SPRUCE_PROFILE);
   });
   foliage = new THREE.DataTexture(data, CELL_W * CELLS, CELL_H, THREE.RGBAFormat);
   foliage.colorSpace = THREE.SRGBColorSpace;
