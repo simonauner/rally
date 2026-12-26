@@ -69,6 +69,8 @@ interface Assists {
    * throttle key can't: the tail may still slide, but the wheels don't spin away the side grip it needs to be caught.
    */
   spinLimit: number;
+  /** RWD winter keyboard preset. Steering and throttle sources are checked separately. */
+  schoolSpin?: 'late';
 }
 
 class WheelState {
@@ -222,6 +224,9 @@ export class Car {
   /** The share of the throttle the traction control lets through. */
   tcFactor = 1;
   assistedThrottle = 0;
+  private lastSlip = 0;
+  private slipGrowth = 0;
+  private spinCut = 0;
   private holdSecondTime = 0;
   private keyLift = 0;
   absActive = false;
@@ -281,6 +286,7 @@ export class Car {
       w.previousStroke = undefined;
     }
     this.steerAngle = 0;
+    this.lastSlip = this.slipGrowth = this.spinCut = 0;
     this.tcFactor = 1;
     this.holdSecondTime = 0;
     this.keyLift = 0;
@@ -484,6 +490,13 @@ export class Car {
       const slide = t * t * (3 - 2 * t);
       keyDamping = (damping.grip + (damping.slide - damping.grip) * slide) * (1 - input.steer ** 2);
     }
+    const rearKeys = this.assists.schoolSpin === 'late' && input.keySteer && p.frontShare === 0 && this.forwardSpeed > 4;
+    // Keep the normal RWD tap response. Only help catch deep slides (15–25°),
+    // yielding to held steering and leaving handbrake initiation alone.
+    if (rearKeys && input.handbrake <= 0.1) {
+      const deepSlide = Math.min(1, Math.max(0, (Math.abs(beta) * 180 / Math.PI - 15) / 10));
+      keyDamping = Math.max(keyDamping, 0.30 * deepSlide * (1 - input.steer ** 2));
+    }
     const yawDamping = Math.max(this.assists.steerAssist, keyDamping);
     if (this.assists.steerAssist > 0 && v > 4) {
       // Point the front wheels in the direction of travel while the driver steers: helps in a slide. With the hands
@@ -503,6 +516,7 @@ export class Car {
       const fade = Math.max(0, Math.min(1, (tailOut + 0.03) / 0.06));
       if (excess * yaw > 0) target -= clamp(excess * 0.3, 0.35) * fade * yawDamping;
     }
+    if (rearKeys) target = clamp(target, p.steer.maxAngle);
     // Towards the direction of travel the caster pulls the wheels along, so they turn at the centring rate: back to
     // straight on a straight, and all the way into a countersteer in a slide.
     const rateBase = (target - this.steerAngle) * (beta - this.steerAngle) > 0 ? p.steer.centerRate : p.steer.rate;
@@ -635,6 +649,8 @@ export class Car {
     // otherwise wheelspin eats up the lateral grip and the rear steps out. The cut comes at once and lets go over a tenth of
     // a second, as the ABS's does: let go at once, a strong rear-driven car's full torque spins the wheels within one step
     // at walking pace, the next step cuts it, and the car stands still with its first gear pulsing.
+    const late = this.assists.schoolSpin === 'late' && p.frontShare === 0 && this.assists.spinLimit > 0 && !this.assists.tc;
+    if (!late) this.lastSlip = this.slipGrowth = this.spinCut = 0;
     if (this.assists.tc && v > 1) {
       let worst = 0;
       for (const i of driven) {
@@ -647,7 +663,29 @@ export class Car {
       gas *= this.tcFactor;
     } else {
       this.tcFactor = 1;
-      if (this.assists.spinLimit > 0) {
+      if (late) {
+        // A sideways car can have almost zero forward speed. Use both
+        // components here, independently of the low-speed steering cutoff.
+        const groundSpeed = Math.hypot(this.forwardSpeed, this.lateralSpeed);
+        const angle = Math.atan2(Math.abs(this.lateralSpeed), Math.abs(this.forwardSpeed)) * 180 / Math.PI;
+        if (groundSpeed <= 4 || reversing || handbraking || input.neutral) {
+          this.lastSlip = this.slipGrowth = this.spinCut = 0;
+        } else {
+          const growth = this.lastSlip > 0 && dt > 0 ? (angle - this.lastSlip) / dt : 0;
+          this.slipGrowth += (growth - this.slipGrowth) * Math.min(1, dt / 0.05);
+          this.lastSlip = angle;
+          const predicted = angle + 0.5 * Math.max(0, this.slipGrowth);
+          const risk = Math.max(0, Math.min(1, (predicted - 40) / 10, (angle - 25) / 5));
+          // Return power more slowly while the car is still rotating.
+          // Fade the cap out completely by 25° or walking speed.
+          const release = 0.18 + 0.22 * Math.min(1, Math.abs(yaw));
+          const target = this.slipGrowth < -5 ? 0 : 0.85 * risk;
+          this.spinCut += (target - this.spinCut) * Math.min(1, dt / (target > this.spinCut ? 0.04 : release));
+          const fade = Math.max(0, Math.min(1, (angle - 25) / 10, (groundSpeed - 4) / 3));
+          this.spinCut = Math.min(this.spinCut, 0.85 * fade);
+        }
+        gas = Math.min(gas, 1 - this.spinCut);
+      } else if (this.assists.spinLimit > 0) {
         // Also standing still: stuck on soft ground, a key's full throttle spins the wheels and digs nothing. A wheel that
         // carries little, hanging over a ditch, is left out: its spin would take the throttle the loaded wheels climb with.
         const spins = driven

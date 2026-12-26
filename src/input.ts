@@ -1,3 +1,5 @@
+import type { SchoolSteering } from './schoolSteering';
+import { InputRamp } from './physics/inputRamp';
 import type { Input } from './physics/car';
 import { SHOWN_ACTIONS, actionOf, isShortcut, keysFor, type Action } from './keybinds';
 import { MEANT } from './gamepad';
@@ -9,13 +11,16 @@ export class Controls {
   touch: TouchControls | null = null;
   private keys = new Set<string>();
   private pressed = new Set<string>();
-  private throttle = 0;
-  private brake = 0;
-  private steer = 0;
+  private readonly ramp = new InputRamp();
   /** What the steering last came from; a centred input keeps the source it had. */
   steerSource: 'keys' | 'pad' | 'touch' | null = null;
   /** What the throttle last came from, the same way. */
   throttleSource: 'keys' | 'pad' | 'touch' = 'keys';
+  softKeyThrottle = false;
+  schoolSteering?: SchoolSteering;
+  get usingSoftThrottle() {
+    return this.softKeyThrottle && this.throttleSource === 'keys';
+  }
   /** The gamepad's driving controls in use, which don't come as keys. */
   private padUsed: Action[] = [];
 
@@ -105,16 +110,9 @@ export class Controls {
       if (touch.handbrake) handbrake = 1;
     }
 
-    const ramp = (cur: number, target: number, up: number, down: number) =>
-      cur + Math.max(-down * dt, Math.min(up * dt, target - cur));
-    this.throttle = ramp(this.throttle, throttleT, 4, 9);
-    this.brake = ramp(this.brake, brakeT, 6, 12);
-    // Out from the centre at 5/s, back at 7/s, either side. A key tap at speed must not throw the car, so keys turn out
-    // more slowly the faster it goes: full lock in 0.2 s standing still, 0.5 s at 108 km/h.
-    const out = Math.abs(steerT) > Math.abs(this.steer) && steerT * this.steer >= 0;
-    const steerRate = !out ? 7 : this.steerSource === 'keys' ? 5 / (1 + speed / 20) : 5;
-    this.steer += Math.max(-steerRate * dt, Math.min(steerRate * dt, steerT - this.steer));
-
-    return { throttle: this.throttle, brake: this.brake, steer: this.steer, keySteer: this.steerSource === 'keys', handbrake };
+    const keys = this.steerSource === 'keys';
+    const school = this.schoolSteering;
+    const steerDt = keys && school ? school.steerTime(dt, steerT, this.ramp.currentSteer, school.tune) : dt;
+    return this.ramp.sample(dt, speed, throttleT, brakeT, steerT, handbrake, keys, this.usingSoftThrottle, steerDt);
   }
 }

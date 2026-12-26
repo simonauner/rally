@@ -42,6 +42,7 @@ interface DriveLogHeader {
   upgrades: Record<string, number> | null;
   stage: string;
   weather: string;
+  keyboardPreset?: 'rwd-snow-v1';
 }
 
 class DriveLog {
@@ -49,14 +50,18 @@ class DriveLog {
   private rows: (number | string)[][] = [];
   private readonly file = `${new Date().toISOString().replace(/[:.]/g, '-')}.ndjson`;
 
+  private readonly logPreset: boolean;
+
   constructor(header: DriveLogHeader) {
+    this.logPreset = !!header.keyboardPreset;
     const columns = COLUMNS.flatMap((c) => (PER_WHEEL.has(c) ? ['FL', 'FR', 'RL', 'RR'].map((w) => `${c}${w}`) : [c]));
+    if (this.logPreset) columns.push('steeringProfile', 'steerKey', 'softKeyThrottle', 'schoolSpin');
     this.post({ ...header, started: new Date().toISOString(), commit: import.meta.env.VITE_COMMIT, stepsPerRow: STEPS_PER_ROW, columns });
     addEventListener('pagehide', () => this.flush(true));
   }
 
   /** After each physics step. */
-  record(dt: number, car: Car, input: Input, s: number) {
+  record(dt: number, car: Car, input: Input, s: number, steerKey?: number, softThrottle = false) {
     if (++this.step % STEPS_PER_ROW !== 0) return;
     const w = car.wheels;
     this.rows.push([
@@ -65,6 +70,8 @@ class DriveLog {
       car.drivetrain.rpm, car.pos.x, car.pos.z, s, car.assists.caster, car.assists.spinLimit,
       ...w.map((x) => x.tanAlpha), ...w.map((x) => x.kappa), ...w.map((x) => x.fz), ...w.map((x) => x.surface),
       car.assistedThrottle,
+      ...(this.logPreset ? [steerKey === undefined ? 'stock' : 'balance', steerKey ?? 0, Number(softThrottle),
+        car.assists.spinLimit > 0 && !car.assists.tc ? 'late-v2' : 'off'] : []),
     ].map((v) => (typeof v === 'number' ? Math.round(v * 1e4) / 1e4 : v)));
     if (this.rows.length >= ROWS_PER_POST) this.flush(false);
   }

@@ -63,6 +63,7 @@ import { awardPrize, careerMenu, championshipLegDone, confirmAbort, holdNotices,
 import { ownedModels } from './career/menuParts';
 import { standings } from './career/rivals';
 import { loadCareer } from './career/store';
+import { applyWinterKeyboardDefaults } from './schoolSteering';
 import { driveLog } from './driveLog';
 import { DebugVectors } from './render/debug';
 import { Dust } from './render/dust';
@@ -696,7 +697,9 @@ async function main() {
   if (import.meta.env.DEV && query.has('perflogs')) {
     trace = (await import('./perfLog')).perfLog(renderer, stage.def.name, car.params.name, weather);
   }
-  const log = driveLog({ car: car.params.name, tyre: car.params.tyre, frontShare: car.params.frontShare, mass: car.params.mass, upgrades: entered?.parts ?? (stageDef === TEST_TRACK ? fittedLevels(loadCareer().career, car.params.name) : null), stage: stage.def.name, weather });
+  const controls = new Controls();
+  const winterKeys = !autopilotOn && photoAt === null && applyWinterKeyboardDefaults(stage.def, car, controls);
+  const log = driveLog({ keyboardPreset: winterKeys ? 'rwd-snow-v1' : undefined, car: car.params.name, tyre: car.params.tyre, frontShare: car.params.frontShare, mass: car.params.mass, upgrades: entered?.parts ?? (stageDef === TEST_TRACK ? fittedLevels(loadCareer().career, car.params.name) : null), stage: stage.def.name, weather });
   // Daylight needs lit lenses, but no projected beams, spill lights or bloom.
   const headlights = light.headlights || weatherLamps || lightBar ? new Headlights(stage.def.winter) : null;
   if (headlights) scene.add(headlights.group);
@@ -712,7 +715,6 @@ async function main() {
   const view = { vectors: false }; // the F3/GUI toggle, independent of F1 debug mode
 
   const keyboardLimit = keySpinLimit(car.params.frontShare);
-  const controls = new Controls();
   const touch = new TouchControls();
   controls.touch = touch;
   touch.enable(touchCapable() && settings.touch === true, settings.touchSteer);
@@ -1481,6 +1483,7 @@ async function main() {
     if (settings.wheel) car.assists.caster = controls.steerSource === 'pad' ? 0 : LOOSE_CASTER;
     // A throttle key is all or nothing; a trigger, pedal or touch slider can be eased.
     car.assists.spinLimit = controls.throttleSource === 'keys' && !autopilot ? keyboardLimit : 0;
+    const steering = controls.steerSource === 'keys' ? controls.schoolSteering : undefined;
     // During the countdown the driver can rev with the clutch down; at GO it bites (an automatic goes into drive).
     const counting = left > 0 || !!race?.holding || holdLeft > 0;
     const input = finished
@@ -1516,7 +1519,8 @@ async function main() {
     const dt = DT * slow;
     for (; acc >= DT; acc -= DT) {
       if (!dt) continue;
-      car.step(dt, autopilot && input === driver ? autopilot.input(car) : input);
+      if (steering && input === driver) steering.step(car, input, dt, steering.tune);
+      else car.step(dt, autopilot && input === driver ? autopilot.input(car) : input);
       vibration.step(car, dt);
       sound.stepRoad(car, dt);
       const felled = barriers.flattened.size;
@@ -1524,7 +1528,7 @@ async function main() {
       if (barriers.flattened.size > felled) sound.sapling(car.speed);
       const s = stage.def.loop ? 0 : stage.project(car.pos.x, car.pos.z).s;
       if (!stage.def.loop) timer.update(s, dt);
-      log?.record(dt, car, input, s);
+      log?.record(dt, car, input, s, steering?.key, controls.usingSoftThrottle);
       if (timer.state === 'running') recorder.record(timer.time, car.pos, car.quat);
     }
     trace?.lap();
