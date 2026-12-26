@@ -13,6 +13,7 @@ npm install
 npm run dev           # Vite on :5173
 npm run typecheck
 npm run test:physics  # runs in Node, must always be green; test:physics:core + test:stages
+npm run test:geometry # every stage as drawn has only finite numbers in its geometry (a NaN blackens the car's paint); run after a change to render/stage.ts or the stages
 npm run test:account  # account: key, sanitizing, merging
 npm run test:career   # career: purchases, daily bonus, prizes, upgrades; a new career's first stages, old full builds and class change (docs/garage/12.md)
 npm run test:garage   # garage: the save format's migration, fitting and removing parts, looks, builds (docs/garage/02.md); the competition class (docs/garage/04a.md), staying in one and the car frozen at entry (docs/garage/05.md); what its pages offer and show (docs/garage/06.md); carbon fibre panels (docs/garage/09b.md); start numbers, names, finishes, stripes and details (docs/garage/10.md); what a car's level earns (docs/garage/11.md)

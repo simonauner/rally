@@ -70,6 +70,7 @@ jobs:
 
       - run: npm ci
       - run: npm run test:stages -- ${{ matrix.part }}/${{ strategy.job-total }}
+      - run: npm run test:geometry -- ${{ matrix.part }}/${{ strategy.job-total }}
 
   deploy:
     if: github.event_name != 'pull_request'

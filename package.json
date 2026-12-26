@@ -16,6 +16,7 @@
     "build:single": "vite build --config vite.single.config.ts",
     "photos": "tsx tools/photos.ts",
     "balance": "tsx tools/sponsorBalance.ts",
+    "test:geometry": "tsx tests/stageGeometry.test.ts",
     "test:account": "tsx tests/account.test.ts",
     "test:career": "tsx tests/career.test.ts && tsx tests/newCareer.test.ts",
     "test:garage": "tsx tests/garage.test.ts && tsx tests/carClass.test.ts && tsx tests/classChoice.test.ts && tsx tests/rims.test.ts && tsx tests/garageChoices.test.ts && tsx tests/carbonPanels.test.ts && tsx tests/decor.test.ts && tsx tests/auxiliaryLights.test.ts && tsx tests/levels.test.ts",
