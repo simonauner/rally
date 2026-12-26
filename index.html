@@ -362,6 +362,14 @@
       #menu.side.hero .hero-info { max-width: min(460px, calc(40 * var(--uvw))); margin-top: 22px; color: var(--text); text-shadow: 0 1px 8px #000c; }
       #menu.side.hero .hero-info h2 { margin: 0; font-size: var(--fs-xl); font-weight: 900; font-style: italic; -webkit-text-stroke: var(--outline) #000; paint-order: stroke fill; text-shadow: 0 2px 4px #000a; }
       #menu button.tab .badge { position: absolute; right: -4px; top: -10px; }
+      /* A championship's classes along the foot of its tab, class 1 to 4 from the left: yellow is won, grey open, faint locked. */
+      #menu .won-strip { position: absolute; inset: auto 0 0; display: flex; gap: 3px; height: 4px; }
+      #menu .won-strip b { flex: 1; background: #ffffff1f; }
+      #menu .won-strip .open { background: #fff6; }
+      #menu .won-strip .won { background: var(--pick); }
+      #menu button.selected .won-strip b { background: #0002; }
+      #menu button.selected .won-strip .open { background: #0005; }
+      #menu button.selected .won-strip .won { background: #000; }
       #menu.side.hero .hero-info .note > span { display: block; }
       /* The trophy cabinet under the career's Mästerskap: its heading a step below the tab's name. */
       #menu.side.hero .hero-info h1 { margin-top: 18px; font-size: var(--fs-l); -webkit-text-stroke-width: var(--outline); }

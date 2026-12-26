@@ -20,6 +20,8 @@ interface MenuItem<T> {
   image?: string;
   /** A small label in the top left corner of the image, e.g. Ny on a championship just unlocked. */
   badge?: string;
+  /** In a hero menu, a strip (HTML) along the foot of the choice's tab, e.g. the classes a championship is won in. */
+  strip?: string;
   value: T;
   /**
    * True if the choice isn't allowed, e.g. too little money: then it goes duh-duh instead of a click. Read on click.
@@ -377,11 +379,11 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
   const last = opts.items.length - 1;
   const backUp = (opts.hero || opts.items.some((it) => it.image)) && !opts.itemsInAside && !opts.itemsBelow && !opts.backWithItems && opts.cancel !== undefined && opts.items[last]?.value === opts.cancel;
   const row = (it: MenuItem<T>, i: number, headed = true) => {
-    // A hero menu's tabs show the label (and badge) only: the rest is beside the picture.
+    // A hero menu's tabs show the label (and badge and strip) only: the rest is beside the picture.
     const tab = opts.hero && !(backUp && i === last);
     const cls = [tab ? 'tab' : it.image && 'pic', it.locked && 'locked', it.chosen && 'chosen', it.minor && 'minor'].filter(Boolean).join(' ');
     // A tab without a picture is an action on the page, whose detail (e.g. the weather picked) it shows itself.
-    if (tab) return `${it.heading && headed ? `<h3 class="shelf">${it.heading}</h3>` : ''}<button data-i="${i}" class="${cls}"><span>${it.label}${it.locked ? LOCK_ICON : ''}</span>${!it.image && it.detail ? `<small>${it.detail}</small>` : ''}${it.badge ? `<b class="badge">${it.badge}</b>` : ''}${opts.carView && it.note ? `<em class="inline-note">${it.note}</em>` : ''}</button>`;
+    if (tab) return `${it.heading && headed ? `<h3 class="shelf">${it.heading}</h3>` : ''}<button data-i="${i}" class="${cls}"><span>${it.label}${it.locked ? LOCK_ICON : ''}</span>${!it.image && it.detail ? `<small>${it.detail}</small>` : ''}${it.badge ? `<b class="badge">${it.badge}</b>` : ''}${it.strip ?? ''}${opts.carView && it.note ? `<em class="inline-note">${it.note}</em>` : ''}</button>`;
     return `${it.heading ? `<h3 class="step">${it.heading}</h3>` : ''}<button data-i="${i}"${it.hidden ? ' hidden' : ''}${cls ? ` class="${cls}"` : ''}${it.chosen ? ' aria-current="true"' : ''}${it.image ? ` style="--img: url('${it.image}')"` : ''}>${it.image ? `<i class="thumb">${it.badge ? `<b class="badge">${it.badge}</b>` : ''}</i>` : ''}<span>${it.chosen ? CHECK_ICON : ''}${it.label}${it.locked ? LOCK_ICON : ''}${it.note ? `<span class="note">${it.note}</span>` : ''}</span>${it.detail ? `<small>${it.detail}</small>` : ''}</button>`;
   };
   // A hero menu with headings puts each heading's tabs on a row of its own.

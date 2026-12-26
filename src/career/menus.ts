@@ -961,6 +961,7 @@ async function championshipMenu(
           note: championshipCard(career, ch),
           image: CHAMPIONSHIP_IMAGES[ch.id],
           badge: unseen.has(ch.id) && entryTiers(career, ch).length ? t("Ny", "New") : undefined,
+          strip: wonStrip(career, ch),
           value: ch.id,
           locked: !entryTiers(career, ch).length,
         })),
@@ -978,6 +979,15 @@ async function championshipMenu(
     const launch = await pickClass(def, pick, showCar, photos);
     if (launch) return launch;
   }
+}
+
+/** The classes the championship is won in, along the foot of its tab: a field per class, filled when won, faint while locked. None while it is locked in every class. */
+function wonStrip(career: CareerState, def: ChampionshipDef) {
+  const open = entryTiers(career, def);
+  const won = wonTiers(career, def);
+  if (!open.length && !won.length) return undefined;
+  const label = won.length ? t(`Vunnet i klass ${won.join(", ")}`, `Won in class ${won.join(", ")}`) : t("Inte vunnet", "Not won");
+  return `<i class="won-strip" role="img" aria-label="${label}">${TIERS.map((k) => `<b class="${won.includes(k) ? "won" : open.includes(k) ? "open" : ""}"></b>`).join("")}</i>`;
 }
 
 /** The classes the championship is open in: a chip each, with a trophy for the ones won and a padlock for the locked, or what unlocks it. */

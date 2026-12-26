@@ -608,6 +608,8 @@ Karriär in the main menu has a wallet that is synced with the account. Money co
   before it does anything else. A championship unlocked but not opened yet has a Ny badge on its
   picture (not one that was already open in another class), and a car not looked at yet has one after its name at the dealer; both are kept in this
   browser only (`rally.new.championships`, `rally.new.cars`).
+  A strip along the foot of a championship's tab has a field per class, 1 to 4 from the left: yellow is
+  won, grey open, faint locked (`wonStrip` in `src/career/menus.ts`).
 - **Classes** (`Tier` in `src/career/career.ts`, Klasser in the career menu): four, by drive and power, and every
   championship can be driven in each. Class 1, Standard 2WD: front- or rear-wheel drive, 100–155 hp (Ljung 1600 S,
   Corbeau 5 1.6 GTi, Nami 1.6 Roadster, Kvarn 240 GL). Class 2, Sport 2WD: front- or rear-wheel drive, about 200 hp (Kaze
