@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { bool, Fn, If, abs, atan, attribute, color, float, frontFacing, fwidth, length, luminance, max, mix, mx_noise_float, mx_worley_noise_vec2, normalView, normalWorld, positionLocal, positionViewDirection, positionWorld, reflectVector, select, sin, smoothstep, texture, transformNormalToView, uniform, vec2, vec3, vec4 } from 'three/tsl';
-import { LAMP_BROKEN, type Car, type DamageState } from '../physics/car';
+import type { Car, DamageState } from '../physics/car';
 import type { DamageEvent } from '../physics/collision';
 import type { SurfaceId } from '../physics/surfaces';
 import { buildFrontLights, FRONT_LIGHTS } from './frontLights';
@@ -25,6 +25,7 @@ import { nami16 } from './bodies/nami16';
 import { kaze18r } from './bodies/kaze18r';
 import { brennerHeadlamp, brennerTail } from './brennerOptics';
 import { bayernHeadlamp } from './bayernOptics';
+import { frontFeeds, headlampGlow, positionGlow, positionPart, setFrontFeeds, type LampMode } from './frontOptics';
 import { hatchBumperLens, rearCircuits, rearOptics, soraRallyLensU } from './rearOptics';
 import { kazeFogLens, kazeHeadlamp, kazeIndicator, kazeDrivingLens, kazeLens } from './kazeLens';
 import { brenner5t } from './bodies/brenner5t';
@@ -521,7 +522,7 @@ function turboTrim(data: ModelData, base: THREE.Node<'color'>, p: THREE.Node<'ve
 
 /** Sora coupe: the broad fluted reflector and the finely ribbed corner lens
  * share a cover. Project onto the inclined lamp axes from cast_body.py. */
-function turboHeadlamp(data: ModelData, material: GlazedMaterial, point: THREE.Node<'vec3'>, glow: FloatUniform) {
+function turboHeadlamp(data: ModelData, material: GlazedMaterial, point: THREE.Node<'vec3'>, glow: THREE.Node<'float'>) {
   const field = (name: string) => abs(attribute('mat', 'float').sub(data.materials.indexOf(name))).lessThan(0.5);
   const x = abs(point.x).sub(0.5318);
   const y = point.y.sub(0.141);
@@ -561,8 +562,8 @@ function turboHeadlamp(data: ModelData, material: GlazedMaterial, point: THREE.N
   if (material.silver) material.silver = select(optics, 0.24, material.silver);
 }
 
-/** The recessed Sora II projector and faceted main beam share a carbon housing. */
-function soraHeadlamp(data: ModelData, material: GlazedMaterial, point: THREE.Node<'vec3'>, glow: FloatUniform) {
+/** The recessed Sora II projector and faceted outer reflector share a carbon housing. */
+function soraHeadlamp(data: ModelData, material: GlazedMaterial, point: THREE.Node<'vec3'>, glow: THREE.Node<'float'>) {
   const field = (name: string) => abs(attribute('mat', 'float').sub(data.materials.indexOf(name))).lessThan(0.5);
   const x = abs(point.x);
   const shell = field('black');
@@ -728,7 +729,7 @@ function turboIndicator(data: ModelData, base: THREE.Node<'color'>, point: THREE
 
 // The pop-up's round glass has broader horizontal bands across the bulb.
 // A little light scatters over the shield, but leaves the bezel dark.
-function namiHeadlamp(data: ModelData, material: GlazedMaterial, point: THREE.Node<'vec3'>, glow: FloatUniform) {
+function namiHeadlamp(data: ModelData, material: GlazedMaterial, point: THREE.Node<'vec3'>, glow: THREE.Node<'float'>) {
   const field = (name: string) => abs(attribute('mat', 'float').sub(data.materials.indexOf(name))).lessThan(0.5);
   const u = abs(point.x).sub(0.486);
   const v = point.y.sub(0.283);
@@ -946,7 +947,7 @@ function volpeLens(data: ModelData, base: THREE.Node<'color'>, point: THREE.Node
 }
 
 // Fluted amber corner and a broad reflector behind the clear glass (DSC03794).
-function arashiHeadlamp(data: ModelData, material: GlazedMaterial, point: THREE.Node<'vec3'>, light: FloatUniform) {
+function arashiHeadlamp(data: ModelData, material: GlazedMaterial, point: THREE.Node<'vec3'>, light: THREE.Node<'float'>) {
   const field = (name: string) => abs(attribute('mat', 'float').sub(data.materials.indexOf(name))).lessThan(0.5);
   const x = abs(point.x);
   const y = point.y.sub(0.133);
@@ -999,7 +1000,7 @@ function hatchScreens(data: ModelData, base: THREE.Node<'color'>, p: THREE.Node<
 
 // The two silvered bowls sit at different heights under a single swept lens.
 // The amber dome catches the light along its rim, leaving the bulb visible.
-function hatchHeadlamp(data: ModelData, material: GlazedMaterial, point: THREE.Node<'vec3'>, glow: FloatUniform) {
+function hatchHeadlamp(data: ModelData, material: GlazedMaterial, point: THREE.Node<'vec3'>, glow: THREE.Node<'float'>) {
   const field = (name: string) => abs(attribute('mat', 'float').sub(data.materials.indexOf(name))).lessThan(0.5);
   const x = abs(point.x);
   const outer = point.z.lessThan(1.775);
@@ -1249,7 +1250,7 @@ function cracked(base: THREE.Node<'color'>, p: THREE.Node<'vec3'>, cracks: Glass
  * 'lens' (addLens): the headlamps, the reversing lamps and the heat in the middle of a brake light's glass. With `metal`
  * the recoloured material mirrors as bare metal does.
  */
-function modelMaterial(data: ModelData, paint: THREE.Color, dirt: Dirt, tail: THREE.Node<'float'>, painted: THREE.Node<'color'> = color(paint), face?: [string, THREE.Color], lit: { head?: FloatUniform; reverse?: FloatUniform; brake?: FloatUniform; circuits?: ReturnType<typeof rearCircuits>; led?: boolean; warmth?: number; clear?: boolean; metal?: boolean } = {}) {
+function modelMaterial(data: ModelData, paint: THREE.Color, dirt: Dirt, tail: THREE.Node<'float'>, painted: THREE.Node<'color'> = color(paint), face?: [string, THREE.Color], lit: { head?: THREE.Node<'float'>; reverse?: FloatUniform; brake?: FloatUniform; circuits?: ReturnType<typeof rearCircuits>; led?: boolean; warmth?: number; clear?: boolean; metal?: boolean } = {}) {
   const m = attribute('mat', 'float');
   const is = (name: string) => abs(m.sub(data.materials.indexOf(name))).lessThan(0.5);
   const colorOf = (name: string): THREE.Node<'color'> => {
@@ -1346,7 +1347,7 @@ function modelMaterial(data: ModelData, paint: THREE.Color, dirt: Dirt, tail: TH
  * is only on a car with that career part among `fitted`, where it takes the plain part's place too (worn()). The rim is a
  * model of its own, `rimData`, seated with its lip where the car's own rim has it, or `rimOut` m further out.
  */
-function buildModel(data: ModelData, rimData: ModelData, rimOut: number, model: CarModel, b: BodyShape, wheelZ: Range, paint: THREE.Color, lampGlow: LampGlow, fogGlow: LampGlow, tailGlow: LampGlow, brakeGlow: LampGlow, stopGlow: FloatUniform, reverseGlow: LampGlow, decals: THREE.Texture, carbon: { parts: ModelData['parts']; decals: THREE.Texture } | undefined, pod: boolean, wing: boolean, fitted: readonly string[], dirt: Dirt, rain: CarRain, cracks: GlassCracks, rims?: THREE.Color, decor: Decor = {}, glass: GlassDecals | null = null, extras: ReturnType<typeof extraParts> = [], mounts: Mounts = {}) {
+function buildModel(data: ModelData, rimData: ModelData, rimOut: number, model: CarModel, b: BodyShape, wheelZ: Range, paint: THREE.Color, feeds: FrontFeeds, tailGlow: LampGlow, brakeGlow: LampGlow, stopGlow: FloatUniform, reverseGlow: LampGlow, decals: THREE.Texture, carbon: { parts: ModelData['parts']; decals: THREE.Texture } | undefined, pod: boolean, wing: boolean, fitted: readonly string[], dirt: Dirt, rain: CarRain, cracks: GlassCracks, rims?: THREE.Color, decor: Decor = {}, glass: GlassDecals | null = null, extras: ReturnType<typeof extraParts> = [], mounts: Mounts = {}) {
   const { body } = model;
   // Decals on the paint: the sides below the belt line, the hood, the boot lid and the roof.
   const p = attribute('rest', 'vec3');
@@ -1543,10 +1544,13 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, model: 
     else if (!front) addLens(g, data, ['tail'], -1); // a brake light in a loose part, such as one in the wing
     // The model's own mud flaps, in the colour chosen for them.
     const flapColour = name.startsWith('flap_') && decor.mudflaps !== undefined ? new THREE.Color(decor.mudflaps) : undefined;
-    const circuits = rear ? rearCircuits(body, p.add(vec3(...part.at)),
+    const point = p.add(vec3(...part.at));
+    const head = name.startsWith('headlight') ? headlampGlow(body, point, feeds[side]) : feeds[side].bumper;
+    const position = name.startsWith(positionPart(body));
+    const circuits = rear ? rearCircuits(body, point,
       (key) => abs(attribute('mat', 'float').sub(data.materials.indexOf(key))).lessThan(0.5)) : undefined;
     const material = front || rear
-      ? modelMaterial(data, paint, dirt, tailGlow[side], coat, undefined, front ? { head: name.startsWith('foglight') ? fogGlow[side] : lampGlow[side], warmth: b.lampWarmth, clear: b.clearLamps || mesa } : { brake: brakeGlow[side], reverse: reverseGlow[side], circuits })
+      ? modelMaterial(data, paint, dirt, tailGlow[side], coat, undefined, front ? { head, warmth: b.lampWarmth, clear: b.clearLamps || mesa } : { brake: brakeGlow[side], reverse: reverseGlow[side], circuits })
       : modelMaterial(data, paint, dirt, float(0), coat, flapColour && ['paint', flapColour], { brake: stopGlow, led: body === 'soraTurbo' && name === 'wing' });
     material.finish = flapColour ? 'matte' : decor.finish;
     if (name === 'wing' || name === 'roofwing') {
@@ -1556,12 +1560,11 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, model: 
     }
     const clearIndicator = b === kaze18r && name.startsWith('blinker');
     if (clearIndicator) {
-      material.colorNode = kazeIndicator(data, material.colorNode as THREE.Node<'color'>, p.add(vec3(...part.at)));
+      material.colorNode = kazeIndicator(data, material.colorNode as THREE.Node<'color'>, point);
     }
     const brennerCorner = b === brenner5t && name.startsWith('blinker');
     if (brennerCorner) {
       // The amber insert wraps around the corner. Filter the moulded prisms at distance.
-      const point = p.add(vec3(...part.at));
       const u = abs(point.x).sub(0.761).mul(0.68).sub(point.z.sub(1.86).mul(0.73));
       const v = point.y.add(0.058);
       const bulb = smoothstep(0.1, 1, length(vec2(u.div(0.067), v.div(0.035)))).oneMinus();
@@ -1582,7 +1585,7 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, model: 
       material.silver = select(silver, SILVERED, 0);
     }
     const castCorner = name.startsWith('blinker') && (body === 'ljung1600' || body === 'corbeauGt' || body === 'bayern3' || body === 'hoshi4wd');
-    if (castCorner) material.colorNode = castIndicator(body, data, material.colorNode as THREE.Node<'color'>, p.add(vec3(...part.at)));
+    if (castCorner) material.colorNode = castIndicator(body, data, material.colorNode as THREE.Node<'color'>, point);
     const indicator = (b === volpeTurbo || b === soraTurbo || b === nami16) && name.startsWith('blinker');
     if (name.startsWith('mirror_')) {
       const glass = abs(attribute('mat', 'float').sub(data.materials.indexOf('glass'))).lessThan(0.5);
@@ -1603,22 +1606,21 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, model: 
     }
     if (indicator) {
       const lensTint = b === nami16 ? namiIndicator : b === soraTurbo ? turboIndicator : volpeIndicator;
-      material.colorNode = lensTint(data, material.colorNode as THREE.Node<'color'>, p.add(vec3(...part.at)));
+      material.colorNode = lensTint(data, material.colorNode as THREE.Node<'color'>, point);
     }
     if (b === henryHatch && name.startsWith('rearfog_')) {
-      material.colorNode = hatchBumperLens(data, material.colorNode as THREE.Node<'color'>, p.add(vec3(...part.at)));
+      material.colorNode = hatchBumperLens(data, material.colorNode as THREE.Node<'color'>, point);
     }
-    if (front || rear) {
+    if (front || rear || position) {
       // The lamps get the body's dirt where they sit, and shine dimmer through it.
-      const point = p.add(vec3(...part.at));
-      if (b === arashiTurbo && front) arashiHeadlamp(data, material, point, lampGlow[side]);
-      if (b === henryHatch && name.startsWith('headlight')) hatchHeadlamp(data, material, point, lampGlow[side]);
-      if (b === soraTurbo && name.startsWith('headlight')) turboHeadlamp(data, material, point, lampGlow[side]);
-      if (b === nami16 && name.startsWith('headlight')) namiHeadlamp(data, material, point, lampGlow[side]);
-      if (b === soraRally && name.startsWith('headlight')) soraHeadlamp(data, material, point, lampGlow[side]);
+      if (b === arashiTurbo && front) arashiHeadlamp(data, material, point, head);
+      if (b === henryHatch && name.startsWith('headlight')) hatchHeadlamp(data, material, point, head);
+      if (b === soraTurbo && name.startsWith('headlight')) turboHeadlamp(data, material, point, head);
+      if (b === nami16 && name.startsWith('headlight')) namiHeadlamp(data, material, point, head);
+      if (b === soraRally && name.startsWith('headlight')) soraHeadlamp(data, material, point, head);
       if (b === volpeTurbo && name.startsWith('headlight')) {
         const bowl = abs(attribute('mat', 'float').sub(data.materials.indexOf('lamp'))).lessThan(0.5);
-        const unlit = bowl.and(lampGlow[side].equal(0));
+        const unlit = bowl.and(head.equal(0));
         const optics = volpeHeadlamp(point);
         const mesh = abs(attribute('mat', 'float').sub(data.materials.indexOf('dark'))).lessThan(0.5).and(optics.vent);
         const mask = select(mesh, color(optics.net), material.colorNode as THREE.Node<'color'>);
@@ -1629,14 +1631,14 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, model: 
       if (b === brenner5t && name.startsWith('headlight')) {
         const optics = brennerHeadlamp(data, point);
         const bowl = abs(attribute('mat', 'float').sub(data.materials.indexOf('lamp'))).lessThan(0.5);
-        const unlit = bowl.and(lampGlow[side].equal(0)).or(optics.corner);
+        const unlit = bowl.and(head.equal(0)).or(optics.corner);
         material.colorNode = select(unlit, optics.unlit, material.colorNode as THREE.Node<'color'>);
         material.emissiveNode = (material.emissiveNode as THREE.Node<'vec3'>).mul(select(bowl, optics.glow, select(optics.surround, optics.scatter, 1)));
         if (material.occlusion) material.occlusion = select(unlit, max(material.occlusion, 0.85), material.occlusion);
       }
       if ((b === kaze18r || b === bayern3) && name.startsWith('headlight')) {
         const bowl = abs(attribute('mat', 'float').sub(data.materials.indexOf('lamp'))).lessThan(0.5);
-        const unlit = bowl.and(lampGlow[side].equal(0));
+        const unlit = bowl.and(head.equal(0));
         const optics = b === bayern3 ? bayernHeadlamp(point) : undefined;
         material.colorNode = select(unlit, optics?.unlit ?? kazeHeadlamp(point), material.colorNode as THREE.Node<'color'>);
         if (optics) material.emissiveNode = (material.emissiveNode as THREE.Node<'vec3'>).mul(optics.glow);
@@ -1669,6 +1671,12 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, model: 
         }
         if (b === kaze18r) lens = kazeLens(data, base, point);
       }
+      if (position) {
+        const glow = positionGlow(body, point, feeds[side].position).mul(alongAxis()).mul(float(frontFacing));
+        const emission = material.emissiveNode as THREE.Node<'vec3'>;
+        material.emissiveNode = emission.add(vec3(1, 0.68, 0.3).mul(glow));
+        material.pure = max(material.pure ?? float(0), glow.saturate());
+      }
       const [lampDirt, thick, veil] = muddy(lens, point);
       material.colorNode = lampDirt;
       material.emissiveNode = (material.emissiveNode as THREE.Node<'vec3'>).mul(thick.sub(veil).mul(0.6).oneMinus().max(0.2));
@@ -1680,7 +1688,7 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, model: 
         material.colorNode = mix(clean, dirt.color, covered);
         material.coat = material.coat.mul(covered.oneMinus());
       } else {
-        const [partDirt, thick] = muddy(clean, p.add(vec3(...part.at)));
+        const [partDirt, thick] = muddy(clean, point);
         material.colorNode = partDirt;
         material.coat = material.coat.mul(thick.oneMinus().max(0));
       }
@@ -2281,6 +2289,7 @@ export function buildLightBar(body: CarModel['body'], glow: FloatUniform) {
 type FloatUniform = THREE.UniformNode<'float', number>;
 /** How brightly a pair of lamps is lit [left, right]; local x > 0 is left. */
 type LampGlow = [FloatUniform, FloatUniform];
+type FrontFeeds = [ReturnType<typeof frontFeeds>, ReturnType<typeof frontFeeds>];
 
 export class CarMesh {
   readonly group = new THREE.Group();
@@ -2288,8 +2297,7 @@ export class CarMesh {
   readonly fallen = new THREE.Group();
   /** How warm this car's headlamps' light is (BodyShape.lampWarmth), for Headlights.update. */
   readonly lampWarmth: number;
-  private fogGlow: LampGlow = [uniform(0), uniform(0)];
-  private lampGlow: LampGlow = [uniform(0), uniform(0)];
+  private readonly feeds: FrontFeeds = [frontFeeds(), frontFeeds()];
   /** Both sets of lenses follow the same power switch and damage. */
   private barGlow: FloatUniform = uniform(0.5);
   private lightBar?: THREE.Group;
@@ -2384,7 +2392,7 @@ export class CarMesh {
     if (panels.length) this.carbonDecals = decalTexture(b, wheelZ, DECAL_KEY, number, model.sponsors?.() ?? [], model.livery?.());
     this.glass = glassDecals(decor, mounts, car.params.name.split(' ')[0]!);
     const tier = tierOf(car.params.name);
-    const built = buildModel(data, rimData, rimOf(model) === model.body ? 0 : (RIM_OUT[rimOf(model)] ?? 0), model, b, wheelZ, c, this.lampGlow, this.fogGlow, this.tailGlow, this.brakeGlow, this.stopGlow, this.reverseGlow, decals, this.carbonDecals ? { parts: panels, decals: this.carbonDecals } : undefined, tier >= 2, !!car.params.roofWing, car.params.fitted ?? [], this.dirt, this.rain, this.cracks, model.rims === undefined ? undefined : new THREE.Color(model.rims), decor, this.glass, extraParts(data, mounts, decor), mounts);
+    const built = buildModel(data, rimData, rimOf(model) === model.body ? 0 : (RIM_OUT[rimOf(model)] ?? 0), model, b, wheelZ, c, this.feeds, this.tailGlow, this.brakeGlow, this.stopGlow, this.reverseGlow, decals, this.carbonDecals ? { parts: panels, decals: this.carbonDecals } : undefined, tier >= 2, !!car.params.roofWing, car.params.fitted ?? [], this.dirt, this.rain, this.cracks, model.rims === undefined ? undefined : new THREE.Color(model.rims), decor, this.glass, extraParts(data, mounts, decor), mounts);
     const clear = CLEAR.map((name) => data.materials.indexOf(name));
     this.reverseIn = ['taillight', 'reverse'].find((part) => built.bending.some(({ mesh }) => mesh.name === `${part}_L` && mesh.geometry.getAttribute('mat').array.some((m) => clear.includes(m))));
     this.parts = built.panels;
@@ -2789,21 +2797,16 @@ export class CarMesh {
     this.showLightBar(false);
   }
 
-  /** Daytime low beams light the lenses without the extra lamps or spill used in darkness. */
-  setLamps(mode: boolean | 'daylight', lamps: number[], braking: boolean, reversing = false) {
+  /** Full beams follow the stage lights. Daylight uses dipped lamps without spill or the ramp. */
+  setLamps(mode: LampMode, lamps: number[], braking: boolean, reversing = false, fog = false) {
     const on = mode === true;
-    lamps.forEach((damage, i) => {
-      const strength = damage >= LAMP_BROKEN ? 0 : 1 - 0.6 * damage;
-      this.lampGlow[i]!.value = strength * (on ? 1 : mode === 'daylight' ? 0.72 : 0);
-      this.fogGlow[i]!.value = on ? strength : 0;
-    });
+    const fallen = (name: string) => this.details.some((d) => d.loose && d.mesh.name === name);
     this.showLightBar(this.barChoice ?? on);
     this.barGlow.value = this.car.auxiliaryIntensity;
     this.stopGlow.value = braking ? 1 : 0;
     // Spill on the bumper, ground, smoke and dust is only needed with projected beams.
-    // A lamp that has fallen off lights nothing.
-    const fallen = (name: string) => this.details.some((d) => d.loose && d.mesh.name === name);
     ['_L', '_R'].forEach((tag, i) => {
+      setFrontFeeds(this.feeds[i]!, this.model.body, mode, fog, lamps[i] ?? 0, tag, fallen);
       const loose = fallen('taillight' + tag);
       const reverse = reversing && !!this.reverseIn && !fallen(this.reverseIn + tag);
       this.reverseGlow[i]!.value = reverse ? 1 : 0;

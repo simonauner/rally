@@ -10,6 +10,7 @@ import { CARS, type CarbonPanel, type CarModel, type Decor } from './physics/par
 import { FlatWorld } from './physics/specs';
 import type { SurfaceId } from './physics/surfaces';
 import { CarMesh, loadCarModel } from './render/carMesh';
+import { hasFogLights } from './render/frontOptics';
 import { applyLight, LIGHTS } from './render/lighting';
 import { Sparks } from './render/sparks';
 
@@ -31,8 +32,12 @@ const [poseSteer, poseLength] = params.get('pose')?.split(',').map(Number) ?? []
 // (car coordinates: where, which way and how hard), for pictures of a crashed car; what comes off is gone in a leak picture.
 // `&t=0.1` stops the sparks of those hits that many seconds after them, for a picture of them.
 const leak = params.get('leak');
-/** `&lamps` lights the headlights, in the dark that goes with them. */
-const lamps = params.has('lamps');
+// Keep the studio lighting fixed while comparing the lamp circuits. Bare &lamps still selects high beam.
+const lamps = $<HTMLSelectElement>('lamps');
+const fog = $<HTMLInputElement>('fog');
+lamps.value = params.get('lamps') ?? 'off';
+if (!lamps.value) lamps.value = 'high';
+fog.checked = params.has('fog');
 // `&dirt=1.5` covers the car in dry gravel dust as after that much driving (1 is about 2.5 km), `&dirt=1.5,mud,wet` in
 // another surface's dirt.
 const [dirtDepth, dirtSurface = 'gravel', dirtWet] = params.get('dirt')?.split(',') ?? [];
@@ -102,6 +107,17 @@ let car: Car;
 const onTarmac = (e: DamageEvent): DamageEvent => ({ ...e, kind: 'ground' });
 let mesh: CarMesh | null = null;
 let braking = false;
+function showLamps() {
+  const mode = lamps.value;
+  mesh?.setLamps(mode === 'position' || mode === 'daylight' ? mode : mode === 'high', car.lamps, braking, false, fog.checked);
+}
+lamps.onchange = fog.onchange = () => {
+  params.set('lamps', lamps.value);
+  if (fog.checked) params.set('fog', '');
+  else params.delete('fog');
+  history.replaceState(null, '', `?${params}`.replace(/=(?=&|$)/g, '').replaceAll('%2C', ','));
+  showLamps();
+};
 const show = async () => {
   const picked = `${carSelect.value} ${rimSelect.value}`;
   const model: CarModel = { ...CARS[+carSelect.value]!, rim: (rimSelect.value || undefined) as CarModel['rim'], carbon: () => (params.get('carbon')?.split(',') ?? []) as CarbonPanel[], decor: () => JSON.parse(params.get('decor') ?? '{}') as Decor };
@@ -118,11 +134,12 @@ const show = async () => {
   const dressed = main ? { ...model, paint: main.livery!.paint, rims: main.rims, livery: () => main.livery! } : model;
   mesh = new CarMesh(car, decals ? { ...dressed, sponsors: () => upgradesFor(car.params.name).filter((u) => !fitted.length || fitted.includes(u.id)).map((u) => u.sponsor) } : dressed);
   mesh.addTo(holder);
-  mesh.setLamps(lamps, car.lamps, braking);
+  $('fogRow').style.display = hasFogLights(model.body) ? '' : 'none';
   if (dirtDepth) mesh.soil(+dirtDepth, dirtSurface as SurfaceId, dirtWet === 'wet');
   const events = hits.map(([x, y, z, dx, dy, dz, impulse]) => ({ local: new THREE.Vector3(x, y, z), normal: new THREE.Vector3(dx, dy, dz).normalize(), impulse: impulse!, kind: 'object' as const }));
   mesh.applyDamage(events, leak === null);
   for (const e of events) car.registerDamage(e.local, e.impulse, e.kind);
+  showLamps();
   sparks.emit(car, events.map(onTarmac));
   sparks.update(+(params.get('t') ?? 0));
   if (leak === 'lined') holder.traverse((part) => [(part as THREE.Mesh).material ?? []].flat().forEach((material) => (material.side = THREE.DoubleSide)));
@@ -152,14 +169,14 @@ $('repair').onclick = () => {
   mesh?.repair();
   car.glass = [0, 0, 0, 0];
   car.lamps = [0, 0];
-  mesh?.setLamps(lamps, car.lamps, braking);
+  showLamps();
 };
 // Lights the brake lights until clicked again.
 $('brake').onclick = () => {
   braking = !braking;
   $('brake').setAttribute('aria-pressed', String(braking));
   $('brake').textContent = braking ? 'Släpp bromsen' : 'Bromsa';
-  mesh?.setLamps(lamps, car.lamps, braking);
+  showLamps();
 };
 
 const force = $<HTMLInputElement>('force');
@@ -180,7 +197,7 @@ canvas.addEventListener('pointerup', (e) => {
   const events = [{ local: hit.point.sub(car.pos).applyQuaternion(toLocal), normal: ray.ray.direction.clone().applyQuaternion(toLocal), impulse: +force.value, kind: 'object' as const }];
   mesh.applyDamage(events);
   for (const e of events) car.registerDamage(e.local, e.impulse, e.kind);
-  mesh.setLamps(lamps, car.lamps, braking);
+  showLamps();
   sparks.emit(car, events.map(onTarmac));
 });
 
