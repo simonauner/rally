@@ -3,7 +3,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
 import { attribute, cameraPosition, diffuseColor, instanceColor, mix, normalWorld, positionWorld, smoothstep, vec3, vec4, vertexColor } from 'three/tsl';
 import { rng } from '../physics/rng';
 import { lite } from '../quality';
-import { BIRCH_WOOD, BOUGH, CARD, carded, cardMaterial, cellUv, FAR, grassUv, PLAIN, SPRAY, WOOD } from './foliage';
+import { BIRCH_WOOD, BOUGH, CARD, carded, cardMaterial, cellUv, FAR, grassUv, PLAIN, SNOW_SPRUCE, SPRAY, WOOD } from './foliage';
 import { sunDirection } from './lighting';
 import { sunlit } from './weather';
 
@@ -182,6 +182,7 @@ function boughs(tiers: number, y0: number, y1: number, reach: (k: number) => num
   const normals: number[] = [];
   // Only snow needs separate colours for the top and the hanging needles.
   const snowy = top === TREE_SNOW;
+  const snowLoad = rng(241);
   const hanging: number[] = snowy ? [] : green;
   const hangingUvs: number[] = snowy ? [] : uvs;
   const hangingNormals: number[] = snowy ? [] : normals;
@@ -193,19 +194,27 @@ function boughs(tiers: number, y0: number, y1: number, reach: (k: number) => num
       const yaw = ((b + r() * 0.7) / n) * Math.PI * 2 + t * 1.3;
       // Shorter groups of branches leave a notch in one side of the crown.
       const notch = Math.max(0, Math.cos(yaw * 2 + k * 5)) ** 3;
+      // A loaded side hangs lower. Offset the tips and stagger the whorls without
+      // changing the trunk or the maximum reach towards the road.
+      const load = snowy ? snowLoad() : 0;
+      const sweep = snowy ? (snowLoad() - 0.5) * 0.46 : 0;
       const len = reach(k) * (0.66 + r() * 0.34) * (1 - 0.32 * notch);
       const [c, s] = [Math.cos(yaw), Math.sin(yaw)];
-      const y = Math.min(6, y0 + (y1 - y0 - 0.3) * k + (r() - 0.5) * (0.55 - 0.35 * k));
+      const y = Math.min(6, y0 + (y1 - y0 - 0.3) * k + (r() - 0.5) * (0.55 - 0.35 * k) + (snowy ? (load - 0.5) * (0.56 - 0.35 * k) : 0));
       // Preserve the two samples once used for a separate snow cap, including on summer trees.
-      const spread = 0.88 + 0.28 * r();
+      const spread = 0.78 + 0.49 * r();
       const exposure = 0.25 + 0.48 * r();
       const half = len * (0.38 + 0.06 * Math.sin(yaw + t)) * (snowy ? spread : 1);
       /** `out` m from the stem along the bough, `across` m to its side, `up` m above its middle. */
       const at = (out: number, across: number, up: number) => [c * out - s * across, y + up, s * out + c * across];
       // The boughs hang by their own weight, the long low ones most.
       const droop = len * (0.21 + 0.09 * Math.sin(yaw * 3 + t)) * (1 - 0.6 * k);
-      const [root, back, tip] = [at(0, 0, 0.3), at(len * 0.6, 0, 0.08 - droop * 0.45), at(len, 0, -0.16 - droop)];
-      const [left, right] = [at(len * 0.55, half, -0.14 - droop * 0.6), at(len * 0.55, -half, -0.14 - droop * 0.6)];
+      const bend = droop * (snowy ? 0.45 + load : 1);
+      const end = len * Math.sqrt(1 - sweep * sweep);
+      const tipY = -0.16 - bend + (snowy ? 0.18 * (1 - load) : 0);
+      const [root, back, tip] = [at(0, 0, 0.3), at(len * 0.6, -sweep * len * 0.3, 0.08 - bend * 0.45), at(end, len * sweep, tipY)];
+      const wing = (side: number) => at(len * (0.55 + side * sweep * 0.52), half * side, -0.14 - bend * 0.6 + side * sweep * 0.5);
+      const [left, right] = [wing(1), wing(-1)];
       // Behind the first rows use a single flat diamond plus the hanging spray. The silhouette stays ragged.
       if (simple) green.push(...root, ...left, ...right, ...left, ...tip, ...right);
       else green.push(...root, ...left, ...back, ...root, ...back, ...right, ...left, ...tip, ...back, ...back, ...tip, ...right);
@@ -215,19 +224,25 @@ function boughs(tiers: number, y0: number, y1: number, reach: (k: number) => num
       if (simple) uvs.push(...u.root, ...u.left, ...u.right, ...u.left, ...u.tip, ...u.right);
       else uvs.push(...u.root, ...u.left, ...u.back, ...u.root, ...u.back, ...u.right, ...u.left, ...u.tip, ...u.back, ...u.back, ...u.tip, ...u.right);
       const hang = len * (0.25 + 0.09 * Math.cos(yaw * 4 + t));
-      const [rootDown, tipDown] = [at(0, 0, 0.3 - hang * 0.5), at(len, 0, -0.16 - droop - hang)];
-      hanging.push(...root, ...rootDown, ...tipDown, ...root, ...tipDown, ...tip);
-      hangingUvs.push(...u.root, ...u.rootEdge, ...u.tipEdge, ...u.root, ...u.tipEdge, ...u.tip);
+      const [rootDown, tipDown] = [at(0, 0, 0.3 - hang * 0.5), at(end, len * sweep, tipY - hang)];
+      // At distance only the outer half breaks the silhouette.
+      const short = simple && snowy;
+      if (!short) {
+        hanging.push(...root, ...rootDown, ...tipDown);
+        hangingUvs.push(...u.root, ...u.rootEdge, ...u.tipEdge);
+      }
+      hanging.push(...root, ...tipDown, ...tip);
+      hangingUvs.push(...u.root, ...u.tipEdge, ...u.tip);
       const outward = snowy ? exposure : 0.5;
       for (let i = 0; i < (simple ? 6 : 12); i++) normals.push(c * outward, 0.85, s * outward);
-      for (let i = 0; i < 6; i++) hangingNormals.push(c * 0.5, 0.85, s * 0.5);
+      for (let i = 0; i < (short ? 3 : 6); i++) hangingNormals.push(c * 0.5, 0.85, s * 0.5);
     }
   }
   // Each bough is dark at the stem, where the ones above shade it, and light at its tip; the low ones are darker throughout.
   const widest = reach(0);
   const shade = (x: number, y: number, z: number) => (0.42 + 0.75 * Math.min(1, Math.hypot(x, z) / (widest * Math.max(0.25, 1 - (y - y0) / (y1 - y0 + 1))))) * (0.82 + 0.26 * Math.min(1, (y - y0) / (y1 - y0)));
   // Snow follows the folded needle silhouette. The hanging sprays stay green under it.
-  const frost = (x: number, y: number, z: number) => shade(x, y, z) * (0.72 + 0.24 * Math.sin(x * 3 + y * 5 + z * 2));
+  const frost = (x: number, y: number, z: number) => shade(x, y, z) * (0.78 + 0.29 * Math.sin(x * 3 + y * 5 + z * 2) + 0.13 * Math.cos(x * 6 - z * 4));
   if (!snowy) return [{ geo: cards(green, uvs, normals), color, card: CARD, shade }];
   return [
     { geo: cards(green, uvs, normals), color: top, card: CARD, shade: frost },
@@ -241,14 +256,33 @@ export const trunkShade = (_x: number, y: number) => y < 0.1 ? 0.57 : y > 3 ? 0.
 // Scots pine goes from dark plates at the foot to copper-coloured bark above.
 const pineShade = (_x: number, y: number) => y < 0.1 ? 0.34 : y < 3 ? 0.72 : 1.18;
 
+/** Two intersecting, tapered sprays behind the radial boughs. Taper the UVs
+ * with the geometry so the clear corners cost no fragments in the shadows. */
+function spruceCore(base: number): TreePart {
+  const points: number[] = [], uvs: number[] = [], normals: number[] = [];
+  for (const angle of [0, Math.PI / 2]) {
+    const c = Math.cos(angle), s = Math.sin(angle);
+    const vertex = (side: number, v: number) => {
+      const u = side * (0.5 - 0.36 * v);
+      points.push(c * u * 3.8, base - 0.4 + (6.98 - base) * v, s * u * 3.8);
+      normals.push(c * u, 0.85, s * u);
+      uvs.push(...cellUv(SNOW_SPRUCE, u + 0.5, v));
+    };
+    vertex(-1, 0); vertex(1, 0); vertex(-1, 1);
+    vertex(-1, 1); vertex(1, 0); vertex(1, 1);
+  }
+  return { geo: cards(points, uvs, normals), color: 0xc5cbd1, card: CARD };
+}
+
 /** Older spruces in a closed stand have shed their shaded lower branches. */
 export function spruce(fine: boolean, winter: boolean, mature = false): THREE.BufferGeometry {
   const c = conifers(winter);
-  const base = mature ? 2.45 : 0.5;
+  const base = mature ? (winter ? 1.95 : 2.45) : 0.5;
   const reach = (k: number) => (SPRUCE_REACH - 0.2) * (1 - k) ** 0.75 + 0.2;
   return treeGeometry([
     // Up to the top shoot, or the uppermost boughs hang in the air.
     { geo: new THREE.CylinderGeometry(0.02, 0.2, 6.3, 6, fine ? 3 : 1, true).translate(0, 3.15, 0), color: c.bark, shade: trunkShade },
+    ...(winter ? [spruceCore(base)] : []),
     ...(fine && !lite ? boughs(mature ? 8 : 11, base, 6.25, reach, (k) => 12 - 6 * k, c.spruce, c.spruceTop) : boughs(6, base + 0.1, 6.1, reach, (k) => 6 - 3 * k, c.spruce, c.spruceTop, true)),
   ]);
 }
@@ -265,19 +299,19 @@ export function pine(fine: boolean, winter: boolean): THREE.BufferGeometry {
   return treeGeometry([
     { geo: new THREE.CylinderGeometry(winter ? 0.012 : 0.06, 0.17, 6.3, 6, fine ? 3 : 1, true).translate(0, 3.15, 0), color: c.pineBark, shade: winter ? pineShade : trunkShade },
     ...dead,
-    ...boughs(full ? 5 : 3, 4.3, 6.1, (k) => 1.7 * Math.sqrt(1 - 0.8 * k), () => (full ? 7 : 4), c.pine, c.pineTop, !full),
+    ...boughs(full ? 5 : 3, winter ? 3.95 : 4.3, 6.1, (k) => 1.7 * Math.sqrt(1 - (winter ? 0.52 : 0.8) * k), () => (full ? 7 : 4), c.pine, c.pineTop, !full),
   ]);
 }
 
 /**
  * A leafless crown in the tree's scale, as one geometry: a leader above the trunk and boughs that reach out low
- * down and up near the top, each with three twigs. Every tree shares it, turned and stretched per tree; the boughs
+ * down and up near the top, forking into finer twigs near the road. Each tree turns and stretches the crown. The boughs
  * lie flatter here than they should look, since the trees are stretched upwards.
  */
-export function bareCrown(): THREE.BufferGeometry {
+export function bareCrown(fine = true): THREE.BufferGeometry {
   const r = rng(67);
   const sticks = [stick(new THREE.Vector3(0, 4.8, 0), new THREE.Vector3(0, 1, 0), 2.6, 0.12)];
-  const BOUGHS = 10;
+  const BOUGHS = fine ? 10 : 7;
   for (let i = 0; i < BOUGHS; i++) {
     const k = i / (BOUGHS - 1);
     // The golden angle apart, so no two boughs stand above each other.
@@ -286,10 +320,15 @@ export function bareCrown(): THREE.BufferGeometry {
     const len = (2.7 - 1.4 * k) * (0.82 + 0.21 * Math.sin(yaw * 3));
     const from = new THREE.Vector3(0, 2.8 + 3.4 * k, 0);
     const dir = towards(yaw, pitch);
-    sticks.push(stick(from, dir, len, 0.048));
-    for (const [side, at] of [[-1, 0.3], [1, 0.5], [-1, 0.7]] as const) {
-      const foot = from.clone().addScaledVector(dir, len * (at + r() * 0.1));
-      sticks.push(stick(foot, towards(yaw + side * (0.6 + r() * 0.4), pitch * 0.75), len * (1.05 - at) * (0.6 + r() * 0.3), 0.021, 3));
+    // A crooked leader turns upwards at the fork. Drop the fine tips behind the first rows.
+    const fork = from.clone().addScaledVector(dir, len * 0.54);
+    const turn = towards(yaw + 0.55 * Math.sin(i * 3.7), pitch * 0.64);
+    sticks.push(stick(from, dir, len * 0.54, 0.056, 3), stick(fork, turn, len * 0.49, 0.029, 3));
+    for (const side of [-1, 1]) {
+      const foot = from.clone().addScaledVector(dir, len * (0.36 + side * 0.12));
+      const twig = towards(yaw + side * (0.55 + r() * 0.45), pitch * (0.63 + r() * 0.45));
+      sticks.push(stick(foot, twig, len * 0.48, 0.022, 3));
+      if (fine) sticks.push(stick(foot.addScaledVector(twig, len * 0.28), towards(yaw + side * 1.25, 0.43), len * 0.26, 0.012, 3));
     }
   }
   return mergeGeometries(sticks)!;

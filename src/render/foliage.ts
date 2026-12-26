@@ -8,10 +8,11 @@ import { rng } from '../physics/rng';
  */
 const CELL_W = 512;
 const CELL_H = 1024;
-/** The cells: a conifer's bough from above, and a spray of leaves (in the lower half of its cell) under a tussock of grass (grassUv). */
+/** The cells: a bough from above, leaves and grass sharing a cell, and a spruce in profile. */
 export const BOUGH = 0;
 export const SPRAY = 1;
-const CELLS = 2;
+export const SNOW_SPRUCE = 2;
+const CELLS = 3;
 
 /** Where (u, v) of cell `cell` lies in the whole picture; v = 0 is the foot of a drawing. */
 export const cellUv = (cell: number, u: number, v: number): [number, number] => [(cell + u) / CELLS, v];
@@ -161,6 +162,44 @@ export const drawnTile = (w: number, h: number, fill: string, draw: (ctx: Canvas
     }
   });
 
+/** Side view of the shorter sprays inside a snow-laden spruce. Positive canvas Y
+ * runs up the trunk in the data texture. The long branches are still geometry. */
+function drawWinterSpruce(ctx: CanvasRenderingContext2D, x0: number) {
+  const r = rng(131);
+  const mid = x0 + CELL_W / 2;
+  for (let tier = 0; tier < 25; tier++) {
+    const k = tier / 24;
+    for (const side of [-1, 1]) {
+      const y = 172 + k * 818 + (r() - 0.5) * 32;
+      const span = (14 + 218 * (1 - k) ** 0.72) * (0.66 + 0.34 * r());
+      const drop = 14 + span * (0.31 + 0.19 * r());
+      const light = 0.68 + 0.25 * r();
+      // Hang the darkest needles below, then lay broken cushions of snow on top.
+      for (let i = 0; i < 2; i++) {
+        for (let u = 0; u < 1; u += 5 / span) {
+          const x = mid + side * span * u;
+          const h = y - drop * u * (1.55 - 0.55 * u);
+          const length = (12 + span * 0.25) * (1 - u * 0.6) * (0.52 + r() * 0.6);
+          ctx.beginPath();
+          if (i === 0) {
+            ctx.strokeStyle = grey(0.17 + r() * 0.2);
+            ctx.lineWidth = 6 + r() * 6;
+            ctx.moveTo(x, h);
+            ctx.quadraticCurveTo(x + side * length * 0.45, h - length * 0.35, x + side * length * 0.52, h - length);
+          } else {
+            if (r() < 0.16) continue;
+            ctx.strokeStyle = grey(light * (0.59 + 0.32 * u + 0.1 * r()));
+            ctx.lineWidth = 4 + length * 0.38;
+            ctx.moveTo(x, h);
+            ctx.lineTo(x + side * length * 0.36, h - length * 0.34);
+          }
+          ctx.stroke();
+        }
+      }
+    }
+  }
+}
+
 let foliage: THREE.DataTexture | undefined;
 /** The picture of every drawing, made at the first call: grey, for the tree's own colour to tint, and clear between the needles and leaves. */
 function foliageTexture(): THREE.DataTexture {
@@ -169,6 +208,7 @@ function foliageTexture(): THREE.DataTexture {
     drawBough(ctx, CELL_W * BOUGH);
     drawSpray(ctx, CELL_W * SPRAY);
     drawGrass(ctx, CELL_W * SPRAY);
+    drawWinterSpruce(ctx, CELL_W * SNOW_SPRUCE);
   });
   foliage = new THREE.DataTexture(data, CELL_W * CELLS, CELL_H, THREE.RGBAFormat);
   foliage.colorSpace = THREE.SRGBColorSpace;

@@ -388,8 +388,16 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
   /** The trees by the road and the ones behind them. */
   const split = (list: typeof all) => [list.filter((t) => t.room < FINE_TREES), list.filter((t) => t.room >= FINE_TREES)] as const;
   // Break up the first row in stands, leaving glimpses of trunks against the darker trees behind.
-  const [nearSpruces, farSpruces] = split(trees);
-  const mature = (t: Tree) => !winter && (t.tall ?? t.scale) > 1.45 && Math.sin(t.x * 0.18) + Math.sin(t.z * 0.21) > -0.45;
+  const [nearSpruces, distant] = split(trees);
+  let farSpruces = distant;
+  // A lone spruce across a clearing still fills the frame. Decide once at build
+  // time and reuse the existing detailed batch, including its shadow and sway.
+  if (winter && !lite) {
+    const exposed = exposedSpruces(all, distant);
+    nearSpruces.push(...exposed);
+    farSpruces = distant.filter((t) => !exposed.has(t));
+  }
+  const mature = (t: Tree) => (t.tall ?? t.scale) > 1.45 && Math.sin(t.x * 0.18) + Math.sin(t.z * 0.21) > (winter ? 0.32 : -0.45);
   const stands = [
     { some: nearSpruces.filter((t) => !mature(t)), fine: true, high: false },
     { some: nearSpruces.filter(mature), fine: true, high: true },
@@ -778,6 +786,34 @@ function treeKind(stage: Stage, x: number, z: number, s: number, u: number): Tre
 /** A tree along the road as drawn, and `fall`: its index in stage.trunks if it is a young one that can snap, else -1. */
 type Tree = { x: number; y: number; z: number; scale: number; tall?: number; fall: number };
 
+/** Only index the strip that can shelter a candidate, including the trees of other species. */
+function exposedSpruces<T extends Tree & { room: number }>(all: T[], candidates: T[]) {
+  const radius = 7;
+  const reach = 25;
+  const cells = new Map<string, T[]>();
+  for (const t of all) {
+    if (t.room < FINE_TREES - radius || t.room > reach + radius) continue;
+    const key = Math.floor(t.x / radius) + ',' + Math.floor(t.z / radius);
+    const cell = cells.get(key);
+    if (cell) cell.push(t);
+    else cells.set(key, [t]);
+  }
+  return new Set(candidates.filter((t) => {
+    if (t.room > reach) return false;
+    const x = Math.floor(t.x / radius), z = Math.floor(t.z / radius);
+    let neighbours = 0;
+    for (let i = x - 1; i <= x + 1; i++) for (let j = z - 1; j <= z + 1; j++) {
+      const cell = cells.get(i + ',' + j);
+      if (!cell) continue;
+      for (const other of cell) {
+        if (other === t || (other.x - t.x) ** 2 + (other.z - t.z) ** 2 >= radius ** 2) continue;
+        if (++neighbours >= 3) return false;
+      }
+    }
+    return true;
+  }));
+}
+
 /** The trees by the road (`fine`) sway in the wind; the ones behind them stand still. A felled one (barriers.ts) wears `userData.still`. */
 function swayedTrees(meshes: THREE.InstancedMesh[], fine: boolean, sway?: Sway): THREE.InstancedMesh[] {
   if (!meshes.length) return meshes;
@@ -838,7 +874,7 @@ function buildBroadleaf(trees: Tree[], colors: number[], bare: boolean, fine: bo
   // The far crowns are two clumps of leaf cards.
   const clumps = rng(71);
   const far: TreePart[] = [leafClump(new THREE.Vector3(0, 5.2, 0), 1.9, clumps, 6), leafClump(new THREE.Vector3(0.75, 4.2, 0.2), 1.25, clumps, 4)];
-  const crown: TreePart[] = bare ? [{ geo: bareCrown(), color: BARE_BOUGHS, snowy: true }] : leafy ? [] : far;
+  const crown: TreePart[] = bare ? [{ geo: bareCrown(fine && !lite), color: BARE_BOUGHS, snowy: true }] : leafy ? [] : far;
   const parts: TreePart[] = [{ geo: new THREE.CylinderGeometry(0.13, 0.2, 5, 6, fine ? 3 : 1, true).translate(0, 2.5, 0), color: 0xe6e1d6, shade: trunkShade, card: BIRCH_WOOD }, ...crown];
   const broadleaf = new THREE.InstancedMesh(treeGeometry(parts), bare ? treeMaterial() : new TintMaterial(), trees.length);
   // The leafy crowns are their own meshes, one per stretch, not stretched upwards with the trunk, or their round
@@ -1375,6 +1411,27 @@ function curveAt(stage: Stage, s: number): number {
 }
 
 /**
+ * A pair entering a narrow snow road cuts in sooner than the one leaving it.
+ * Sample the approach and departure separately. Only the baked lane coordinates
+ * change, so the two paths still share the same road mesh and shader.
+ */
+function snowPaths(stage: Stage, s: number, hw: number, bend: number) {
+  const centre = unpavedLaneMiddle(hw);
+  const approach = (at: number) => unpavedLaneMiddle(stage.widths[Math.max(0, Math.min(stage.widths.length - 1, Math.round(at)))]! / 2);
+  const before = approach(s - 7);
+  const after = approach(s + 7);
+  const split = smooth(0.12, 1.35, Math.abs(after - before));
+  const turn = smooth(0.025, 0.095, Math.abs(bend)) * smooth(0, 1, centre);
+  const crossing = Math.max(split, turn);
+  const stagger = (before - after) * 0.29 * split;
+  const cut = Math.sign(bend) * turn * 0.42;
+  const wander = 0.13 * Math.sin(s * 0.43) + 0.08 * Math.sin(s * 0.78);
+  const middle = stagger + cut + crossing * wander;
+  const spacing = centre + split * (before + after - 2 * centre) * 0.32 - turn * 0.21;
+  return { middle, spacing: Math.max(0, Math.min(spacing, hw - 1.08 - Math.abs(middle))), crossing };
+}
+
+/**
  * The road and its ditches where the stage has fine ground, sharper than the grid can draw them: rows across the road
  * every FINE_ROW m, with close columns over the ditch. FineEdgeMaterial draws the borders between the gravel, the bare
  * earth and the grass from each vertex's distance to them, frayed by a noise: the earth runs from the road's edge to the
@@ -1461,6 +1518,7 @@ function buildFineEdge(stage: Stage, keep: (s: number) => boolean, floor: FloorC
         const near = rows.slice(Math.max(0, at - 3), at + 4);
         // Smooth the corner over the tile boundary too. Its sign puts the worn line on the inside.
         const bend = near.reduce((sum, q) => sum + q.curve, 0) / near.length;
+        const paths = winter ? snowPaths(stage, row.s, row.hw, bend) : null;
         const lip = [0, 1].map((k) => near.reduce((sum, q) => sum + q.lip[k]!, 0) / near.length);
         cols.forEach(([b, f, sd], k) => {
           const x = row.x[k]!;
@@ -1483,11 +1541,14 @@ function buildFineEdge(stage: Stage, keep: (s: number) => boolean, floor: FloorC
           // and where FineEdgeMaterial draws the wheel tracks: on gravel 1 more, on a winter road's snow 2 more and on
           // asphalt -1 less how far each lane's pair of tracks lies from the middle (on a road wide enough for two lanes).
           // In one attribute: with it the mesh has WebGPU's limit of 8 vertex buffers.
-          const unpaved = unpavedLaneMiddle(row.hw);
+          const unpaved = paths?.spacing ?? unpavedLaneMiddle(row.hw);
           const tracks = winter ? (hit.surface === 'snow' ? 2 + unpaved : 0) : hit.surface === 'gravel' ? 1 + unpaved : hit.surface === 'asphalt' ? -1 - (row.hw >= TWO_LANES / 2 ? row.hw / 2 : 0) : 0;
           // The fourth: 0 where a paved road draws the asphalt and its lines along its own road, not the stage's.
           const edge = row.hw + stage.landingWidth(row.s, sd);
-          lanes.push(b < 0 ? f * edge : sd * (edge + b), row.s, tracks, hit.surface === 'asphalt' && linedByWay(stage, x, z) ? 0 : 1);
+          const across = b < 0 ? f * edge : sd * (edge + b);
+          // On snow lane.w fades the deep ruts where different paths cross.
+          const definition = paths ? 1 - 0.68 * paths.crossing : hit.surface === 'asphalt' && linedByWay(stage, x, z) ? 0 : 1;
+          lanes.push(across - (paths?.middle ?? 0), row.s, tracks, definition);
           positions.push(x, row.y[k]!, z);
           wet.push(hit.d < hit.width / 2 ? ROAD_WATER : 0);
         });
@@ -1802,6 +1863,7 @@ function buildUnpavedWays(stage: Stage, ringY: (x: number, z: number) => number 
   stage.ways.forEach((sp, n) => {
     if (sp.surface !== (winter ? 'snow' : 'gravel')) return;
     const hw = sp.width / 2;
+    const wayLane = winter ? unpavedLaneMiddle(hw) : 0;
     const ys = stage.wayProfile(n);
     // Where the stage runs along this road it is the same road, drawn as the stage.
     const along = (s: number) => stage.wayAlong[n]!.some(([a, b]) => s >= a - 2 && s <= b + 2);
@@ -1846,7 +1908,7 @@ function buildUnpavedWays(stage: Stage, ringY: (x: number, z: number) => number 
           // The fine rows draw this road's snowbank too, so there it ends at the bank's foot.
           frays.push(Math.max(Math.max(0, Math.abs(off) - hw) / (BANK_FOOT + (rim - BANK_FOOT) * far), 0.6 + cut[o]!));
           // Across from the middle and along, for the wheel tracks and the grader's streaks, on gravel or snow (FineEdgeMaterial).
-          lanes.push(off, walked + t, winter ? 2 : 1, 1);
+          lanes.push(off, walked + t, winter ? 2 + wayLane : 1, 1);
           wet.push(Math.abs(off) < hw ? ROAD_WATER : 0);
         }
         if (prev >= 0) for (let k = 0; k + 1 < offs.length; k++) idx.push(...facingUp(positions, [prev + k, row + k, prev + k + 1]), ...facingUp(positions, [prev + k + 1, row + k, row + k + 1]));
@@ -1880,13 +1942,15 @@ function buildUnpavedWays(stage: Stage, ringY: (x: number, z: number) => number 
       r();
       const ul = Math.hypot(ix - ox, iz - oz);
       const [ux, uz] = [(ix - ox) / ul, (iz - oz) / ul];
-      const { s: s0, width } = stage.project(ix, iz);
+      const { s: s0, width, side: entrySide } = stage.project(ix, iz);
       const h0 = stage.poseAt(s0).heading;
       // Not where the stage runs along it, nor where it forks off at a slant.
       if (along(s0) || Math.abs(ux * Math.sin(h0) + uz * Math.cos(h0)) > 0.8 || !keep(s0)) return;
-      // Its one pair of tracks lies in its middle (unpavedLaneMiddle is 0 on a road this narrow); 2.5 m back, fading in.
-      const [x0, z0] = [ox - ux * 2.5, oz - uz * 2.5];
+      // A wide through road keeps both pairs across the junction. Start each
+      // turning arc on its own side instead of joining both at one point.
       for (const dir of [-1, 1]) {
+        const shift = entrySide * dir * wayLane;
+        const [x0, z0] = [ox - ux * 2.5 + uz * shift, oz - uz * 2.5 - ux * shift];
         const s1 = s0 + dir * (width / 2 + 4 + r() * 6);
         if (s1 <= 0 || s1 >= stage.xs.length - 1 || !keep(s1) || stage.surfaces[Math.round(s1)] !== sp.surface) continue;
         const q = stage.poseAt(s1);
@@ -2631,6 +2695,8 @@ class FineEdgeMaterial extends WetMaterial {
     const lumps = swells.add(mx_noise_float(p.mul(3.7).add(1.9)).mul(LUMPS));
     const sheen = mx_noise_float(vec2(lane.x.mul(6), lane.y.mul(0.12)).add(4.1)).mul(0.5).add(0.9);
     if (this.winter) {
+      const packedSnow = packed.mul(lane.w);
+      const snowRidge = ridge.mul(lane.w);
       const ragged = edge.add(mx_noise_float(p.mul(0.8)).mul(0.25)).add(mx_noise_float(p.mul(2.7)).mul(0.12));
       // Low winter sunlight leaves the bank's face towards the road in blue shadow, and the hollows between its lumps are darker.
       const face = smoothstep(0.1, 0.7, ragged).mul(smoothstep(1.3, 1.9, ragged).oneMinus()).mul(0.65).mul(sunlit);
@@ -2646,19 +2712,36 @@ class FineEdgeMaterial extends WetMaterial {
       // The road's snow: tracks packed into ruts, polished greyer and icy, with loose snow in a ridge between them, swells,
       // and the clods off the bank standing up. In thaw the slush and water stand in the lowest stretches of the ruts.
       const snowy = lane.z.sub(1).clamp(0, 1);
-      const surface = packed.mul(-0.05).add(ridge.mul(0.04)).add(lumps.mul(0.4)).add(clodTops.mul(0.04)).add(loose.mul(0.02)).mul(snowy);
+      const surface = packedSnow.mul(-0.05).add(snowRidge.mul(0.04)).add(lumps.mul(0.4)).add(clodTops.mul(0.04)).add(loose.mul(0.02)).mul(snowy);
       // Without the clods: lit from the lamps' low and moving angle, their dark sides would turn and crawl as the car drives.
-      const lit = packed.mul(-0.05).add(ridge.mul(0.04)).add(swells.mul(0.15)).add(loose.mul(0.02)).mul(snowy);
+      const lit = packedSnow.mul(-0.05).add(snowRidge.mul(0.04)).add(swells.mul(0.15)).add(loose.mul(0.02)).mul(snowy);
       this.pond(surface, lit, float(SNOW_POND_LEVEL), float(0.03), snowy);
-      this.glossNode = packed.mul(mix(0.25, 0.8, wetness)).mul(sheen).mul(snowy).mul(this.offRoad().oneMinus());
+      this.glossNode = packedSnow.mul(mix(0.25, 0.8, wetness)).mul(sheen).mul(snowy).mul(this.offRoad().oneMinus());
       // Reuse the mipmapped grain so tiny crystals merge at distance instead of flickering.
       if (!lite) {
         const grain = texture(STONES, p.mul(0.8)).r;
         this.crystals = smoothstep(0.72, 0.92, grain).mul(0.16).mul(wetness.oneMinus()).mul(snowy);
       }
-      const tracked = packed.mul(snowy).mul(sheen.mul(0.14).sub(0.21)).add(1);
-      const road = vertexColor().rgb.mul(tracked).mul(mx_noise_float(p.mul(0.35).add(3.1)).mul(0.065).add(1));
-      const ridged = max(max(loose, clods), ridge.mul(snowy).mul(0.4));
+      const tracked = packedSnow.mul(snowy).mul(sheen.mul(0.14).sub(0.21)).add(1);
+      // Two-lane roads carry older, overlapping wheel paths. Keep the existing single
+      // pair on narrow roads and fade the stains out before the loose bank and in thaw.
+      // Above 7 m each lane centre is one quarter of the road width from the middle.
+      const offset = this.pairs().laneMiddle;
+      const traffic = smoothstep(0.1, 1.75, offset).mul(0.64).add(smoothstep(1.75, 2, offset).mul(0.36));
+      const wheel = this.fromPair().sub(TRACK_MID);
+      const wander = sin(lane.y.mul(0.061).add(lane.x)).mul(0.11);
+      const old = abs(wheel.add(wander).sub(0.23));
+      const recent = abs(wheel.sub(wander).add(0.14));
+      const wear = smoothstep(0.04, 0.38, old).oneMinus().mul(0.12)
+        .add(smoothstep(0.03, 0.24, recent).oneMinus().mul(0.16)).add(packedSnow.mul(0.06));
+      const polish = wear.mul(traffic).mul(snowy).mul(wetness.oneMinus()).mul(sheen).mul(smoothstep(-0.65, -0.05, edge).oneMinus());
+      // Older passes cut between the main arcs, leaving a diffuse third track
+      // through the churned snow instead of a clean fork in the ruts.
+      const crossing = lane.w.oneMinus().mul(snowy).mul(wetness.oneMinus());
+      const cut = abs(abs(lane.x.add(wander.mul(2))).sub(TRACK_MID));
+      const churn = smoothstep(0.05, 0.51, cut).oneMinus().mul(sheen).mul(crossing).mul(0.23);
+      const road = vertexColor().rgb.mul(tracked).mul(polish.add(churn).oneMinus()).mul(mx_noise_float(p.mul(0.35).add(3.1)).mul(0.065).add(1));
+      const ridged = max(max(loose, clods), snowRidge.mul(snowy).mul(0.4));
       return mix(mix(road, color(this.verge), ridged), bank, this.offRoad());
     }
     const q = p.add(31.7);
