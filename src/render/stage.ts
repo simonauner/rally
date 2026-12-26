@@ -13,6 +13,7 @@ import { buildLandmarks, facingUp, WATER_F0, waterColor, waterMaterial } from '.
 import { buildSponsorSigns } from './sponsorSigns';
 import { buildTestSigns } from './testSigns';
 import { BIRCH_WOOD, cardMaterial, drawnTile } from './foliage';
+import { outsideCar } from './plantMask';
 import { swayed } from './wind';
 import { bumped, mirroredRoundCar, schlick, skyTone } from './lighting';
 import { stone, stoned } from './stones';
@@ -394,10 +395,10 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
   // Bushes, tussocks and rocks near the road edge that whizz past (graphics only, no collision).
   const autumn = !!stage.def.autumn;
   // In winter what lies there is under the snow: humps of it, bare twigs sticking up, and clods off the plough on the bank.
-  const kinds: { geo: THREE.BufferGeometry; color: number; every: number; near: number; far: number; size: number[]; tufts?: boolean; cards?: boolean; mossy?: boolean }[] = winter
+  const kinds: { geo: THREE.BufferGeometry; color: number; every: number; near: number; far: number; size: number[]; twigs?: boolean; tufts?: boolean; cards?: boolean; mossy?: boolean }[] = winter
     ? [
         { geo: snowLump(0.7, 0.5), color: SNOW_LUMP, every: 3, near: 2.8, far: 7, size: [0.6, 1.4] },
-        { geo: twigs(), color: BARE_BOUGHS, every: 2.5, near: 2.6, far: 7, size: [0.6, 1.5] },
+        { geo: twigs(), twigs: true, color: BARE_BOUGHS, every: 2.5, near: 2.6, far: 7, size: [0.6, 1.5] },
         { geo: snowLump(0.14, 0.75), color: SNOW_LUMP, every: 0.8, near: 0.3, far: 2.6, size: [0.4, 1.6] },
       ]
     : [
@@ -412,7 +413,10 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
     const n = Math.floor(stage.length / k.every) * 2;
     // Tufts as the meadows' and the forest floor's.
     const ground = () => (k.mossy ? stoned(new THREE.MeshToonNodeMaterial({ color: k.color }), (autumn ? AUTUMN_FLOOR : FLOOR).moss) : new THREE.MeshToonMaterial({ color: k.color }));
-    const inst = new THREE.InstancedMesh(k.geo, k.cards ? cardMaterial() : k.tufts ? new THREE.MeshLambertMaterial({ color: k.color, vertexColors: true }) : ground(), n);
+    const material = k.cards ? cardMaterial()
+      : k.tufts ? outsideCar(new THREE.MeshLambertNodeMaterial({ color: k.color, vertexColors: true }))
+      : k.twigs ? outsideCar(new THREE.MeshToonNodeMaterial({ color: k.color })) : ground();
+    const inst = new THREE.InstancedMesh(k.geo, material, n);
     let ki = 0;
     for (let s = 0; s < stage.length && ki < n - 1; s += k.every) {
       if (!keep(s)) continue;
@@ -562,7 +566,7 @@ function buildUnderbrush(stage: Stage, keep: (s: number) => boolean): THREE.Inst
     }
   }
   // As the meadows' tufts.
-  const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const mat = outsideCar(new THREE.MeshLambertNodeMaterial({ vertexColors: true }));
   return lists.flatMap((list, kind) => {
     if (!list.length) return [];
     const inst = new THREE.InstancedMesh(geos[kind], mat, list.length);
@@ -708,8 +712,13 @@ type Tree = { x: number; y: number; z: number; scale: number; tall?: number; fal
 
 /** The trees by the road (`fine`) sway in the wind; the ones behind them stand still. A felled one (barriers.ts) wears `userData.still`. */
 function swayedTrees(meshes: THREE.InstancedMesh[], fine: boolean): THREE.InstancedMesh[] {
-  if (!fine || !meshes.length) return meshes;
+  if (!meshes.length) return meshes;
+  if (!fine) {
+    outsideCar(meshes[0]!.material as THREE.NodeMaterial);
+    return meshes;
+  }
   const still = meshes[0]!.material instanceof TintMaterial ? new TintMaterial() : treeMaterial();
+  outsideCar(still as THREE.NodeMaterial);
   for (const m of meshes) m.userData.still = still;
   return swayed(meshes);
 }

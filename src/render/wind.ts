@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { cameraPosition, Fn, positionGeometry, positionLocal, positionPrevious, referenceAttribute, renderGroup, sin, smoothstep, uniform, vec2, vec3 } from 'three/tsl';
+import { outsideCar } from './plantMask';
 import type { Weather } from '../physics/weather';
 
 /** Where the wind blows from: the south-west, the most common in Sweden (rad in the stage's frame, z north and x west). */
@@ -75,7 +76,7 @@ function swaying(material: THREE.NodeMaterial, height = 12, tremble = 0.12) {
 
 /** The plants of `meshes`, which share a material, sway as `swaying` says. */
 export function swayed(meshes: THREE.InstancedMesh[], height?: number, tremble?: number): THREE.InstancedMesh[] {
-  if (meshes.length) swaying(meshes[0]!.material as THREE.NodeMaterial, height, tremble);
+  if (meshes.length) swaying(outsideCar(meshes[0]!.material as THREE.NodeMaterial), height, tremble);
   meshes.forEach(rooted);
   return meshes;
 }

@@ -83,6 +83,7 @@ import { aimSpeedBlur, speedBlurBox } from './render/speedBlur';
 import type { FogPreview } from './fogTest';
 import { FogShadows } from './render/fogShadows';
 import { FogBanks } from './render/fogBanks';
+import { updatePlantMask } from './render/plantMask';
 import { blow, setWind } from './render/wind';
 import { applyWeather, followFog, Precipitation, wetness } from './render/weather';
 import { garageRoom, serviceTent } from './render/workshop';
@@ -1536,6 +1537,7 @@ async function main() {
       sound.flame = 0;
     }
     carMesh.update();
+    updatePlantMask(car);
     if (!blurBoxed) speedBlurBox(carMesh.group, carMesh.wheels);
     blurBoxed = true;
     dust.update(car, stage, frameDt * slow, camera.position, carMesh);
