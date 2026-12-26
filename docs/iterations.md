@@ -267,6 +267,15 @@ loose gravel beside them. The water is a thin veil the road shows through, with 
 throw separate grains now, which shows little at speed. This 1280 × 720 WebGPU capture is a frame of the near chase camera, as the
 autopilot drives `?autopilot&car=Sora&etapp=Granlundsberget&vader=regn&dpr=1`; on Grinsbol it keeps between the tracks and meets few pools.
 
+## 35. Gravel and snow shovelled aside in a slide, 26 Dec
+
+![The Sora sliding on snow](iterations/35-shovelled-snow.jpg)
+
+A sliding tyre throws a dense, short-lived fan of grains out from the car, with a ragged veil among them: whiter than the driven
+snow, and darker than the road on gravel. It used to go straight back under the bumper, in the road's own colour. Driven straight,
+gravel throws little. This 1280 × 720 WebGPU capture is a frame of the near chase camera on Åsjön, with the autopilot
+(`?autopilot&car=Sora&etapp=Åsjön&vader=mulet&dpr=1`) thrown into a slide by a script that pulled the handbrake.
+
 ## How the pictures were taken
 
 Pictures 1–25 each show a checkout of the commit named above, run on the dev server and photographed in headless Chrome with

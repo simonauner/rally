@@ -70,6 +70,13 @@ What it took for water to look like water in the game, and not only on `dust.htm
 - Measured in the game at 1920 × 1080 in rain, with 56 sheets and 236 sprays of grains and drops alive: about 0.4 ms of a 17 ms
   frame. All 1,200 particles as sheets took 4.2 ms. `?dpr=1` holds the resolution, which otherwise drops on a slow run.
 
+**D. Dry gravel and snow in a slide** (added 26 Dec). At 90 km/h the near chase camera sees only the last quarter of a second of what a
+wheel throws, so a spray must be dense and short-lived (`maxRate`, `life`), and go out from the car, not back under the bumper. A
+style with `carry` and `side` is shovelled the way the tyre slides, only out from the car: thrown the other way it came up through
+the boot. The colour must differ from the road's. `slides` keeps gravel calm straight ahead, where the wheels still slip a metre or
+two per second under throttle. In a hard slide at 1920 × 1080, all dust and spray took about 1.6 ms of a 21 ms frame on gravel; on
+snow no difference could be measured.
+
 ## Watch out for
 
 - The rates are fitted to films of real cars: a wet gravel road throws up next to nothing. Change where it goes, not how much.
