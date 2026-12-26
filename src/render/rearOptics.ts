@@ -23,7 +23,7 @@ export function hatchBumperLens(data: ModelData, base: Node<'color'>, p: Node<'v
 }
 
 /** Reflector centres measured in the assembled car's rest frame. The light
- * sources, reversing lamps and brake circuits still use the model's fields. */
+ * sources are wired separately by rearCircuits below. */
 export function rearOptics(body: CarModel['body'], trim: string | undefined, data: ModelData, base: Node<'color'>, p: Node<'vec3'>) {
   const x = abs(p.x);
   const y = p.y;
@@ -124,4 +124,54 @@ export function rearOptics(body: CarModel['body'], trim: string | undefined, dat
   const tint = select(field('reverse'), vec3(0.86, 0.99, 1.2), select(field('amber'), vec3(0.84, 0.59, 0.36), vec3(1, 0.66, 0.72)));
   const glass = vec3(base.r, base.g, base.b).mul(tint).mul(gain);
   return select(field('black').or(field('chrome')), base, glass) as Node<'color'>;
+}
+
+/** Project the curved lens onto the same axis for the cups and their light. */
+export function soraRallyLensU(p: Node<'vec3'>) {
+  return abs(p.x).sub(0.583).mul(0.8).add(p.z.add(2.142).mul(0.6));
+}
+
+/** Which parts of the lens are wired to each circuit. A combined lamp belongs
+ * to both. Use the same undeformed car coordinates as the moulded optics. */
+export function rearCircuits(body: CarModel['body'], p: Node<'vec3'>, field: (name: string) => Node<'bool'>) {
+  const x = abs(p.x);
+  const y = p.y;
+  const tail = field('tail');
+  const parking = field('parking');
+  const reflector = field('reflector');
+  const radius = (u: Node<'float'>, cx: number, cy: number, w: number, h: number) =>
+    length(vec2(u.sub(cx).div(w), y.sub(cy).div(h)));
+  switch (body) {
+    case 'kvarn240':
+      return { running: parking.or(tail), brake: tail };
+    case 'kvarn240Turbo':
+      // Earlier six-panel circuit. The lower centre is a passive reflector.
+      return { running: parking.or(tail), brake: reflector.and(y.greaterThan(0.12)), radius: radius(x, 0.41, 0.167, 0.063, 0.044) };
+    case 'ljung1600':
+      return { running: parking, brake: tail };
+    case 'bayern3':
+      return { running: tail, brake: reflector.and(x.lessThan(0.494)), radius: radius(x, 0.436, 0.229, 0.057, 0.068) };
+    case 'volpeTurbo':
+      // The indicator separates the upper stop lamp from the lower tail and fog lamps.
+      return { running: tail, brake: reflector.and(y.greaterThan(0.264)), radius: radius(x, 0.65, 0.298, 0.079, 0.034) };
+    case 'arashiTurbo': {
+      // The textured circle above the reversing light is a passive reflector.
+      const combined = tail.and(x.greaterThan(0.545));
+      return { running: combined, brake: combined, radius: radius(x, 0.618, 0.264, 0.083, 0.075) };
+    }
+    case 'soraRally': {
+      // Two inner running chambers and one outer stop lamp. The lens
+      // continues around the flank beyond the last illuminated bowl.
+      const u = soraRallyLensU(p);
+      const lower = tail.and(y.lessThan(0.334));
+      return {
+        running: lower.and(u.lessThan(0.012)),
+        brake: lower.and(u.greaterThanEqual(0.012)).and(u.lessThan(0.13)),
+        radius: radius(u, 0.069, 0.274, 0.065, 0.058),
+      };
+    }
+    default:
+      // Includes Corbeau 6. Only the lower band lights up on the rally car.
+      return { running: tail, brake: tail };
+  }
 }

@@ -25,7 +25,7 @@ import { nami16 } from './bodies/nami16';
 import { kaze18r } from './bodies/kaze18r';
 import { brennerHeadlamp, brennerTail } from './brennerOptics';
 import { bayernHeadlamp } from './bayernOptics';
-import { hatchBumperLens, rearOptics } from './rearOptics';
+import { hatchBumperLens, rearCircuits, rearOptics, soraRallyLensU } from './rearOptics';
 import { kazeFogLens, kazeHeadlamp, kazeIndicator, kazeDrivingLens, kazeLens } from './kazeLens';
 import { brenner5t } from './bodies/brenner5t';
 import { volpeTurbo } from './bodies/volpeTurbo';
@@ -339,7 +339,7 @@ const PALETTE: Record<string, THREE.Color> = {
   parking: TAIL, // a tail light that is not a brake light too
   reverse: REVERSE,
   fog: new THREE.Color(0x8a1414), // a rear fog lamp's red lens, which is not lit
-  reflector: TAIL, // the part of a tail lamp's red lens that is not lit: the red of the part that is
+  reflector: TAIL, // red lens, including passive fields and separate stop chambers
   smoked: new THREE.Color(0x331717), // a smoked tail lamp's lens round its lit field
   smoked_reverse: new THREE.Color(0x3a302e), // the reversing lamp behind a smoked lens
   tinted: new THREE.Color(0xe0bcb8), // a clear lens tinted faintly red, such as an indicator's in a red tail lamp
@@ -876,7 +876,7 @@ function soraRearLens(data: ModelData, base: THREE.Node<'color'>, point: THREE.N
   const red = abs(mat.sub(data.materials.indexOf('tail'))).lessThan(0.5);
   const clear = abs(mat.sub(data.materials.indexOf('reverse'))).lessThan(0.5);
   // Project along the lens, including the section wrapping onto the flank.
-  const x = abs(point.x).sub(0.583).mul(0.8).add(point.z.add(2.142).mul(0.6));
+  const x = soraRallyLensU(point);
   const y = point.y;
   const detail = smoothstep(0.0045, 0.001, max(fwidth(x), fwidth(y)));
   const ribs = sin(y.mul(1142)).mul(0.32).add(sin(x.mul(1745)).mul(0.06)).mul(detail).add(1);
@@ -926,7 +926,9 @@ function volpeLens(data: ModelData, base: THREE.Node<'color'>, point: THREE.Node
   const centre = select(amber, 0.217, select(reflector, 0.298, 0.122));
   const u = x.sub(0.672);
   const v = y.sub(centre);
-  const radius = length(vec2(u.div(0.073), v.div(0.046)));
+  const radius = select(y.greaterThan(0.264),
+    length(vec2(x.sub(0.65).div(0.079), y.sub(0.298).div(0.034))),
+    length(vec2(u.div(0.073), v.div(0.046))));
   const fine = smoothstep(0.0007, 0.0024, max(fwidth(x), fwidth(y))).oneMinus();
   const ribs = sin(x.mul(1366)).mul(0.18).add(sin(y.mul(1570)).mul(0.15));
   const diamonds = sin(x.add(y).mul(960)).mul(sin(x.sub(y).mul(960))).mul(0.53);
@@ -1062,8 +1064,8 @@ function arashiRearLens(data: ModelData, material: GlazedMaterial, point: THREE.
   const orange = rgb.mul(vec3(1, 0.64, 0.42)).mul(amber.mul(1.18).add(0.41));
   const corner = mix(vec3(0.18, 0.004, 0.005), orange, smoothstep(0.04, 0.17, amber)).mul(flutes);
   material.colorNode = select(field('reverse'), clear, select(field('amber'), corner, rgb.mul(tint)));
-  // The unlit red plastic catches daylight, but only the two outer chambers emit light.
-  const strength = red.mul(1.04).add(0.16).mul(flutes);
+  // The unlit red plastic catches daylight, but only the main bowl emits light.
+  const strength = outer.mul(1.04).add(0.16).mul(flutes);
   const glow = material.emissiveNode as THREE.Node<'vec3'>;
   material.emissiveNode = select(field('tail'), glow.mul(vec3(1, 0.38, 0.46)).mul(strength), glow);
 }
@@ -1247,7 +1249,7 @@ function cracked(base: THREE.Node<'color'>, p: THREE.Node<'vec3'>, cracks: Glass
  * 'lens' (addLens): the headlamps, the reversing lamps and the heat in the middle of a brake light's glass. With `metal`
  * the recoloured material mirrors as bare metal does.
  */
-function modelMaterial(data: ModelData, paint: THREE.Color, dirt: Dirt, tail: THREE.Node<'float'>, painted: THREE.Node<'color'> = color(paint), face?: [string, THREE.Color], lit: { head?: FloatUniform; reverse?: FloatUniform; brake?: FloatUniform; warmth?: number; clear?: boolean; metal?: boolean } = {}) {
+function modelMaterial(data: ModelData, paint: THREE.Color, dirt: Dirt, tail: THREE.Node<'float'>, painted: THREE.Node<'color'> = color(paint), face?: [string, THREE.Color], lit: { head?: FloatUniform; reverse?: FloatUniform; brake?: FloatUniform; circuits?: ReturnType<typeof rearCircuits>; led?: boolean; warmth?: number; clear?: boolean; metal?: boolean } = {}) {
   const m = attribute('mat', 'float');
   const is = (name: string) => abs(m.sub(data.materials.indexOf(name))).lessThan(0.5);
   const colorOf = (name: string): THREE.Node<'color'> => {
@@ -1276,19 +1278,28 @@ function modelMaterial(data: ModelData, paint: THREE.Color, dirt: Dirt, tail: TH
     mat.opacityNode = select(is('lens'), 0, 1);
     mat.alphaTest = 0.5;
   }
-  // A separate parking chamber stays at running brightness while braking.
-  // Combined lenses and the high-mounted stop lamp share the same red rim and hot centre.
-  const running = color(TAIL).mul(tail);
-  let red = data.materials.includes('parking') ? vec3(0) : running;
+  // The side clusters have two independent circuits. A stop strip in a
+  // panel or wing has only the brake feed, even on a car with combined lamps.
+  const running = lit.circuits?.running ?? bool(false);
+  const brake = lit.circuits?.brake ?? is('tail');
+  let red = select(running, color(TAIL).mul(tail), vec3(0));
   if (lit.brake) {
-    const radius = offMiddle();
+    const radius = lit.circuits?.radius ?? offMiddle();
     const bowl = smoothstep(0.98, 0.26, radius);
     const core = smoothstep(0.55, 0.08, radius);
-    const stop = vec3(0.44, 0.006, 0.009).add(vec3(1.05, 0.026, 0.008).mul(bowl)).add(vec3(1.4, 0.38, 0.085).mul(core));
-    red = mix(red, stop, lit.brake);
-    mat.pure = select(is('tail'), lit.brake, 0);
+    let stop = vec3(0.44, 0.006, 0.009).add(vec3(1.05, 0.026, 0.008).mul(bowl)).add(vec3(1.4, 0.38, 0.085).mul(core));
+    if (lit.led) {
+      // A row of emitters behind a diffuser, without a single hot centre.
+      const lens = attribute('lens', 'vec4');
+      const u = lens.x.mul(lens.z).div(0.014);
+      const dots = sin(u.mul(2 * Math.PI)).mul(smoothstep(0.18, 0.5, fwidth(u)).oneMinus());
+      stop = vec3(1.9, 0.042, 0.012).mul(dots.mul(0.24).add(1)).mul(smoothstep(1, 0.2, abs(lens.y)).mul(0.6).add(0.48));
+    }
+    const braking = select(brake, lit.brake, 0);
+    red = mix(red, stop, braking);
+    mat.pure = braking;
   }
-  mat.emissiveNode = select(is('parking'), running, select(is('tail'), red, vec3(0))).mul(alongAxis());
+  mat.emissiveNode = red.mul(alongAxis());
   // The clear glass in a front lamp is never lit; in a tail lamp it is the reversing lamp.
   for (const [name, lamp] of [['lamp', lit.head], ['reverse', lit.reverse], ['smoked_reverse', lit.reverse]] as const) {
     if (!lamp) continue;
@@ -1314,7 +1325,7 @@ function modelMaterial(data: ModelData, paint: THREE.Color, dirt: Dirt, tail: TH
     mat.pure = (mat.pure ?? float(0)).max(burning);
   }
   // The tail lights glow always at night and under braking, so the occlusion leaves their glass alone too.
-  if (mat.occlusion) mat.occlusion = max(mat.occlusion, select(is('tail').or(is('parking')), 1, 0));
+  if (mat.occlusion) mat.occlusion = max(mat.occlusion, select(running.or(brake), 1, 0));
   // No lamp glows through its back into the car.
   mat.emissiveNode = (mat.emissiveNode as THREE.Node<'vec3'>).mul(float(frontFacing));
   // The dense, irregular Meshy meshes self-shadow in blotches (worse with both sides in the shadow map). Offset only
@@ -1362,7 +1373,7 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, model: 
   }
   // Under the decals, the dirt and the clear coat, as the paint is.
   const painted = carbon ? (select(isCarbon(), decorated(carbonWeave(p), carbon.decals, DECAL_KEY), lacquered) as THREE.Node<'color'>) : lacquered;
-  const panelMaterial = modelMaterial(data, paint, dirt, float(0), painted, undefined, { brake: stopGlow });
+  const panelMaterial = modelMaterial(data, paint, dirt, float(0), painted, undefined, { brake: stopGlow, led: body === 'arashiTurbo' });
   panelMaterial.finish = decor.finish;
   if (b === brenner5t) {
     // The smoked repeater catches the sky along its upper bevel.
@@ -1532,9 +1543,11 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, model: 
     else if (!front) addLens(g, data, ['tail'], -1); // a brake light in a loose part, such as one in the wing
     // The model's own mud flaps, in the colour chosen for them.
     const flapColour = name.startsWith('flap_') && decor.mudflaps !== undefined ? new THREE.Color(decor.mudflaps) : undefined;
+    const circuits = rear ? rearCircuits(body, p.add(vec3(...part.at)),
+      (key) => abs(attribute('mat', 'float').sub(data.materials.indexOf(key))).lessThan(0.5)) : undefined;
     const material = front || rear
-      ? modelMaterial(data, paint, dirt, tailGlow[side], coat, undefined, front ? { head: name.startsWith('foglight') ? fogGlow[side] : lampGlow[side], warmth: b.lampWarmth, clear: b.clearLamps || mesa } : { brake: brakeGlow[side], reverse: reverseGlow[side] })
-      : modelMaterial(data, paint, dirt, float(0), coat, flapColour && ['paint', flapColour], { brake: stopGlow });
+      ? modelMaterial(data, paint, dirt, tailGlow[side], coat, undefined, front ? { head: name.startsWith('foglight') ? fogGlow[side] : lampGlow[side], warmth: b.lampWarmth, clear: b.clearLamps || mesa } : { brake: brakeGlow[side], reverse: reverseGlow[side], circuits })
+      : modelMaterial(data, paint, dirt, float(0), coat, flapColour && ['paint', flapColour], { brake: stopGlow, led: body === 'soraTurbo' && name === 'wing' });
     material.finish = flapColour ? 'matte' : decor.finish;
     if (name === 'wing' || name === 'roofwing') {
       labelPanes(g, data.materials.indexOf('glass')); // the rain's shader reads it
@@ -1633,7 +1646,7 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, model: 
         // Keep the prism pattern visible under the daytime glow. Leave
         // the reversing lamp and the full brake signal at their own gain.
         const red = abs(attribute('mat', 'float').sub(data.materials.indexOf('tail'))).lessThan(0.5);
-        const running = red.and(tailGlow[side].lessThan(1)).and(brakeGlow[side].equal(0));
+        const running = red.and(tailGlow[side].lessThan(1));
         material.emissiveNode = (material.emissiveNode as THREE.Node<'vec3'>).mul(select(running, 0.18, 1));
       }
       if (b === arashiTurbo && name.startsWith('taillight')) arashiRearLens(data, material, point);
