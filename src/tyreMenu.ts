@@ -72,6 +72,11 @@ async function tyreMenu(stage: StageDef, weather: Weather, model: CarModel, care
   const labels = { off: t('Av', 'Off'), roof: t('Tak', 'Roof'), front: t('Front', 'Front') };
   let bar: LightBarMode = lostBar ? 'off' : stageLights(stage);
   if (params.lightBar) room?.lightBar(bar);
+  const barNote = () =>
+    lostBar ? t('Köp en ny ramp i service.', 'Buy a replacement at service.')
+      : bar === 'front' ? t('Sitter fram och kan skadas vid en frontkrock.', 'Mounted at the front. Vulnerable to frontal impacts.')
+      : bar === 'roof' ? t('Sitter på taket och kan skadas om bilen välter.', 'Mounted on the roof. Vulnerable in a rollover.')
+      : t('Kör utan extraljus.', 'Drive without auxiliary lights.');
   let initial: 'start' | 'tyre' | 'lightBar' | Upgrade = 'start';
   for (;;) {
     let direction = 1;
@@ -100,13 +105,21 @@ async function tyreMenu(stage: StageDef, weather: Weather, model: CarModel, care
           ? [{
               label: tn('Extraljus'),
               detail: lostBar ? t('Saknas', 'Missing') : stepValue(labels[bar]),
-              note: lostBar ? t('Köp en ny ramp i service.', 'Buy a replacement at service.')
-                : bar === 'front' ? t('Sitter fram och kan skadas vid en frontkrock.', 'Mounted at the front. Vulnerable to frontal impacts.')
-                : bar === 'roof' ? t('Sitter på taket och kan skadas om bilen välter.', 'Mounted on the roof. Vulnerable in a rollover.')
-                : t('Kör utan extraljus.', 'Drive without auxiliary lights.'),
+              note: barNote(),
               value: 'lightBar' as const,
               locked: lostBar,
               step: (d: -1 | 1) => (direction = d),
+              // Changes its own row only: the page drawn again would blink, map and all.
+              act: (select: (value: 'lightBar') => void) => {
+                bar = modes[(modes.indexOf(bar) + direction + modes.length) % modes.length]!;
+                direction = 1;
+                settings.setLightBar(light, bar);
+                room?.lightBar(bar);
+                select('lightBar');
+                const row = document.querySelector('#menu .items > button.selected')!;
+                row.querySelector('small')!.innerHTML = stepValue(labels[bar]);
+                row.querySelector('.inline-note')!.textContent = barNote();
+              },
             }]
           : []),
         backItem(null),
@@ -116,12 +129,7 @@ async function tyreMenu(stage: StageDef, weather: Weather, model: CarModel, care
     if (pick === null) return null;
     if (pick === 'start') return tyre;
     initial = pick;
-    if (pick === 'lightBar') {
-      if (lostBar) continue;
-      bar = modes[(modes.indexOf(bar) + direction + modes.length) % modes.length]!;
-      settings.setLightBar(light, bar);
-      room?.lightBar(bar);
-    } else if (pick === 'tyre') {
+    if (pick === 'tyre') {
       const chosen = await showStagePage<TyreType | null>(stage, {
         ...head,
         room,
@@ -143,7 +151,7 @@ async function tyreMenu(stage: StageDef, weather: Weather, model: CarModel, care
         tyre = chosen;
         initial = 'start';
       }
-    } else await pickSetting(car!, pick, { ...stageLook(stage, room), backWithItems: true });
+    } else if (pick !== 'lightBar') await pickSetting(car!, pick, { ...stageLook(stage, room), backWithItems: true });
   }
 }
 
