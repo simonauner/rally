@@ -2,6 +2,8 @@ import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { abs, attribute, BRDF_Lambert, cameraPosition, cameraViewMatrix, color, cos, diffuseColor, float, luminance, materialColor, max, mix, mx_cell_noise_float, mx_noise_float, normalView, normalViewGeometry, normalWorldGeometry, positionLocal, positionView, positionViewDirection, positionWorld, reflect, sin, smoothstep, step, texture, time, uniform, vec2, vec3, vec4, vertexColor } from 'three/tsl';
 import { DECK_EDGE, FENCE_OFFSET, isMeadow, STAGE_CORRIDOR, standHeight, START_S, STREAM_STRAIGHT, type Landmark, type Stage, type Stream } from '../physics/stage';
+import type { Landscape, RingData } from './groundCache';
+import type { StageProfile } from './stageProfile';
 import { lite } from '../quality';
 import { rng } from '../physics/rng';
 import { smooth, TREE_TOP } from '../physics/world';
@@ -138,9 +140,11 @@ export function buildStage(stage: Stage, parts?: [number, number][], trackReach 
 
 /**
  * `buildStage` in steps, yielding how far it has come (0–1) between them so a loading screen can show it. `far`: the real
- * land beyond the real ground (farLand.ts), instead of made-up hills.
+ * land beyond the real ground (farLand.ts), instead of made-up hills. For a full stage, pass cached landscape data
+ * or collect it here before any runtime changes.
  */
-export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach = TRACK_REACH, far: FarLand | null = null): Generator<number, THREE.Group> {
+export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach = TRACK_REACH, far: FarLand | null = null, landscape: Landscape = { ground: [] }, profile?: StageProfile): Generator<number, THREE.Group> {
+  const groundTiles = landscape.ground;
   const keep = (s: number) => !parts || parts.some(([a, b]) => s >= a && s <= b);
   const group = new THREE.Group();
   let minX = Infinity;
@@ -198,7 +202,7 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
     if (Math.abs(curve) * (stage.widths[k]! / 2 + FINE_BAND) > 1) pinched.fill(Math.sign(curve), Math.max(0, k - 10), k + 11);
   }
   let done = 0;
-  for (const tile of tiles) {
+  for (const tile of groundTiles.length ? [] : tiles) {
     yield GROUND * (done++ / tiles.size);
     const i0 = (tile % ntx) * T - 1;
     const j0 = Math.floor(tile / ntx) * T - 1;
@@ -276,6 +280,9 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
     geo.computeVertexNormals();
     geo.setIndex(own);
     geo.computeBoundingSphere();
+    groundTiles.push(geo);
+  }
+  for (const geo of groundTiles) {
     const ground = new THREE.Mesh(geo, groundMat);
     ground.receiveShadow = true;
     ground.name = TILE_NAME;
@@ -283,15 +290,21 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
   }
 
   yield GROUND;
+  profile?.start(group);
   for (const m of buildFineEdge(stage, keep, floor, areaColors, stage.def.winter ? COLORS.snowbank! : stage.def.autumn ? AUTUMN_VERGE : VERGE, trackReach)) group.add(m);
+  profile?.lap('fineEdge', group);
   for (const m of buildTracks(stage, keep)) group.add(m);
-  const ring = buildRing(stage, x0, z0, nx * STEP, nz * STEP, floor, keep, trackReach, far);
+  profile?.lap('tracks', group);
+  const ring = buildRing(stage, x0, z0, nx * STEP, nz * STEP, floor, keep, trackReach, far, landscape, profile);
   group.add(ring);
+  profile?.start(group);
 
   group.add(far ? buildFarLand(stage, far) : buildOuter(stage, minX, maxX, minZ, maxZ, forest, keep));
 
+  profile?.lap(far ? 'farLand' : 'outerHills', group);
   group.add(buildWater(stage, keep));
-  group.add(buildLandmarks(stage, keep));
+  profile?.lap('fords', group);
+  group.add(buildLandmarks(stage, keep, profile, landscape));
 
   const sideOf = (s: number) => {
     const p = stage.poseAt(s);
@@ -346,6 +359,7 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
   if (stage.def.loop) group.add(buildTestSigns(stage));
   group.add(buildSponsorSigns(stage, keep));
 
+  profile?.lap('landmarksAndProps', group);
   // Forest along the road (placed in the physics, where the trunks collide). Some of the trees are birches,
   // aspens and pines, as many as the forest data says: the same trunks in the physics, only drawn differently.
   // `fall`: the index in stage.trunks of a young tree that can snap, else -1.
@@ -393,7 +407,15 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
   split(pines).forEach((some, behind) => {
     if (some.length) group.add(buildPines(some, pine(!behind, winter), !behind));
   });
-  if (!winter) for (const m of [...buildMeadows(stage, keep), ...buildUnderbrush(stage, keep), ...buildBushes(stage, keep)]) group.add(m);
+  profile?.lap('trees', group);
+  if (!winter) {
+    for (const m of buildMeadows(stage, keep)) group.add(m);
+    profile?.lap('meadows', group);
+    for (const m of buildUnderbrush(stage, keep)) group.add(m);
+    profile?.lap('underbrush', group);
+    for (const m of buildBushes(stage, keep)) group.add(m);
+    profile?.lap('bushes', group);
+  }
 
   // Bushes, tussocks and rocks near the road edge that whizz past (graphics only, no collision).
   const autumn = !!stage.def.autumn;
@@ -444,6 +466,7 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
     inst.receiveShadow = winter || !!k.tufts;
     for (const m of k.cards ? swayed(tiled(inst), { height: 0.8, tremble: 0 }) : tiled(inst)) group.add(m);
   }
+  profile?.lap('roadsideDetails', group);
   return group;
 }
 
@@ -921,12 +944,99 @@ function buildOuter(stage: Stage, minX: number, maxX: number, minZ: number, maxZ
  * out and the hills go on, but lakes stay flat. Only quads reaching outside the corridor are kept. With far land the
  * ring ends where that takes over.
  */
-function buildRing(stage: Stage, cx0: number, cz0: number, w: number, h: number, floor: FloorColor, keep: (s: number) => boolean, trackReach: number, far: FarLand | null): THREE.Group {
+function buildRing(stage: Stage, cx0: number, cz0: number, w: number, h: number, floor: FloorColor, keep: (s: number) => boolean, trackReach: number, far: FarLand | null, landscape: Landscape, profile?: StageProfile): THREE.Group {
   const ring = far ? FAR_FROM : RING;
   const x0 = cx0 - ring;
   const z0 = cz0 - ring;
   const nx = Math.ceil((w + 2 * ring) / RING_STEP);
   const nz = Math.ceil((h + 2 * ring) / RING_STEP);
+  const group = new THREE.Group();
+  const data = landscape.ring ??= makeRing(stage, x0, z0, nx, nz, ring, floor, keep, far, group, profile);
+  const { positions, colors, index, idx } = data;
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geo.setIndex(new THREE.BufferAttribute(idx, 1));
+  geo.computeVertexNormals();
+  // One mesh per tile, sharing the vertices, so the ones out of sight are culled.
+  const quads = new Map<string, number[]>();
+  for (let q = 0; q < idx.length; q += 6) {
+    const v = idx[q]! * 3;
+    const key = `${Math.floor(positions[v]! / TILE)},${Math.floor(positions[v + 2]! / TILE)}`;
+    let tile = quads.get(key);
+    if (!tile) quads.set(key, (tile = []));
+    tile.push(...idx.slice(q, q + 6));
+  }
+  const ringMat = forestFloor(stage, { vertexColors: true });
+  const meshes = [...quads.values()].map((tile) => {
+    const g = new THREE.BufferGeometry();
+    for (const name of ['position', 'color', 'normal']) g.setAttribute(name, geo.getAttribute(name));
+    g.setIndex(tile);
+    // Its own vertices only: computeBoundingSphere would take every vertex of the shared buffer.
+    g.boundingSphere = new THREE.Sphere().setFromPoints(tile.map((v) => new THREE.Vector3().fromArray(positions, v * 3)));
+    const mesh = new THREE.Mesh(g, ringMat);
+    mesh.receiveShadow = true;
+    mesh.name = TILE_NAME;
+    return mesh;
+  });
+
+  group.add(...meshes);
+  profile?.lap('ringGround', group);
+  const tiles = data.trees.map((tile) => {
+    const trees = [];
+    for (let i = 0; i < tile.length; i += 7) {
+      trees.push({ x: tile[i], y: tile[i + 1], z: tile[i + 2], scale: tile[i + 3], tall: tile[i + 4], color: tile[i + 5], kind: ringSpecies[tile[i + 6]] });
+    }
+    return trees;
+  });
+  group.userData.trees = tiles.flat().map((t): SkyTree => ({ x: t.x, y: t.y, z: t.z, scale: t.scale, height: t.tall * EDGE_TOP }));
+  profile?.lap('ringTrees', group);
+  /** The ring's surface at (x, z), interpolated as its triangles are; null outside it. */
+  const ringY = (x: number, z: number) => {
+    const fx = (x - x0) / RING_STEP;
+    const fz = (z - z0) / RING_STEP;
+    const i = Math.floor(fx);
+    const j = Math.floor(fz);
+    if (i < 0 || j < 0 || i >= nx || j >= nz) return null;
+    const v = j * (nx + 1) + i;
+    const [a, b, d, e] = [v, v + 1, v + nx + 1, v + nx + 2].map((u) => (index[u]! < 0 ? NaN : positions[index[u]! * 3 + 1]!)) as [number, number, number, number];
+    const u = fx - i;
+    const w = fz - j;
+    const y = u + w <= 1 ? a + (b - a) * u + (d - a) * w : e + (d - e) * (1 - u) + (b - e) * (1 - w);
+    return Number.isNaN(y) ? null : y;
+  };
+  group.add(buildRibbons(stage, ringY, keep));
+  const unpaved = buildUnpavedWays(stage, ringY, keep, trackReach);
+  if (unpaved) group.add(unpaved);
+  const paved = buildPavedWays(stage, ringY, keep);
+  if (paved) group.add(paved);
+  profile?.lap('crossingRoadsAndStreams', group);
+  const looks = edgeLooks(!!stage.def.winter);
+  const m = new THREE.Matrix4();
+  const tc = new THREE.Color();
+  for (const tile of tiles) {
+    for (const { kind, geo, mat } of looks) {
+      const trees = tile.filter((t) => t.kind === kind);
+      if (!trees.length) continue;
+      const inst = new THREE.InstancedMesh(geo, mat, trees.length);
+      trees.forEach((t, i) => {
+        inst.setMatrixAt(i, m.makeScale(t.scale, t.tall, t.scale).setPosition(t.x, t.y, t.z));
+        inst.setColorAt(i, tc.setHex(t.color));
+      });
+      inst.computeBoundingSphere();
+      inst.name = TILE_NAME;
+      group.add(inst);
+    }
+  }
+  profile?.lap('ringTrees', group);
+  return group;
+}
+
+const ringSpecies: TreeKind[] = ['spruce', 'pine', 'birch'];
+
+/** Keep the original precision for crossing road heights, tile bounds and sky shading. */
+function makeRing(stage: Stage, x0: number, z0: number, nx: number, nz: number, ring: number, floor: FloorColor, keep: (s: number) => boolean, far: FarLand | null, group: THREE.Group, profile?: StageProfile): RingData {
+  const winter = !!stage.def.winter;
   // Distance to the nearest road sample (every 4 m) per vertex: cheaper than a nearest-point search for each.
   const dist = new Float32Array((nx + 1) * (nz + 1)).fill(Infinity);
   const near = new Int32Array((nx + 1) * (nz + 1)).fill(-1);
@@ -987,37 +1097,10 @@ function buildRing(stage: Stage, cx0: number, cz0: number, w: number, h: number,
       idx.push(a, d, b, b, d, e);
     }
   }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  geo.setIndex(idx);
-  geo.computeVertexNormals();
-  // One mesh per tile, sharing the vertices, so the ones out of sight are culled.
-  const quads = new Map<string, number[]>();
-  for (let q = 0; q < idx.length; q += 6) {
-    const v = idx[q]! * 3;
-    const key = `${Math.floor(positions[v]! / TILE)},${Math.floor(positions[v + 2]! / TILE)}`;
-    let tile = quads.get(key);
-    if (!tile) quads.set(key, (tile = []));
-    tile.push(...idx.slice(q, q + 6));
-  }
-  const ringMat = forestFloor(stage, { vertexColors: true });
-  const meshes = [...quads.values()].map((tile) => {
-    const g = new THREE.BufferGeometry();
-    for (const name of ['position', 'color', 'normal']) g.setAttribute(name, geo.getAttribute(name));
-    g.setIndex(tile);
-    // Its own vertices only: computeBoundingSphere would take every vertex of the shared buffer.
-    g.boundingSphere = new THREE.Sphere().setFromPoints(tile.map((v) => new THREE.Vector3().fromArray(positions, v * 3)));
-    const mesh = new THREE.Mesh(g, ringMat);
-    mesh.receiveShadow = true;
-    mesh.name = TILE_NAME;
-    return mesh;
-  });
-
+  profile?.lap('ringGround', group);
   // The forest goes on beyond the corridor: graphics-only cones (no collision, no shadows) on the wooded ring,
   // in tiles so the ones behind the camera are culled.
-  const tiles = new Map<string, { x: number; y: number; z: number; scale: number; tall: number; color: number; kind: TreeKind }[]>();
-  const winter = !!stage.def.winter;
+  const tiles = new Map<string, number[]>();
   const leaves = leafColors(stage);
   const r = rng(71);
   for (let j = 0; j < nz; j++) {
@@ -1050,50 +1133,15 @@ function buildRing(stage: Stage, cx0: number, cz0: number, w: number, h: number,
         const ground = heightOut(x, z, k, d);
         // Not out on a lake: inside a map lake's shoreline, or under the water of one along the road (render/landmarks.ts).
         if (stage.lakes ? stage.lakeAt(x, z) && ground.y < stage.lakeAt(x, z)!.y : ground.a?.lm.kind === 'lake' && ground.y < stage.lakeSurface.get(ground.a.lm)! + 0.3) continue;
-        tile.push({ x, y: ground.y - 0.4, z, scale: Math.min(thick, tall), tall: tall * standHeight(x, z), color, kind });
+        tile.push(x, ground.y - 0.4, z, Math.min(thick, tall), tall * standHeight(x, z), color, ringSpecies.indexOf(kind));
       }
     }
   }
-  const group = new THREE.Group();
-  group.userData.trees = [...tiles.values()].flat().map((t): SkyTree => ({ x: t.x, y: t.y, z: t.z, scale: t.scale, height: t.tall * EDGE_TOP }));
-  group.add(...meshes);
-  /** The ring's surface at (x, z), interpolated as its triangles are; null outside it. */
-  const ringY = (x: number, z: number) => {
-    const fx = (x - x0) / RING_STEP;
-    const fz = (z - z0) / RING_STEP;
-    const i = Math.floor(fx);
-    const j = Math.floor(fz);
-    if (i < 0 || j < 0 || i >= nx || j >= nz) return null;
-    const v = j * (nx + 1) + i;
-    const [a, b, d, e] = [v, v + 1, v + nx + 1, v + nx + 2].map((u) => (index[u]! < 0 ? NaN : positions[index[u]! * 3 + 1]!)) as [number, number, number, number];
-    const u = fx - i;
-    const w = fz - j;
-    const y = u + w <= 1 ? a + (b - a) * u + (d - a) * w : e + (d - e) * (1 - u) + (b - e) * (1 - w);
-    return Number.isNaN(y) ? null : y;
+  profile?.lap('ringTrees', group);
+  return {
+    far: !!far, index, positions: new Float64Array(positions), colors: new Float32Array(colors), idx: new Uint32Array(idx),
+    trees: Array.from(tiles.values(), (tile) => new Float64Array(tile)),
   };
-  group.add(buildRibbons(stage, ringY, keep));
-  const unpaved = buildUnpavedWays(stage, ringY, keep, trackReach);
-  if (unpaved) group.add(unpaved);
-  const paved = buildPavedWays(stage, ringY, keep);
-  if (paved) group.add(paved);
-  const looks = edgeLooks(winter);
-  const m = new THREE.Matrix4();
-  const tc = new THREE.Color();
-  for (const tile of tiles.values()) {
-    for (const { kind, geo, mat } of looks) {
-      const trees = tile.filter((t) => t.kind === kind);
-      if (!trees.length) continue;
-      const inst = new THREE.InstancedMesh(geo, mat, trees.length);
-      trees.forEach((t, i) => {
-        inst.setMatrixAt(i, m.makeScale(t.scale, t.tall, t.scale).setPosition(t.x, t.y, t.z));
-        inst.setColorAt(i, tc.setHex(t.color));
-      });
-      inst.computeBoundingSphere();
-      inst.name = TILE_NAME;
-      group.add(inst);
-    }
-  }
-  return group;
 }
 
 /** The roads on the map and the streams, as lines of points with a width and a colour. */

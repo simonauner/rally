@@ -34,3 +34,48 @@ The test track's first corner at 40–60 km/h with the full graphics, judged fro
 - **Wheel tracks:** fainter at speed than the flat bands were; the road's edges, not the tracks, now show the way.
 
 These are pictures from one run each, not a player's judgement at the wheel.
+
+## Stage construction with only the corridor ground cached
+
+Run the dev server with `/?etapp=Grinsbol&at=0&vader=clear&byggtid&terrangcache=mark` and repeat with Botten.
+Reload each stage after the first build. Check `cached: true` in the `byggtid` console entry.
+The `parts` field reports elapsed milliseconds and raw bytes of geometry and instance buffers.
+Shared buffers count once. Texture data, materials, metadata and IndexedDB overhead are excluded.
+
+Medians of three warm loads in headless Chromium at 960 × 540 with full detail. Lakes were
+isolated in a separate three-run measurement of the landmark builder. Times are work done
+during construction, before any cost of reading or reconstructing a cached object.
+
+| Part | Grinsbol ms | MiB | Botten ms | MiB |
+| --- | ---: | ---: | ---: | ---: |
+| Lakes including reflected tree line | 4170 | 0.56 | 480 | 0.015 |
+| Forest outside the road corridor | 1085 | 2.59 | 4612 | 4.78 |
+| Ground under that forest | 545 | 1.22 | 2181 | 2.42 |
+| Crossing roads and streams | 831 | 8.14 | 612 | 4.62 |
+| Corridor trees, meadows, underbrush and bushes | 813 | 10.97 | 793 | 12.83 |
+| Detailed road and ditches | 660 | 19.41 | 852 | 24.45 |
+| Distant land (generated hills on Botten) | 94 | 4.16 | 129 | 0.64 |
+
+## Adding lakes, outer forest and the ground beneath it
+
+The cache now stores lake geometry with its treeline attribute, the outer forest placements
+used for both rendering and sky shading, and the grid used for crossing road heights.
+The same storage budget covers all four parts. Changing the cache format invalidates old entries.
+
+For a paired comparison, load each stage once to populate the cache, then alternate
+`terrangcache=mark` (corridor only) with the default (all parts). In the console entry,
+check `cached` for the corridor and `sceneryCached` for the other three parts.
+`terrangcache=av` bypasses reads and writes. The ground timer includes the IndexedDB read.
+
+Median seconds from starting road construction to the first rendered frame in headless
+Chromium, 960 × 540, full detail and clear weather. Three loads per warm mode and stage,
+with a new page for each load. Sizes count raw typed arrays before storage overhead.
+
+| Stage | Corridor only (s) | All parts (s) | Reduction | Added MiB | Total MiB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Grinsbol | 7.63 | 3.18 | 58% | 4.18 | 42.30 |
+| Botten | 9.08 | 3.59 | 60% | 7.26 | 55.18 |
+
+Grinsbol varied from 7.56 to 13.54 s with only the corridor cached and from 3.17 to
+3.24 s with all parts cached. Botten ranged from 9.00 to 9.46 s and 3.58 to 3.79 s.
+The measurements exclude the initial build on a cold cache.

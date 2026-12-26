@@ -1,6 +1,8 @@
 import * as THREE from 'three/webgpu';
 import { attribute, color, diffuseColor, float, fwidth, max, mix, mx_noise_float, positionWorld, reflectVector, smoothstep, time, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { BRIDGE_SPAN, DECK_EDGE, HOUSE_SIZE, RAIL_REACH, RAIL_SPAN, STAGE_CORRIDOR, STREAM_STRAIGHT, type Crossing, type Prop, type Stage } from '../physics/stage';
+import type { Landscape } from './groundCache';
+import type { StageProfile } from './stageProfile';
 import { rng } from '../physics/rng';
 import { TREE_TOP } from '../physics/world';
 import { BALE_RADIUS, FENCE_POST, FENCE_SLAT } from '../physics/barriers';
@@ -284,7 +286,7 @@ function buildDeck(stage: Stage, r: Crossing, half: number, top: number, lift: n
  * bridge railings, and railway bridges with the track under them; the crowd at a crest is in crowd.ts. Only where `keep` says
  * the ground along the road is built: elsewhere they would hang in the air.
  */
-export function buildLandmarks(stage: Stage, keep: (s: number) => boolean): THREE.Group {
+export function buildLandmarks(stage: Stage, keep: (s: number) => boolean, profile?: StageProfile, landscape?: Landscape): THREE.Group {
   const group = new THREE.Group();
   const winter = !!stage.def.winter;
   const dark = (stage.def.light ?? 'day') !== 'day';
@@ -334,9 +336,10 @@ export function buildLandmarks(stage: Stage, keep: (s: number) => boolean): THRE
   };
   const lakeMat = () => waterMaterial(stage, { color: waterColor(stage), side: THREE.DoubleSide }, float(1), attribute('treeline', 'float'));
 
+  const lakes: THREE.BufferGeometry[] = landscape?.lakes ?? [];
   // Map lakes: the water inside the shoreline at the lake's level, the bed dug below it (physics/stage.ts). Near the
   // road the triangles are split to LAKE_FINE m so the tree line mirrored in the water follows the shore.
-  for (const lake of stage.lakes ?? []) {
+  for (const lake of landscape?.lakes ? [] : stage.lakes ?? []) {
     const ring = lake.rings[0]!;
     const reach = (x: number, z: number) => {
       const { s, d, side } = stage.project(x, z, LAKE_FINE_NEAR);
@@ -395,14 +398,12 @@ export function buildLandmarks(stage: Stage, keep: (s: number) => boolean): THRE
     geo.setAttribute('treeline', new THREE.Float32BufferAttribute(lines, 1));
     geo.setAttribute('normal', new THREE.Float32BufferAttribute(v.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
     geo.setIndex(idx);
-    const mesh = new THREE.Mesh(geo, lakeMat());
-    mesh.receiveShadow = true;
-    group.add(mesh);
+    lakes.push(geo);
   }
 
   // Lakes along the road where there are no map lakes (an own stage): a band of water along the road out to the
   // horizon, as far as the lake bed is dug (the outer terrain); the terrain above the water hides the edge.
-  for (const lm of stage.lakes ? [] : stage.landmarks) {
+  for (const lm of landscape?.lakes || stage.lakes ? [] : stage.landmarks) {
     if (lm.kind !== 'lake') continue;
     // At the lake's level by the road, rising to its real surface beyond the corridor.
     const y = stage.lakeLevel.get(lm)!;
@@ -450,11 +451,16 @@ export function buildLandmarks(stage: Stage, keep: (s: number) => boolean): THRE
     }
     geo.setIndex(idx);
     geo.setAttribute('normal', new THREE.Float32BufferAttribute(v.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+    lakes.push(geo);
+  }
+
+  if (landscape) landscape.lakes = lakes;
+  for (const geo of lakes) {
     const mesh = new THREE.Mesh(geo, lakeMat());
     mesh.receiveShadow = true;
     group.add(mesh);
   }
-
+  profile?.lap('lakes', group);
   // Streams under the bridges: the water lies in the channel across the road, wide enough to end inside its banks, and
   // goes on beyond the corridor as a ribbon (render/stage.ts).
   for (const r of stage.streams) {

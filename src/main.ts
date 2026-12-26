@@ -73,6 +73,8 @@ import { buildGhostMesh } from './render/ghostMesh';
 import { RoadLeaves } from './render/roadLeaves';
 import { RoadStones } from './render/roadStones';
 import { SkyLight } from './render/skyLight';
+import { groundCache } from './render/groundCache';
+import { StageProfile } from './render/stageProfile';
 import { stageSteps } from './render/stage';
 import { tileCuller } from './render/tiles';
 import { buildTurbines, TURBINE_FAR, turbinesOf } from './render/turbines';
@@ -180,6 +182,9 @@ async function main() {
   // The shadow test is offset along the surface normal, so dense irregular meshes (the Blender cars) don't self-shadow in blotches.
   sun.shadow.normalBias = 0.04;
   scene.add(sun, sun.target);
+
+  // ?terrangcache=av bypasses both reads and writes for comparison with ?byggtid.
+  const terrain = query.get('terrangcache') === 'av' ? null : groundCache([...STAGES, ...FULL_STAGES, TEST_TRACK]);
 
   // Before anything reads a record: the menus, and the sync, which would otherwise send records without their ghosts.
   await loadGhosts();
@@ -557,21 +562,32 @@ async function main() {
   let hideLoading: (() => void) | null = loading.hide;
   // The bar: the road to 5 %, the landscape (the bulk) to 80 %, then the car, the ghost and the graphics.
   await loading.status(t('Bygger vägen…', 'Building the road…'), 0.02);
+  const started = performance.now();
   await loadGround(stageDef.ground);
   const stage = new Stage(stageDef);
   stage.weather = weather;
   // ?fjarrland=av draws the made-up hills beyond the real ground on a stage that has far land.
   const far = query.get('fjarrland') === 'av' ? null : await loadFarLand(stageDef);
-  const steps = stageSteps(stage, undefined, undefined, far);
+  const landscapeStart = performance.now();
+  let groundEnd = landscapeStart;
+  const cached = await terrain?.read(stageDef, !!far, query.get('terrangcache') === 'mark');
+  const sceneryCached = !!cached?.ring;
+  const landscape = cached ?? { ground: [] };
+  const profile = query.has('byggtid') ? new StageProfile() : undefined;
+  const steps = stageSteps(stage, undefined, undefined, far, landscape, profile);
   let built: IteratorResult<number, THREE.Group>;
   // Redrawn at most four times a second: every redraw waits for a frame, which would add up over the stage's tiles.
   let drawn = -Infinity;
   while (!(built = steps.next()).done) {
-    if (performance.now() - drawn < 250) continue;
+    // The final yield marks the boundary between the ground grid and the rest of the landscape.
+    groundEnd = performance.now();
+    if (groundEnd - drawn < 250) continue;
     const pct = Math.round(built.value * 100);
     await loading.status(t(`Bygger landskapet… ${pct} %`, `Building the landscape… ${pct}%`), 0.05 + 0.75 * built.value);
     drawn = performance.now();
   }
+  const landscapeEnd = performance.now();
+  if (!cached) void terrain?.write(stageDef, landscape).catch(() => {});
   const stageGroup = built.value;
   // Only a stage with a crowd fetches the spectators.
   const spots = crowdSpots(stage);
@@ -1340,6 +1356,7 @@ async function main() {
   }
   // The first frame compiles shaders, which can take a while.
   await loading.status(t('Förbereder grafiken…', 'Preparing the graphics…'), 0.94);
+  const graphicsStart = performance.now();
   let acc = 0;
   let last = performance.now();
   /** The car's box for the speed blur is measured once its wheels stand where they belong, after its first update. */
@@ -1649,6 +1666,14 @@ async function main() {
     // The first frame is drawn: on the start line.
     if (hideLoading) race?.ready();
     const firstFrame = !!hideLoading;
+    if (firstFrame && profile) {
+      const now = performance.now();
+      console.log('byggtid', JSON.stringify({
+        stage: stageDef.name, cached: !!cached, sceneryCached, road: landscapeStart - started, ground: groundEnd - landscapeStart,
+        landscape: landscapeEnd - groundEnd, setup: graphicsStart - landscapeEnd,
+        graphics: now - graphicsStart, total: now - started, parts: profile.parts,
+      }));
+    }
     hideLoading?.();
     hideLoading = null;
     // After the loading screen is gone, since both use the menu's panel.
