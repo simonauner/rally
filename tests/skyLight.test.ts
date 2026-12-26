@@ -54,6 +54,8 @@ assert.notDeepEqual(roadDay.sunOffset, stageLight({ name: 'Ämten' }, 'clear', '
 const winter = stageLight({ name: 'Rickleån', winter: true }, 'clear', 'forsrallyt');
 assert(winter.sunOffset[1] < stageLight({ name: 'Grinsbol' }, 'clear').sunOffset[1]);
 assert(winter.hemi[1] !== roadDay.hemi[1]);
+assert(winter.fog[0] < roadDay.fog[0] && winter.fog[1] < roadDay.fog[1]);
+assert.deepEqual(stageLight({ name: 'Rickleån', winter: true }, 'snowfall').fog, LIGHTS.day.fog);
 for (const light of ['dawn', 'dusk', 'night'] as const) {
   assert.deepEqual(stageLight({ name: 'Rickleån', winter: true, light }, 'clear', 'forsrallyt'), LIGHTS[light]);
 }

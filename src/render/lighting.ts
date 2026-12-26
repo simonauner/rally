@@ -45,7 +45,7 @@ const pine = { elevation: 27, bearing: 53, sky: 0xcbd6e7, sunlight: 0xffdfb8, sh
 const lake = { elevation: 33, bearing: 12, sky: 0xb8d7f0, sunlight: 0xfff3df, shade: 0xc0dbf7, ground: 0x7d8171, glow: 0xf6faff };
 const field = { elevation: 46, bearing: 42, sky: 0xafd5f5, sunlight: 0xfff4de, shade: 0xd5e5fb, ground: 0x948965, glow: 0xfff5dc };
 const autumn = { elevation: 24, bearing: 46, sky: 0xc6d4e5, sunlight: 0xffd5a5, shade: 0xc9d6f1, ground: 0x917455, glow: 0xffdfbb };
-const snow = { elevation: 21, bearing: 32, sky: 0xcbdaf0, sunlight: 0xffdeb5, shade: 0xc8d4fa, ground: 0xb4b5c3, glow: 0xffefd7 };
+const snow = { elevation: 21, bearing: 32, sky: 0xcbdaf0, sunlight: 0xffdeb5, shade: 0xc3d3f6, ground: 0xb6bed0, glow: 0xffefd7 };
 const byRally: Record<string, typeof summer> = {
   tallmoklassikern: pine, myrkullarallyt: pine, dalarnarallyt: pine, malardalsrallyt: pine,
   sjorallyt: lake, vanerrallyt: lake, ljunghedsrallyt: lake,
@@ -78,6 +78,9 @@ export function stageLight(stage: Pick<StageDef, 'name' | 'light' | 'winter' | '
   const shade = clear ? local.shade : clearing ? 0xdceafb : weather === 'rain' ? 0xbdcddd : 0xd9e1eb;
   return {
     ...base, sky, sunOffset,
+    // Separate the distant rows of trees in clear winter air. Other
+    // weathers retain their own visibility and mist curves.
+    fog: brightSnow ? [90, 435] : base.fog,
     grade: brightSnow ? [1, 0.99, 1, 0.83] : base.grade,
     hemi: [shade, local.ground, brightSnow ? 1.14 : base.hemi[2] * (clearing ? 1.1 : 1)],
     sun: [sun, brightSnow ? 2.12 : base.sun[1] * (clearing ? 0.87 : 1)],

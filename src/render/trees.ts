@@ -201,7 +201,10 @@ function boughs(kind: 'spruce' | 'pine', tiers: number, y0: number, y1: number, 
       const notch = Math.max(0, Math.cos(yaw * 2 + k * 5)) ** 3;
       // A loaded side hangs lower. Offset the tips and stagger the whorls without
       // changing the trunk or the maximum reach towards the road.
-      const load = irregular ? variation() : 0;
+      // Adjacent branches catch the same drift. Keep the underlying random
+      // sequence independent of season so the bare silhouette stays stable.
+      const weight = irregular ? variation() : 0;
+      const load = snowy ? 0.26 + 0.58 * weight + 0.24 * Math.cos(yaw + k * 4) : weight;
       const sweep = irregular ? (variation() - 0.5) * 0.46 : 0;
       const len = reach(k) * (0.66 + r() * 0.34) * (1 - 0.32 * notch);
       const [c, s] = [Math.cos(yaw), Math.sin(yaw)];
@@ -214,10 +217,10 @@ function boughs(kind: 'spruce' | 'pine', tiers: number, y0: number, y1: number, 
       const at = (out: number, across: number, up: number) => [c * out - s * across, y + up, s * out + c * across];
       // The boughs hang by their own weight, the long low ones most.
       const droop = len * (0.21 + 0.09 * Math.sin(yaw * 3 + t)) * (1 - 0.6 * k);
-      const bend = droop * (snowy ? 0.45 + load : irregular ? 0.56 + 0.55 * load : 1);
+      const bend = droop * (snowy ? 0.38 + 1.46 * load : irregular ? 0.56 + 0.55 * load : 1);
       const end = len * Math.sqrt(1 - sweep * sweep);
       const tipY = -0.16 - bend + (snowy ? 0.18 * (1 - load) : 0);
-      const [root, back, tip] = [at(0, 0, 0.3), at(len * 0.6, -sweep * len * 0.3, 0.08 - bend * 0.45), at(end, len * sweep, tipY)];
+      const [root, back, tip] = [at(0, 0, 0.3), at(len * 0.6, -sweep * len * 0.3, 0.08 - bend * 0.45 + (snowy ? load * 0.13 : 0)), at(end, len * sweep, tipY)];
       const wing = (side: number) => at(len * (0.55 + side * sweep * 0.52), half * side, -0.14 - bend * 0.6 + side * sweep * 0.5);
       const [left, right] = [wing(1), wing(-1)];
       // Behind the first rows use a single flat diamond plus the hanging spray. The silhouette stays ragged.
@@ -247,11 +250,17 @@ function boughs(kind: 'spruce' | 'pine', tiers: number, y0: number, y1: number, 
   const widest = reach(0);
   const shade = (x: number, y: number, z: number) => (0.42 + 0.75 * Math.min(1, Math.hypot(x, z) / (widest * Math.max(0.25, 1 - (y - y0) / (y1 - y0 + 1))))) * (0.82 + 0.26 * Math.min(1, (y - y0) / (y1 - y0)));
   // Snow follows the folded needle silhouette. The hanging sprays stay green under it.
-  const frost = (x: number, y: number, z: number) => shade(x, y, z) * (0.78 + 0.29 * Math.sin(x * 3 + y * 5 + z * 2) + 0.13 * Math.cos(x * 6 - z * 4));
+  const frost = (x: number, y: number, z: number) => shade(x, y, z) * (0.95 + 0.31 * Math.sin(x * 3 + y * 5 + z * 2) + 0.13 * Math.cos(x * 6 - z * 4));
   if (!snowy) return [{ geo: cards(green, uvs, normals), color, card: CARD, shade }];
+  // Patchy frost on the hanging sprays. Bake it into the vertex colours
+  // to keep the dark needles visible between patches without another texture.
+  const spray = (x: number, y: number, z: number) => {
+    const drift = Math.max(0, Math.sin(x * 2 + y * 4 - z * 3));
+    return shade(x, y, z) * (0.65 + 3.8 * drift * drift);
+  };
   return [
     { geo: cards(green, uvs, normals), color: top, card: CARD, shade: frost },
-    { geo: cards(hanging, hangingUvs, hangingNormals), color, card: CARD, shade },
+    { geo: cards(hanging, hangingUvs, hangingNormals), color: 0x455356, card: CARD, shade: spray },
   ];
 }
 

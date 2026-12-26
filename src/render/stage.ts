@@ -410,7 +410,9 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
     some.forEach((t, i) => {
       // The boughs reach out over the verge, but not over the road.
       const wide = Math.min(t.scale, (t.room - 0.3) / SPRUCE_REACH);
-      scale.set(wide, t.tall ?? t.scale, wide);
+      // Vary crown width within the available clearance, keeping the trunk centred.
+      const breadth = winter ? wide * (0.91 + 0.09 * Math.sin(t.x * 2.7 + t.z)) : wide;
+      scale.set(breadth, t.tall ?? t.scale, wide);
       q.setFromAxisAngle(up, tr() * Math.PI * 2);
       spruces.setMatrixAt(i, mat.compose(pos.set(t.x, t.y, t.z), q, scale));
       // Not the snow on them.
@@ -447,11 +449,13 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
   // Bushes, tussocks and rocks near the road edge that whizz past (graphics only, no collision).
   const autumn = !!stage.def.autumn;
   // In winter what lies there is under the snow: humps of it, bare twigs sticking up, and clods off the plough on the bank.
-  const kinds: { geo: THREE.BufferGeometry; color: number; every: number; near: number; far: number; size: number[]; twigs?: boolean; clods?: boolean; tufts?: boolean; cards?: boolean; mossy?: boolean }[] = winter
+  const kinds: { geo: THREE.BufferGeometry; color: number; every: number; near: number; far: number; size: number[]; youngSpruce?: boolean; twigs?: boolean; clods?: boolean; tufts?: boolean; cards?: boolean; mossy?: boolean }[] = winter
     ? [
         { geo: snowLump(0.7, 0.5), color: SNOW_LUMP, every: 3, near: 2.8, far: 7, size: [0.6, 1.4] },
         { geo: twigs(), twigs: true, color: BARE_BOUGHS, every: 2.5, near: 1.9, far: 6.8, size: [0.45, 1.65] },
         { geo: snowLump(0.14, 0.8, true), clods: true, color: SNOW_LUMP, every: 0.8, near: 0.24, far: 0.62, size: [0.36, 1.3] },
+        // Use the distant spruce geometry for knee-high to head-high growth.
+        { geo: spruce(false, true), youngSpruce: true, color: 0xffffff, every: lite ? 5 : 1.35, near: 2.7, far: 8.5, size: [0.11, 0.36] },
       ]
     : [
         // Mats of blueberry, as in the forest beyond (buildUnderbrush).
@@ -467,7 +471,8 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
     const n = Math.floor(stage.length / k.every) * 2;
     // Tufts as the meadows' and the forest floor's.
     const ground = () => (k.mossy ? stoned(new THREE.MeshToonNodeMaterial({ color: k.color }), (autumn ? AUTUMN_FLOOR : FLOOR).moss) : new THREE.MeshToonMaterial({ color: k.color }));
-    const material = k.cards ? cardMaterial()
+    const material = k.youngSpruce ? outsideCar(cardMaterial())
+      : k.cards ? cardMaterial()
       : k.tufts ? outsideCar(new THREE.MeshLambertNodeMaterial({ color: k.color, vertexColors: true }))
       : k.twigs ? outsideCar(new THREE.MeshToonNodeMaterial({ color: k.color })) : ground();
     const inst = new THREE.InstancedMesh(k.geo, material, n);
@@ -486,7 +491,25 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
         scale.set(1, 0.6 + r() * 0.5, 1).multiplyScalar(k.size[0]! + r() * (k.size[1]! - k.size[0]!));
         q.setFromAxisAngle(pos.set(0, 1, 0), r() * Math.PI * 2);
         // Embed the plough debris in the bank and break up the even spacing of the scrub.
-        if (k.twigs) scale.multiplyScalar(0.73 + 0.36 * Math.sin(s * 0.34 + side) + 0.25 * Math.cos(s * 0.15));
+        if (k.youngSpruce) {
+          const edge = road.d - road.width / 2;
+          if (!stage.wooded(road.s, road.side, edge) || stage.clearAt(x, z) || stage.project(x, z).surface === 'water') continue;
+          const growth = vergeGrowth(x, z);
+          // A road can run through open land without a mapped clearing.
+          const forest = stage.forestAt(x, z, road.s, road.d);
+          if (forest < 0.15 || growth + 0.44 * forest < 0.55) continue;
+          scale.y *= 0.75 + growth * 0.65;
+        }
+        if (k.twigs) {
+          scale.multiplyScalar(0.73 + 0.36 * Math.sin(s * 0.34 + side) + 0.25 * Math.cos(s * 0.15));
+          // Broader scrub among the saplings, low sticks out in the fields.
+          const edge = road.d - road.width / 2;
+          if (edge > 2.7 && stage.wooded(road.s, road.side, edge)) {
+            const spread = 1 + 0.6 * vergeGrowth(x, z);
+            scale.x *= spread;
+            scale.z *= spread;
+          }
+        }
         if (k.clods) scale.multiplyScalar(0.68 + 0.32 * Math.sin(s * 0.8 + side) + 0.2 * Math.sin(s * 0.25));
         if (k.tufts) {
           const growth = vergeGrowth(x, z);
@@ -499,7 +522,7 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
           blade.setRGB(1, 1, 1).lerp(straw, 0.8 * (1 - growth)).multiplyScalar(0.86 + height * 0.32);
           inst.setColorAt(ki, blade);
         }
-        const lift = winter ? (k.twigs || k.clods ? -0.02 : 0.015) : k.tufts ? -0.03 : 0.1 * scale.y;
+        const lift = winter ? (k.twigs || k.clods || k.youngSpruce ? -0.02 : 0.015) : k.tufts ? -0.03 : 0.1 * scale.y;
         const relief = !winter && stage.onFineGround(road.s) ? ditchRelief(x, z, road) : 0;
         pos.set(x, stage.heightAt(x, z) + lift + relief, z);
         inst.setMatrixAt(ki++, mat.compose(pos, q, scale));
@@ -510,7 +533,7 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
     inst.castShadow = !winter && k.every > 2 && !k.tufts;
     inst.receiveShadow = winter || !!k.tufts;
     for (const m of k.cards ? swayed(tiled(inst), { height: 0.8, tremble: 0 }) : tiled(inst)) {
-      if (k.tufts || k.twigs || k.clods) groundDetail(m);
+      if (k.tufts || k.twigs || k.clods || k.youngSpruce) groundDetail(m);
       else group.add(m);
     }
   }
