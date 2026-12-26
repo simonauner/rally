@@ -9,6 +9,8 @@ import * as THREE from 'three/webgpu';
 export const TILE = 200;
 /** The name of every tiled mesh, which `tileCuller` hides beyond the fog. */
 export const TILE_NAME = 'tile';
+/** Extra room in metres for wind and for saplings that tip within a tile. */
+export const SWAY_MARGIN = 4;
 
 /**
  * Hides the tiles of a built stage (ground, trees, bushes, edge forest) that lie wholly beyond `far` (the fog's far
@@ -21,6 +23,15 @@ export function tileCuller(stageGroup: THREE.Object3D): (eye: THREE.Vector3, far
     // An instanced mesh's sphere holds its instances, a plain mesh's its geometry.
     const sphere = o instanceof THREE.InstancedMesh ? o.boundingSphere : (o as THREE.Mesh).geometry.boundingSphere;
     o.updateWorldMatrix(true, false);
+    // A flat strip of trees can have a very tall bounding sphere. Test its static
+    // world box for each camera (including shadows and reflections) instead.
+    // Full-sized falling trees leave the batch. Saplings turn in place.
+    if (o instanceof THREE.InstancedMesh) {
+      o.computeBoundingBox();
+      const bounds = o.boundingBox!.clone().applyMatrix4(o.matrixWorld);
+      if (o.userData.root) bounds.expandByScalar(SWAY_MARGIN);
+      o.intersectsFrustum = (frustum) => frustum.intersectsBox(bounds);
+    }
     tiles.push({ mesh: o, limit: o.userData.groundDetail ? 125 : Infinity, sphere: sphere!.clone().applyMatrix4(o.matrixWorld) });
   });
   return (eye, far) => {

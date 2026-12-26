@@ -70,6 +70,9 @@ const SUMMER_LEAVES = [0x89a958, 0x659250, 0x94ac62, 0x759f54, 0x618b53];
 const FINE_TREES = 12;
 // A smaller footprint keeps whole stands outside the near shadow cameras when only the road is in view.
 const TREE_TILE = 128;
+// Low plants are visible for 125 m. Smaller batches keep those behind the
+// camera or beyond that range out of the main pass without thinning the verge.
+const GROUND_TILE = 64;
 /** Humps of snow and the plough's clods, as the snow they lie on. */
 const SNOW_LUMP = 0xf4f6f8;
 /** Share of the trees that are deciduous on autumn stages without forest data; the rest stay spruces. */
@@ -649,7 +652,7 @@ function buildUnderbrush(stage: Stage, keep: (s: number) => boolean): THREE.Inst
       inst.setColorAt(i, t.c);
     });
     inst.receiveShadow = true;
-    return tiled(inst);
+    return tiled(inst, GROUND_TILE);
   });
 }
 
@@ -774,7 +777,7 @@ function buildMeadows(stage: Stage, keep: (s: number) => boolean): THREE.Instanc
     inst.setColorAt(i, t.c);
   });
   inst.receiveShadow = true;
-  return swayed(tiled(inst), { height: 0.8, tremble: 0 });
+  return swayed(tiled(inst, GROUND_TILE), { height: 0.8, tremble: 0 });
 }
 
 /** Which tree stands at (x, z), at s along the road, for a random number `u` in 0–1: as the forest data's shares. */

@@ -78,10 +78,11 @@ export function treeGeometry(parts: TreePart[]): THREE.BufferGeometry {
  */
 export class TintMaterial extends THREE.MeshToonNodeMaterial {
   /** The leaves' drawing and the bark (foliage.ts). */
-  private readonly shade = carded(this);
+  private readonly shade: THREE.Node<'vec3'>;
 
-  constructor() {
+  constructor(edge = false) {
     super({ vertexColors: true });
+    this.shade = carded(this, edge);
   }
 
   override setupDiffuseColor(builder: THREE.NodeBuilder): void {
@@ -396,12 +397,12 @@ export function edgeLooks(winter: boolean): { kind: TreeKind; geo: THREE.BufferG
   const stem = (color: number): TreePart => ({ geo: new THREE.CylinderGeometry(0.06, 0.2, 7.6, 4, 1, true).translate(0, 3.8, 0), color });
   const crown = [[1.4, 6.9], [1.1, 5.7]].map(([radius, y]): TreePart => ({ geo: new THREE.IcosahedronGeometry(radius, 0).scale(1, 0.8, 1).translate(0, y!, 0), color: c.pine, snowy: winter, card: FAR }));
   const twigs = Array.from({ length: 7 }, (_, i): TreePart => ({ geo: stick(new THREE.Vector3(0, 3.2 + 0.6 * i, 0), towards(i * 2.4, 0.9), 1.8, 0.06, 3), color: BARE_BOUGHS, snowy: true }));
-  const mat = treeMaterial();
+  const mat = cardMaterial(true);
   return [
     { kind: 'spruce', geo: treeGeometry(tiers), mat },
     { kind: 'pine', geo: treeGeometry([stem(c.pineBark), ...crown]), mat },
     winter
       ? { kind: 'birch', geo: treeGeometry([stem(0xe6e1d6), ...twigs]), mat }
-      : { kind: 'birch', geo: treeGeometry([stem(0xe6e1d6), { geo: new THREE.IcosahedronGeometry(1.6, 0).scale(1, 1.7, 1).translate(0, 5.3, 0), color: 0xffffff, tint: true, card: FAR }]), mat: new TintMaterial() },
+      : { kind: 'birch', geo: treeGeometry([stem(0xe6e1d6), { geo: new THREE.IcosahedronGeometry(1.6, 0).scale(1, 1.7, 1).translate(0, 5.3, 0), color: 0xffffff, tint: true, card: FAR }]), mat: new TintMaterial(true) },
   ];
 }

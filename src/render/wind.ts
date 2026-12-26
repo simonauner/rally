@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { cameraPosition, Fn, positionGeometry, positionLocal, positionPrevious, referenceAttribute, renderGroup, sin, smoothstep, uniform, vec2, vec3 } from 'three/tsl';
+import { SWAY_MARGIN } from './tiles';
 import { outsideCar } from './plantMask';
 import type { Weather } from '../physics/weather';
 
@@ -32,7 +33,7 @@ export function blow(dt: number) {
 function rooted(mesh: THREE.InstancedMesh) {
   mesh.userData.root = new THREE.InterleavedBufferAttribute(mesh.instanceMatrix as unknown as THREE.InterleavedBuffer, 4, 12);
   // What bends out of the tile's sphere must not be culled.
-  if (mesh.boundingSphere) mesh.boundingSphere.radius += 4;
+  if (mesh.boundingSphere) mesh.boundingSphere.radius += SWAY_MARGIN;
 }
 
 export type Sway = { height?: number; tremble?: number; flexibility?: number };

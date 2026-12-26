@@ -459,9 +459,9 @@ export function cascadedShadows(sun: THREE.DirectionalLight, camera: THREE.Persp
       // Keep the two distant maps on separate frames. Always refresh all three on a refit.
       light.shadow!.needsUpdate = lit && (camera.aspect !== fittedAspect || i === 0 || (i === 1 ? frame % 2 === 0 : frame % (reduced ? 6 : 4) === 1));
     });
-    // Under pressure draw three cube faces in six frames. Keep one update next to the
-    // far shadow frame so the reflection never goes more than two frames without a refresh.
-    const deferReflection = reduced && (frame % 6 === 2 || frame % 6 === 4);
+    // Under pressure leave the even frames to the middle shadow map. The far
+    // map already skips the reflection on frame 1, leaving faces on 3 and 5.
+    const deferReflection = reduced && (lit ? frame % 2 === 0 : frame % 6 === 2 || frame % 6 === 4);
     frame++;
     // The node has no camera before the first render.
     if (!csm.camera || camera.aspect === fittedAspect) return deferReflection;

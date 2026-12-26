@@ -281,33 +281,40 @@ export const FAR = 4;
  * cut out along their drawing, less strictly far off where the drawing blurs, and lit by the normals they were given
  * whichever side is seen, so a crown is lit as one rounded thing; the wood takes its bark.
  */
-export function carded(material: THREE.NodeMaterial): THREE.Node<'vec3'> {
+export function carded(material: THREE.NodeMaterial, edge = false): THREE.Node<'vec3'> {
   const kind = attribute('card', 'vec2').x;
-  const isCard = kind.greaterThan(0.5).and(kind.lessThan(1.5));
-  const leaf = texture(foliageTexture(), uv());
   // One wrap around a conifer, two around a birch. V follows local height even on tapered trunks.
   const wood = texture(barkTexture(), vec2(uv().x.mul(step(1.5, kind).add(1)), positionGeometry.y.mul(0.6)));
+  material.side = THREE.DoubleSide;
+  material.normalNode = normalViewGeometry;
+  const bark = vec3(mix(wood.r.mul(1.2), wood.g.mul(0.85), step(1.5, kind)));
+  // Only the edge forest has solid, mottled crowns. Keep its noise out of the
+  // detailed foliage shader and the alpha texture out of the edge forest.
+  if (edge) {
+    const isFar = kind.greaterThan(3.5);
+    const teeth = uv().x.mul(11).fract().sub(0.5).abs().mul(0.56);
+    material.maskNode = isFar.not().or(uv().y.greaterThan(teeth));
+    material.maskShadowNode = material.maskNode;
+    const mottled = vec3(mx_noise_float(positionGeometry.mul(vec3(5, 2.5, 5))).mul(0.4).add(1));
+    return select(isFar, mottled, select(kind.greaterThan(2.5), vec3(1), bark));
+  }
+  const isCard = kind.greaterThan(0.5).and(kind.lessThan(1.5));
+  const leaf = texture(foliageTexture(), uv());
   // Far off a bough is a few pixels wide and its drawing blurs to half clear, so a lower cut keeps the crowns whole. No noise in it
   // (hashed alpha testing): the anti-aliasing can't smooth it in motion, and the treetops sparkled against the sky.
   const depth = positionView.z.negate();
-  material.side = THREE.DoubleSide;
-  const isFar = kind.greaterThan(3.5);
-  const teeth = uv().x.mul(11).fract().sub(0.5).abs().mul(0.56);
-  const cutAt = (cut: THREE.Node<'float'>) => select(isCard, leaf.a.greaterThan(cut), isFar.not().or(uv().y.greaterThan(teeth)));
+  const cutAt = (cut: THREE.Node<'float'>) => isCard.not().or(leaf.a.greaterThan(cut));
   material.maskNode = cutAt(mix(0.45, 0.33, smoothstep(25, 70, depth)));
   // The sun's orthographic camera sits far above even the nearest branches. Use metres per
   // shadow texel to keep gaps in the first two cascades and fill in blurred needles farther out.
   const texel = cameraProjectionMatrixInverse.mul(vec4(2 / SHADOW_SIZE, 0, 0, 0)).x;
   material.maskShadowNode = cutAt(mix(0.55, 0.22, smoothstep(0.035, 0.24, texel)));
-  material.normalNode = normalViewGeometry;
-  const mottled = vec3(mx_noise_float(positionGeometry.mul(vec3(5, 2.5, 5))).mul(0.4).add(1));
-  const plain = select(isFar, mottled, vec3(1));
-  return select(isCard, leaf.rgb.mul(1.9), select(kind.greaterThan(2.5), plain, vec3(mix(wood.r.mul(1.2), wood.g.mul(0.85), step(1.5, kind)))));
+  return select(isCard, leaf.rgb.mul(1.9), select(kind.greaterThan(2.5), vec3(1), bark));
 }
 
 /** The tree material for trees in their own colours: lit smoothly, cards and bark as `carded`. */
-export function cardMaterial(): THREE.MeshLambertNodeMaterial {
+export function cardMaterial(edge = false): THREE.MeshLambertNodeMaterial {
   const material = new THREE.MeshLambertNodeMaterial({ vertexColors: true });
-  material.colorNode = carded(material);
+  material.colorNode = carded(material, edge);
   return material;
 }
