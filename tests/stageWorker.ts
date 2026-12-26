@@ -105,6 +105,28 @@ function checkStage(def: StageDef): StageCheck[] {
     step < 1.5 && realStep < 3 && fineStep < 4 && bend < 1,
     `largest height step ${step.toFixed(2)} m over 2 m (on the real ground ${realStep.toFixed(2)} m, on the fine ${fineStep.toFixed(2)} m, bending ${bend.toFixed(2)} m${bendAt})`,
   );
+  // Nor does the ground step where the nearest road changes, at the closed junctions: the 2 m above is too coarse to
+  // tell a step from a slope, and one a hand high stops a car dead. Halved down to 1 mm between two points.
+  let kerb = 0;
+  let kerbAt = '';
+  for (const { x: bx, z: bz } of stage.barriers)
+    for (let a = -10; a <= 10; a += 0.5)
+      for (let b = -10; b <= 10; b += 0.5) {
+        const [x, z] = [bx + a, bz + b];
+        const way = stage.roadAt(x, z).way;
+        for (const [ex, ez] of [[0.5, 0], [0, 0.5]] as const) {
+          if (stage.roadAt(x + ex, z + ez).way === way) continue;
+          let [lo, hi] = [0, 1];
+          for (let n = 0; n < 9; n++) {
+            const t = (lo + hi) / 2;
+            if (stage.roadAt(x + ex * t, z + ez * t).way === way) lo = t;
+            else hi = t;
+          }
+          const v = Math.abs(stage.groundAt(x + ex * lo, z + ez * lo) - stage.groundAt(x + ex * hi, z + ez * hi));
+          if (v > kerb) [kerb, kerbAt] = [v, ` at ${stage.project(x, z).s.toFixed(0)} m`];
+        }
+      }
+  check(`${def.name}: no step in the ground where roads meet`, kerb < 0.05, `largest ${(kerb * 100).toFixed(1)} cm${kerbAt}`);
   // Past the real ground the made-up hills carry on from its edge, without a drop. Only where s is the nearest road.
   let edgeStep = 0;
   for (let s = 20; def.ground && s < stage.length - 20; s += 10) {

@@ -483,8 +483,15 @@ function mean(a: Float32Array, r: number): Float32Array {
   });
 }
 
-/** Height of the ploughed bank above the road (m) at distance d from the centre line, on a road of half-width hw. */
-const snowbankHeight = (d: number, hw: number) => SNOWBANK_HEIGHT * smooth(hw + 0.3, hw + 1.4, d) * (1 - smooth(hw + 2.4, hw + 4.5, d));
+/** A map road near a point: how far off its middle is (m), and where along it, as StageHit.wayAt. */
+interface NearWay {
+  way: number;
+  d: number;
+  at: number;
+}
+
+/** Height of the ploughed bank above the road (m), `out` m outside its edge. */
+const snowbankHeight = (out: number) => SNOWBANK_HEIGHT * smooth(0.3, 1.4, out) * (1 - smooth(2.4, 4.5, out));
 
 /** The rolling hills of the terrain away from the road (m), also used by the scenery beyond the corridor. */
 const terrainHills = (x: number, z: number) => 1.8 * Math.sin(x * 0.021 + 1) * Math.cos(z * 0.017) + 0.9 * Math.sin(z * 0.043 + x * 0.029);
@@ -1611,8 +1618,10 @@ export class Stage extends World {
     const area = this.landmarks.length ? this.areaAt(stage.s, stage.side) : null;
     const stageHw = stage.width / 2 + this.landingWidth(stageS, stageSide);
     const nearY = stage.roadY;
-    const { d, width, way, wayAt } = this.withWays(stage, x, z);
-    const hw = width / 2;
+    // How far outside the nearest road's edge, and not how far from its middle and how wide it is: those two jump where
+    // the nearest road changes, and the ground would step with them.
+    const roads = this.roadsAt(x, z, stageD - stageHw);
+    const out = Math.min(stageD - stageHw, roads.out);
     // Beyond the stage's road edge the terrain follows an average of the surrounding road, not just the nearest
     // point: otherwise there is a ridge on the inside of tight corners and hairpins, where the nearest
     // point jumps to another part of the road. The distance is measured to the stage even next to a crossing
@@ -1620,12 +1629,12 @@ export class Stage extends World {
     const blend = smooth(stageHw + 2, stageHw + 12, stageD);
     const roadY = blend > 0 ? nearY + (this.nearbyRoadY(x, z, stageD, nearY) - nearY) * blend : nearY;
     // Winter roads have ploughed snowbanks where other roads have a ditch.
-    const edge = this.def.winter ? snowbankHeight(d, hw) : -0.35 * smooth(hw + 0.3, hw + 1.5, d) * (1 - smooth(hw + 2.5, hw + 4.5, d));
-    const bank = smooth(hw + 2.5, hw + 8, d) * 0.12 * (d - hw - 2.5);
+    const edge = this.def.winter ? snowbankHeight(out) : -0.35 * smooth(0.3, 1.5, out) * (1 - smooth(2.5, 4.5, out));
+    const bank = smooth(2.5, 8, out) * 0.12 * (out - 2.5);
     // The real ground where there is some, eased in from the stage's road edge (the road and the ways keep their own
     // height there, and the map is fitted to the road to within a few metres); else a made-up bank and hills.
     const real = this.realGround(x, z, stageD, stageS);
-    const hills = real === null ? smooth(hw + 4, hw + 30, d) * terrainHills(x, z) : 0;
+    const hills = real === null ? smooth(4, 30, out) * terrainHills(x, z) : 0;
     let h = real === null ? roadY + edge + bank + hills : roadY + (real - roadY) * smooth(stageHw + 1.5, stageHw + 22, stageD) + edge;
     // The fine ground replaces the made-up ditch and the easing: the ground 8 m beyond the road's edge as the model has it
     // (it lies on the road to within decimetres), lifted onto the stage's road, which keeps its own rise and fall (the
@@ -1649,11 +1658,16 @@ export class Stage extends World {
       const y = this.fineGround!.at(x + ez * move, z - ex * move, stageS);
       const lifted = y + at(this.fineLift!) * near;
       let ground = Number.isNaN(y) ? real! : lifted + (real! - lifted) * smooth(stageHw + 5.5, stageHw + 8.5, stageD);
-      // On the stage's road the tilted plane; a crossing road leaves it for the real ground, which its sides then meet.
+      // On the stage's road the tilted plane; a crossing road leaves it for the real ground, which its sides then meet,
+      // over FINE_EDGE m from the stage's edge and either side of where the crossing road is the nearer.
+      // How far left of the middle; past the stage's ends that is less than stageD, whose side flips there.
+      const left = ((x - this.xs[k0]!) * ez - (z - this.zs[k0]!) * ex) / (Math.hypot(ex, ez) || 1);
+      const plane = nearY + at(this.fineTilt!) * left;
+      const crossing = smooth(0, FINE_EDGE, stageD - stageHw) * smooth(-FINE_EDGE, FINE_EDGE, stageD - stageHw - roads.out);
       const snow = this.def.winter ? edge : 0;
-      const road = d < stageD ? roadY + (real! - roadY) * smooth(stageHw + 1.5, stageHw + FINE_SPUR_TO, stageD) : nearY + at(this.fineTilt!) * stageSide * stageD;
-      if (this.def.winter) ground = Math.min(ground, road + FINE_SNOW_RISE * Math.max(0, d - hw - FINE_SNOW_FROM));
-      const ease = this.def.winter ? smooth(hw + FINE_SNOW_FROM, hw + FINE_SNOW_TO, d) : smooth(hw, hw + FINE_EDGE, d);
+      const road = plane + (roadY + (real! - roadY) * smooth(stageHw + 1.5, stageHw + FINE_SPUR_TO, stageD) - plane) * crossing;
+      if (this.def.winter) ground = Math.min(ground, road + FINE_SNOW_RISE * Math.max(0, out - FINE_SNOW_FROM));
+      const ease = this.def.winter ? smooth(FINE_SNOW_FROM, FINE_SNOW_TO, out) : smooth(0, FINE_EDGE, out);
       h += (road + (ground - road) * ease + snow - h) * fineW;
     }
     if (area) {
@@ -1666,13 +1680,13 @@ export class Stage extends World {
     }
     // A map road off the stage is level across and smooth along, as built, not the scan's ground under it: eased into the
     // ground beside it over WAY_BED_EDGE m, and from the stage's road edge, which keeps its own height, over as much.
-    if (way >= 0 && d < hw + WAY_BED_EDGE && stageD > stageHw && !this.profiling) {
-      const y = this.wayHeight(way, wayAt);
-      h += (y - h) * (1 - smooth(hw, hw + WAY_BED_EDGE, d)) * smooth(stageHw, stageHw + WAY_BED_EDGE, stageD);
+    if (stageD > stageHw && !this.profiling) {
+      const bed = this.wayBed(roads.near);
+      if (bed.weight > 0) h += (bed.y - h) * bed.weight * smooth(stageHw, stageHw + WAY_BED_EDGE, stageD);
     }
     // A map lake's bed inside its shoreline, the verges of the road and its crossing roads left as they are.
-    const lake = d > hw + 2 ? this.lakeAt(x, z) : null;
-    if (lake) h -= lakeDig(h, lake, smooth(hw + 2, hw + 6, d) * smooth(0, LAKE_SHELF, lake.inside(x, z, LAKE_SHELF)), LAKE_LAND);
+    const lake = out > 2 ? this.lakeAt(x, z) : null;
+    if (lake) h -= lakeDig(h, lake, smooth(2, 6, out) * smooth(0, LAKE_SHELF, lake.inside(x, z, LAKE_SHELF)), LAKE_LAND);
     for (const r of this.streams) {
       // The window in s is wide since s runs up to a few times faster than the ground on the inside of corners.
       if (r.course || stageD <= stageHw + DECK_EDGE || Math.abs(stageS - r.s) > 90) continue;
@@ -1708,6 +1722,60 @@ export class Stage extends World {
       ys = this.wayYs[w] = mean(raw, Math.round(WAY_BED_SMOOTH / WAY_STEP));
     }
     return ys;
+  }
+
+  /**
+   * How far (m) outside the nearest map road's edge (x, z) lies, negative on it, and the roads whose bed reaches there:
+   * how far from its middle and where along it. Looks only a little farther than `stageOut`, how far outside the
+   * stage's own road it lies: past that the road doesn't matter.
+   */
+  private roadsAt(x: number, z: number, stageOut: number): { out: number; near: NearWay[] } {
+    const { ax, az, ex, ez, way, at } = this.segs;
+    const near: NearWay[] = [];
+    const cx = Math.floor(x / CELL);
+    const cz = Math.floor(z / CELL);
+    let out = Infinity;
+    // Ring by ring of cells, as withWays. A segment lies in every cell its road's width covers, so one r rings out has
+    // its edge at least (r - 1) cells away.
+    for (let r = 0; (r - 1) * CELL <= Math.min(STAGE_CORRIDOR + 20, Math.max(WAY_BED_EDGE, Math.min(stageOut + FINE_EDGE, out))); r++) {
+      for (let i = cx - r; i <= cx + r; i++) {
+        for (let j = cz - r; j <= cz + r; j += i === cx - r || i === cx + r ? 1 : 2 * r) {
+          const list = this.segGrid.get(this.key(i, j));
+          if (!list) continue;
+          for (let n = 0; n < list.length; n++) {
+            const k = list[n]!;
+            const w = way[k]!;
+            const t = Math.min(1, Math.max(0, ((x - ax[k]!) * ex[k]! + (z - az[k]!) * ez[k]!) / (ex[k]! * ex[k]! + ez[k]! * ez[k]! || 1)));
+            const d = Math.hypot(ax[k]! + ex[k]! * t - x, az[k]! + ez[k]! * t - z);
+            const edge = d - this.ways[w]!.width / 2;
+            out = Math.min(out, edge);
+            if (edge >= WAY_BED_EDGE) continue;
+            // A road that loops back on itself counts once per stretch.
+            const same = near.find((o) => o.way === w && Math.abs(o.at - at[k]! - t) * WAY_STEP < WAY_LOOP);
+            if (!same) near.push({ way: w, d, at: at[k]! + t });
+            else if (d < same.d) [same.d, same.at] = [d, at[k]! + t];
+          }
+        }
+      }
+    }
+    return { out, near };
+  }
+
+  /**
+   * The map roads' height where `near` reach (roadsAt), and how much of it the ground takes: all of it on a road, none
+   * WAY_BED_EDGE m outside. Where roads meet it is the average of theirs, each weighing less the farther off its middle
+   * is: with the nearest one's alone the ground would step where the nearest changes, and stop a car dead.
+   */
+  private wayBed(near: NearWay[]): { y: number; weight: number } {
+    let sum = 0, weights = 0, weight = 0;
+    for (const n of near) {
+      const hw = this.ways[n.way]!.width / 2;
+      const w = 1 - smooth(0, hw + WAY_BED_EDGE, n.d);
+      sum += w * this.wayHeight(n.way, n.at);
+      weights += w;
+      weight = Math.max(weight, 1 - smooth(hw, hw + WAY_BED_EDGE, n.d));
+    }
+    return weights > 0 ? { y: sum / weights, weight } : { y: 0, weight: 0 };
   }
 
   /** A way's road height at wayAt (wayProfile between its points). */
@@ -1908,8 +1976,9 @@ export class Stage extends World {
   /** The ground a car drives on: without the ploughed banks, which hold and give way through bankWall instead of as a ramp. */
   override groundAt(x: number, z: number): number {
     if (!this.def.winter) return this.heightAt(x, z);
-    const { d, width } = this.roadAt(x, z);
-    return this.heightAt(x, z) - snowbankHeight(d, width / 2);
+    const { d, width, s, side } = this.project(x, z);
+    const out = d - width / 2 - this.landingWidth(s, side);
+    return this.heightAt(x, z) - snowbankHeight(Math.min(out, this.roadsAt(x, z, out).out));
   }
 
   override surfaceAt(x: number, z: number): SurfaceId {
