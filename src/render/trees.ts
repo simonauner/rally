@@ -60,7 +60,16 @@ export function treeGeometry(parts: TreePart[]): THREE.BufferGeometry {
         if (shade) {
           const p = g.getAttribute('position');
           const k = shade(p.getX(i), p.getY(i), p.getZ(i));
-          for (let j = 0; j < 3; j++) colors[i * 3 + j]! *= k;
+          if (tint && card === CARD) {
+            // Skylight cools sheltered foliage. Keep the tree's seasonal
+            // pigment, warming only the exposed faces of the sprays.
+            const warmth = THREE.MathUtils.clamp(k - 0.86, -0.5, 0.5);
+            colors[i * 3]! *= k * (1 + 0.38 * warmth);
+            colors[i * 3 + 1]! *= k;
+            colors[i * 3 + 2]! *= k * (1 - 0.48 * warmth);
+          } else {
+            for (let j = 0; j < 3; j++) colors[i * 3 + j]! *= k;
+          }
         }
       }
       g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
@@ -113,11 +122,12 @@ export class TintMaterial extends THREE.MeshToonNodeMaterial {
     const toCamera = cameraPosition.sub(positionWorld).normalize();
     const behind = smoothstep(0.1, 0.8, toCamera.negate().dot(sunDirection));
     const rim = normalWorld.dot(toCamera).abs().oneMinus().pow(2);
-    // A little transmitted light through the whole spray, strongest at its rim.
-    const glow = behind.mul(rim.mul(0.55).add(0.11)).mul(sunlit).mul(attribute('card', 'vec2').y);
-    // Only the lit parts of a backlit spray catch the extra warm rim.
-    const transmitted = outputNode.rgb.mul(vec3(1.35, 1.1, 0.55)).mul(forestDay);
-    return super.setupOutput(builder, vec4(outputNode.rgb.add(diffuseColor.rgb.add(transmitted).mul(glow)), outputNode.a));
+    // Keep a soft transmission through shaded leaves. Let the existing
+    // shadowed lighting supply most of the brighter yellow-green edge.
+    const glow = behind.mul(rim.mul(0.64).add(0.14)).mul(sunlit).mul(attribute('card', 'vec2').y);
+    const transmitted = outputNode.rgb.mul(vec3(1.82, 1.48, 0.58)).mul(forestDay);
+    const scatter = diffuseColor.rgb.mul(vec3(0.58, 0.61, 0.42)).add(transmitted);
+    return super.setupOutput(builder, vec4(outputNode.rgb.add(scatter.mul(glow)), outputNode.a));
   }
 }
 
@@ -162,10 +172,14 @@ function cards(v: number[], uvs: number[], normals: number[]): THREE.BufferGeome
  * A clump of leaves round `at`, `radius` m: `count` cards of the spray of leaves, turned every way
  * through its middle, each lit as the side of one ball, so the clump is light on its sunny side and dark on the other.
  */
-export function leafClump(at: THREE.Vector3, radius: number, r: () => number, count = 7): TreePart {
+export function leafClump(at: THREE.Vector3, radius: number, r: () => number, count = 7, exposure = 0.5): TreePart {
   const v: number[] = [];
   const uvs: number[] = [];
   const normals: number[] = [];
+  // Share an outward tilt across each clump, while retaining the rounded
+  // lighting of its individual sprays. The uppermost clump faces the sky.
+  const outward = new THREE.Vector3(at.x, 0, at.z).normalize().multiplyScalar(0.36);
+  outward.y = 0.22 + 0.28 * exposure;
   const corners = [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]] as const;
   const [a, b, p, n] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
   for (let i = 0; i < count; i++) {
@@ -178,12 +192,18 @@ export function leafClump(at: THREE.Vector3, radius: number, r: () => number, co
       v.push(p.x, p.y, p.z);
       uvs.push(...cellUv(SPRAY, (x + 1) / 2, (y + 1) / 4));
       // Out from the clump's middle, and a little upwards, as the sky lights it from above.
-      n.copy(p).sub(at).normalize().add(new THREE.Vector3(0, 0.35, 0)).normalize();
+      n.copy(p).sub(at).normalize().add(outward).normalize();
       normals.push(n.x, n.y, n.z);
     }
   }
-  // Dark underneath and towards the trunk, where the clump's own leaves and the rest of the crown shade it.
-  const shade = (x: number, y: number, z: number) => 0.74 + 0.3 * Math.min(1, Math.max(-1, (y - at.y) / radius)) + 0.16 * Math.min(1, Math.hypot(x, z) / (Math.hypot(at.x, at.z) + radius));
+  // Bake both the position in the whole crown and the local depth of
+  // each leaf group. No per-frame occlusion lookup or extra vertex buffer.
+  const reach = Math.hypot(at.x, at.z) + radius;
+  const shade = (x: number, y: number, z: number) => {
+    const above = THREE.MathUtils.clamp((y - at.y) / radius, -1, 1);
+    const edge = Math.min(1, Math.hypot(x, z) / reach);
+    return 0.42 + 0.33 * exposure + 0.32 * above + 0.33 * edge;
+  };
   return { geo: cards(v, uvs, normals), color: 0xffffff, tint: true, card: CARD, shade };
 }
 
@@ -489,7 +509,7 @@ export function leafyCrown(stretch: number): TreePart[] {
   const r = rng(103 + Math.round(stretch * 10));
   const bark = 0xc9c2b4;
   const up = new THREE.Vector3(0, 1, 0);
-  const clump = (at: THREE.Vector3, radius: number): TreePart => leafClump(at, radius * 1.15, r);
+  const clump = (at: THREE.Vector3, radius: number): TreePart => leafClump(at, radius * 1.15, r, 7, 1);
   const top = 5 * stretch;
   const foot = 0.43 * top;
   const parts: TreePart[] = [{ geo: stick(new THREE.Vector3(0, top - 0.3, 0), up, 1.3, 0.1), color: bark, card: BIRCH_WOOD }, clump(new THREE.Vector3(0, top + 0.9, 0), 0.85)];
@@ -521,7 +541,10 @@ export function leafyCrown(stretch: number): TreePart[] {
       // Tall birches trail fine sprays below the branch. Shorter crowns fan out.
       const pitch = 1.38 + Math.min(0.84, (stretch - 1.3) * 0.62) + 0.24 * Math.sin(yaw * 3) - 0.26 * k;
       const tip = at.clone().addScaledVector(towards(yaw + 0.38, pitch), size * 0.94);
-      const core = leafClump(at, size, r, 5);
+      // Lower sockets are sheltered by the canopy. The tips see more sky
+      // even on the short side of an asymmetric tree.
+      const sky = 0.12 + 0.42 * k + 0.16 * (out / width);
+      const core = leafClump(at, size, r, 5, sky);
       // The lower fringe and both tip sprays stay intact. Thin only the
       // overlapping sprays inside the upper crown.
       if (t > 0) {
@@ -534,7 +557,7 @@ export function leafyCrown(stretch: number): TreePart[] {
         });
         core.distant = sprays.sort((a, b) => b.reach - a.reach).slice(0, 3).flatMap(({ first }) => Array.from({ length: 6 }, (_, i) => first + i));
       }
-      parts.push(core, leafClump(tip, size * 0.62, r, 2));
+      parts.push(core, leafClump(tip, size * 0.62, r, 2, Math.min(1, sky + 0.42)));
     }
   }
   return parts;

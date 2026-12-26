@@ -1005,7 +1005,7 @@ function buildBroadleaf(trees: Tree[], colors: number[], bare: boolean, fine: bo
   const leafy = !bare && fine && !lite;
   // The far crowns are two clumps of leaf cards.
   const clumps = rng(71);
-  const far: TreePart[] = [leafClump(new THREE.Vector3(0, 5.2, 0), 1.9, clumps, 6), leafClump(new THREE.Vector3(0.75, 4.2, 0.2), 1.25, clumps, 4)];
+  const far: TreePart[] = [leafClump(new THREE.Vector3(0, 5.2, 0), 1.9, clumps, 6, 0.68), leafClump(new THREE.Vector3(0.75, 4.2, 0.2), 1.25, clumps, 4, 0.3)];
   const crown: TreePart[] = bare ? bareCrown(fine && !lite, fine) : leafy ? [] : far;
   // Older, fissured bark gives way to white paper above the root flare.
   const birchShade = (x: number, y: number, z: number) => y < 0.1 ? 0.15 : y < 1 ? 0.56 + 0.26 * Math.sin(x * 23 + z * 14) : 1;
@@ -1030,6 +1030,11 @@ function buildBroadleaf(trees: Tree[], colors: number[], bare: boolean, fine: bo
     broadleaf.setMatrixAt(i, mat);
     if (bare) return;
     color.setHex(colors[Math.floor(r() * colors.length)]!).multiplyScalar(0.9 + r() * 0.15);
+    // Small local groups of cooler and warmer trees. Keep the same random
+    // sequence so the next tree retains its existing height and rotation.
+    const warmth = 0.065 * Math.sin(t.x * 0.17 + t.z * 0.08) + 0.04 * Math.sin(t.z * 2.3);
+    color.r *= 1 + warmth;
+    color.b *= 1 - warmth;
     broadleaf.setColorAt(i, color);
     if (!crowns) return;
     // The nearest stretch, and what is left of the tree's own stretched upwards: a little at most.
