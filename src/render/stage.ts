@@ -2365,7 +2365,7 @@ function wetStreak(data: THREE.LightingModelDirectInput, gloss: THREE.Node<'floa
   (data.reflectedLight.directSpecular as THREE.Node<'vec3'>).addAssign((data.lightColor as THREE.Node<'vec3'>).mul(streak).mul(schlick(WATER_F0, half)).mul(gloss).mul(WET_GLINT));
 }
 
-/** The toon lighting every other ground has, with the streaks of the lamps on the wet road. */
+/** Plain diffuse lighting, with the streaks of the lamps on the wet road. */
 class StreakLighting extends THREE.PhongLightingModel {
   constructor(
     private readonly gloss: THREE.Node<'float'>,
@@ -2396,7 +2396,9 @@ class GroundLighting extends THREE.LightingModel {
     const sun = (data.lightNode as unknown as { light?: THREE.Light }).light instanceof THREE.DirectionalLight;
     const normal = sun || !this.lampNormal ? normalView : this.lampNormal;
     const flat = normalViewGeometry.dot(toLight);
-    const band = mix(0.7, 1, smoothstep(0.38, 0.42, flat));
+    const toon = mix(0.7, 1, smoothstep(0.38, 0.42, flat));
+    // A lamp's light on asphalt falls off with its slant, as on a paved road (StreakLighting), which asphaltLamp makes up for.
+    const band = sun || !this.asphalt ? toon : mix(toon, flat.clamp(), this.asphalt);
     const relief = normal.dot(toLight).sub(flat).div(flat.max(0.3)).add(1).clamp(0.2, 1.8);
     const lit = (data.lightColor as THREE.Node<'vec3'>).mul(band.mul(relief));
     const light = sun || !this.asphalt ? lit : lit.mul(asphaltLamp(flat, this.asphalt));
