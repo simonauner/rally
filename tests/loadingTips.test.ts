@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { loadingTips } from '../src/loadingTips';
-import { keyTip, resetKeys, setKeys } from '../src/keybinds';
+import { isShortcut, keyTip, resetKeys, setKeys } from '../src/keybinds';
 
 assert.match(keyTip('mute')!, />X</);
 assert.match(keyTip('lookRight')!, />N</);
@@ -24,4 +24,15 @@ assert.ok(!loadingTips('touch', true, false)[0]!.includes('<kbd'));
 setKeys('throttle', ['KeyI']);
 assert.match(loadingTips('keyboard', true, false)[0]!, />I</);
 assert.doesNotMatch(loadingTips('keyboard', true, false)[0]!, />W</);
+resetKeys();
+
+// Cmd and Ctrl combinations are the browser's, unless the player drives with that key.
+const press = (code: string, held: 'metaKey' | 'ctrlKey' | null) => ({ code, metaKey: held === 'metaKey', ctrlKey: held === 'ctrlKey' });
+assert.ok(!isShortcut(press('KeyW', null)));
+assert.ok(isShortcut(press('KeyW', 'metaKey')));
+assert.ok(isShortcut(press('KeyT', 'ctrlKey')));
+assert.ok(!isShortcut(press('ControlLeft', 'ctrlKey')));
+setKeys('handbrake', ['ControlLeft']);
+assert.ok(!isShortcut(press('KeyW', 'ctrlKey')));
+assert.ok(isShortcut(press('KeyW', 'metaKey')));
 resetKeys();

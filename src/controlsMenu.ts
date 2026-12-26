@@ -1,7 +1,7 @@
 /** The controls menu: the keys of each action, each row editable by recording new keys. */
 
 import { t } from './i18n';
-import { SHOWN_ACTIONS, escapeHtml, kbdHtml, keysFor, MAX_KEYS, RESERVED, resetKeys, setKeys, type Action } from './keybinds';
+import { SHOWN_ACTIONS, escapeHtml, isShortcut, kbdHtml, keysFor, MAX_KEYS, RESERVED, resetKeys, setKeys, type Action } from './keybinds';
 import { padButtonsFor } from './gamepad';
 import { backItem, showMenu, type ShowMenu } from './menu';
 
@@ -109,7 +109,7 @@ function mount(root: HTMLElement) {
   root.addEventListener('keydown', (e) => {
     if (!editing?.recording || !(e.target as HTMLElement).matches('.kbd-input')) return;
     // Tab moves on to the save button as usual.
-    if (e.code === 'Tab') return;
+    if (e.code === 'Tab' || isShortcut(e)) return;
     e.preventDefault();
     e.stopPropagation();
     if (e.code === 'Escape') {

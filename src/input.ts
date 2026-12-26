@@ -1,5 +1,5 @@
 import type { Input } from './physics/car';
-import { SHOWN_ACTIONS, actionOf, keysFor, type Action } from './keybinds';
+import { SHOWN_ACTIONS, actionOf, isShortcut, keysFor, type Action } from './keybinds';
 import { MEANT } from './gamepad';
 import type { TouchControls } from './touch';
 
@@ -23,6 +23,7 @@ export class Controls {
     addEventListener('keydown', (e) => {
       // Typing in a text field, or rebinding keys in the controls menu.
       if (e.target instanceof HTMLInputElement || (e.target instanceof Element && e.target.closest('[data-keys]'))) return;
+      if (isShortcut(e)) return;
       if (!this.keys.has(e.code)) this.pressed.add(e.code);
       this.keys.add(e.code);
       // Bound keys shouldn't scroll the page or open the browser's help.

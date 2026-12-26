@@ -112,6 +112,11 @@ export const keysFor = (a: Action): readonly string[] => bindings[a];
 /** The action a key is bound to, if any. */
 export const actionOf = (code: string): Action | undefined => ACTIONS.find((a) => bindings[a.id].includes(code))?.id;
 
+/** A combination with Cmd or Ctrl, which is the browser's; not while the player has that key bound to an action. */
+export const isShortcut = (e: Pick<KeyboardEvent, 'code' | 'metaKey' | 'ctrlKey'>) =>
+  (e.metaKey && !e.code.startsWith('Meta') && !actionOf('MetaLeft') && !actionOf('MetaRight')) ||
+  (e.ctrlKey && !e.code.startsWith('Control') && !actionOf('ControlLeft') && !actionOf('ControlRight'));
+
 /** Binds the keys to the action. A key bound to another action moves here, which can leave that one without keys. */
 export function setKeys(a: Action, keys: string[]) {
   const def = ACTIONS.find((d) => d.id === a)!;

@@ -5,7 +5,7 @@ import coinsUrl from './assets/coins.mp3';
 import { t } from './i18n';
 import { settings } from './settings';
 import { menuKeys, onDeviceChanged } from './gamepad';
-import { kbdHtml } from './keybinds';
+import { isShortcut, kbdHtml } from './keybinds';
 import { mapWeather } from './mapWeather';
 
 interface MenuItem<T> {
@@ -771,6 +771,7 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
       const own = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-keys]') : null;
       if (own && (own.dataset.keys === 'all' || e.code === 'Enter' || e.code === 'Space')) return;
       e.stopImmediatePropagation();
+      if (isShortcut(e)) return;
       // In the text field keys are typed as usual; only Enter and Esc control the menu.
       if (e.target === input && e.code !== 'Enter' && e.code !== 'Escape') return;
       e.preventDefault();

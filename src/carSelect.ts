@@ -3,6 +3,7 @@ import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { emissive, mrt, output, pass } from 'three/tsl';
 import { partCosts, repairPart, type CarDamage, type RepairPart } from './career/championship';
 import { lang, locale, t, tn } from './i18n';
+import { isShortcut } from './keybinds';
 import { backItem, LOCK_ICON, moveClick, showMenu, stepArrow, stepValue } from './menu';
 import { Car } from './physics/car';
 import type { CarModel, CarParams, LightBarMode } from './physics/params';
@@ -778,7 +779,7 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
   // The same without a mouse: Q E turn and R F zoom while held, as the gamepad's right stick and triggers do. The
   // showroom listens before the menu on it, which takes every key.
   const held = new Set<string>();
-  const key = (e: KeyboardEvent) => void (e.type === 'keydown' && !(e.target instanceof HTMLInputElement) ? held.add(e.code) : held.delete(e.code));
+  const key = (e: KeyboardEvent) => void (e.type === 'keydown' && !(e.target instanceof HTMLInputElement) && !isShortcut(e) ? held.add(e.code) : held.delete(e.code));
   const letGo = () => held.clear();
   addEventListener('keydown', key, true);
   addEventListener('keyup', key, true);
