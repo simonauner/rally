@@ -51,6 +51,10 @@ export class RoadStones {
       if (!paved && hit.surface !== 'gravel') continue;
       const hw = hit.width / 2;
       const lane = unpavedLaneMiddle(hw);
+      // Isolated chips between short runs of larger stones on either shoulder.
+      // Keep the instance budget and the seeded placement of the following metres.
+      const left = paved ? 1 : roadNoise(metre * 0.145, 2.7);
+      const right = paved ? 1 : roadNoise(metre * 0.145, 8.3);
       // Left of the direction of travel and along it, as in buildScenery's sideOf.
       const lx = Math.cos(pose.heading);
       const lz = -Math.sin(pose.heading);
@@ -72,10 +76,16 @@ export class RoadStones {
         }
         // Out of the packed wheel tracks, where the tyres sweep them away.
         if (Math.abs(Math.abs(Math.abs(off - drift) - lane) - TRACK_MID) < 0.25 && r() < 0.8) continue;
+        const deposit = off > 0 ? left : right;
+        if (!paved && zone >= 0.35 && zone < 0.85) {
+          // Follow an uneven windrow just inside the shoulder, clear of the wheel tracks.
+          const strip = Math.max(lane + TRACK_MID + 0.4 + Math.sign(off) * drift, hw - 0.52 - deposit * 0.65);
+          off += (Math.sign(off) * strip - off) * Math.max(0, Math.min(0.82, deposit * 1.8));
+        }
         off = Math.max(-hw + 0.05, Math.min(hw - 0.05, off));
         const x = pose.x + lz * -ds + lx * off;
         const z = pose.z + lx * ds + lz * off;
-        const size = paved ? 0.025 + r() * r() * 0.055 : 0.05 + r() * r() * 0.12;
+        const size = paved ? 0.025 + r() * r() * 0.055 : (0.046 + r() * r() * 0.11) * Math.max(0.4, Math.min(1.38, 0.95 + deposit));
         scale.set(size * (0.8 + r() * 0.5), size * (0.4 + r() * 0.3), size * (0.8 + r() * 0.5));
         q.setFromEuler(e.set((r() - 0.5) * 0.6, r() * Math.PI * 2, (r() - 0.5) * 0.6));
         // A little sunk into the gravel.
