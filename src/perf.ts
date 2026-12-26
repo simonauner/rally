@@ -1,17 +1,16 @@
 import type * as THREE from 'three/webgpu';
+import { fullPixelRatio } from './resolution';
 import { t } from './i18n';
 
 interface Backend {
   isWebGPUBackend?: boolean;
-  /** False if the renderer was created without `trackTimestamp`, or the GPU can't time its passes. */
-  trackTimestamp: boolean;
   device?: { adapterInfo?: { vendor: string; architecture: string; description: string; isFallbackAdapter?: boolean } };
 }
 
 /**
  * `?perf` in the address, or F1 in the game: a panel with which GPU the browser picked and where each frame's time goes, to find the
  * bottleneck on a slow computer. Updated once a second while driving; a click copies its text.
- * The GPU time needs a renderer created with `trackTimestamp`.
+ * GPU time is the sampled frame span on the device timeline.
  */
 export function perfPanel(renderer: THREE.WebGPURenderer) {
   const el = document.createElement('pre');
@@ -41,7 +40,6 @@ export function perfPanel(renderer: THREE.WebGPURenderer) {
   let worst = 0;
   let gpu = 0;
   let gpuFrames = 0;
-  let resolving = false;
   let scene = '';
 
   const write = (now: number) => {
@@ -55,9 +53,9 @@ export function perfPanel(renderer: THREE.WebGPURenderer) {
     el.textContent = [
       `${(1000 / frame).toFixed(0)} fps · ${frame.toFixed(1)} ms/${t('bild', 'frame')} (${t('värst', 'worst')} ${worst.toFixed(0)})${frame > 50 ? ` · ${t('SPELET GÅR I SLOW MOTION', 'RUNNING IN SLOW MOTION')}` : ''}`,
       `CPU: ${parts.join(' · ')} · ${t('väntan', 'idle')} ${Math.max(0, frame - busy).toFixed(1)} ms`,
-      `GPU: ${gpuFrames ? `${(gpu / gpuFrames).toFixed(1)} ms` : t('kan inte mätas här', "can't be measured here")}`,
+      `GPU: ${gpuFrames ? `${(gpu / gpuFrames).toFixed(1)} ms (${t('intervall', 'span')})` : t('kan inte mätas här', "can't be measured here")}`,
       scene,
-      `${width}×${height} (dpr ${renderer.getPixelRatio()})`,
+      `${width}×${height} (dpr ${Number(renderer.getPixelRatio().toFixed(3))} · ${Math.round(renderer.getPixelRatio() * 100 / fullPixelRatio())}%)`,
       about,
     ].join('\n');
     cpu.clear();
@@ -66,7 +64,8 @@ export function perfPanel(renderer: THREE.WebGPURenderer) {
   };
 
   return {
-    /** Shows or hides the panel; the measuring goes on either way. */
+    visible: () => el.style.display !== 'none',
+    /** Shows or hides the panel. */
     show(on: boolean) {
       el.style.display = on ? '' : 'none';
     },
@@ -88,15 +87,10 @@ export function perfPanel(renderer: THREE.WebGPURenderer) {
     end() {
       const r = renderer.info.render;
       scene = `${r.drawCalls} ${t('ritanrop', 'draw calls')} · ${(r.triangles / 1e6).toFixed(2)} M ${t('trianglar', 'triangles')} · ${r.frameCalls} ${t('pass', 'passes')}`;
-      if (!backend.trackTimestamp || resolving) return;
-      resolving = true;
-      // Resolves a frame or two later, with the summed GPU time of the latest frame's passes.
-      void renderer.resolveTimestampsAsync().then((ms) => {
-        resolving = false;
-        if (!ms) return;
-        gpu += ms;
-        gpuFrames++;
-      });
+    },
+    sampleGpu(ms: number) {
+      gpu += ms;
+      gpuFrames++;
     },
   };
 }

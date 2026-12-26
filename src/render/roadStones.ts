@@ -4,7 +4,7 @@ import { rng } from '../physics/rng';
 import type { Stage } from '../physics/stage';
 import { lite } from '../quality';
 import { photoSurfaces } from './photoSurfaces';
-import { TRACK_DRIFT, TRACK_MID, unpavedLaneMiddle } from './roadShape';
+import { roadNoise, TRACK_DRIFT, TRACK_MID, unpavedLaneMiddle } from './roadShape';
 import { WET_DARK } from './stage';
 import { stone, stoned } from './stones';
 import { COLORS } from './terrain';
@@ -17,7 +17,7 @@ const BEHIND = 10;
 const AHEAD = 100;
 
 /**
- * Loose stones lying on a gravel road, which whizz past under the camera and give the near road its speed. Only those
+ * Loose stones lying on gravel and along asphalt shoulders, which whizz past under the camera and give the near road its speed. Only those
  * near the car are drawn: further off they would be specks, and the road's stone texture does the rest.
  * Most lie where the wheels throw them, on the ridge between the wheel tracks and along the edges; few in the tracks.
  * On the photographed road only those along the edges: its picture has the others.
@@ -47,7 +47,8 @@ export class RoadStones {
       if (stage.def.winter || metre >= stage.length) continue;
       const pose = stage.poseAt(metre);
       const hit = stage.project(pose.x, pose.z);
-      if (hit.surface !== 'gravel') continue;
+      const paved = hit.surface === 'asphalt';
+      if (!paved && hit.surface !== 'gravel') continue;
       const hw = hit.width / 2;
       const lane = unpavedLaneMiddle(hw);
       // Left of the direction of travel and along it, as in buildScenery's sideOf.
@@ -59,16 +60,22 @@ export class RoadStones {
         const drift = TRACK_DRIFT.reduce((sum, [a, f, ph]) => sum + a * Math.sin(s * f + ph), 0);
         const zone = r();
         // The photographed gravel has the strips' stones in it, so only those along the edges are laid out.
-        if (photoSurfaces && (zone < 0.35 || zone >= 0.85)) continue;
+        if ((paved || photoSurfaces) && (zone < 0.35 || zone >= 0.85)) continue;
         const gauss = (r() + r() + r() - 1.5) / 1.5;
         const ridge = drift + (r() < 0.5 ? -1 : 1) * lane;
         let off = zone < 0.35 ? ridge + gauss * 0.3 : zone < 0.85 ? (r() < 0.5 ? -1 : 1) * (hw - r() * r() * 1.2) : (r() * 2 - 1) * hw;
+        if (paved) {
+          // Small groups of chips on one shoulder at a time, with clean stretches between.
+          const side = Math.sign(off);
+          if (roadNoise(s * 0.19, side * 4.7) < 0.12) continue;
+          off = side * (hw - r() * r() * 0.58);
+        }
         // Out of the packed wheel tracks, where the tyres sweep them away.
         if (Math.abs(Math.abs(Math.abs(off - drift) - lane) - TRACK_MID) < 0.25 && r() < 0.8) continue;
         off = Math.max(-hw + 0.05, Math.min(hw - 0.05, off));
         const x = pose.x + lz * -ds + lx * off;
         const z = pose.z + lx * ds + lz * off;
-        const size = 0.05 + r() * r() * 0.12;
+        const size = paved ? 0.025 + r() * r() * 0.055 : 0.05 + r() * r() * 0.12;
         scale.set(size * (0.8 + r() * 0.5), size * (0.4 + r() * 0.3), size * (0.8 + r() * 0.5));
         q.setFromEuler(e.set((r() - 0.5) * 0.6, r() * Math.PI * 2, (r() - 0.5) * 0.6));
         // A little sunk into the gravel.
@@ -86,7 +93,7 @@ export class RoadStones {
     material.colorNode = color(COLORS.gravel!).mul(mix(1, WET_DARK, wetness));
     stoned(material);
     const capacity = (BEHIND + AHEAD + 2) * PER_METRE;
-    this.mesh = new THREE.InstancedMesh(stone(1, 43), material, capacity);
+    this.mesh = new THREE.InstancedMesh(stone(1, 43, 0), material, capacity);
     this.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3);
     this.mesh.count = 0;
     this.mesh.receiveShadow = true;

@@ -25,11 +25,11 @@ interface LightPreset {
 }
 
 /**
- * Lighting per time of day. Day has a warm sun a third of the way up, so the forest shades most of the road and the
+ * Lighting per time of day. Day has a warm sun at about 34 degrees, so the forest shades most of the road and the
  * light comes in between the trunks, and a cooler, weaker sky to light the shade; the rest are darker with a lower sun.
  */
 export const LIGHTS: Record<Light, LightPreset> = {
-  day: { sky: 0xcfe3ee, fog: [120, 520], hemi: [0xc8d8f2, 0x6c6a54, 0.95], sun: [0xffdcaa, 2.5], sunOffset: [58, 30, -35], headlights: false, bloom: 0, grade: [1.03, 1, 0.95, 0.9], sunward: [0xfff0d8, 0.5], rays: 0.5 },
+  day: { sky: 0xcfe3ee, fog: [120, 520], hemi: [0xd3dff1, 0x85816f, 1.04], sun: [0xffedcf, 1.92], sunOffset: [58, 46, -35], headlights: false, bloom: 0, grade: [1, 1, 0.99, 0.86], sunward: [0xfff4e3, 0.43], rays: 0.41 },
   dawn: { sky: 0xe8c3a8, fog: [80, 380], hemi: [0xd8ced2, 0x625050, 0.9], sun: [0xffb47a, 1.7], sunOffset: [70, 16, 40], headlights: true, bloom: 0.4, grade: [1.15, 1, 0.78, 1.1], sunward: [0xffc890, 0.5], rays: 0.2 },
   // The sun a few degrees up: its own light is orange, never pink, and what it doesn't reach is lit by a blue-grey sky.
   dusk: { sky: 0x66708c, fog: [50, 260], hemi: [0x8490b4, 0x3a322e, 0.4], sun: [0xffa654, 1], sunOffset: [-70, 10, 30], headlights: true, bloom: 0.7, grade: [1.02, 0.97, 0.98, 0.95], sunward: [0xf09a58, 0.85], rays: 0.3 },
@@ -226,6 +226,14 @@ function whereDrawn(way: THREE.Node<'vec3'>): THREE.Node<'vec3'> {
 export const mirroredRoundCar = (way: THREE.Node<'vec3'>, blur: THREE.Node<'float'>): THREE.Node<'vec3'> =>
   mix(mix(mirroredAt(way), cubeTexture(surroundings.texture, whereDrawn(way)).level(blur).rgb, surrounded), roomAt(way, blur), roomMirror.on);
 
+function updateParallax(at: THREE.Vector3) {
+  come.forEach((to, i) => {
+    to.subVectors(at, drawnFrom[i]!);
+    // Put somewhere else, or never drawn.
+    if (!(to.length() < 30)) to.set(0, 0, 0);
+  });
+}
+
 /**
  * Draws one more side of what stands round `at` (the car's middle) for its paint and glass to mirror, with `car`
  * and what stands in the scene beside it (`others`: its wheels, what has fallen off it) out of the picture: a wheel
@@ -234,7 +242,7 @@ export const mirroredRoundCar = (way: THREE.Node<'vec3'>, blur: THREE.Node<'floa
  * shortcut: a side is some frames old (about three upwards and ahead, twelve elsewhere; from the side about four, what the doors mirror too), and `whereDrawn` takes all beside the road to stand equally far off, so what is nearer or farther sits a little out of place at speed; correct by the real distance (a depth cube) if it shows.
  * shortcut: the shadows are the ones fitted to the driver's view, so some of what the driver cannot see is sunlit in the mirror; nothing to upgrade to short of a shadow map of its own.
  */
-export function mirrorSurroundings(renderer: THREE.WebGPURenderer, scene: THREE.Scene, sun: THREE.DirectionalLight, camera: THREE.Camera, at: THREE.Vector3, car: THREE.Object3D, ...others: THREE.Object3D[]) {
+export function mirrorSurroundings(renderer: THREE.WebGPURenderer, scene: THREE.Scene, sun: THREE.DirectionalLight, camera: THREE.Camera, at: THREE.Vector3, car: THREE.Object3D, others: THREE.Object3D[] = [], defer = false) {
   if (surroundingsCamera.coordinateSystem !== renderer.coordinateSystem) {
     surroundingsCamera.coordinateSystem = renderer.coordinateSystem;
     surroundingsCamera.updateCoordinateSystem();
@@ -242,11 +250,17 @@ export function mirrorSurroundings(renderer: THREE.WebGPURenderer, scene: THREE.
   surroundingsCamera.position.copy(at);
   surroundingsCamera.updateMatrixWorld();
   const first = ages.every((age) => age === Infinity);
-  const hidden = [car, ...others];
-  const side = nextSide(camera, car);
   // The cascades' shadow maps are drawn anew for every camera that looks, which would be the whole forest once more;
   // what cascadedShadows has asked for this frame waits for the picture. A sun of one shadow map (the car screens') has none.
   const cascades = (sun.shadow as unknown as { shadowNode?: CSMShadowNode }).shadowNode?.lights ?? [];
+  // Once all faces exist, leave the most expensive shadow frame free. Keep the reflection moving
+  // with the car even on that frame. Always refresh after a car teleport.
+  if (surrounded.value && (defer || cascades[2]?.shadow?.needsUpdate) && drawnFrom.every((p) => p.distanceToSquared(at) < 225)) {
+    updateParallax(at);
+    return;
+  }
+  const hidden = [car, ...others];
+  const side = nextSide(camera, car);
   cascades.forEach((light, i) => {
     due[i] = light.shadow!.needsUpdate;
     light.shadow!.needsUpdate = false;
@@ -264,11 +278,7 @@ export function mirrorSurroundings(renderer: THREE.WebGPURenderer, scene: THREE.
   renderer.copyTextureToTexture(sideDrawn.texture, surroundings.texture, null, sidePlace.set(0, 0, side));
   const { x, y, z } = surroundingsCamera.children[side]!.getWorldDirection(sideFaces);
   drawnFrom[[x, -x, y, -y, z, -z].findIndex((along) => along > 0.5)]!.copy(at);
-  come.forEach((to, i) => {
-    to.subVectors(at, drawnFrom[i]!);
-    // Put somewhere else, or never drawn.
-    if (!(to.length() < 30)) to.set(0, 0, 0);
-  });
+  updateParallax(at);
   for (const o of hidden) o.visible = true;
   cascades.forEach((light, i) => (light.shadow!.needsUpdate = due[i]!));
   if (ages.every(Number.isFinite)) surrounded.value = 1;
@@ -300,7 +310,10 @@ const MID_DIM = 0.3;
 export function fogAmount(): THREE.Node<'float'> {
   const dist = positionWorld.distance(cameraPosition);
   // The air also hazes what is near a little, more with every metre, as far as the fog reaches.
-  const hazed = max(rangeFogFactor(fogNear, fogFar), dist.div(fogFar).mul(-0.8).exp().oneMinus());
+  // Separate successive stands in daylight without washing out the road next to the car.
+  const airDepth = dist.div(fogFar);
+  const scatter = smoothstep(25, 115, dist).mul(smoothstep(360, 520, fogFar)).mul(0.24).add(0.8);
+  const hazed = max(rangeFogFactor(fogNear, fogFar), airDepth.mul(scatter).negate().exp().oneMinus());
   // Mist thins out exponentially and lies thicker among trees, and its last stretch before `far` closes in on the fog's colour, so nothing is cut off sharply where the tiles end.
   const air = dist.mul(mistDensity.mul(canopy.mul(FOREST_MIST).add(1))).pow(mistPower).negate().exp().oneMinus();
   const misted = air.add(smoothstep(0.64, 1, dist.div(fogFar)).mul(air.oneMinus()));
@@ -400,17 +413,19 @@ const WIDEST_FOV = 75;
 /**
  * Cascaded shadows: one shadow map per slice of the view, sharp near the camera and coarse far off.
  * Returns a function to call every frame, which says which cascades are drawn this frame (the nearest every frame, the
- * next every second, the farthest every third, none while the sun is off) and refits them when the window's shape changes.
- * shortcut: a farther cascade's map and its matrix are both up to two frames old, so what it shows lags the world by that
+ * next every second, the farthest every fourth (sixth under pressure), none while the sun is off) and refits them when the window's shape changes.
+ * shortcut: a farther cascade's map and its matrix are both up to five frames old, so what it shows lags the world by that
  * much (a moving shadow far off); draw every cascade every frame if that shows.
  */
-export function cascadedShadows(sun: THREE.DirectionalLight, camera: THREE.PerspectiveCamera): () => void {
+export function cascadedShadows(sun: THREE.DirectionalLight, camera: THREE.PerspectiveCamera): (reduced: boolean) => boolean {
   sun.shadow.mapSize.set(SHADOW_SIZE, SHADOW_SIZE);
   // The far slices are hundreds of metres deep along the light. The bias is a fraction of that depth (about 6 cm
   // in the nearest cascade; the node scales it up for the farther ones).
   sun.shadow.camera.near = 1;
   sun.shadow.camera.far = 1000;
   sun.shadow.bias = -0.00006;
+  // Spread the same PCF samples a little wider on the high resolution map.
+  sun.shadow.radius = lite ? 1 : 1.45;
   const csm = new CSMShadowNode(sun, {
     cascades: CASCADE_ENDS.length,
     maxFar: CASCADE_ENDS.at(-1),
@@ -424,17 +439,21 @@ export function cascadedShadows(sun: THREE.DirectionalLight, camera: THREE.Persp
 
   let fittedAspect = 0;
   let frame = 0;
-  return () => {
+  return (reduced) => {
     // The cascades are made at the first render, which draws them all. A map is drawn when this says so, never by itself.
     // At night (the sun's strength is set before the first frame) the maps keep that first picture: a trace of moonlight shows no shadow.
     const lit = sun.intensity >= SUN_OFF;
     csm.lights.forEach((light, i) => {
       light.shadow!.autoUpdate = false;
-      light.shadow!.needsUpdate = lit && frame % (i + 1) === 0;
+      // Keep the two distant maps on separate frames. Always refresh all three on a refit.
+      light.shadow!.needsUpdate = lit && (camera.aspect !== fittedAspect || i === 0 || (i === 1 ? frame % 2 === 0 : frame % (reduced ? 6 : 4) === 1));
     });
+    // Under pressure draw three cube faces in six frames. Keep one update next to the
+    // far shadow frame so the reflection never goes more than two frames without a refresh.
+    const deferReflection = reduced && (frame % 6 === 2 || frame % 6 === 4);
     frame++;
     // The node has no camera before the first render.
-    if (!csm.camera || camera.aspect === fittedAspect) return;
+    if (!csm.camera || camera.aspect === fittedAspect) return deferReflection;
     fittedAspect = camera.aspect;
     // Fitted to the widest view, so the shadow texels don't change size (and shimmer) as the view widens with speed.
     const fov = camera.fov;
@@ -442,6 +461,7 @@ export function cascadedShadows(sun: THREE.DirectionalLight, camera: THREE.Persp
     csm.updateFrustums();
     camera.fov = fov;
     camera.updateProjectionMatrix();
+    return false;
   };
 }
 

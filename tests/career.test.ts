@@ -23,7 +23,7 @@ import { carLevel, LEVEL_KM, LEVEL_PAINTS, LEVEL_RIMS, levelProgress, MAX_LEVEL,
 import { STAGE_LENGTHS } from '../src/physics/real/lengths';
 import { hasLogo } from '../src/render/logos';
 import { worn } from '../src/render/variants';
-import { stepAuto } from '../src/resolution';
+import { resolutionPressure, stepAuto } from '../src/resolution';
 import * as THREE from 'three/webgpu';
 import { TILE, tiled, tileCuller } from '../src/render/tiles';
 
@@ -866,7 +866,7 @@ const OLD = { money: START_MONEY };
   check('sponsor logos', !missing.length, missing.length ? `no logo: ${missing.join(', ')}` : 'every part and title sponsor has one');
 }
 
-// The automatic resolution: down on a slow window, back up after a run of calm ones, and not again past a step up that fell back.
+// The automatic resolution: down on a slow window, back up after a run of calm ones, with a cooldown after a failed step up.
 {
   const a = { scale: 1, ceiling: 1, calm: 0, tried: false };
   const run = (windows: [slow: boolean, calm: boolean][]) => windows.forEach(([slow, calm]) => stepAuto(a, slow, calm));
@@ -883,9 +883,23 @@ const OLD = { money: START_MONEY };
   run([[false, true], [false, true], [false, true], [false, true], [false, true]]);
   check('auto resolution: a step up that held can be taken again after a slower stretch', Math.abs(a.scale - 1) < 1e-9 && a.ceiling === 1, `${a.scale}, ceiling ${a.ceiling}`);
   run([[true, false]]);
-  check('auto resolution: a step up that falls straight back is not tried again', Math.abs(a.scale - 0.8) < 1e-9 && Math.abs(a.ceiling - 0.8) < 1e-9, `${a.scale}, ceiling ${a.ceiling}`);
+  check('auto resolution: a step up that falls straight back sets a temporary ceiling', Math.abs(a.scale - 0.8) < 1e-9 && Math.abs(a.ceiling - 0.8) < 1e-9, `${a.scale}, ceiling ${a.ceiling}`);
   run(Array.from({ length: 20 }, () => [false, true] as [boolean, boolean]));
   check('auto resolution: it stays at the ceiling', Math.abs(a.scale - 0.8) < 1e-9, `${a.scale}`);
+  run(Array.from({ length: 10 }, () => [false, true] as [boolean, boolean]));
+  check('auto resolution: a failed step can be retried after 36 seconds', a.scale === 1 && a.ceiling === 1, `${a.scale}`);
+  const low = { scale: 0.37, ceiling: 1, calm: 0, tried: false };
+  stepAuto(low, true, false, 29);
+  stepAuto(low, true, false, 28);
+  stepAuto(low, true, false, 29);
+  check('auto resolution: restore and hold detail after a fruitless cut', low.scale === 0.37, `${low.scale}`);
+  const bound = { scale: 0.512, ceiling: 1, calm: 0, tried: false };
+  stepAuto(bound, true, false, 29);
+  stepAuto(bound, true, false, 23);
+  check('auto resolution: keep cutting if fewer pixels help', bound.scale === 0.41, `${bound.scale}`);
+  check('auto resolution: a fast GPU on a slow CPU keeps its scale', !resolutionPressure(35, 10).slow, '');
+  check('auto resolution: never lower at 60 fps even with high timestamps', !resolutionPressure(16.7, 140).slow, '');
+  check('auto resolution: fall back to frame time without timestamps', resolutionPressure(26, null).slow && resolutionPressure(16.7, null).calm, '');
   const floor = { scale: 1, ceiling: 1, calm: 0, tried: false };
   for (let i = 0; i < 20; i++) stepAuto(floor, true, false);
   check('auto resolution: never under a quarter', floor.scale === 0.25, `${floor.scale}`);
@@ -904,6 +918,9 @@ const OLD = { money: START_MONEY };
   const sources = meshes.flatMap((m) => m.userData.source as number[]).sort((a, b) => a - b);
   check('tiles: every instance lands in exactly one tile', sources.join() === at.map((_, i) => i).join() && meshes.reduce((n, m) => n + m.count, 0) === at.length, `${meshes.length} tiles, ids ${sources.join()}`);
   check('tiles: the tiles are the squares the instances stand in', meshes.length === new Set(at.map(([x, z]) => `${Math.floor(x / TILE)},${Math.floor(z / TILE)}`)).size, `${meshes.length} tiles`);
+  const narrow = tiled(inst, 128);
+  const narrowIds = narrow.flatMap((m) => m.userData.source as number[]).sort((a, b) => a - b);
+  check('tiles: smaller tree tiles preserve every source index exactly once', narrowIds.join() === sources.join(), narrowIds.join());
   const other = new THREE.Matrix4();
   const want = new THREE.Color();
   const got = new THREE.Color();
@@ -941,6 +958,12 @@ const OLD = { money: START_MONEY };
   const hidden = !back.visible;
   cull(new THREE.Vector3(400, 0, 0), 100);
   check('tiles: a hidden tile comes back when the eye nears it', hidden && back.visible, `hidden ${hidden}, back ${back.visible}`);
+  back.userData.groundDetail = true;
+  const detail = tileCuller(group);
+  detail(new THREE.Vector3(), 1000);
+  const outOfReach = !back.visible;
+  detail(new THREE.Vector3(400, 0, 0), 1000);
+  check('tiles: distant low plants return when approached', outOfReach && back.visible, '');
   // A tile whose middle is beyond the fog but whose edge is not stays: the sphere's radius counts.
   const wide = meshes.find((m) => (m.userData.source as number[]).includes(0))!;
   const eye = new THREE.Vector3(-300, 0, 0);

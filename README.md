@@ -19,15 +19,22 @@ Requires WebGPU: Chrome/Edge, Firefox 141+ (Windows, ARM Mac) or Safari 26.
 
 Settings → Resolution renders at 100, 75, 50 or 25 % of the screen's resolution; the default, auto, starts at full and steps
 down while the frames come too slowly and the GPU's own timing (where there is one) puts it on the GPU, and steps back
-up after ten calm seconds (once it has fallen back from a step up, it stays under that step for the rest of the page). On a slow Windows
-start screen a notice explains how to give the browser a laptop's discrete GPU (`src/gpuNotice.ts`).
+up after six calm seconds. Auto targets 60 fps with 1.2 s windows. Below 51.2% it uses roughly 10% steps per axis.
+At 51.2% and below it also spreads distant shadows and reflections over more frames, with fewer light shaft samples
+and a smaller ambient occlusion buffer. Manual and fixed resolutions keep full effects. A failed step up has a
+36-second cooldown. From 37% down, if a cut improves both GPU and frame time by less than 4% and frames remain
+slow, auto restores the previous resolution and waits before trying again.
+On a slow Windows start screen a notice explains how to give the browser a laptop's discrete GPU (`src/gpuNotice.ts`).
 
 Phones and tablets get lighter graphics (`src/quality.ts`): two shadow cascades instead of three with half-size maps, no
 bloom around the lamps, half the dust and rain, and at most 1.5 rendered pixels per screen point. `?lite` turns it on
 on a computer and `?lite=0` off on a touch screen.
 
 Slow on some computer? `?perf` in the address shows a panel with the graphics card the browser picked, the frame time
-split into CPU steps and GPU time, and the draw calls; a click copies it. Each of `?nomsaa`, `?noshadows` and `?dpr=0.5`
+split into CPU steps and GPU time, and the draw calls. A click copies it. The GPU figure samples the interval between
+WebGPU timestamp markers around the frame every nineteenth draw, including reflections and gaps between submissions.
+Overlapping passes count once. With the panel closed, only auto requests samples, and only while checking GPU pressure.
+The percentage is relative to the game's full pixel ratio. Each of `?nomsaa`, `?noshadows` and `?dpr=0.5`
 (render at half resolution) switches off one cost, to see how much it was. The menus drop these on the way back from a
 stage, so add them again. Example: `?perf&testbana&noshadows`.
 
@@ -104,6 +111,14 @@ z forward, in metres) and hides the HUD; three more numbers say where it looks (
 (default 55). The stage takes a while to build, so
 for several pictures call `__photo(2200, [3, 1.5, 5])` in the console instead of reloading (`__photo(2200)` gives
 the driving camera and the HUD back). The car stays parked until you touch a pedal.
+
+For frame pacing on the local dev server, open `?perflogs&etapp=Grinsbol&ljus=day&vader=clear`.
+Each drive writes `drive-logs/perf-<UTC time>.ndjson` in batches of 90 frames. Pause to flush the last batch.
+Run `node tools/perfLogs.mjs` to summarize the newest file by 100 m section, or pass a log path.
+Frame times follow the animation clock. CPU phases measure callback work, and GPU samples refer to the original
+frame by timestamp. The logger keeps the normal sampling policy. F1 requests extra samples and can affect timing.
+Only some browsers expose heap size and long tasks. A heap drop is a clue, not a GC duration. Use a Chrome
+Performance trace to confirm GC pauses.
 
 To read back how a change drives (dev server only): `?log` writes the drive to `drive-logs/<start time>.ndjson`
 (`src/driveLog.ts`, git-ignored). The first line says which car, parts, tyres, stage, weather and commit, and names the

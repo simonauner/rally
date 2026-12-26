@@ -6,22 +6,16 @@ export const RESOLUTIONS = ['auto', 1, 0.75, 0.5, 0.25] as const;
 type Resolution = (typeof RESOLUTIONS)[number];
 
 const KEY = 'rally.resolution';
-/**
- * Steps 'auto' takes (each 64 % of the pixels), down to a quarter of the resolution: an integrated GPU with a 4K-sized
- * canvas still took 18 ms a frame at half, as a good part of its frame (about 8 ms) doesn't shrink with the pixels.
- */
-const STEP = 0.8;
-const MIN_SCALE = 0.25;
-/** GPU time per frame above which a slow frame is the GPU's: most of a 60 Hz frame. */
+// Coarse steps through oversized Retina buffers, then about 10% per axis once road detail is at stake.
+// Use the same ladder going up so a failed probe can return to exactly the previous resolution.
+const SCALES = [1, 0.8, 0.64, 0.512, 0.46, 0.41, 0.37, 0.33, 0.30, 0.27, 0.25];
 const SLOW_GPU_MS = 14;
-/** Frame time above which (under 45 fps) 'auto' steps down, if the GPU's timing doesn't put it on something else. */
-const SLOW_FRAME_MS = 22;
-/** How long each measurement runs before a verdict. */
-const WINDOW_MS = 2000;
-/** 'auto' steps back up after this many calm windows in a row (10 s), where a calm one has room to spare: frames under CALM_FRAME_MS and, where the GPU is timed, its time under CALM_GPU_MS. */
+// A 60 Hz display can miss about four refreshes a second before we intervene.
+const SLOW_FRAME_MS = 17.7;
+const WINDOW_MS = 1200;
 const CALM_WINDOWS = 5;
-const CALM_GPU_MS = 7;
-const CALM_FRAME_MS = 18;
+const CALM_GPU_MS = 13.5;
+const CALM_FRAME_MS = 17.1;
 
 function read(): Resolution {
   try {
@@ -38,25 +32,47 @@ interface Auto {
   ceiling: number;
   calm: number;
   tried: boolean;
+  retryIn?: number;
+  probe?: { scale: number; gpu: number; frame: number };
+  hold?: number;
 }
 
 /**
  * One measurement window's verdict. A slow one steps down; a run of calm ones steps back up, so a stall in the first
  * seconds (shader compiles, a heavy stretch) doesn't hold the resolution down for the whole session. A step up that falls
- * straight back to slow is not tried again: without GPU timing the frame rate says nothing of the room left, so it can only be tried.
+ * straight back to slow cools down for half a minute, so a demanding section cannot permanently lock a lower scale.
  */
-export function stepAuto(a: Auto, slow: boolean, calm: boolean) {
+export function stepAuto(a: Auto, slow: boolean, calm: boolean, gpu: number | null = null, frame = 0) {
+  if (a.retryIn && --a.retryIn === 0) a.ceiling = 1;
+  const index = SCALES.indexOf(a.scale);
+  const lower = SCALES[index + 1] ?? a.scale;
+  const probe = a.probe;
+  a.probe = undefined;
   if (slow) {
-    if (a.tried) a.ceiling = a.scale * STEP;
-    a.tried = false;
+    // At low resolution geometry can dominate. Undo a cut that saved less than 4% and wait before probing again.
+    if (probe && gpu !== null && gpu >= probe.gpu * 0.96 && frame >= probe.frame * 0.96) {
+      a.scale = probe.scale;
+      a.hold = 3;
+      return;
+    }
     a.calm = 0;
-    a.scale = Math.max(MIN_SCALE, a.scale * STEP);
+    if (a.hold) {
+      a.hold--;
+      return;
+    }
+    if (a.tried) {
+      a.ceiling = lower;
+      a.retryIn = 30;
+    } else if (gpu !== null && a.scale <= 0.37 && lower < a.scale) a.probe = { scale: a.scale, gpu, frame };
+    a.tried = false;
+    a.scale = lower;
     return;
   }
   a.tried = false;
+  a.hold = 0;
   a.calm = calm ? a.calm + 1 : 0;
   if (a.calm >= CALM_WINDOWS && a.scale < a.ceiling - 1e-6) {
-    a.scale = Math.min(a.ceiling, a.scale / STEP);
+    a.scale = Math.min(a.ceiling, SCALES[index - 1]!);
     a.calm = 0;
     a.tried = true;
   }
@@ -67,6 +83,7 @@ let chosen = read();
 const auto: Auto = { scale: 1, ceiling: 1, calm: 0, tried: false };
 
 export const resolution = () => chosen;
+export const fullPixelRatio = () => Math.min(devicePixelRatio, lite ? 1.5 : 2);
 export const autoScale = () => auto.scale;
 
 export function setResolution(r: Resolution) {
@@ -81,52 +98,87 @@ export function setResolution(r: Resolution) {
 /**
  * Keeps the renderer's pixel ratio at the chosen resolution (a change applies on the next frame) and measures each frame
  * the game draws. `onSlow` is called after every measurement that finds the GPU too slow, whatever the setting.
- * `fixed` (?dpr) overrides the setting. The renderer needs `trackTimestamp` for the GPU's own timing.
+ * `fixed` (?dpr) overrides the setting. Returns the receiver for the shared GPU timer.
  */
 export function watchResolution(renderer: THREE.WebGPURenderer, fixed: number | null, onSlow: () => void = () => {}) {
-  const full = Math.min(devicePixelRatio, lite ? 1.5 : 2);
-  const apply = () => renderer.setPixelRatio(fixed ?? full * (chosen === 'auto' ? auto.scale : chosen));
+  const apply = () => {
+    const target = fixed ?? fullPixelRatio() * (chosen === 'auto' ? auto.scale : chosen);
+    if (renderer.getPixelRatio() !== target) renderer.setPixelRatio(target);
+  };
   apply();
-  const timed = (renderer.backend as unknown as { trackTimestamp: boolean }).trackTimestamp;
+  let ratio = renderer.getPixelRatio();
+  let settleUntil = performance.now() + 1000;
   let prev = performance.now();
-  let calls = renderer.info.render.calls;
+  let width = renderer.domElement.width;
+  let height = renderer.domElement.height;
   let since = 0;
   let frames = 0;
   let gpu = 0;
   let gpuFrames = 0;
-  let resolving = false;
+  let drawing = false;
+  let driving = false;
+  let calls = renderer.info.render.calls;
 
   const tick = (now: number) => {
     requestAnimationFrame(tick);
     apply();
     const dt = now - prev;
     prev = now;
-    const drawn = renderer.info.render.calls !== calls;
+    const canvas = renderer.domElement;
+    // A rotating showroom car still needs the Windows GPU notice, but its frame rate
+    // should never set the stage's resolution. Keep menu and driving windows separate.
+    const rendered = renderer.info.render.calls !== calls;
     calls = renderer.info.render.calls;
-    // Only frames the game drew, and none after a stall (loading, shader compiles, a hidden tab).
-    if (!drawn || dt > 250 || document.hidden) return;
-    frames++;
-    since += dt;
-    if (timed && !resolving) {
-      resolving = true;
-      // The summed GPU time of the latest frame's passes, a frame or two later.
-      void renderer.resolveTimestampsAsync().then((ms) => {
-        resolving = false;
-        if (ms && ms > 0 && ms < 1000) {
-          gpu += ms;
-          gpuFrames++;
-        }
-      });
+    const changed = driving !== drawing;
+    driving = drawing;
+    drawing = false;
+    if (changed || (!driving && !rendered) || canvas.width !== width || canvas.height !== height || document.hidden || renderer.getPixelRatio() !== ratio || dt > 250) {
+      width = canvas.width;
+      height = canvas.height;
+      ratio = renderer.getPixelRatio();
+      since = frames = gpu = gpuFrames = 0;
+      settleUntil = now + (changed ? 650 : 350);
+      if (changed) {
+        auto.calm = 0;
+        auto.probe = undefined;
+        auto.tried = false;
+      }
+      return;
     }
+    if (now < settleUntil || dt <= 0) return;
+    frames++;
+    since += Math.min(dt, 35);
     if (since < WINDOW_MS) return;
-    // shortcut: without GPU timing a slow CPU also lowers the resolution, which doesn't help it; fine while that's rare.
-    // Slow frames are needed too: on Apple's GPUs the passes overlap, so the summed pass times of the dusk's bloom
-    // (17 passes) said 32 ms while the frames kept up at 60 fps.
-    const slow = since / frames > SLOW_FRAME_MS && (!gpuFrames || gpu / gpuFrames > SLOW_GPU_MS);
-    const calm = since / frames < CALM_FRAME_MS && (!gpuFrames || gpu / gpuFrames < CALM_GPU_MS);
+    const meanGpu = gpuFrames >= 2 ? gpu / gpuFrames : null;
+    const meanFrame = since / frames;
+    const { slow, calm } = resolutionPressure(meanFrame, meanGpu);
     since = frames = gpu = gpuFrames = 0;
-    if (chosen === 'auto') stepAuto(auto, slow, calm);
-    if (slow) onSlow();
+    if (driving && chosen === 'auto' && fixed === null) stepAuto(auto, slow, calm, meanGpu, meanFrame);
+    if (slow && meanFrame > 22) onSlow();
   };
   requestAnimationFrame(tick);
+  return {
+    // Reduce secondary work only after repeated pressure. Overrides and manual settings keep full effects.
+    reducedEffects: () => chosen === 'auto' && fixed === null && auto.scale <= 0.512,
+    // At full scale only need timestamps when the frame rate is slipping. A manual
+    // resolution never needs probes. The diagnostic panel can still request them.
+    needsTiming() {
+      if (fixed !== null || chosen !== 'auto' || !driving || performance.now() < settleUntil) return false;
+      return gpuFrames < 2 && (auto.scale < 1 || since > frames * SLOW_FRAME_MS);
+    },
+    drawn() { drawing = true; },
+    sample(ms: number) {
+      if (!driving || performance.now() < settleUntil) return;
+      gpu += ms;
+      gpuFrames++;
+    },
+  };
+}
+
+/** A slow display alone need not mean GPU pressure. Without timestamps, cautiously try the next scale. */
+export function resolutionPressure(frame: number, gpu: number | null) {
+  return {
+    slow: frame > SLOW_FRAME_MS && (gpu === null || gpu > SLOW_GPU_MS),
+    calm: frame < CALM_FRAME_MS && (gpu === null || gpu < CALM_GPU_MS),
+  };
 }

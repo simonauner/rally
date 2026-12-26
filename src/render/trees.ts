@@ -21,7 +21,7 @@ export const SPRUCE_REACH = 2.6;
 const conifers = (winter: boolean) =>
   winter
     ? { spruce: 0x35483a, spruceTop: TREE_SNOW, pine: 0x3f5340, pineTop: TREE_SNOW, bark: 0x4a382e, pineBark: 0x70503f }
-    : { spruce: 0x3f6638, spruceTop: 0x5b8550, pine: 0x3d5f3a, pineTop: 0x64875a, bark: 0x6b4a32, pineBark: 0x83634e };
+    : { spruce: 0x516e4d, spruceTop: 0x67855d, pine: 0x465f41, pineTop: 0x748e62, bark: 0x6b4a32, pineBark: 0x83634e };
 
 /** A part of a tree in its own colour; `tint` parts also take the tree's colour (setColorAt), through `TintMaterial`. */
 export interface TreePart {
@@ -94,7 +94,8 @@ export class TintMaterial extends THREE.MeshToonNodeMaterial {
     const toCamera = cameraPosition.sub(positionWorld).normalize();
     const behind = smoothstep(0.1, 0.8, toCamera.negate().dot(sunDirection));
     const rim = normalWorld.dot(toCamera).abs().oneMinus().pow(2);
-    const glow = behind.mul(rim).mul(sunlit).mul(attribute('card', 'vec2').y).mul(0.7);
+    // A little transmitted light through the whole spray, strongest at its rim.
+    const glow = behind.mul(rim.mul(0.55).add(0.11)).mul(sunlit).mul(attribute('card', 'vec2').y);
     return super.setupOutput(builder, vec4(outputNode.rgb.add(diffuseColor.rgb.mul(glow)), outputNode.a));
   }
 }
@@ -174,37 +175,43 @@ export function grassTuft(color: number): THREE.BufferGeometry {
  * Drooping boughs in `tiers` round a stem between the heights y0 and y1, `count` of them and `reach` m long at k = 0 (the
  * lowest tier) to 1: the needles in `color` as a card of the bough's drawing folded along its back, and in `top` the snow that lies on the back (TREE_SNOW), if any.
  */
-function boughs(tiers: number, y0: number, y1: number, reach: (k: number) => number, count: (k: number) => number, color: number, top: number): TreePart[] {
+function boughs(tiers: number, y0: number, y1: number, reach: (k: number) => number, count: (k: number) => number, color: number, top: number, simple = false): TreePart[] {
   const r = rng(91);
   const green: number[] = [];
   const ridges: number[] = [];
   const uvs: number[] = [];
   const normals: number[] = [];
   for (let t = 0; t < tiers; t++) {
-    const k = t / (tiers - 1);
+    // Short top shoots overlap the tier below even on a tall, narrow tree.
+    const k = 1 - (1 - t / (tiers - 1)) ** 1.25;
     const n = Math.round(count(k));
     for (let b = 0; b < n; b++) {
       const yaw = ((b + r() * 0.7) / n) * Math.PI * 2 + t * 1.3;
-      const len = reach(k) * (0.65 + r() * 0.35);
+      // Shorter groups of branches leave a notch in one side of the crown.
+      const notch = Math.max(0, Math.cos(yaw * 2 + k * 5)) ** 3;
+      const len = reach(k) * (0.66 + r() * 0.34) * (1 - 0.32 * notch);
       const [c, s] = [Math.cos(yaw), Math.sin(yaw)];
-      const y = y0 + (y1 - y0) * k + r() * 0.2;
-      const half = len * 0.36;
+      const y = Math.min(6, y0 + (y1 - y0 - 0.3) * k + (r() - 0.5) * (0.55 - 0.35 * k));
+      const half = len * (0.38 + 0.06 * Math.sin(yaw + t));
       /** `out` m from the stem along the bough, `across` m to its side, `up` m above its middle. */
       const at = (out: number, across: number, up: number) => [c * out - s * across, y + up, s * out + c * across];
       // The boughs hang by their own weight, the long low ones most.
-      const droop = len * 0.28 * (1 - 0.6 * k);
-      const [root, back, tip] = [at(0.05, 0, 0.3), at(len * 0.6, 0, 0.08 - droop * 0.45), at(len, 0, -0.16 - droop)];
+      const droop = len * (0.21 + 0.09 * Math.sin(yaw * 3 + t)) * (1 - 0.6 * k);
+      const [root, back, tip] = [at(0, 0, 0.3), at(len * 0.6, 0, 0.08 - droop * 0.45), at(len, 0, -0.16 - droop)];
       const [left, right] = [at(len * 0.55, half, -0.14 - droop * 0.6), at(len * 0.55, -half, -0.14 - droop * 0.6)];
-      green.push(...root, ...left, ...back, ...root, ...back, ...right, ...left, ...tip, ...back, ...back, ...tip, ...right);
+      // Behind the first rows use a single flat diamond plus the hanging spray. The silhouette stays ragged.
+      if (simple) green.push(...root, ...left, ...right, ...left, ...tip, ...right);
+      else green.push(...root, ...left, ...back, ...root, ...back, ...right, ...left, ...tip, ...back, ...back, ...tip, ...right);
       // The same folded blade as a card of the bough's drawing, and a second card hanging from its back with the
       // twigs of one side, so the bough has needles to show from the side too. All of it is lit as facing out and up.
       const u = { root: cellUv(BOUGH, 0.5, 0), left: cellUv(BOUGH, 0, 0.55), right: cellUv(BOUGH, 1, 0.55), back: cellUv(BOUGH, 0.5, 0.6), tip: cellUv(BOUGH, 0.5, 1), rootEdge: cellUv(BOUGH, 0.04, 0), tipEdge: cellUv(BOUGH, 0.04, 1) };
-      uvs.push(...u.root, ...u.left, ...u.back, ...u.root, ...u.back, ...u.right, ...u.left, ...u.tip, ...u.back, ...u.back, ...u.tip, ...u.right);
-      const hang = len * 0.34;
-      const [rootDown, tipDown] = [at(0.05, 0, 0.3 - hang * 0.5), at(len, 0, -0.16 - droop - hang)];
+      if (simple) uvs.push(...u.root, ...u.left, ...u.right, ...u.left, ...u.tip, ...u.right);
+      else uvs.push(...u.root, ...u.left, ...u.back, ...u.root, ...u.back, ...u.right, ...u.left, ...u.tip, ...u.back, ...u.back, ...u.tip, ...u.right);
+      const hang = len * (0.25 + 0.09 * Math.cos(yaw * 4 + t));
+      const [rootDown, tipDown] = [at(0, 0, 0.3 - hang * 0.5), at(len, 0, -0.16 - droop - hang)];
       green.push(...root, ...rootDown, ...tipDown, ...root, ...tipDown, ...tip);
       uvs.push(...u.root, ...u.rootEdge, ...u.tipEdge, ...u.root, ...u.tipEdge, ...u.tip);
-      for (let i = 0; i < 18; i++) normals.push(c * 0.5, 0.85, s * 0.5);
+      for (let i = 0; i < (simple ? 12 : 18); i++) normals.push(c * 0.5, 0.85, s * 0.5);
       // A little above the needles, starting a way out from the stem and uneven to the sides.
       const [foot, ridge, end] = [at(len * 0.25, 0, 0.255), at(len * 0.6, 0, 0.115), at(len, 0, -0.125)];
       const [sl, sr] = [at(len * 0.6, half * (0.3 + r() * 0.25), 0.015), at(len * 0.6, -half * (0.3 + r() * 0.25), 0.015)];
@@ -226,14 +233,18 @@ function boughs(tiers: number, y0: number, y1: number, reach: (k: number) => num
   return [{ geo: cards(green, uvs, normals), color, card: CARD, shade }, ...(top === TREE_SNOW ? [{ geo: geo(ridges), color: top, card: PLAIN }] : [])];
 }
 
-/** A spruce in the tree's scale: boughs from the ground to the top round the stem; `fine` ones have all of them. */
-export function spruce(fine: boolean, winter: boolean): THREE.BufferGeometry {
+// Bake darker roots and softer shade under the crown into the trunk vertices.
+export const trunkShade = (_x: number, y: number) => y < 0.1 ? 0.57 : y > 3 ? 0.78 : 1;
+
+/** Older spruces in a closed stand have shed their shaded lower branches. */
+export function spruce(fine: boolean, winter: boolean, mature = false): THREE.BufferGeometry {
   const c = conifers(winter);
+  const base = mature ? 2.45 : 0.5;
   const reach = (k: number) => (SPRUCE_REACH - 0.2) * (1 - k) ** 0.75 + 0.2;
   return treeGeometry([
     // Up to the top shoot, or the uppermost boughs hang in the air.
-    { geo: new THREE.CylinderGeometry(0.02, 0.2, 6.3, 6, 1, true).translate(0, 3.15, 0), color: c.bark },
-    ...(fine && !lite ? boughs(11, 0.5, 6.25, reach, (k) => 12 - 6 * k, c.spruce, c.spruceTop) : boughs(6, 0.6, 6.1, reach, (k) => 6 - 3 * k, c.spruce, c.spruceTop)),
+    { geo: new THREE.CylinderGeometry(0.02, 0.2, 6.3, 6, fine ? 3 : 1, true).translate(0, 3.15, 0), color: c.bark, shade: trunkShade },
+    ...(fine && !lite ? boughs(mature ? 8 : 11, base, 6.25, reach, (k) => 12 - 6 * k, c.spruce, c.spruceTop) : boughs(6, base + 0.1, 6.1, reach, (k) => 6 - 3 * k, c.spruce, c.spruceTop, true)),
   ]);
 }
 
@@ -242,14 +253,14 @@ export function pine(fine: boolean, winter: boolean): THREE.BufferGeometry {
   const c = conifers(winter);
   const full = fine && !lite;
   const r = rng(97);
-  const dead: TreePart[] = Array.from({ length: full ? 14 : 5 }, (_, i) => {
-    const k = i / (full ? 13 : 4);
+  const dead: TreePart[] = Array.from({ length: full ? 14 : 3 }, (_, i) => {
+    const k = i / (full ? 13 : 2);
     return { geo: stick(new THREE.Vector3(0, 1.5 + 2.8 * k, 0), towards(i * 2.4 + r() * 0.5, 1.45 + r() * 0.2), 0.9 + r() * 0.8, 0.035), color: c.bark, snowy: winter };
   });
   return treeGeometry([
-    { geo: new THREE.CylinderGeometry(0.06, 0.17, 6, 6, 1, true).translate(0, 3, 0), color: c.pineBark },
+    { geo: new THREE.CylinderGeometry(0.06, 0.17, 6.3, 6, fine ? 3 : 1, true).translate(0, 3.15, 0), color: c.pineBark, shade: trunkShade },
     ...dead,
-    ...boughs(full ? 5 : 3, 4.3, 6.1, (k) => 1.7 * Math.sqrt(1 - 0.8 * k), () => (full ? 7 : 4), c.pine, c.pineTop),
+    ...boughs(full ? 5 : 3, 4.3, 6.1, (k) => 1.7 * Math.sqrt(1 - 0.8 * k), () => (full ? 7 : 4), c.pine, c.pineTop, !full),
   ]);
 }
 
@@ -288,29 +299,33 @@ export const CROWN_STRETCHES = [1.3, 2, 2.8];
  * trunk and the sky showing between them. Not stretched itself, so the clumps stay round however tall the tree.
  */
 export function leafyCrown(stretch: number): TreePart[] {
-  const r = rng(103);
+  const r = rng(103 + Math.round(stretch * 10));
   const bark = 0xc9c2b4;
   const up = new THREE.Vector3(0, 1, 0);
   const clump = (at: THREE.Vector3, radius: number): TreePart => leafClump(at, radius * 1.15, r);
   const top = 5 * stretch;
-  const foot = 0.4 * top;
+  const foot = 0.43 * top;
   const parts: TreePart[] = [{ geo: stick(new THREE.Vector3(0, top - 0.3, 0), up, 1.3, 0.1), color: bark, card: BIRCH_WOOD }, clump(new THREE.Vector3(0, top + 0.9, 0), 0.85)];
   const tiers = Math.max(3, Math.round((top - foot) / 0.9));
   for (let t = 0; t < tiers; t++) {
     const k = t / (tiers - 1);
     const y = foot + (top - foot) * k;
-    const width = 1.3 * Math.sin(Math.PI * (0.15 + 0.8 * k)) ** 0.7 + 0.3;
+    const width = 1.65 * Math.sin(Math.PI * (0.18 + 0.76 * k)) ** 0.7 + 0.35;
     for (let b = 0; b < 2; b++) {
       // Opposite each other, the golden angle on from the tier below, so no two clumps hang above each other.
       const yaw = (b + r() * 0.3) * Math.PI + t * 2.4;
       // Some near the trunk, some far out: they overlap into one crown with holes, not a string of balls.
-      const out = width * (0.5 + r() * 0.45);
-      const at = new THREE.Vector3(Math.cos(yaw) * out, y + 0.3, Math.sin(yaw) * out);
+      const out = width * (0.48 + r() * 0.62);
+      const rise = 0.1 + r() * 0.65;
+      const at = new THREE.Vector3(Math.cos(yaw) * out, y + rise, Math.sin(yaw) * out);
       // The bough rises from the trunk a little below its clump, which hangs from its end.
       const from = new THREE.Vector3(0, y - 0.6, 0);
       const to = at.clone().addScaledVector(up, 0.2).sub(from);
       parts.push({ geo: stick(from, to.clone().normalize(), to.length(), 0.06), color: bark, card: BIRCH_WOOD });
-      parts.push(clump(at, (1 + r() * 0.35) * (1 - 0.3 * k)));
+      // Split the same seven sprays into a dense core and a sparse outer tip.
+      const size = (1.05 + r() * 0.4) * (1 - 0.28 * k);
+      const tip = at.clone().addScaledVector(towards(yaw + 0.5, 1.3), size * 0.9);
+      parts.push(leafClump(at, size, r, 5), leafClump(tip, size * 0.62, r, 2));
     }
   }
   return parts;
@@ -341,6 +356,6 @@ export function edgeLooks(winter: boolean): { kind: TreeKind; geo: THREE.BufferG
     { kind: 'pine', geo: treeGeometry([stem(c.pineBark), ...crown]), mat },
     winter
       ? { kind: 'birch', geo: treeGeometry([stem(0xe6e1d6), ...twigs]), mat }
-      : { kind: 'birch', geo: treeGeometry([stem(0xe6e1d6), { geo: new THREE.IcosahedronGeometry(1.6, 1).scale(1, 1.7, 1).translate(0, 5.3, 0), color: 0xffffff, tint: true, card: FAR }]), mat: new TintMaterial() },
+      : { kind: 'birch', geo: treeGeometry([stem(0xe6e1d6), { geo: new THREE.IcosahedronGeometry(1.6, 0).scale(1, 1.7, 1).translate(0, 5.3, 0), color: 0xffffff, tint: true, card: FAR }]), mat: new TintMaterial() },
   ];
 }

@@ -9,9 +9,9 @@ import { towards } from './trees';
 /**
  * The stone of this radius: a rounded lump with a few faces broken flat, smooth between them.
  */
-export function stone(radius: number, seed: number): THREE.BufferGeometry {
+export function stone(radius: number, seed: number, detail = 2): THREE.BufferGeometry {
   const r = rng(seed);
-  const geo = mergeVertices(new THREE.IcosahedronGeometry(1, 2).deleteAttribute('normal').deleteAttribute('uv'));
+  const geo = mergeVertices(new THREE.IcosahedronGeometry(1, detail).deleteAttribute('normal').deleteAttribute('uv'));
   const breaks = Array.from({ length: 7 }, () => ({ way: towards(r() * Math.PI * 2, Math.acos(1 - 2 * r())), at: 0.62 + r() * 0.3 }));
   const p = geo.getAttribute('position');
   const v = new THREE.Vector3();

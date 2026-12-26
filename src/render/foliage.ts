@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
-import { attribute, mix, mx_noise_float, normalViewGeometry, positionGeometry, positionView, select, smoothstep, step, texture, uv, vec2, vec3 } from 'three/tsl';
+import { attribute, cameraProjectionMatrixInverse, mix, mx_noise_float, normalViewGeometry, positionGeometry, positionView, select, smoothstep, step, texture, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { SHADOW_SIZE } from '../quality';
 import { rng } from '../physics/rng';
 
 /**
@@ -63,10 +64,10 @@ function drawBough(ctx: CanvasRenderingContext2D, x0: number) {
     const half = (CELL_W / 2) * (t < 0.55 ? 0.06 + (0.94 * t) / 0.55 : (1 - t) / 0.45) * 0.94;
     for (const side of [-1, 1]) {
       // No two twigs alike, and here and there one is missing, so the bough's edge is ragged and the sky shows through it.
-      if (r() < 0.14) continue;
+      if (r() < 0.1) continue;
       const a = 0.7 + r() * 0.55;
       const [dx, dy] = [side * Math.sin(a), Math.cos(a)];
-      const len = Math.min((half * (0.5 + r() * 0.5)) / Math.sin(a), (CELL_H * (0.985 - t)) / Math.cos(a));
+      const len = Math.min((half * (0.4 + r() * 0.6)) / Math.sin(a), (CELL_H * (0.985 - t)) / Math.cos(a));
       const y = t * CELL_H;
       ctx.strokeStyle = 'rgb(110,95,75)';
       ctx.lineWidth = 2.5;
@@ -74,7 +75,10 @@ function drawBough(ctx: CanvasRenderingContext2D, x0: number) {
       ctx.moveTo(cx, y);
       ctx.lineTo(cx + dx * len, y + dy * len);
       ctx.stroke();
-      needles(cx, y, dx, dy, len, (0.8 + 0.5 * t) * (0.7 + r() * 0.5));
+      const light = (0.8 + 0.5 * t) * (0.7 + r() * 0.5);
+      needles(cx, y, dx, dy, len, light);
+      // Fork the longer twigs near their ends, with lighter new growth.
+      if (len > 95) needles(cx + dx * len * 0.6, y + dy * len * 0.6, side * 0.36, 0.93, len * 0.38, light * 1.15);
     }
   }
   needles(cx, 0, 0, 1, CELL_H * 0.97, 1.1);
@@ -176,33 +180,16 @@ function foliageTexture(): THREE.DataTexture {
   return foliage;
 }
 
-const BARK_W = 128;
-const BARK_H = 256;
+const BARK_SIZE = 512;
 let bark: THREE.DataTexture | undefined;
 /** Bark that repeats both ways: in red a conifer's, grey with dark furrows up it; in green a birch's, white with dark scars across it. */
 function barkTexture(): THREE.DataTexture {
   if (bark) return bark;
   const r = rng(227);
-  const tiled = (fill: number, draw: (ctx: CanvasRenderingContext2D) => void) => drawnTile(BARK_W, BARK_H, grey(fill), draw);
-  const furrows = Array.from({ length: 90 }, () => ({ x: r() * BARK_W, y: r() * BARK_H, len: 25 + r() * 70, bend: (r() - 0.5) * 14, wide: 1.5 + r() * 2.5, tone: 0.22 + r() * 0.3 }));
-  const rough = tiled(0.62, (ctx) => {
-    for (const f of furrows) {
-      ctx.strokeStyle = grey(f.tone);
-      ctx.lineWidth = f.wide;
-      ctx.beginPath();
-      ctx.moveTo(f.x, f.y);
-      ctx.quadraticCurveTo(f.x + f.bend, f.y + f.len / 2, f.x, f.y + f.len);
-      ctx.stroke();
-      ctx.strokeStyle = grey(0.8);
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(f.x + f.wide, f.y + 4);
-      ctx.lineTo(f.x + f.wide, f.y + f.len * 0.6);
-      ctx.stroke();
-    }
-  });
+  const BARK_W = 128, BARK_H = 256;
   const scars = Array.from({ length: 46 }, () => ({ x: r() * BARK_W, y: r() * BARK_H, len: 5 + r() * 22, wide: 1 + r() * 2.2, patch: r() < 0.12 }));
-  const smooth = tiled(0.9, (ctx) => {
+  const smooth = drawnTile(BARK_SIZE, BARK_SIZE, grey(0.9), (ctx) => {
+    ctx.scale(BARK_SIZE / BARK_W, BARK_SIZE / BARK_H);
     for (const s of scars) {
       ctx.strokeStyle = ctx.fillStyle = grey(s.patch ? 0.2 : 0.12 + 0.3 * (s.wide / 3.2));
       ctx.lineWidth = s.wide;
@@ -220,13 +207,18 @@ function barkTexture(): THREE.DataTexture {
       }
     }
   });
-  const data = new Uint8Array(BARK_W * BARK_H * 4);
-  for (let i = 0; i < data.length; i += 4) {
-    data[i] = rough[i]!;
-    data[i + 1] = smooth[i]!;
-    data[i + 3] = 255;
-  }
-  bark = new THREE.DataTexture(data, BARK_W, BARK_H, THREE.RGBAFormat);
+  // The birch pattern stays in green. A neutral red keeps the wood tinted even if the image fails to load.
+  for (let i = 0; i < smooth.length; i += 4) smooth[i] = 146;
+  const tile = new THREE.DataTexture(smooth, BARK_SIZE, BARK_SIZE, THREE.RGBAFormat);
+  // Pine Bark by Dimitrios Savva (CC0), https://polyhaven.com/a/pine_bark. Share the existing lookup and mipmaps.
+  const image = new Image();
+  image.onload = () => {
+    const pixels = drawn(BARK_SIZE, BARK_SIZE, 0, (ctx) => ctx.drawImage(image, 0, 0));
+    for (let i = 0; i < smooth.length; i += 4) smooth[i] = THREE.MathUtils.clamp((pixels[i]! - 83) * 2.3 + 146, 0, 255);
+    tile.needsUpdate = true;
+  };
+  image.src = new URL('../assets/pine-bark.webp', import.meta.url).href;
+  bark = tile;
   bark.wrapS = bark.wrapT = THREE.RepeatWrapping;
   bark.generateMipmaps = true;
   bark.minFilter = THREE.LinearMipmapLinearFilter;
@@ -253,7 +245,8 @@ export function carded(material: THREE.NodeMaterial): THREE.Node<'vec3'> {
   const kind = attribute('card', 'vec2').x;
   const isCard = kind.greaterThan(0.5).and(kind.lessThan(1.5));
   const leaf = texture(foliageTexture(), uv());
-  const wood = texture(barkTexture(), vec2(uv().x.mul(2), positionGeometry.y.mul(0.6)));
+  // One wrap around a conifer, two around a birch. V follows local height even on tapered trunks.
+  const wood = texture(barkTexture(), vec2(uv().x.mul(step(1.5, kind).add(1)), positionGeometry.y.mul(0.6)));
   // Far off a bough is a few pixels wide and its drawing blurs to half clear, so a lower cut keeps the crowns whole. No noise in it
   // (hashed alpha testing): the anti-aliasing can't smooth it in motion, and the treetops sparkled against the sky.
   const depth = positionView.z.negate();
@@ -262,8 +255,10 @@ export function carded(material: THREE.NodeMaterial): THREE.Node<'vec3'> {
   const teeth = uv().x.mul(11).fract().sub(0.5).abs().mul(0.56);
   const cutAt = (cut: THREE.Node<'float'>) => select(isCard, leaf.a.greaterThan(cut), isFar.not().or(uv().y.greaterThan(teeth)));
   material.maskNode = cutAt(mix(0.45, 0.33, smoothstep(25, 70, depth)));
-  // In the coarse shadow map a card far off is a solid silhouette (a cut below 0 passes everything).
-  material.maskShadowNode = cutAt(mix(mix(0.45, 0.2, smoothstep(25, 90, depth)), -1, smoothstep(140, 240, depth)));
+  // The sun's orthographic camera sits far above even the nearest branches. Use metres per
+  // shadow texel to keep gaps in the first two cascades and fill in blurred needles farther out.
+  const texel = cameraProjectionMatrixInverse.mul(vec4(2 / SHADOW_SIZE, 0, 0, 0)).x;
+  material.maskShadowNode = cutAt(mix(0.55, 0.22, smoothstep(0.035, 0.24, texel)));
   material.normalNode = normalViewGeometry;
   const mottled = vec3(mx_noise_float(positionGeometry.mul(vec3(5, 2.5, 5))).mul(0.4).add(1));
   const plain = select(isFar, mottled, vec3(1));

@@ -75,7 +75,7 @@ function swaying(material: THREE.NodeMaterial, { height = 12, tremble = 0.12, fl
     if ((builder as unknown as { needsPreviousData(): boolean }).needsPreviousData()) positionPrevious.addAssign(moved(before));
     return positionLocal.add(moved(now));
   })();
-  // The far cascades are drawn every second and third frame: a moving shadow would step.
+  // The far cascades are drawn every second and fourth frame: a moving shadow would step.
   material.castShadowPositionNode = positionLocal;
 }
 

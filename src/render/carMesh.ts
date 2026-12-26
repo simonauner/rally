@@ -426,7 +426,7 @@ export class GlazedMaterial extends THREE.MeshToonNodeMaterial {
     const matte = this.finish === 'matte' ? select(isCarbon(), 0, 1) : null;
     // A metallic's own shine is under its clear coat, which would hide it at full strength.
     const lacquer = matte ? clear.mul(mix(1, mix(0.12, 0.5, rain), matte)) : this.finish === 'metallic' ? clear.mul(0.6) : clear;
-    const glazed = schlick(this.transparent ? 0.14 : 0.3);
+    const glazed = schlick(this.transparent ? 0.235 : 0.34);
     const coated = select(this.glass, this.sticker ? glazed.mul(this.sticker.mul(0.75).oneMinus()) : glazed, select(this.paint, lacquer, select(this.metal, this.coat.mul(0.4), 0)));
     const amount = this.silver ? max(coated, this.silver) : coated;
     const reflection = water ? wetReflection(water) : reflectVector;
@@ -434,7 +434,7 @@ export class GlazedMaterial extends THREE.MeshToonNodeMaterial {
     // A small hard glint and a wider soft one, as a clear coat over a rougher paint gives.
     const glare = sunColor.mul(sunStrength).mul(toSun.pow(900).mul(6).add(toSun.pow(60).mul(0.35)));
     // Glass mirrors sharply; a rally car's lacquer, scratched and dusty, a little out of focus, and brushed metal more so.
-    const round = mirroredRoundCar(reflection, select(this.glass, this.transparent ? 1 : 0, select(this.metal, 4.5, matte ? mix(2.5, 5, matte) : 2.5)));
+    const round = mirroredRoundCar(reflection, select(this.glass, this.transparent ? 0.55 : 0, select(this.metal, 4.5, matte ? mix(2.1, 5, matte) : 2.1)));
     // In a reflector the light has bounced about between silvered walls, which evens the sky's blue out to grey.
     const seen = this.silver ? mix(round, vec3(luminance(round)), select(this.silver.greaterThan(0), 0.6, 0)) : round;
     const mirrored = seen.add(glare).mul(amount).mul(select(this.metal, (this.colorNode as unknown as THREE.Node<'vec3'>).mul(2), vec3(1)));

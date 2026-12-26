@@ -20,7 +20,7 @@ const LEAST = 0.3;
 /** The most the light on open ground may rise over what the times of day and the weathers are tuned to. */
 const MOST = 1.15;
 
-export interface SkyMap { x0: number; z0: number; nx: number; nz: number; /** Per texel: the share of the sky's light that reaches the ground (0–1), the ground's height, the treetops' height (m), 0. */ data: Float32Array }
+export interface SkyMap { x0: number; z0: number; nx: number; nz: number; /** Per texel: the share of the sky's light that reaches the ground (0–1), the ground's height, the treetops' height (m), the additional lateral light at a forest edge. */ data: Float32Array }
 
 /** How much of the sky shows from the ground between `trees`, on a grid over them all: rays through crowns that dim them the more, the denser they stand. */
 export function skyMap(trees: SkyTree[]): SkyMap {
@@ -67,6 +67,7 @@ export function skyMap(trees: SkyTree[]): SkyMap {
     if (!near[c]) continue;
     const [i, j] = [c % nx, Math.floor(c / nx)];
     let seen = 0;
+    let sideX = 0, sideZ = 0;
     let [weight, ground, top] = [0, 0, 0];
     for (const { dx, dz, rise, way } of rays) {
       let depth = 0;
@@ -82,11 +83,17 @@ export function skyMap(trees: SkyTree[]): SkyMap {
         ground += w * foot[at]!;
         top += w * (foot[at]! + tall[at]!);
       }
-      seen += Math.exp(-depth);
+      const light = Math.exp(-depth);
+      seen += light;
+      sideX += light * dx;
+      sideZ += light * dz;
     }
     data[c * 4] = seen / rays.length;
     data[c * 4 + 1] = weight ? ground / weight : 0;
     data[c * 4 + 2] = weight ? top / weight : 0;
+    // At a forest edge the open side lights the trunks and shrubs. Opposite directions
+    // cancel on an open field, in the middle of a straight road and deep in the stand.
+    data[c * 4 + 3] = Math.hypot(sideX, sideZ) / rays.length;
   }
   return { x0, z0, nx, nz, data };
 }
@@ -113,11 +120,24 @@ export class SkyLight extends THREE.HemisphereLight {
   /** One over the share of the light that reaches the stage's road. */
   readonly gain = uniform(1);
 
+  private skyAlong = new Float32Array(0);
+
+  /** Average a short stretch of road, so a gap between two crowns cannot flash the exposure. */
+  roadSky(s: number) {
+    const at = (offset: number) => this.skyAlong[Math.max(0, Math.min(this.skyAlong.length - 1, Math.round(s) + offset))] ?? 1;
+    return (at(-8) + at(-4) + at(0) * 2 + at(4) + at(8)) / 6;
+  }
+
   /** `road`: the x and z of points along the stage's road. */
   shadeBy(trees: SkyTree[], road: { xs: ArrayLike<number>; zs: ArrayLike<number> }) {
     if (!trees.length) return;
     const { x0, z0, nx, nz, data } = skyMap(trees);
-    const seen = Array.from(road.xs, (x, k) => data[(Math.round((road.zs[k]! - z0) / CELL) * nx + Math.round((x - x0) / CELL)) * 4] ?? 1).sort((a, b) => a - b);
+    this.skyAlong = Float32Array.from(road.xs, (x, k) => {
+      const i = Math.round((x - x0) / CELL);
+      const j = Math.round((road.zs[k]! - z0) / CELL);
+      return i < 0 || i >= nx || j < 0 || j >= nz ? 1 : data[(j * nx + i) * 4]!;
+    });
+    const seen = this.skyAlong.slice().sort();
     this.gain.value = 1 / THREE.MathUtils.lerp(LEAST, 1, seen[seen.length >> 1]!);
     this.map.value.dispose();
     this.map.value = mapTexture(data, nx, nz);
@@ -136,7 +156,9 @@ class SkyLightNode extends THREE.HemisphereLightNode {
     // No mipmaps, so the level is given: a light is also worked out where the shader may not take derivatives.
     const here = map.sample(vec2(positionWorld.x, positionWorld.z).sub(corner).mul(perMetre)).level(float(0));
     // Up through the crowns more and more of the sky shows, all of it at their tops.
-    const seen = mix(here.r, 1, smoothstep(here.g, here.b.max(here.g.add(1)), positionWorld.y));
+    const edgeLight = here.a.mul(0.65);
+    const floor = here.r.add(edgeLight).min(1);
+    const seen = mix(floor, 1, smoothstep(here.g, here.b.max(here.g.add(1)), positionWorld.y));
     const { colorNode, groundColorNode, lightDirectionNode } = this as unknown as Record<'colorNode' | 'groundColorNode' | 'lightDirectionNode', THREE.Node<'vec3'>>; // three's types leave them out
     const sky = mix(groundColorNode, colorNode, normalWorld.dot(lightDirectionNode).mul(0.5).add(0.5));
     (builder.context as { irradiance: THREE.Node<'vec3'> }).irradiance.addAssign(sky.mul(mix(LEAST, 1, seen).mul(gain).min(MOST)));

@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { emissive, mrt, output, pass } from 'three/tsl';
+import { emissive, mrt, output, pass, uniform } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { ChaseVibration } from './render/chaseVibration';
 import { ChaseHeight } from './render/chaseHeight';
@@ -16,6 +16,7 @@ import { loadingTips } from './loadingTips';
 import { deviceInUse, rumble } from './gamepad';
 import { portrait, requestTilt, touchCapable, TouchControls, type SteerMode } from './touch';
 import { applause, backItem, showLoading, showMenu, type MenuOptions, type ShowMenu } from './menu';
+import { gpuTimer } from './gpuTimer';
 import { perfPanel } from './perf';
 import { watchResolution } from './resolution';
 import { slowGpuNotice } from './gpuNotice';
@@ -79,7 +80,7 @@ import { stageSteps } from './render/stage';
 import { tileCuller } from './render/tiles';
 import { buildTurbines, TURBINE_FAR, turbinesOf } from './render/turbines';
 import { applyLight, BAR_REACH, canopy, cascadedShadows, graded, Headlights, LIGHTS, mirrorless, mirrorSurroundings, shaftLight, SUN_OFF, sunwardSky } from './render/lighting';
-import { mirrorOutput, motionOutput, realLighting, realPicture } from './render/realLook';
+import { mirrorOutput, motionOutput, realLighting, PictureBudget, realPicture } from './render/realLook';
 import { placeSun, sunStrength, withSun } from './render/sunRays';
 import { aimSpeedBlur, speedBlurBox } from './render/speedBlur';
 import type { FogPreview } from './fogTest';
@@ -143,7 +144,7 @@ async function main() {
   // A laptop's discrete GPU over its integrated one; the browser may still pick by the OS's setting.
   // ?perf shows where the frame time goes (perf.ts). ?nomsaa, ?noshadows and ?dpr=0.5 each switch off one cost, to see what it was.
   // The GPU's own timing lets the automatic resolution (resolution.ts) tell a slow GPU from a capped frame rate.
-  const renderer = new THREE.WebGPURenderer({ canvas, antialias: !query.has('nomsaa'), forceWebGL, trackTimestamp: true, powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGPURenderer({ canvas, antialias: !query.has('nomsaa'), forceWebGL, powerPreference: 'high-performance' });
   try {
     const status = document.querySelector('#boot [role=status]');
     if (status) status.textContent = t('Förbereder grafiken…', 'Preparing graphics…');
@@ -154,11 +155,18 @@ async function main() {
     document.getElementById('unsupported')!.style.display = 'flex';
     return;
   }
-  watchResolution(renderer, Number(query.get('dpr')) || null, slowGpuNotice);
+  const resolutionMonitor = watchResolution(renderer, Number(query.get('dpr')) || null, slowGpuNotice);
   renderer.setSize(innerWidth, innerHeight);
   renderer.shadowMap.enabled = !query.has('noshadows');
-  // ?perf starts the panel open; F1 opens and closes it (made on the first press, so a game without it measures nothing).
+  // ?perf starts the panel open; F1 opens and closes it (created on the first press).
   let perf = query.has('perf') ? perfPanel(renderer) : null;
+
+  let trace: ReturnType<typeof import('./perfLog').perfLog> | undefined;
+  const measure = gpuTimer(renderer, (ms) => {
+    resolutionMonitor.sample(ms);
+    perf?.sampleGpu(ms);
+    trace?.gpuSample(ms);
+  });
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0xcfe3ee);
@@ -608,11 +616,14 @@ async function main() {
     camera.far = Math.max(camera.far, TURBINE_FAR);
     camera.updateProjectionMatrix();
   }
+  stageGroup.traverse((o) => {
+    if (o.userData.groundDetail || o.userData.horizon) mirrorless(o, camera);
+  });
   const cullTiles = tileCuller(stageGroup);
   const stones = new RoadStones(stage);
-  scene.add(stones.mesh);
+  scene.add(mirrorless(stones.mesh, camera));
   const leaves = new RoadLeaves(stage);
-  scene.add(leaves.mesh);
+  scene.add(mirrorless(leaves.mesh, camera));
   const light = LIGHTS[stage.def.light ?? 'day'];
   applyLight(scene, hemi, sun, light);
   // The dark hides what the light bar reaches, so the fog must not; before applyWeather, so rain and fog still close in.
@@ -650,7 +661,9 @@ async function main() {
   const fogLog = import.meta.env.DEV && query.has('fogPerf') && shadows && banks && !lite
     ? (await import('./fogPerf')).fogPerf(renderer, banks.settings, stage.def.name, model.make().name, weather)
     : null;
-  const picture = realPicture(scenePass, camera, sunStrength.value > 0 && cascade ? cascade : null, mirrors, water, banks);
+  const daylight = light === LIGHTS.day && !stage.def.winter && (weather === 'clear' || weather === 'wetClear') ? uniform(1) : undefined;
+  const budget = new PictureBudget();
+  const picture = realPicture(scenePass, camera, sunStrength.value > 0 && cascade ? cascade : null, mirrors, water, banks, daylight, budget);
   pipeline.outputNode = finish(glow ? picture.add(bloom(scenePass.getTextureNode('emissive'), lampBloom, 0.5, 0)) : picture);
   pipeline.needsUpdate = true;
   const barriers = new Barriers(stage);
@@ -669,9 +682,13 @@ async function main() {
   car.assists.steerAssist = 0;
   car.assists.tc = false;
   const carMesh = new CarMesh(car, model);
+  const reflectionExclusions = [...carMesh.wheels, carMesh.fallen];
   carMesh.addTo(scene);
   // ?dirt=1.5 (dev server only) starts dirty, as after that much driving on the stage (CarMesh.soil).
   if (import.meta.env.DEV && query.has('dirt')) carMesh.soil(Number(query.get('dirt')), stage.def.winter ? 'snow' : 'gravel', wetRoad(weather));
+  if (import.meta.env.DEV && query.has('perflogs')) {
+    trace = (await import('./perfLog')).perfLog(renderer, stage.def.name, car.params.name, weather);
+  }
   const log = driveLog({ car: car.params.name, tyre: car.params.tyre, frontShare: car.params.frontShare, mass: car.params.mass, upgrades: entered?.parts ?? (stageDef === TEST_TRACK ? fittedLevels(loadCareer().career, car.params.name) : null), stage: stage.def.name, weather });
   const headlights = light.headlights || weatherLamps || lightBar ? new Headlights(stage.def.winter) : null;
   if (headlights) scene.add(headlights.group);
@@ -1365,6 +1382,7 @@ async function main() {
     // rAF's timestamp can be earlier than performance.now() from when the loop was created.
     const frameDt = Math.max(0, Math.min(0.05, (now - last) / 1000));
     last = now;
+    trace?.begin(now);
     perf?.begin();
     // A car from the service tent may still be compiling, which leaves its target set between steps (showroom's compile, carSelect.ts).
     renderer.setRenderTarget(null);
@@ -1374,6 +1392,7 @@ async function main() {
     // A party keeps running behind its menu: the others are driving and the clock is shared.
     // A still picture behind the menu.
     if (paused && !race) {
+      trace?.stop();
       fogLog?.stop();
       stepAside(frameDt);
       if (toDraw-- > 0) {
@@ -1385,6 +1404,7 @@ async function main() {
     // Not in a party, whose clock is shared.
     if (controls.wasAction('freeze') && !race && !finishShown) freeze(frozenAt === null ? now : null);
     if (frozenAt !== null) {
+      trace?.stop();
       fogLog?.stop();
       if (controls.wasAction('menu')) {
         freeze(null);
@@ -1482,6 +1502,7 @@ async function main() {
               : '';
       if (countdownEl.innerHTML !== banner) countdownEl.innerHTML = banner;
     }
+    trace?.lap();
     perf?.lap(t('inmatning', 'input'));
     acc += frameDt;
     // In slow motion the steps keep their pace but each covers less time; nothing after the finish counts.
@@ -1497,6 +1518,7 @@ async function main() {
       log?.record(dt, car, input, s);
       if (timer.state === 'running') recorder.record(timer.time, car.pos, car.quat);
     }
+    trace?.lap();
     perf?.lap(t('fysik', 'physics'));
     if (timer.state === 'finished' && !resultSaved) {
       resultSaved = true;
@@ -1590,6 +1612,7 @@ async function main() {
     sound.wipe(carMesh.rain.wipers.speed);
     camHome.copy(camera.position);
     stepAside(frameDt);
+    trace?.lap();
     perf?.lap(t('scen', 'scene'));
     sun.position.set(car.pos.x + light.sunOffset[0], car.pos.y + light.sunOffset[1], car.pos.z + light.sunOffset[2]);
     headlights?.update(car, carMesh.lampWarmth, carMesh.frontBeam);
@@ -1603,6 +1626,11 @@ async function main() {
     const along = stage.project(car.pos.x, car.pos.z).s;
     // What the paint and glass mirror follows the forest the car drives into and out of, over half a second.
     canopy.value += ((+stage.wooded(along, 1, 6) + +stage.wooded(along, -1, 6)) / 2 - canopy.value) * Math.min(1, frameDt * 2);
+    // Meter sky visibility already computed for the road. No frame readback or extra pass.
+    if (daylight && hemi instanceof SkyLight) {
+      const target = 1 + 0.18 * (1 - THREE.MathUtils.smoothstep(hemi.roadSky(along), 0.32, 0.93));
+      daylight.value = THREE.MathUtils.damp(daylight.value, target, 1.8, frameDt);
+    }
     stones.update(along);
     leaves.update(along, car);
     const { near, loud } = crowdNear(spots, along);
@@ -1650,17 +1678,24 @@ async function main() {
     // From GO until the start line, where the clock used to say it.
     const atStart = !stage.def.loop && !counting && timer.state === 'ready';
     hud.updateNotes(finished || retired ? [] : caller.active(along), settings.voice && codriver.missingVoice, atStart);
+    trace?.lap();
     perf?.lap('hud');
+    const finishSample = measure?.(perf?.visible() || resolutionMonitor.needsTiming());
     cullTiles(camera.position, (scene.fog as THREE.Fog).far);
     if (shadows && headlights) {
       const lens = carMesh.headlampPositions[0] ?? headlights.spots[0]!.position;
       shadows.draw(renderer, scene, carMesh.group, lens, carMesh.tailLights[0]!.position);
     }
-    fitShadows();
+    const reduced = resolutionMonitor.reducedEffects();
+    budget.update(reduced);
+    const defer = fitShadows(reduced);
     aim();
-    mirrorSurroundings(renderer, scene, sun, camera, tmpV.copy(car.pos).setY(car.pos.y + 0.6), carMesh.group, ...carMesh.wheels, carMesh.fallen);
+    mirrorSurroundings(renderer, scene, sun, camera, tmpV.copy(car.pos).setY(car.pos.y + 0.6), carMesh.group, reflectionExclusions, defer);
     pipeline.render();
+    resolutionMonitor.drawn();
+    finishSample?.();
     perf?.lap(t('rendering', 'render'));
+    trace?.end(along, car.speed, camMode, logging, reduced, !!finishSample);
     perf?.end();
     fogLog?.end(logging, along, car.speed, CAMERAS[camMode]!);
     // The first frame is drawn: on the start line.

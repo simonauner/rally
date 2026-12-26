@@ -33,6 +33,17 @@ const CONTRAST = 1.12;
 const AO_FROM = 25;
 const AO_TO = 70;
 
+/** Change existing render targets and uniforms without rebuilding shaders while driving. */
+export class PictureBudget {
+  occlusion?: ReturnType<typeof ao>;
+  shafts?: ReturnType<typeof godrays>;
+
+  update(reduced: boolean) {
+    if (this.occlusion) this.occlusion.resolutionScale = reduced ? 0.42 : 0.5;
+    if (this.shafts) this.shafts.raymarchSteps.value = reduced ? 24 : 36;
+  }
+}
+
 /**
  * The picture from `scenePass`, which must also draw `velocity`: darkened where surfaces meet, lit by the shafts
  * the sun throws between what shadows `shaftLight` (none without one), gathered over the frames into smooth edges, and
@@ -92,7 +103,7 @@ export const motionOutput = () => vec4(velocity as unknown as THREE.Node<'vec2'>
  * `mirrors`: what is a mirror shows what is on the screen where it looks. `water`: open water shows the far shore that
  * is on the screen. For either the scene pass must also draw `mirror` (mirrorOutput).
  */
-export function realPicture(scenePass: THREE.PassNode, camera: THREE.PerspectiveCamera, shaftLight: THREE.DirectionalLight | null, mirrors: boolean, water: boolean, banks?: FogBanks): THREE.Node<'vec4'> {
+export function realPicture(scenePass: THREE.PassNode, camera: THREE.PerspectiveCamera, shaftLight: THREE.DirectionalLight | null, mirrors: boolean, water: boolean, banks?: FogBanks, daylight?: THREE.Node<'float'>, budget?: PictureBudget): THREE.Node<'vec4'> {
   const drawn = scenePass.getTextureNode('output');
   const depth = scenePass.getTextureNode('depth');
   let colour: THREE.Node<'vec4'> = drawn;
@@ -140,10 +151,11 @@ export function realPicture(scenePass: THREE.PassNode, camera: THREE.Perspective
   // Half the size and a few samples a frame: its noise is smoothed away below.
   // Without normals it works them out from the depth, which three allows and its types don't.
   const occlusion = ao(depth, null as unknown as THREE.Node, camera);
+  if (budget) budget.occlusion = occlusion;
   occlusion.resolutionScale = 0.5;
   occlusion.radius.value = 1.2;
   // Deeper than it works out, so the car and the tufts sit on the ground in flat light too.
-  occlusion.scale.value = 1.6;
+  occlusion.scale.value = daylight ? 1.38 : 1.6;
   // Not far off: there a crease is a facet's edge seen from afar, and it would dim every other facet of a tree in the fog, like snow on its boughs.
   const lens = uniform(camera.projectionMatrixInverse);
   const reachAt = (at: THREE.Node<'vec2'>) => getViewPosition(at, depth.sample(at).r, lens).z.negate();
@@ -165,6 +177,9 @@ export function realPicture(scenePass: THREE.PassNode, camera: THREE.Perspective
   let lit: THREE.Node<'vec3'> = colour.rgb.mul(mix(shaded, 1, scenePass.getTextureNode('velocity').b.min(1)));
   if (shaftLight) {
     const shafts = godrays(depth, camera, shaftLight);
+    // Half-resolution shafts are already accumulated by the temporal resolve.
+    if (budget) budget.shafts = shafts;
+    shafts.raymarchSteps.value = 36;
     shafts.density.value = 1.1;
     shafts.maxDensity.value = 0.75;
     // Lit air scatters most of its light onwards, so the shafts show looking towards the sun and are a faint haze away
@@ -185,6 +200,14 @@ export function realPicture(scenePass: THREE.PassNode, camera: THREE.Perspective
   // What is brighter than white paper in the sun (the sky round the sun, glints, lamps) spills a little light around it.
   const glare = bloom(smooth, 0.3, 0.7, 1);
   const corner = uv().sub(0.5).lengthSq();
+  // In daylight preserve detail in shaded foliage. Compress only the bright end before
+  // NeutralToneMapping rolls it off, keeping the hue of glints on paint and glass.
+  if (daylight) {
+    const exposed = smooth.rgb.add(glare.rgb).max(0).mul(daylight);
+    const peak = max(exposed.r, max(exposed.g, exposed.b));
+    const shoulder = peak.sub(0.55).max(0).mul(0.18).add(1);
+    return vec4(exposed.mul(corner.mul(-0.29).add(1.02)).div(shoulder), smooth.a);
+  }
   // A film's curve round middle grey: the shade a little deeper and the light a little brighter, each colour by itself.
   const developed = smooth.rgb.add(glare.rgb).max(0).div(0.18).pow(CONTRAST).mul(0.18);
   return vec4(developed.mul(corner.mul(-0.45).add(1.03)), smooth.a);
