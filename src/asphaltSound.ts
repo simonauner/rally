@@ -1,6 +1,6 @@
 import type { Car } from './physics/car';
 import { rng } from './physics/rng';
-import { balance, placed } from './soundView';
+import { balance } from './soundView';
 import { TYRE_SURFACES, type TyreType } from './physics/surfaces';
 import { wetRoad } from './physics/weather';
 
@@ -18,6 +18,7 @@ type Wheel = Pick<Car['wheels'][number], 'contact' | 'surface' | 'fz' | 'kappa' 
  * Rolling: a hump at 1,000–1,260 Hz, in third octaves 10 dB down at 500 Hz, 6 dB at 2 kHz and 20 dB at 4 kHz, and a second,
  * 12 dB down, at 250 Hz, the air in the tyre. The pitch is the same at every speed. Here most of it is separate tread
  * blocks letting go of the road, `blocks` a metre, which are heard one by one at walking pace and run together with speed.
+ * The left and right wheels each roll over their own bit of road, so each ear has a noise of its own.
  */
 const SQUEAL = {
   /** Slip as a share of the slip with the most grip: where the squeal starts and where it is full. */
@@ -66,9 +67,9 @@ export class AsphaltSound {
   constructor(private ctx: AudioContext, output: AudioNode) {
     const rate = ctx.sampleRate;
     const random = rng(Math.floor(Math.random() * 0xffffffff));
-    const loop = (seconds: number, fill: (data: Float32Array) => void) => {
-      const buffer = ctx.createBuffer(1, rate * seconds, rate);
-      fill(buffer.getChannelData(0));
+    const loop = (seconds: number, fill: (data: Float32Array) => void, channels = 1) => {
+      const buffer = ctx.createBuffer(channels, rate * seconds, rate);
+      for (let c = 0; c < channels; c++) fill(buffer.getChannelData(c));
       const source = ctx.createBufferSource();
       source.buffer = buffer;
       source.loop = true;
@@ -105,19 +106,21 @@ export class AsphaltSound {
     this.out = gain(1);
     this.out.connect(output);
     this.roll = gain();
-    this.rollSide = placed(ctx, this.out);
-    this.roll.connect(this.rollSide);
+    // Not placed(): in the middle a panner leaves a stereo source as loud as it was.
+    this.rollSide = ctx.createStereoPanner();
+    this.roll.connect(this.rollSide).connect(this.out);
 
-    const noise = loop(3, (data) => {
+    const white = (data: Float32Array) => {
       for (let i = 0; i < data.length; i++) data[i] = random() * 2 - 1;
-    });
+    };
+    const noise = loop(3, white);
     // At 1x this is 25 m/s; the source's rate follows the speed.
     this.blocks = loop(3, (data) => {
       const gap = rate / (25 * ROLL.blocks);
       for (let at = 0; at < data.length; at += gap * (0.4 + 1.2 * random())) data[Math.floor(at)] = (random() < 0.5 ? -1 : 1) * (0.3 + 0.7 * random()) * Math.sqrt(gap);
-    });
+    }, 2);
     const road = gain(0.45);
-    noise.connect(road);
+    loop(3, white, 2).connect(road);
     const top = filter('lowpass', ROLL.top, 0.7);
     top.connect(this.roll);
     for (const source of [this.blocks, road]) {

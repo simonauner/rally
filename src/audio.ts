@@ -693,9 +693,12 @@ export class Sound {
     this.crash = this.view('crash', this.rest);
     this.body = this.view('body', this.master);
     const road = this.view('road', this.background);
-    this.gravelSide = placed(ctx, road);
-    this.spinSide = placed(ctx, road);
-    this.otherSide = placed(ctx, road);
+    // Not placed(): in the middle a panner leaves a stereo source as loud as it was.
+    [this.gravelSide, this.spinSide, this.otherSide] = [0, 1, 2].map(() => {
+      const side = ctx.createStereoPanner();
+      side.connect(road);
+      return side;
+    }) as [StereoPannerNode, StereoPannerNode, StereoPannerNode];
     this.stoneGain.connect(this.body);
     this.asphalt = new AsphaltSound(ctx, this.view('road', this.rest));
     this.master.gain.value = this.muted ? 0 : 0.5 * this.volume;
@@ -798,17 +801,28 @@ export class Sound {
     this.wipeFilter.Q.value = 1.8;
     [this.hissFilter, this.hissGain] = this.noiseBranch(src, 'bandpass', this.front);
     this.hissFilter.Q.value = 2;
-    [this.rollFilter, this.rollGain] = this.noiseBranch(src, 'lowpass', this.otherSide);
-    [this.slipFilter, this.slipGain] = this.noiseBranch(src, 'bandpass', this.otherSide);
+    // The left and right wheels each roll over their own bit of road, so each ear has a noise of its own.
+    const tyres = ctx.createBufferSource();
+    tyres.buffer = ctx.createBuffer(2, ctx.sampleRate * 3, ctx.sampleRate);
+    for (const c of [0, 1]) {
+      const n = tyres.buffer.getChannelData(c);
+      for (let i = 0; i < n.length; i++) n[i] = Math.random() * 2 - 1;
+    }
+    tyres.loop = true;
+    tyres.start();
+    [this.rollFilter, this.rollGain] = this.noiseBranch(tyres, 'lowpass', this.otherSide);
+    [this.slipFilter, this.slipGain] = this.noiseBranch(tyres, 'bandpass', this.otherSide);
 
     // Gravel: pink hiss and stones clicking against the underbody, and pink noise through a band-pass for wheelspin.
     const sr = ctx.sampleRate;
-    const clicks = ctx.createBuffer(1, sr * 5, sr);
-    const k = clicks.getChannelData(0);
-    for (let at = 0; at < k.length; at -= (Math.log(1 - Math.random()) * sr) / GRAVEL.stones) {
-      const size = GRAVEL.click * GRAVEL.spread ** -Math.random();
-      // A write past the end is ignored.
-      for (let i = 0; i < 3; i++) k[Math.floor(at + Math.random() * GRAVEL.span * sr)] += (Math.random() < 0.5 ? -size : size) * (0.5 + 0.5 * Math.random());
+    const clicks = ctx.createBuffer(2, sr * 5, sr);
+    for (const c of [0, 1]) {
+      const k = clicks.getChannelData(c);
+      for (let at = 0; at < k.length; at -= (Math.log(1 - Math.random()) * sr) / GRAVEL.stones) {
+        const size = GRAVEL.click * GRAVEL.spread ** -Math.random();
+        // A write past the end is ignored.
+        for (let i = 0; i < 3; i++) k[Math.floor(at + Math.random() * GRAVEL.span * sr)] += (Math.random() < 0.5 ? -size : size) * (0.5 + 0.5 * Math.random());
+      }
     }
     const stones = ctx.createBufferSource();
     stones.buffer = clicks;
@@ -817,7 +831,7 @@ export class Sound {
     const tick = ctx.createBiquadFilter();
     tick.type = 'bandpass';
     [tick.frequency.value, tick.Q.value] = GRAVEL.tick as [number, number];
-    const pink = src.connect(ctx.createIIRFilter(PINK[0], PINK[1]));
+    const pink = tyres.connect(ctx.createIIRFilter(PINK[0], PINK[1]));
     const [hiss, gravelGain] = this.noiseBranch(pink, 'lowpass', this.gravelSide);
     [hiss.frequency.value, hiss.Q.value] = GRAVEL.hiss as [number, number];
     this.gravelGain = gravelGain;
