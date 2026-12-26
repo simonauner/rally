@@ -1739,14 +1739,18 @@ function buildPavedWays(stage: Stage, ringY: (x: number, z: number) => number | 
     // pushed out along the road till it leaves the stage's road: its gravel edge over the stage's loose edge, its asphalt
     // JUNCTION_GRAVEL m out, so it starts from the gravel road with a gravel strip.
     // Where the stage is asphalt too, the road runs straight onto it.
-    const through = stage.wayThrough[n]! || stage.project(p[0]!.x, p[0]!.z).surface === 'asphalt';
+    const first = stage.project(p[0]!.x, p[0]!.z);
+    const last = stage.project(p[p.length - 1]!.x, p[p.length - 1]!.z);
+    // The map draws the road either toward the stage or away from it.
+    const away = last.d < first.d ? -1 : 1;
+    const through = stage.wayThrough[n]! || (away < 0 ? last : first).surface === 'asphalt';
     let pushed = false;
     const out = (x: number, z: number, dx: number, dz: number, margin = 0): [number, number] => {
       pushed = false;
       for (let k = 0; !through && k < 80; k++) {
         const h = stage.project(x, z);
         if (h.d >= h.width / 2 + margin) break;
-        [x, z] = [x + dx * 0.25, z + dz * 0.25];
+        [x, z] = [x + dx * 0.25 * away, z + dz * 0.25 * away];
         pushed = true;
       }
       return [x, z];
@@ -1794,7 +1798,8 @@ function buildPavedWays(stage: Stage, ringY: (x: number, z: number) => number | 
             // Where the junction pushed it out, the asphalt crumbles toward the gravel road too. Where it meets the stage's
             // own asphalt, asphalt runs into asphalt with no gravel between.
             const own = stage.project(vx, vz);
-            const tarmac = own.surface === 'asphalt' && own.d < own.width / 2 + PAVED_EDGE && !along(own.s);
+            // Nor where the stage's own asphalt, which turns onto this road, still reaches out past its edge.
+            const tarmac = own.surface === 'asphalt' && own.d < own.width / 2 + (along(own.s) ? -0.3 : PAVED_EDGE);
             fray.push(edge ? (tarmac ? 1 : Math.max(0, Math.abs(off) - hw) / PAVED_EDGE) : tarmac ? 0 : pushed ? 1 : Math.max(0, Math.abs(off) - hw + ASPHALT_FRAY) / (2 * ASPHALT_FRAY));
             // Where the junction pushed the road out its lines would run bunched, and the gravel has none.
             const marked = !edge && !pushed;

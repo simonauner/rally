@@ -1,6 +1,6 @@
 /**
  * Every stage as it is drawn (render/stage.ts) has only finite numbers in its geometry: one NaN vertex blackens blocks
- * of what the car's paint mirrors. Not the full stages, which are the same roads joined. The stages are built in worker threads; `npm run test:geometry -- 2/4` builds only
+ * of what the car's paint mirrors. And no side road's asphalt lies over the stage's gravel. Not the full stages, which are the same roads joined. The stages are built in worker threads; `npm run test:geometry -- 2/4` builds only
  * the second of four parts, and CI runs the parts as parallel jobs.
  */
 import { availableParallelism } from 'node:os';
@@ -47,6 +47,25 @@ if (isMainThread) {
     buildStage(stage).traverse((o) => {
       const { geometry, instanceMatrix } = o as InstancedMesh;
       if (!geometry) return;
+      // The paved roads (buildPavedWays): one that ends at a gravel stage must stop at its edge, not run on over it.
+      const { position, loose, fray } = geometry.attributes;
+      if (position && loose && fray) {
+        const crossing = stage.ways.filter((w, n) => w.surface === 'asphalt' && stage.wayThrough[n]).flatMap((w) => w.points.map((p) => ({ ...p, r: w.width })));
+        const turnsOn = stage.wayAlong.filter((_, n) => stage.ways[n]!.surface === 'asphalt').flat();
+        let over = 0;
+        const index = geometry.index!;
+        // By the triangles' middles: they can span the stage with every corner outside it.
+        for (let i = 0; i < index.count; i += 3) {
+          const corners = [0, 1, 2].map((k) => index.getX(i + k));
+          if (corners.some((v) => loose.getX(v))) continue;
+          const [x, z] = [corners.reduce((a, v) => a + position.getX(v) / 3, 0), corners.reduce((a, v) => a + position.getZ(v) / 3, 0)];
+          const h = stage.project(x, z);
+          if (h.surface === 'asphalt' || h.d > h.width / 2 - 1) continue;
+          if (turnsOn.some(([a, b]) => h.s > a - 10 && h.s < b + 10) || crossing.some((p) => Math.hypot(p.x - x, p.z - z) < p.r)) continue;
+          over++;
+        }
+        if (over) bad.push(`${name}: ${over} triangles of a side road's asphalt lie over the stage's gravel`);
+      }
       for (const [key, a] of Object.entries({ ...geometry.attributes, instanceMatrix }) as [string, BufferAttribute | undefined][]) {
         if (!a) continue;
         seen++;
