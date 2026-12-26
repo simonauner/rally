@@ -79,7 +79,7 @@ import { StageProfile } from './render/stageProfile';
 import { stageSteps } from './render/stage';
 import { tileCuller } from './render/tiles';
 import { buildTurbines, TURBINE_FAR, turbinesOf } from './render/turbines';
-import { applyLight, BAR_REACH, canopy, cascadedShadows, graded, Headlights, LIGHTS, mirrorless, mirrorSurroundings, shaftLight, SUN_OFF, sunwardSky } from './render/lighting';
+import { applyLight, BAR_REACH, canopy, cascadedShadows, graded, Headlights, LIGHTS, WINTER_DAY, mirrorless, mirrorSurroundings, shaftLight, SUN_OFF, sunwardSky } from './render/lighting';
 import { mirrorOutput, motionOutput, realLighting, PictureBudget, realPicture } from './render/realLook';
 import { placeSun, sunStrength, withSun } from './render/sunRays';
 import { aimSpeedBlur, speedBlurBox } from './render/speedBlur';
@@ -624,7 +624,8 @@ async function main() {
   scene.add(mirrorless(stones.mesh, camera));
   const leaves = new RoadLeaves(stage);
   scene.add(mirrorless(leaves.mesh, camera));
-  const light = LIGHTS[stage.def.light ?? 'day'];
+  const preset = LIGHTS[stage.def.light ?? 'day'];
+  const light = stage.def.winter && preset === LIGHTS.day && weather === 'clear' ? WINTER_DAY : preset;
   applyLight(scene, hemi, sun, light);
   // The dark hides what the light bar reaches, so the fog must not; before applyWeather, so rain and fog still close in.
   const fog = scene.fog as THREE.Fog;

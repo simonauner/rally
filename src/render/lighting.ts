@@ -36,6 +36,17 @@ export const LIGHTS: Record<Light, LightPreset> = {
   night: { sky: 0x020306, fog: [20, 140], hemi: [0x34406c, 0x0c0c14, 0.008], sun: [0x9fb3ff, 0.01], sunOffset: [30, 60, 40], headlights: true, bloom: 1, grade: [0.9, 0.96, 1.1, 0.75], sunward: [0x020306, 0], rays: 0 },
 };
 
+/** Low sun over clear snow. Skylight stays cool in shade, snow returns light up into the crowns. */
+export const WINTER_DAY: LightPreset = {
+  ...LIGHTS.day,
+  sky: 0xe1e5ed,
+  hemi: [0xd1d8f6, 0xb4b5c3, 1.14],
+  sun: [0xffe1b5, 2.12],
+  sunOffset: [58, 31, -35],
+  sunward: [0xffefd7, 0.53],
+  grade: [1, 0.99, 1, 0.83],
+};
+
 /** Unlit lines on the car (shut lines) dim with the ambient light, or they glow at night. 1 = day. */
 export const ambientLevel = uniform(1).setGroup(renderGroup);
 /**

@@ -76,9 +76,9 @@ const SNOW_LUMP = 0xf4f6f8;
 export const DECIDUOUS = 0.45;
 /** Snow-covered forest floor on winter stages. */
 const WINTER_FOREST = 0xf2f5f7;
-const BANK_SHADE = 0xaab9cd;
+const BANK_SHADE = 0xd4d8e6;
 /** How much the snowbank's lumps rise and fall (m). */
-const BANK_LUMPS = 0.16;
+const BANK_LUMPS = 0.22;
 /** How far from a road's edge its snowbank starts to rise (m), as snowbankHeight in the physics. */
 const BANK_FOOT = 0.3;
 const STEP = 0.75;
@@ -441,8 +441,8 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
   const kinds: { geo: THREE.BufferGeometry; color: number; every: number; near: number; far: number; size: number[]; twigs?: boolean; tufts?: boolean; cards?: boolean; mossy?: boolean }[] = winter
     ? [
         { geo: snowLump(0.7, 0.5), color: SNOW_LUMP, every: 3, near: 2.8, far: 7, size: [0.6, 1.4] },
-        { geo: twigs(), twigs: true, color: BARE_BOUGHS, every: 2.5, near: 2.6, far: 7, size: [0.6, 1.5] },
-        { geo: snowLump(0.14, 0.75), color: SNOW_LUMP, every: 0.8, near: 0.3, far: 2.6, size: [0.4, 1.6] },
+        { geo: twigs(), twigs: true, color: BARE_BOUGHS, every: 2.5, near: 1.9, far: 6.8, size: [0.45, 1.65] },
+        { geo: snowLump(0.17, 0.62), color: SNOW_LUMP, every: 0.8, near: 0.3, far: 2.6, size: [0.55, 1.85] },
       ]
     : [
         // Mats of blueberry, as in the forest beyond (buildUnderbrush).
@@ -474,7 +474,10 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
         if (road.d < road.width / 2 + k.near - 0.1 || stage.inStream(x, z)) continue; // not on a crossing road, however wide, or in a stream
         scale.set(1, 0.6 + r() * 0.5, 1).multiplyScalar(k.size[0]! + r() * (k.size[1]! - k.size[0]!));
         q.setFromAxisAngle(pos.set(0, 1, 0), r() * Math.PI * 2);
-        pos.set(x, stage.heightAt(x, z) + (k.tufts ? -0.03 : 0.1 * scale.y), z);
+        // Embed the plough debris in the bank and break up the even spacing of the scrub.
+        if (k.twigs) scale.multiplyScalar(0.73 + 0.36 * Math.sin(s * 0.34 + side) + 0.25 * Math.cos(s * 0.15));
+        const lift = winter ? (k.twigs ? -0.02 : 0.015) : k.tufts ? -0.03 : 0.1 * scale.y;
+        pos.set(x, stage.heightAt(x, z) + lift, z);
         inst.setMatrixAt(ki++, mat.compose(pos, q, scale));
       }
     }
@@ -483,7 +486,7 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
     inst.castShadow = !winter && k.every > 2 && !k.tufts;
     inst.receiveShadow = winter || !!k.tufts;
     for (const m of k.cards ? swayed(tiled(inst), { height: 0.8, tremble: 0 }) : tiled(inst)) {
-      if (k.tufts) groundDetail(m);
+      if (k.tufts || k.twigs || (winter && k.every < 1)) groundDetail(m);
       else group.add(m);
     }
   }
@@ -503,7 +506,16 @@ function snowLump(radius: number, flat: number): THREE.BufferGeometry {
 /** A low bush without leaves: a few twigs out of the snow, from one foot. */
 function twigs(): THREE.BufferGeometry {
   const r = rng(29);
-  return mergeGeometries(Array.from({ length: 7 }, (_, i) => stick(new THREE.Vector3(0, -0.1, 0), towards(i * 2.4, 0.2 + r() * 0.6), 0.5 + r() * 0.5, 0.012, 3)))!;
+  const stems: THREE.BufferGeometry[] = [];
+  for (let i = 0; i < 4; i++) {
+    const yaw = i * 2.4;
+    const dir = towards(yaw, 0.2 + r() * 0.74);
+    const length = 0.55 + r() * 0.48;
+    const foot = new THREE.Vector3(i * 0.04, -0.09, 0);
+    stems.push(stick(foot, dir, length, 0.015, 3));
+    if (i < 3) stems.push(stick(foot.addScaledVector(dir, length * 0.47), towards(yaw + 1.1, 0.85), length * 0.42, 0.009, 3));
+  }
+  return mergeGeometries(stems)!;
 }
 
 /** The key in AREA for an area landmark: meadows get their own colour. */
@@ -2305,6 +2317,7 @@ class GroundLighting extends THREE.LightingModel {
     private readonly lampNormal: THREE.Node<'vec3'> | null,
     private readonly gloss: THREE.Node<'float'> | null = null,
     private readonly asphalt: THREE.Node<'float'> | null = null,
+    private readonly crystals: THREE.Node<'float'> | null = null,
   ) {
     super();
   }
@@ -2319,6 +2332,11 @@ class GroundLighting extends THREE.LightingModel {
     const lit = (data.lightColor as THREE.Node<'vec3'>).mul(band.mul(relief));
     const light = sun || !this.asphalt ? lit : lit.mul(asphaltLamp(flat, this.asphalt));
     (data.reflectedLight.directDiffuse as THREE.Node<'vec3'>).addAssign(light.mul(lambert()));
+    if (sun && this.crystals) {
+      // Only direct light reaches the facets. The shadow map also masks the glints.
+      const grazing = positionViewDirection.dot(toLight).negate().max(0);
+      (data.reflectedLight.directSpecular as THREE.Node<'vec3'>).addAssign(light.mul(this.crystals).mul(grazing));
+    }
     if (this.gloss && !sun) wetStreak(data, this.gloss);
   }
 
@@ -2488,6 +2506,7 @@ class FineEdgeMaterial extends WetMaterial {
     return `${super.customProgramCacheKey()}${this.verge}${this.frayed}${this.reach}`;
   }
 
+  private crystals?: THREE.Node<'float'>;
   private offRoadNode?: THREE.Node<'float'>;
 
   /** The ground's relief in metres, built by ground(), which runs before the normal and the ambient occlusion are set up. */
@@ -2506,7 +2525,7 @@ class FineEdgeMaterial extends WetMaterial {
   }
 
   override setupLightingModel(): THREE.LightingModel {
-    return new GroundLighting(this.lampHeightNode ? bumped(normalViewGeometry, this.lampHeightNode) : null, this.glossNode ?? null, this.asphaltNode ?? null);
+    return new GroundLighting(this.lampHeightNode ? bumped(normalViewGeometry, this.lampHeightNode) : null, this.glossNode ?? null, this.asphaltNode ?? null, this.crystals ?? null);
   }
 
   /**
@@ -2614,9 +2633,9 @@ class FineEdgeMaterial extends WetMaterial {
     if (this.winter) {
       const ragged = edge.add(mx_noise_float(p.mul(0.8)).mul(0.25)).add(mx_noise_float(p.mul(2.7)).mul(0.12));
       // Low winter sunlight leaves the bank's face towards the road in blue shadow, and the hollows between its lumps are darker.
-      const face = smoothstep(0.1, 0.7, ragged).mul(smoothstep(1.3, 1.9, ragged).oneMinus()).mul(0.9).mul(sunlit);
+      const face = smoothstep(0.1, 0.7, ragged).mul(smoothstep(1.3, 1.9, ragged).oneMinus()).mul(0.65).mul(sunlit);
       const hollows = smoothstep(0.05, 0.4, mx_noise_float(p.mul(2.6).add(5.1))).mul(smoothstep(0.1, 0.5, edge)).mul(smoothstep(2, 3, edge).oneMinus()).mul(0.1);
-      const bank = mix(attribute('side', 'vec3'), color(BANK_SHADE), face).mul(hollows.oneMinus());
+      const bank = mix(attribute('side', 'vec3'), color(BANK_SHADE), face).mul(hollows.oneMinus()).mul(ragged.sub(edge).mul(0.22).add(1));
       // Loose snow along the road's edge in patches, and lumps fallen off the bank.
       const loose = smoothstep(-1.3, -0.1, edge).mul(smoothstep(-0.1, 0.5, mx_noise_float(p.mul(0.9).add(7.3)))).mul(0.7);
       const clodNoise = mx_noise_float(p.mul(3.5));
@@ -2632,8 +2651,13 @@ class FineEdgeMaterial extends WetMaterial {
       const lit = packed.mul(-0.05).add(ridge.mul(0.04)).add(swells.mul(0.15)).add(loose.mul(0.02)).mul(snowy);
       this.pond(surface, lit, float(SNOW_POND_LEVEL), float(0.03), snowy);
       this.glossNode = packed.mul(mix(0.25, 0.8, wetness)).mul(sheen).mul(snowy).mul(this.offRoad().oneMinus());
-      const tracked = mix(1, 0.95, packed.mul(snowy));
-      const road = vertexColor().rgb.mul(tracked).mul(mx_noise_float(p.mul(0.35).add(3.1)).mul(0.04).add(1));
+      // Reuse the mipmapped grain so tiny crystals merge at distance instead of flickering.
+      if (!lite) {
+        const grain = texture(STONES, p.mul(0.8)).r;
+        this.crystals = smoothstep(0.72, 0.92, grain).mul(0.16).mul(wetness.oneMinus()).mul(snowy);
+      }
+      const tracked = packed.mul(snowy).mul(sheen.mul(0.14).sub(0.21)).add(1);
+      const road = vertexColor().rgb.mul(tracked).mul(mx_noise_float(p.mul(0.35).add(3.1)).mul(0.065).add(1));
       const ridged = max(max(loose, clods), ridge.mul(snowy).mul(0.4));
       return mix(mix(road, color(this.verge), ridged), bank, this.offRoad());
     }
