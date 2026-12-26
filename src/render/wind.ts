@@ -35,13 +35,18 @@ function rooted(mesh: THREE.InstancedMesh) {
   if (mesh.boundingSphere) mesh.boundingSphere.radius += 4;
 }
 
+export type Sway = { height?: number; tremble?: number; flexibility?: number };
+
+// Stiff boughs follow the trunk without the rapid flutter of leaves.
+export const CONIFER_SWAY: Sway = { flexibility: 0.1, tremble: 0 };
+
 /**
  * Bends what `material` draws with the wind: a point `height` m over the root by the full lean, one near the root by the
  * square of its height, and one far up in step with it, or the tallest trees would bow double. The whole plant follows the
  * wind at its root, with gusts that travel over the forest. `tremble`: how much of the lean a point 1 m out from the stem
  * goes up and down by. Its meshes must be `rooted`.
  */
-function swaying(material: THREE.NodeMaterial, height = 12, tremble = 0.12) {
+function swaying(material: THREE.NodeMaterial, { height = 12, tremble = 0.12, flexibility = 1 }: Sway) {
   material.positionNode = Fn((_: unknown, builder: THREE.NodeBuilder) => {
     const root = referenceAttribute('userData.root', 'vec4') as unknown as THREE.Node<'vec4'>;
     const at = root.xyz.toVar();
@@ -51,7 +56,7 @@ function swaying(material: THREE.NodeMaterial, height = 12, tremble = 0.12) {
     // Far off the sway is less than a pixel.
     // The same for both frames: the camera's own step changes it by millimetres.
     const near = smoothstep(90, 160, at.distance(cameraPosition)).oneMinus();
-    const lean = up.mul(up).mul(2).div(up.add(height).mul(height)).mul(strength).mul(near).toVar();
+    const lean = up.mul(up).mul(2).div(up.add(height).mul(height)).mul(strength.mul(flexibility)).mul(near).toVar();
     const out = positionGeometry.xz.length();
     const inner = positionGeometry.dot(vec3(1.9, 1.1, 2.3)).add(own).toVar();
     const moved = (time: THREE.Node<'float'>) => {
@@ -75,8 +80,8 @@ function swaying(material: THREE.NodeMaterial, height = 12, tremble = 0.12) {
 }
 
 /** The plants of `meshes`, which share a material, sway as `swaying` says. */
-export function swayed(meshes: THREE.InstancedMesh[], height?: number, tremble?: number): THREE.InstancedMesh[] {
-  if (meshes.length) swaying(outsideCar(meshes[0]!.material as THREE.NodeMaterial), height, tremble);
+export function swayed(meshes: THREE.InstancedMesh[], sway: Sway = {}): THREE.InstancedMesh[] {
+  if (meshes.length) swaying(outsideCar(meshes[0]!.material as THREE.NodeMaterial), sway);
   meshes.forEach(rooted);
   return meshes;
 }

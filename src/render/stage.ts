@@ -14,7 +14,7 @@ import { buildSponsorSigns } from './sponsorSigns';
 import { buildTestSigns } from './testSigns';
 import { BIRCH_WOOD, cardMaterial, drawnTile } from './foliage';
 import { outsideCar } from './plantMask';
-import { swayed } from './wind';
+import { CONIFER_SWAY, swayed, type Sway } from './wind';
 import { bumped, mirroredRoundCar, schlick, skyTone } from './lighting';
 import { stone, stoned } from './stones';
 import { photographed, photoSurfaces } from './photoSurfaces';
@@ -380,7 +380,7 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
     spruces.castShadow = true;
     spruces.receiveShadow = true;
     // One at a time: any of these lists can be empty, and three.js logs an error for an add() of nothing.
-    for (const m of swayedTrees(fellable(tiled(spruces), some), !behind)) group.add(m);
+    for (const m of swayedTrees(fellable(tiled(spruces), some), !behind, CONIFER_SWAY)) group.add(m);
   });
   const broadleaf = all.filter((_, i) => species[i] === 'birch');
   split(broadleaf).forEach((some, behind) => {
@@ -439,7 +439,7 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
     // The humps of snow take the trees' shadows, but in a low sun they would lie wholly in their own.
     inst.castShadow = !winter && k.every > 2 && !k.tufts;
     inst.receiveShadow = winter || !!k.tufts;
-    for (const m of k.cards ? swayed(tiled(inst), 0.8, 0) : tiled(inst)) group.add(m);
+    for (const m of k.cards ? swayed(tiled(inst), { height: 0.8, tremble: 0 }) : tiled(inst)) group.add(m);
   }
   return group;
 }
@@ -601,9 +601,9 @@ function buildBushes(stage: Stage, keep: (s: number) => boolean): THREE.Instance
     ...[[0.25, 1.0, 0.1, 0.5], [-0.2, 1.45, -0.2, 0.5], [0.05, 1.95, 0.15, 0.45], [0, 2.4, 0, 0.35]].map(([x, y, z, radius]) => leafClump(new THREE.Vector3(x, y, z), radius!, r, 5)),
   ];
   const kinds = [
-    { geo: treeGeometry(bush), mat: new TintMaterial() as THREE.Material, size: [0.8, 1.7], sway: 1.8 },
-    { geo: treeGeometry(sapling), mat: new TintMaterial() as THREE.Material, size: [0.7, 1.5], sway: 4 },
-    { geo: spruce(false, false), mat: treeMaterial(), size: [0.12, 0.3], sway: 3 },
+    { geo: treeGeometry(bush), mat: new TintMaterial() as THREE.Material, size: [0.8, 1.7], sway: { height: 1.8 } },
+    { geo: treeGeometry(sapling), mat: new TintMaterial() as THREE.Material, size: [0.7, 1.5], sway: { height: 4 } },
+    { geo: spruce(false, false), mat: treeMaterial(), size: [0.12, 0.3], sway: { ...CONIFER_SWAY, height: 3 } },
   ];
   const lists: { m: THREE.Matrix4; c: THREE.Color }[][] = kinds.map(() => []);
   const colors = leafColors(stage);
@@ -698,7 +698,7 @@ function buildMeadows(stage: Stage, keep: (s: number) => boolean): THREE.Instanc
     inst.setColorAt(i, t.c);
   });
   inst.receiveShadow = true;
-  return swayed(tiled(inst), 0.8, 0);
+  return swayed(tiled(inst), { height: 0.8, tremble: 0 });
 }
 
 /** Which tree stands at (x, z), at s along the road, for a random number `u` in 0–1: as the forest data's shares. */
@@ -711,7 +711,7 @@ function treeKind(stage: Stage, x: number, z: number, s: number, u: number): Tre
 type Tree = { x: number; y: number; z: number; scale: number; tall?: number; fall: number };
 
 /** The trees by the road (`fine`) sway in the wind; the ones behind them stand still. A felled one (barriers.ts) wears `userData.still`. */
-function swayedTrees(meshes: THREE.InstancedMesh[], fine: boolean): THREE.InstancedMesh[] {
+function swayedTrees(meshes: THREE.InstancedMesh[], fine: boolean, sway?: Sway): THREE.InstancedMesh[] {
   if (!meshes.length) return meshes;
   if (!fine) {
     outsideCar(meshes[0]!.material as THREE.NodeMaterial);
@@ -720,7 +720,7 @@ function swayedTrees(meshes: THREE.InstancedMesh[], fine: boolean): THREE.Instan
   const still = meshes[0]!.material instanceof TintMaterial ? new TintMaterial() : treeMaterial();
   outsideCar(still as THREE.NodeMaterial);
   for (const m of meshes) m.userData.still = still;
-  return swayed(meshes);
+  return swayed(meshes, sway);
 }
 
 /** Names on each tile the young trees in it that can snap (`fallIds`, -1 for the rest), so buildBarriers can fell them. */
@@ -750,7 +750,7 @@ function buildPines(trees: Tree[], geo: THREE.BufferGeometry, fine: boolean): TH
   });
   pines.castShadow = true;
   pines.receiveShadow = true;
-  group.add(...swayedTrees(fellable(tiled(pines), trees), fine));
+  group.add(...swayedTrees(fellable(tiled(pines), trees), fine, CONIFER_SWAY));
   return group;
 }
 
