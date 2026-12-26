@@ -36,6 +36,7 @@ jobs:
       - run: npm run test:farland
       - run: npm run test:hints
       - run: npm run test:decals
+      - run: npm run test:cages
       - run: npm ci --prefix sync
       - run: npm run typecheck --prefix sync
       - run: npm run test:sync
