@@ -2,7 +2,9 @@ import * as THREE from 'three/webgpu';
 import { cameraPosition, cos, cubeTexture, dot, faceDirection, float, Fn, fog, frameId, fwidth, interleavedGradientNoise, max, mix, mx_fractal_noise_float, normalView, positionLocal, positionView, positionViewDirection, positionWorld, rangeFogFactor, renderGroup, screenCoordinate, select, sin, smoothstep, time, uniform, uniformArray, vec2, vec3, vec4 } from 'three/tsl';
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
 import { LAMP_BROKEN, type Car } from '../physics/car';
-import type { Light } from '../physics/stage';
+import { hashText } from '../physics/rng';
+import type { Weather } from '../physics/weather';
+import type { Light, StageDef } from '../physics/stage';
 import { lite, SHADOW_SIZE } from '../quality';
 import { sunColor, sunDisc, sunStrength } from './sunRays';
 
@@ -36,16 +38,53 @@ export const LIGHTS: Record<Light, LightPreset> = {
   night: { sky: 0x020306, fog: [20, 140], hemi: [0x34406c, 0x0c0c14, 0.008], sun: [0x9fb3ff, 0.01], sunOffset: [30, 60, 40], headlights: true, bloom: 1, grade: [0.9, 0.96, 1.1, 0.75], sunward: [0x020306, 0], rays: 0 },
 };
 
-/** Low sun over clear snow. Skylight stays cool in shade, snow returns light up into the crowns. */
-export const WINTER_DAY: LightPreset = {
-  ...LIGHTS.day,
-  sky: 0xe1e5ed,
-  hemi: [0xd1d8f6, 0xb4b5c3, 1.14],
-  sun: [0xffe1b5, 2.12],
-  sunOffset: [58, 31, -35],
-  sunward: [0xffefd7, 0.53],
-  grade: [1, 0.99, 1, 0.83],
+/** Daylight by landscape. The angles are degrees above the horizon and around
+ * the world Y axis from +X towards -Z. The sky lights both shadows and reflections. */
+const summer = { elevation: 38, bearing: 25, sky: 0xb9dbf4, sunlight: 0xffefcf, shade: 0xcadff7, ground: 0x85836a, glow: 0xfff3dd };
+const pine = { elevation: 27, bearing: 53, sky: 0xcbd6e7, sunlight: 0xffdfb8, shade: 0xc5d4eb, ground: 0x857663, glow: 0xffe6d3 };
+const lake = { elevation: 33, bearing: 12, sky: 0xb8d7f0, sunlight: 0xfff3df, shade: 0xc0dbf7, ground: 0x7d8171, glow: 0xf6faff };
+const field = { elevation: 46, bearing: 42, sky: 0xafd5f5, sunlight: 0xfff4de, shade: 0xd5e5fb, ground: 0x948965, glow: 0xfff5dc };
+const autumn = { elevation: 24, bearing: 46, sky: 0xc6d4e5, sunlight: 0xffd5a5, shade: 0xc9d6f1, ground: 0x917455, glow: 0xffdfbb };
+const snow = { elevation: 21, bearing: 32, sky: 0xcbdaf0, sunlight: 0xffdeb5, shade: 0xc8d4fa, ground: 0xb4b5c3, glow: 0xffefd7 };
+const byRally: Record<string, typeof summer> = {
+  tallmoklassikern: pine, myrkullarallyt: pine, dalarnarallyt: pine, malardalsrallyt: pine,
+  sjorallyt: lake, vanerrallyt: lake, ljunghedsrallyt: lake,
+  sommarrallyt: field, sormlandsrallyt: field, midsommarrallyt: field,
+  forsrallyt: { ...snow, elevation: 24, bearing: 26 },
+  israllyt: { ...snow, elevation: 17, sunlight: 0xffd2a0 },
+  kustrallyt: { ...snow, bearing: 52, sky: 0xbdd8f4, sunlight: 0xffebd1 },
 };
+
+/** Set once when loading a stage. Weather still controls visibility, clouds and
+ * the balance of direct and diffuse light in applyWeather. */
+export function stageLight(stage: Pick<StageDef, 'name' | 'light' | 'winter' | 'autumn'>, weather: Weather, rally?: string): LightPreset {
+  const time = stage.light ?? 'day';
+  if (time !== 'day') return LIGHTS[time];
+  const base = LIGHTS.day;
+  const brightSnow = stage.winter && weather === 'clear';
+  const season = stage.winter ? snow : stage.autumn ? autumn : summer;
+  const local = rally ? byRally[rally] ?? season : season;
+  const seed = hashText(stage.name.replace(/ baklänges$/, ''));
+  const bearing = THREE.MathUtils.degToRad(local.bearing + seed % 31 - 15);
+  const height = THREE.MathUtils.degToRad(local.elevation + seed % 9 - 4);
+  const reach = 80 * Math.cos(height);
+  const sunOffset: LightPreset['sunOffset'] = [reach * Math.cos(bearing), 80 * Math.sin(height), -reach * Math.sin(bearing)];
+  // A break in the cloud after rain gives paler sunlight and more skylight.
+  // Thick cloud loses the warm cast; keep the local colour mainly in ground bounce.
+  const clear = weather === 'clear';
+  const clearing = weather === 'wetClear';
+  const sun = clear ? local.sunlight : clearing ? 0xfff5e4 : 0xf1f5ff;
+  const sky = clear ? local.sky : clearing ? 0xd6e5ed : weather === 'rain' ? 0xb4c4d2 : base.sky;
+  const shade = clear ? local.shade : clearing ? 0xdceafb : weather === 'rain' ? 0xbdcddd : 0xd9e1eb;
+  return {
+    ...base, sky, sunOffset,
+    grade: brightSnow ? [1, 0.99, 1, 0.83] : base.grade,
+    hemi: [shade, local.ground, brightSnow ? 1.14 : base.hemi[2] * (clearing ? 1.1 : 1)],
+    sun: [sun, brightSnow ? 2.12 : base.sun[1] * (clearing ? 0.87 : 1)],
+    sunward: [local.glow, clear ? 0.55 : 0.36],
+    rays: base.rays * (clearing ? 0.72 : 1),
+  };
+}
 
 /** Unlit lines on the car (shut lines) dim with the ambient light, or they glow at night. 1 = day. */
 export const ambientLevel = uniform(1).setGroup(renderGroup);

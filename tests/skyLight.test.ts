@@ -1,5 +1,6 @@
 // How much of the sky the forest hides (render/skyLight.ts): all of it seen on open ground, little deep in a dense forest, more on a road through it.
 import assert from 'node:assert/strict';
+import { LIGHTS, stageLight } from '../src/render/lighting';
 import { SkyLight, skyMap, type SkyTree } from '../src/render/skyLight';
 
 const trees: SkyTree[] = [];
@@ -41,3 +42,18 @@ const texel = (sky: SkyLight, x: number) => {
 assert(texel(day, 50) < texel(light, 50));
 assert.equal(texel(day, 150), texel(light, 150));
 assert(texel(day, 7) > texel(light, 7));
+
+// Sun position belongs to the road, independent of direction, wetness and visibility.
+const roadDay = stageLight({ name: 'Lindås' }, 'clear', 'tallmoklassikern');
+const reverse = stageLight({ name: 'Lindås baklänges' }, 'clear', 'tallmoklassikern');
+assert.deepEqual(roadDay, reverse);
+const clearing = stageLight({ name: 'Lindås' }, 'wetClear', 'tallmoklassikern');
+assert.deepEqual(clearing.sunOffset, roadDay.sunOffset);
+assert(clearing.hemi[2] > roadDay.hemi[2] && clearing.sun[1] < roadDay.sun[1]);
+assert.notDeepEqual(roadDay.sunOffset, stageLight({ name: 'Ämten' }, 'clear', 'tallmoklassikern').sunOffset);
+const winter = stageLight({ name: 'Rickleån', winter: true }, 'clear', 'forsrallyt');
+assert(winter.sunOffset[1] < stageLight({ name: 'Grinsbol' }, 'clear').sunOffset[1]);
+assert(winter.hemi[1] !== roadDay.hemi[1]);
+for (const light of ['dawn', 'dusk', 'night'] as const) {
+  assert.deepEqual(stageLight({ name: 'Rickleån', winter: true, light }, 'clear', 'forsrallyt'), LIGHTS[light]);
+}

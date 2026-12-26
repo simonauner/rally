@@ -46,7 +46,7 @@ import { boardKey } from './career/board';
 import { BOARD_RESULT_PENDING, showBoardResult, stageBoardMenu, toastLostLeads } from './boardMenu';
 import { forcedFogKind, forcedLightning, forcedWeather, isTyre, stageLights, pickTyre } from './tyreMenu';
 import { SURFACES, type TyreType } from './physics/surfaces';
-import { aheadOnRoad, championshipById, legWeather, tierUnlocked, type CarDamage, type ChampionshipProgress, type ChampionshipDef } from './career/championship';
+import { aheadOnRoad, CHAMPIONSHIPS, championshipById, legWeather, tierUnlocked, type CarDamage, type ChampionshipProgress, type ChampionshipDef } from './career/championship';
 import { GhostRecorder, sampleGhost } from './physics/ghost';
 import { generateNotes, NoteCaller } from './physics/pacenotes';
 import { StageTimer } from './physics/timing';
@@ -79,7 +79,7 @@ import { StageProfile } from './render/stageProfile';
 import { stageSteps } from './render/stage';
 import { tileCuller } from './render/tiles';
 import { buildTurbines, TURBINE_FAR, turbinesOf } from './render/turbines';
-import { applyLight, BAR_REACH, canopy, cascadedShadows, forestDay, graded, Headlights, LIGHTS, WINTER_DAY, mirrorless, mirrorSurroundings, shaftLight, SUN_OFF, sunwardSky } from './render/lighting';
+import { applyLight, BAR_REACH, canopy, cascadedShadows, forestDay, graded, Headlights, LIGHTS, stageLight, mirrorless, mirrorSurroundings, shaftLight, SUN_OFF, sunwardSky } from './render/lighting';
 import { mirrorOutput, motionOutput, realLighting, PictureBudget, realPicture } from './render/realLook';
 import { placeSun, sunStrength, withSun } from './render/sunRays';
 import { aimSpeedBlur, speedBlurBox } from './render/speedBlur';
@@ -602,9 +602,10 @@ async function main() {
   const crowd = spots.length ? await import('./render/crowd') : null;
   if (crowd) stageGroup.add(crowd.buildCrowds(stage, spots));
   scene.add(stageGroup);
-  const preset = LIGHTS[stage.def.light ?? 'day'];
-  const light = stage.def.winter && preset === LIGHTS.day && weather === 'clear' ? WINTER_DAY : preset;
-  const daylight = light === LIGHTS.day && !stage.def.winter && (weather === 'clear' || weather === 'wetClear') ? uniform(1) : undefined;
+  // The same road has the same sky in free drive, championships and time trials.
+  const rally = stage.def.id ? undefined : CHAMPIONSHIPS.find((c) => c.legs.includes(stage.def.name));
+  const light = stageLight(stage.def, weather, rally?.id);
+  const daylight = (stage.def.light ?? 'day') === 'day' && !stage.def.winter && (weather === 'clear' || weather === 'wetClear') ? uniform(1) : undefined;
   if (hemi instanceof SkyLight) hemi.shadeBy(stageGroup.userData.trees, stage, !!daylight);
   delete stageGroup.userData.trees; // tens of thousands, not needed again
   if (far) {
