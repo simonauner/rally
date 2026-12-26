@@ -697,9 +697,9 @@ async function main() {
     trace = (await import('./perfLog')).perfLog(renderer, stage.def.name, car.params.name, weather);
   }
   const log = driveLog({ car: car.params.name, tyre: car.params.tyre, frontShare: car.params.frontShare, mass: car.params.mass, upgrades: entered?.parts ?? (stageDef === TEST_TRACK ? fittedLevels(loadCareer().career, car.params.name) : null), stage: stage.def.name, weather });
+  // Daylight needs lit lenses, but no projected beams, spill lights or bloom.
   const headlights = light.headlights || weatherLamps || lightBar ? new Headlights(stage.def.winter) : null;
   if (headlights) scene.add(headlights.group);
-  // By day without rain the lamps are never on (setLamps below), so their glow on the ground never lights.
   if (!headlights) carMesh.dropTailGlow();
   const dust = new Dust();
   scene.add(mirrorless(dust.mesh, camera));
@@ -1627,7 +1627,7 @@ async function main() {
     headlights?.update(car, carMesh.lampWarmth, carMesh.frontBeam);
     // In reverse the pedals swap: the brake key is the throttle (Car.step).
     const reversing = car.drivetrain.gear < 0;
-    carMesh.setLamps(!!headlights, car.lamps, (reversing ? input.throttle : input.brake) > 0.05, reversing);
+    carMesh.setLamps(headlights ? true : 'daylight', car.lamps, (reversing ? input.throttle : input.brake) > 0.05, reversing);
     sun.target.position.copy(car.pos);
     hud.update(car, input, CAMERAS[camMode]!, settings.compactGauges);
     hud.showDrivingHud(!finishShown);

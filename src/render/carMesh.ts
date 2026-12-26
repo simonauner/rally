@@ -69,7 +69,7 @@ const WASH = 15;
 const dirtColor = new THREE.Color();
 const CHROME = new THREE.Color(0xb9bec2);
 const AMBER = new THREE.Color(0xe8902a);
-const TAIL = new THREE.Color(0xa01818);
+const TAIL = new THREE.Color(0x831118);
 const REVERSE = new THREE.Color(0xd9d4cc);
 const PLATE = new THREE.Color(0xeeeeea);
 
@@ -365,7 +365,7 @@ export class GlazedMaterial extends THREE.MeshToonNodeMaterial {
     if (this.transparent) this.opacityNode = float(0.94);
   }
 
-  /** How much (0–1) the colour is kept from the picture's grade, so a lit brake light is as orange in rain or at night as on a clear day. */
+  /** How much (0–1) the colour is kept from the picture's grade, so a lit brake light is as red in rain or at night as on a clear day. */
   pure?: THREE.Node<'float'>;
   /** The occlusion baked into the model (0–1, 1 open), which darkens the whole colour where the surface is shut in: a gap, a lamp's opening, an arch. */
   occlusion?: THREE.Node<'float'>;
@@ -419,22 +419,22 @@ export class GlazedMaterial extends THREE.MeshToonNodeMaterial {
    * it is seen, glass more than lacquer, bare metal the same from every side, and the sun's own glare in it.
    */
   private gloss(under: THREE.Node<'vec3'>, rain: THREE.Node<'float'>, water?: THREE.Node<'vec3'>): THREE.Node<'vec3'> {
-    // A clear coat shows far more of what is round the car than bare lacquer would, also looking straight at it. Less in
-    // rain: against the dim light the bright grey sky in it would hide the paint's colour, and red or black look silver.
-    const clear = schlick(0.2).mul(mix(0.85, 0.6, rain)).mul(this.coat.add(rain).div(rain.add(1)));
+    // Let the pigment show face-on, retaining the strong sky reflection at grazing angles.
+    const clear = schlick(0.085).mul(mix(0.94, 0.68, rain)).mul(this.coat.add(rain).div(rain.add(1)));
     // Matt paint scatters nearly all of it, until rain lays its film over.
     const matte = this.finish === 'matte' ? select(isCarbon(), 0, 1) : null;
     // A metallic's own shine is under its clear coat, which would hide it at full strength.
     const lacquer = matte ? clear.mul(mix(1, mix(0.12, 0.5, rain), matte)) : this.finish === 'metallic' ? clear.mul(0.6) : clear;
-    const glazed = schlick(this.transparent ? 0.235 : 0.34);
+    const glazed = schlick(this.transparent ? 0.31 : 0.34);
     const coated = select(this.glass, this.sticker ? glazed.mul(this.sticker.mul(0.75).oneMinus()) : glazed, select(this.paint, lacquer, select(this.metal, this.coat.mul(0.4), 0)));
     const amount = this.silver ? max(coated, this.silver) : coated;
     const reflection = water ? wetReflection(water) : reflectVector;
     const toSun = reflection.dot(sunDirection).max(0);
     // A small hard glint and a wider soft one, as a clear coat over a rougher paint gives.
     const glare = sunColor.mul(sunStrength).mul(toSun.pow(900).mul(6).add(toSun.pow(60).mul(0.35)));
-    // Glass mirrors sharply; a rally car's lacquer, scratched and dusty, a little out of focus, and brushed metal more so.
-    const round = mirroredRoundCar(reflection, select(this.glass, this.transparent ? 0.55 : 0, select(this.metal, 4.5, matte ? mix(2.1, 5, matte) : 2.1)));
+    // Use the existing reflection mip chain. Dust broadens the highlights as the coat fades.
+    const blur = mix(2.6, 1.15, this.coat.saturate());
+    const round = mirroredRoundCar(reflection, select(this.glass, this.transparent ? 0.22 : 0, select(this.metal, 4.5, matte ? mix(blur, 5, matte) : blur)));
     // In a reflector the light has bounced about between silvered walls, which evens the sky's blue out to grey.
     const seen = this.silver ? mix(round, vec3(luminance(round)), select(this.silver.greaterThan(0), 0.6, 0)) : round;
     const mirrored = seen.add(glare).mul(amount).mul(select(this.metal, (this.colorNode as unknown as THREE.Node<'vec3'>).mul(2), vec3(1)));
@@ -1035,7 +1035,7 @@ function arashiIntakes(data: ModelData, base: THREE.Node<'color'>, p: THREE.Node
 
 /** Arashi's two red chambers and the amber corner under the same fluted cover (DSC03908).
  * Work on the undeformed lamp so the prisms stay on the glass after a hit. */
-function arashiRearLens(data: ModelData, material: GlazedMaterial, point: THREE.Node<'vec3'>, tail: FloatUniform) {
+function arashiRearLens(data: ModelData, material: GlazedMaterial, point: THREE.Node<'vec3'>) {
   const field = (name: string) => abs(attribute('mat', 'float').sub(data.materials.indexOf(name))).lessThan(0.5);
   const x = abs(point.x);
   const y = point.y;
@@ -1063,7 +1063,7 @@ function arashiRearLens(data: ModelData, material: GlazedMaterial, point: THREE.
   const corner = mix(vec3(0.18, 0.004, 0.005), orange, smoothstep(0.04, 0.17, amber)).mul(flutes);
   material.colorNode = select(field('reverse'), clear, select(field('amber'), corner, rgb.mul(tint)));
   // The unlit red plastic catches daylight, but only the two outer chambers emit light.
-  const strength = smoothstep(0.9, 1, tail).mul(red.mul(1.04).add(0.16)).mul(flutes);
+  const strength = red.mul(1.04).add(0.16).mul(flutes);
   const glow = material.emissiveNode as THREE.Node<'vec3'>;
   material.emissiveNode = select(field('tail'), glow.mul(vec3(1, 0.38, 0.46)).mul(strength), glow);
 }
@@ -1276,20 +1276,19 @@ function modelMaterial(data: ModelData, paint: THREE.Color, dirt: Dirt, tail: TH
     mat.opacityNode = select(is('lens'), 0, 1);
     mat.alphaTest = 0.5;
   }
-  // A bright tail light burns out towards a hot orange-red in the middle, like an overexposed lamp at night.
-  const tailCore = vec3(1, 0.3, 0.2).mul(max(tail.sub(2), 0).mul(0.2));
-  // Orange over most of the glass and a deeper red along its edges, as a lit lamp looks on camera.
-  const hot = (heat: FloatUniform) => {
-    // 0 in the middle of the field and 1 at its edges, between an ellipse and the box round it.
-    const middle = smoothstep(1, 0.1, offMiddle());
-    // Without the dimmer edge the red is at its brightest over the whole glass, which flattens it to pink.
-    return mix(color(TAIL).mul(-0.8), vec3(0.5, 0.2, 0), middle).mul(heat);
-  };
-  const tailLight = select(is('tail'), color(TAIL).mul(tail).add(tailCore).add(lit.brake ? hot(lit.brake) : vec3(0)), vec3(0));
-  // Only braking takes `tail` over 1. In a lamp with a tail light of its own ('parking'), `tail` is the brake light alone.
-  const redLight = data.materials.includes('parking') ? select(tail.greaterThan(1), tailLight, vec3(0)) : tailLight;
-  mat.emissiveNode = select(is('parking'), color(TAIL).mul(tail.min(1)), redLight).mul(alongAxis());
-  if (lit.brake) mat.pure = select(is('tail'), lit.brake, 0);
+  // A separate parking chamber stays at running brightness while braking.
+  // Combined lenses and the high-mounted stop lamp share the same red rim and hot centre.
+  const running = color(TAIL).mul(tail);
+  let red = data.materials.includes('parking') ? vec3(0) : running;
+  if (lit.brake) {
+    const radius = offMiddle();
+    const bowl = smoothstep(0.98, 0.26, radius);
+    const core = smoothstep(0.55, 0.08, radius);
+    const stop = vec3(0.44, 0.006, 0.009).add(vec3(1.05, 0.026, 0.008).mul(bowl)).add(vec3(1.4, 0.38, 0.085).mul(core));
+    red = mix(red, stop, lit.brake);
+    mat.pure = select(is('tail'), lit.brake, 0);
+  }
+  mat.emissiveNode = select(is('parking'), running, select(is('tail'), red, vec3(0))).mul(alongAxis());
   // The clear glass in a front lamp is never lit; in a tail lamp it is the reversing lamp.
   for (const [name, lamp] of [['lamp', lit.head], ['reverse', lit.reverse], ['smoked_reverse', lit.reverse]] as const) {
     if (!lamp) continue;
@@ -1336,7 +1335,7 @@ function modelMaterial(data: ModelData, paint: THREE.Color, dirt: Dirt, tail: TH
  * is only on a car with that career part among `fitted`, where it takes the plain part's place too (worn()). The rim is a
  * model of its own, `rimData`, seated with its lip where the car's own rim has it, or `rimOut` m further out.
  */
-function buildModel(data: ModelData, rimData: ModelData, rimOut: number, model: CarModel, b: BodyShape, wheelZ: Range, paint: THREE.Color, lampGlow: LampGlow, tailGlow: FloatUniform, brakeGlow: LampGlow, stopGlow: FloatUniform, reverseGlow: LampGlow, decals: THREE.Texture, carbon: { parts: ModelData['parts']; decals: THREE.Texture } | undefined, pod: boolean, wing: boolean, fitted: readonly string[], dirt: Dirt, rain: CarRain, cracks: GlassCracks, rims?: THREE.Color, decor: Decor = {}, glass: GlassDecals | null = null, extras: ReturnType<typeof extraParts> = [], mounts: Mounts = {}) {
+function buildModel(data: ModelData, rimData: ModelData, rimOut: number, model: CarModel, b: BodyShape, wheelZ: Range, paint: THREE.Color, lampGlow: LampGlow, fogGlow: LampGlow, tailGlow: LampGlow, brakeGlow: LampGlow, stopGlow: FloatUniform, reverseGlow: LampGlow, decals: THREE.Texture, carbon: { parts: ModelData['parts']; decals: THREE.Texture } | undefined, pod: boolean, wing: boolean, fitted: readonly string[], dirt: Dirt, rain: CarRain, cracks: GlassCracks, rims?: THREE.Color, decor: Decor = {}, glass: GlassDecals | null = null, extras: ReturnType<typeof extraParts> = [], mounts: Mounts = {}) {
   const { body } = model;
   // Decals on the paint: the sides below the belt line, the hood, the boot lid and the roof.
   const p = attribute('rest', 'vec3');
@@ -1363,7 +1362,7 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, model: 
   }
   // Under the decals, the dirt and the clear coat, as the paint is.
   const painted = carbon ? (select(isCarbon(), decorated(carbonWeave(p), carbon.decals, DECAL_KEY), lacquered) as THREE.Node<'color'>) : lacquered;
-  const panelMaterial = modelMaterial(data, paint, dirt, stopGlow.mul(BRAKE_GLOW), painted, undefined, { brake: stopGlow });
+  const panelMaterial = modelMaterial(data, paint, dirt, float(0), painted, undefined, { brake: stopGlow });
   panelMaterial.finish = decor.finish;
   if (b === brenner5t) {
     // The smoked repeater catches the sky along its upper bevel.
@@ -1418,7 +1417,7 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, model: 
   panelMaterial.coat = panelMaterial.coat.mul(thick.oneMinus().max(0));
   // The dust on the rear window mirrors as little as a sticker there does.
   panelMaterial.sticker = panelMaterial.sticker ? max(panelMaterial.sticker, veil) : veil;
-  const windows = modelMaterial(data, paint, dirt, stopGlow.mul(BRAKE_GLOW), painted);
+  const windows = modelMaterial(data, paint, dirt, float(0), painted);
   windows.rain = panelMaterial.rain = rain;
   windows.clean = panelBase;
   windows.colorNode = panelMaterial.colorNode;
@@ -1426,7 +1425,9 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, model: 
   windows.transparent = true;
   windows.alphaTest = 0; // modelMaterial normally cuts out lamp lenses below 50% opacity.
   windows.depthWrite = false;
-  const pane = mix(0.96, b === soraTurbo ? 0.57 : 0.68, windows.coat);
+  // Darken only the rear pane, keeping the view through the windscreen clear.
+  const rearPane = attribute('pane', 'float').equal(2);
+  const pane = mix(0.96, select(rearPane, 0.82, b === soraTurbo ? 0.57 : 0.68), windows.coat);
   const opacity = stickers ? max(pane, stickers.a) : pane;
   windows.opacityNode = opacity;
   if (b === henryHatch) {
@@ -1532,8 +1533,8 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, model: 
     // The model's own mud flaps, in the colour chosen for them.
     const flapColour = name.startsWith('flap_') && decor.mudflaps !== undefined ? new THREE.Color(decor.mudflaps) : undefined;
     const material = front || rear
-      ? modelMaterial(data, paint, dirt, tailGlow, coat, undefined, front ? { head: lampGlow[side], warmth: b.lampWarmth, clear: b.clearLamps || mesa } : { brake: brakeGlow[side], reverse: reverseGlow[side] })
-      : modelMaterial(data, paint, dirt, stopGlow.mul(BRAKE_GLOW), coat, flapColour && ['paint', flapColour], { brake: stopGlow });
+      ? modelMaterial(data, paint, dirt, tailGlow[side], coat, undefined, front ? { head: name.startsWith('foglight') ? fogGlow[side] : lampGlow[side], warmth: b.lampWarmth, clear: b.clearLamps || mesa } : { brake: brakeGlow[side], reverse: reverseGlow[side] })
+      : modelMaterial(data, paint, dirt, float(0), coat, flapColour && ['paint', flapColour], { brake: stopGlow });
     material.finish = flapColour ? 'matte' : decor.finish;
     if (name === 'wing' || name === 'roofwing') {
       labelPanes(g, data.materials.indexOf('glass')); // the rain's shader reads it
@@ -1632,10 +1633,10 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, model: 
         // Keep the prism pattern visible under the daytime glow. Leave
         // the reversing lamp and the full brake signal at their own gain.
         const red = abs(attribute('mat', 'float').sub(data.materials.indexOf('tail'))).lessThan(0.5);
-        const running = red.and(tailGlow.lessThan(1));
+        const running = red.and(tailGlow[side].lessThan(1)).and(brakeGlow[side].equal(0));
         material.emissiveNode = (material.emissiveNode as THREE.Node<'vec3'>).mul(select(running, 0.18, 1));
       }
-      if (b === arashiTurbo && name.startsWith('taillight')) arashiRearLens(data, material, point, tailGlow);
+      if (b === arashiTurbo && name.startsWith('taillight')) arashiRearLens(data, material, point);
       const base = material.colorNode as THREE.Node<'color'>;
       let lens = base;
       if (b === kaze18r && name === 'foglight') lens = kazeFogLens(data, base, point);
@@ -1649,7 +1650,7 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, model: 
         if (b === soraTurbo) lens = turboRearLens(data, base, point);
         if (b === soraRally) lens = soraRearLens(data, base, point);
         if (b === brenner5t) {
-          const optics = brennerTail(data, base, point, tailGlow);
+          const optics = brennerTail(data, base, point, max(tailGlow[side], brakeGlow[side]));
           lens = optics.color;
           material.emissiveNode = (material.emissiveNode as THREE.Node<'vec3'>).mul(optics.gain);
         }
@@ -1685,8 +1686,8 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, model: 
       const [rimPart] = rimData.parts;
       const [rimLip, rimEdge] = rimPart!.lip!;
       const rimShape = partGeometry(rimPart!);
-      wheel = wheelPiece(data, g, lip, dirt, modelMaterial(data, paint, dirt, tailGlow));
-      const rim = wheelPiece(rimData, rimShape, rimLip, dirt, modelMaterial(rimData, paint, dirt, tailGlow, undefined, rims && [rimFace(rimData, rimShape), rims], { metal: decor.rimMetal }));
+      wheel = wheelPiece(data, g, lip, dirt, modelMaterial(data, paint, dirt, float(0)));
+      const rim = wheelPiece(rimData, rimShape, rimLip, dirt, modelMaterial(rimData, paint, dirt, float(0), undefined, rims && [rimFace(rimData, rimShape), rims], { metal: decor.rimMetal }));
       rim.scale.set(1, lip / rimLip, lip / rimLip);
       rim.position.x = edge - rimEdge + rimOut;
       wheel.add(rim);
@@ -2049,8 +2050,8 @@ function flameMesh(): THREE.Group {
   return g;
 }
 
-/** How brightly a brake light's lens glows. */
-const BRAKE_GLOW = 1.9;
+/** Lower apparent brightness against daylight. */
+const DAY_TAIL = 0.19;
 
 /**
  * The attribute 'lens' on a lamp: where in its field of glass a vertex sits seen from straight ahead or behind, (0, 0) in
@@ -2274,6 +2275,7 @@ export class CarMesh {
   readonly fallen = new THREE.Group();
   /** How warm this car's headlamps' light is (BodyShape.lampWarmth), for Headlights.update. */
   readonly lampWarmth: number;
+  private fogGlow: LampGlow = [uniform(0), uniform(0)];
   private lampGlow: LampGlow = [uniform(0), uniform(0)];
   /** Both sets of lenses follow the same power switch and damage. */
   private barGlow: FloatUniform = uniform(0.5);
@@ -2284,8 +2286,8 @@ export class CarMesh {
   /** The light bar as chosen for the next stage (fitLightBar), independent of the headlights. */
   private barChoice?: boolean;
   readonly headlampPositions: (THREE.Vector3 | undefined)[] = [];
-  /** The tail lights' red glow: always on, brighter with the headlights and much brighter under braking. */
-  private tailGlow: FloatUniform = uniform(0.9);
+  /** Running lights only. The brake signal is independent on each side. */
+  private tailGlow: LampGlow = [uniform(DAY_TAIL), uniform(DAY_TAIL)];
   /** The tail lights' red glow on the ground behind the car, one per lamp; aimed steeply down behind the bumper, so it is brightest closest to the car. */
   readonly tailLights = [0, 1].map(() => new THREE.SpotLight(0xb00800, 0, 8, 1.3, 1, 2));
   /** Narrow cone from behind towards the bumper under each lamp, so the area between the lamps stays dark. */
@@ -2369,7 +2371,7 @@ export class CarMesh {
     if (panels.length) this.carbonDecals = decalTexture(b, wheelZ, DECAL_KEY, number, model.sponsors?.() ?? [], model.livery?.());
     this.glass = glassDecals(decor, mounts, car.params.name.split(' ')[0]!);
     const tier = tierOf(car.params.name);
-    const built = buildModel(data, rimData, rimOf(model) === model.body ? 0 : (RIM_OUT[rimOf(model)] ?? 0), model, b, wheelZ, c, this.lampGlow, this.tailGlow, this.brakeGlow, this.stopGlow, this.reverseGlow, decals, this.carbonDecals ? { parts: panels, decals: this.carbonDecals } : undefined, tier >= 2, !!car.params.roofWing, car.params.fitted ?? [], this.dirt, this.rain, this.cracks, model.rims === undefined ? undefined : new THREE.Color(model.rims), decor, this.glass, extraParts(data, mounts, decor), mounts);
+    const built = buildModel(data, rimData, rimOf(model) === model.body ? 0 : (RIM_OUT[rimOf(model)] ?? 0), model, b, wheelZ, c, this.lampGlow, this.fogGlow, this.tailGlow, this.brakeGlow, this.stopGlow, this.reverseGlow, decals, this.carbonDecals ? { parts: panels, decals: this.carbonDecals } : undefined, tier >= 2, !!car.params.roofWing, car.params.fitted ?? [], this.dirt, this.rain, this.cracks, model.rims === undefined ? undefined : new THREE.Color(model.rims), decor, this.glass, extraParts(data, mounts, decor), mounts);
     const clear = CLEAR.map((name) => data.materials.indexOf(name));
     this.reverseIn = ['taillight', 'reverse'].find((part) => built.bending.some(({ mesh }) => mesh.name === `${part}_L` && mesh.geometry.getAttribute('mat').array.some((m) => clear.includes(m))));
     this.parts = built.panels;
@@ -2726,7 +2728,7 @@ export class CarMesh {
   }
 
   /**
-   * Takes out the tail lights' glow on the ground and bumper, for a run whose lamps are never `on` (setLamps): three.js
+   * Takes out the tail lights' glow on the ground and bumper, for a run without projected beams: three.js
    * shades every pixel of the scene for each light in it, lit or not.
    */
   dropTailGlow() {
@@ -2774,18 +2776,18 @@ export class CarMesh {
     this.showLightBar(false);
   }
 
-  /** The lamps' glass: the headlamps lit with the headlights `on` unless broken, the tail lights always. */
-  setLamps(on: boolean, lamps: number[], braking: boolean, reversing = false) {
-    lamps.forEach((l, i) => (this.lampGlow[i]!.value = !on || l >= LAMP_BROKEN ? 0 : 1 - 0.6 * l));
-    // Unchosen, fitted only with the lights on, so the garage puts it on the roof when its lights go out.
+  /** Daytime low beams light the lenses without the extra lamps or spill used in darkness. */
+  setLamps(mode: boolean | 'daylight', lamps: number[], braking: boolean, reversing = false) {
+    const on = mode === true;
+    lamps.forEach((damage, i) => {
+      const strength = damage >= LAMP_BROKEN ? 0 : 1 - 0.6 * damage;
+      this.lampGlow[i]!.value = strength * (on ? 1 : mode === 'daylight' ? 0.72 : 0);
+      this.fogGlow[i]!.value = on ? strength : 0;
+    });
     this.showLightBar(this.barChoice ?? on);
     this.barGlow.value = this.car.auxiliaryIntensity;
-    // The lens glows with the headlights on and brighter under braking, always below 2 where the hot core starts
-    // (modelMaterial), so it stays a deep red in the dark and sunlight on top doesn't wash it out to pink.
-    this.tailGlow.value = braking ? BRAKE_GLOW : on ? 1.0 : 0.9;
     this.stopGlow.value = braking ? 1 : 0;
-    // The glow on the bumper, ground, smoke and dust shows with the headlights on, much stronger under braking. By day
-    // only then: on pale dust close to the lamp the tail lights' own would pass for a brake light.
+    // Spill on the bumper, ground, smoke and dust is only needed with projected beams.
     // A lamp that has fallen off lights nothing.
     const fallen = (name: string) => this.details.some((d) => d.loose && d.mesh.name === name);
     ['_L', '_R'].forEach((tag, i) => {
@@ -2798,6 +2800,7 @@ export class CarMesh {
       this.tailLights[i]!.color.setHex(white ? 0xfff0d8 : 0xb00800);
       this.tailLights[i]!.intensity = white ? 0.7 : tail;
       this.bumperLights[i]!.intensity = tail * 0.8;
+      this.tailGlow[i]!.value = loose ? 0 : on ? 1 : DAY_TAIL;
       this.brakeGlow[i]!.value = braking && !loose ? 1 : 0;
     });
   }
