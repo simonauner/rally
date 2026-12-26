@@ -556,7 +556,6 @@ export class Stage extends World {
   private grid = new Map<number, number[]>();
   /** The grid with only every fourth road sample, which is all nearbyRoadY reads. */
   private sparseGrid = new Map<number, number[]>();
-  private hit: StageHit = { s: 0, d: 0, roadY: 0, width: 0, surface: 'gravel', side: 1, way: -1, wayAt: 0 };
   readonly landmarks: Landmark[];
   /** The area per metre and side (index into landmarks, -1 = forest): [left, right]. */
   private area: [Int16Array, Int16Array];
@@ -1067,9 +1066,9 @@ export class Stage extends World {
 
   /**
    * Average road height around (x, z): every fourth metre of road within about 35 m beyond the nearest,
-   * weighted so the nearest count most. `d` is the distance to the nearest point.
+   * weighted so the nearest count most. `d` is the distance to the nearest point and `nearY` the road's height there.
    */
-  private nearbyRoadY(x: number, z: number, d: number): number {
+  private nearbyRoadY(x: number, z: number, d: number, nearY: number): number {
     const sigma = 12;
     const reach = d + 3 * sigma;
     const r = Math.ceil(reach / CELL);
@@ -1093,7 +1092,7 @@ export class Stage extends World {
         }
       }
     }
-    return weight > 0 ? sum / weight : this.hit.roadY;
+    return weight > 0 ? sum / weight : nearY;
   }
 
   /**
@@ -1340,7 +1339,7 @@ export class Stage extends World {
   }
 
   /**
-   * Nearest point on the centre line. The result object is reused between calls.
+   * Nearest point on the centre line, as a new object for every call: a shared one was kept and written over.
    * With maxD, points further away than that give d = Infinity (the other fields don't apply then), without
    * searching the whole stage; that makes building the terrain many times faster.
    */
@@ -1368,21 +1367,12 @@ export class Stage extends World {
         }
       }
       if (best >= 0 && Math.sqrt(bestD2) <= r * CELL) break;
-      if (r * CELL >= maxD) {
-        this.hit.d = Infinity;
-        this.hit.way = -1;
-        return this.hit;
-      }
+      if (r * CELL >= maxD) return { s: 0, d: Infinity, roadY: 0, width: 0, surface: 'gravel', side: 1, way: -1, wayAt: 0 };
     }
     if (best < 0) best = 0;
 
     // Refine against the segments on both sides of the nearest sample.
-    const h = this.hit;
-    h.way = -1;
-    h.wayAt = 0;
-    h.d = Math.sqrt(bestD2);
-    h.s = best * SAMPLE_STEP;
-    h.roadY = this.ys[best]!;
+    let near = Math.sqrt(bestD2);
     let seg = best;
     let u = 0;
     for (const a of [best - 1, best]) {
@@ -1392,21 +1382,25 @@ export class Stage extends World {
       const ez = this.zs[b]! - this.zs[a]!;
       const t = Math.min(1, Math.max(0, ((x - this.xs[a]!) * ex + (z - this.zs[a]!) * ez) / (ex * ex + ez * ez)));
       const d = Math.hypot(this.xs[a]! + ex * t - x, this.zs[a]! + ez * t - z);
-      if (d <= h.d) {
-        h.d = d;
+      if (d <= near) {
+        near = d;
         seg = a;
         u = t;
       }
     }
     const b = Math.min(seg + 1, this.xs.length - 1);
-    h.s = (seg + u) * SAMPLE_STEP;
-    h.roadY = this.ys[seg]! + (this.ys[b]! - this.ys[seg]!) * u;
-    h.width = this.widths[seg]! + (this.widths[b]! - this.widths[seg]!) * u;
-    h.surface = this.surfaces[seg]!;
     const ex = this.xs[b]! - this.xs[seg]!;
     const ez = this.zs[b]! - this.zs[seg]!;
-    h.side = (x - this.xs[seg]!) * ez - (z - this.zs[seg]!) * ex >= 0 ? 1 : -1;
-    return h;
+    return {
+      s: (seg + u) * SAMPLE_STEP,
+      d: near,
+      roadY: this.ys[seg]! + (this.ys[b]! - this.ys[seg]!) * u,
+      width: this.widths[seg]! + (this.widths[b]! - this.widths[seg]!) * u,
+      surface: this.surfaces[seg]!,
+      side: (x - this.xs[seg]!) * ez - (z - this.zs[seg]!) * ex >= 0 ? 1 : -1,
+      way: -1,
+      wayAt: 0,
+    };
   }
 
   /** The way whose road the stage runs on, or turns onto, at s m along it, and so takes its surface from; -1 on its own road. */
@@ -1423,9 +1417,9 @@ export class Stage extends World {
   }
 
   /**
-   * Replaces the hit from `project` with a way if one is closer than the stage. Within the width of a paved road that
-   * runs on through the junction the tarmac wins, however near the other road's middle: a gravel road ends at a paved
-   * one's edge, not across it. `skip` leaves one way out.
+   * Turns the hit `h` from `project` (writes to it) into a way's if one is closer than the stage. Within the width of a
+   * paved road that runs on through the junction the tarmac wins, however near the other road's middle: a gravel road
+   * ends at a paved one's edge, not across it. `skip` leaves one way out.
    */
   withWays(h: StageHit, x: number, z: number, withPaved = true, skip = -1): StageHit {
     let paved = h.surface === 'asphalt' && h.d <= h.width / 2;
@@ -1546,7 +1540,7 @@ export class Stage extends World {
     // point jumps to another part of the road. The distance is measured to the stage even next to a crossing
     // road, which then follows the same average. The road and the road edge have the road's own height.
     const blend = smooth(stageHw + 2, stageHw + 12, stageD);
-    const roadY = blend > 0 ? nearY + (this.nearbyRoadY(x, z, stageD) - nearY) * blend : nearY;
+    const roadY = blend > 0 ? nearY + (this.nearbyRoadY(x, z, stageD, nearY) - nearY) * blend : nearY;
     // Winter roads have ploughed snowbanks where other roads have a ditch.
     const edge = this.def.winter ? snowbankHeight(d, hw) : -0.35 * smooth(hw + 0.3, hw + 1.5, d) * (1 - smooth(hw + 2.5, hw + 4.5, d));
     const bank = smooth(hw + 2.5, hw + 8, d) * 0.12 * (d - hw - 2.5);
@@ -1754,7 +1748,7 @@ export class Stage extends World {
     const ex = this.xs[k]! + (x - this.xs[k]!) * t;
     const ez = this.zs[k]! + (z - this.zs[k]!) * t;
     const edgeY = this.heightAt(ex, ez);
-    const edge = { ...this.project(ex, ez) };
+    const edge = this.project(ex, ez);
     const a = this.landmarks.length ? this.areaAt(edge.s, edge.side) : null;
     const lake = a?.lm.kind === 'lake' && !this.lakes ? 1 - this.lakeT(a.lm, ex, ez) : 1;
     const hilly = a && a.lm.kind !== 'lake' && a.lm.kind !== 'clearcut' ? 1 - 0.75 * a.t : 1;
