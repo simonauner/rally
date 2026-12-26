@@ -27,3 +27,17 @@ assert.equal(light.roadSky(-1), road[0]);
 assert.equal(light.roadSky(30), forest[0]);
 assert.equal(light.roadSky(xs.length), 1);
 assert(light.roadSky(40) > forest[0]! && light.roadSky(40) < 1);
+
+// Clear daylight changes only the baked lighting. Metering and the open field
+// should match the ordinary map, while the shaded interior gets less light.
+const day = new SkyLight();
+day.shadeBy(trees, { xs, zs: xs.map(() => 0) }, true);
+assert.equal(day.gain.value, light.gain.value);
+for (const s of [0, 20, 30, 40, 55]) assert.equal(day.roadSky(s), light.roadSky(s));
+const texel = (sky: SkyLight, x: number) => {
+  const { data: half } = sky.map.value.image as { data: Uint16Array };
+  return half[at(x, 0).byteOffset / data.BYTES_PER_ELEMENT]!;
+};
+assert(texel(day, 50) < texel(light, 50));
+assert.equal(texel(day, 150), texel(light, 150));
+assert(texel(day, 7) > texel(light, 7));

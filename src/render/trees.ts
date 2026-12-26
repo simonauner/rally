@@ -4,7 +4,7 @@ import { attribute, cameraPosition, diffuseColor, instanceColor, mix, normalWorl
 import { rng } from '../physics/rng';
 import { lite } from '../quality';
 import { BIRCH_WOOD, BOUGH, CARD, carded, cardMaterial, cellUv, FAR, grassUv, PLAIN, SPRUCE_PROFILE, SPRAY, WOOD } from './foliage';
-import { sunDirection } from './lighting';
+import { forestDay, sunDirection } from './lighting';
 import { sunlit } from './weather';
 
 export type TreeKind = 'spruce' | 'pine' | 'birch';
@@ -97,7 +97,9 @@ export class TintMaterial extends THREE.MeshToonNodeMaterial {
     const rim = normalWorld.dot(toCamera).abs().oneMinus().pow(2);
     // A little transmitted light through the whole spray, strongest at its rim.
     const glow = behind.mul(rim.mul(0.55).add(0.11)).mul(sunlit).mul(attribute('card', 'vec2').y);
-    return super.setupOutput(builder, vec4(outputNode.rgb.add(diffuseColor.rgb.mul(glow)), outputNode.a));
+    // Only the lit parts of a backlit spray catch the extra warm rim.
+    const transmitted = outputNode.rgb.mul(vec3(1.35, 1.1, 0.55)).mul(forestDay);
+    return super.setupOutput(builder, vec4(outputNode.rgb.add(diffuseColor.rgb.add(transmitted).mul(glow)), outputNode.a));
   }
 }
 

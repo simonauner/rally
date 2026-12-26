@@ -79,7 +79,7 @@ import { StageProfile } from './render/stageProfile';
 import { stageSteps } from './render/stage';
 import { tileCuller } from './render/tiles';
 import { buildTurbines, TURBINE_FAR, turbinesOf } from './render/turbines';
-import { applyLight, BAR_REACH, canopy, cascadedShadows, graded, Headlights, LIGHTS, WINTER_DAY, mirrorless, mirrorSurroundings, shaftLight, SUN_OFF, sunwardSky } from './render/lighting';
+import { applyLight, BAR_REACH, canopy, cascadedShadows, forestDay, graded, Headlights, LIGHTS, WINTER_DAY, mirrorless, mirrorSurroundings, shaftLight, SUN_OFF, sunwardSky } from './render/lighting';
 import { mirrorOutput, motionOutput, realLighting, PictureBudget, realPicture } from './render/realLook';
 import { placeSun, sunStrength, withSun } from './render/sunRays';
 import { aimSpeedBlur, speedBlurBox } from './render/speedBlur';
@@ -602,7 +602,10 @@ async function main() {
   const crowd = spots.length ? await import('./render/crowd') : null;
   if (crowd) stageGroup.add(crowd.buildCrowds(stage, spots));
   scene.add(stageGroup);
-  if (hemi instanceof SkyLight) hemi.shadeBy(stageGroup.userData.trees, stage);
+  const preset = LIGHTS[stage.def.light ?? 'day'];
+  const light = stage.def.winter && preset === LIGHTS.day && weather === 'clear' ? WINTER_DAY : preset;
+  const daylight = light === LIGHTS.day && !stage.def.winter && (weather === 'clear' || weather === 'wetClear') ? uniform(1) : undefined;
+  if (hemi instanceof SkyLight) hemi.shadeBy(stageGroup.userData.trees, stage, !!daylight);
   delete stageGroup.userData.trees; // tens of thousands, not needed again
   if (far) {
     camera.far = FAR_PLANE;
@@ -624,8 +627,6 @@ async function main() {
   scene.add(mirrorless(stones.mesh, camera));
   const leaves = new RoadLeaves(stage);
   scene.add(mirrorless(leaves.mesh, camera));
-  const preset = LIGHTS[stage.def.light ?? 'day'];
-  const light = stage.def.winter && preset === LIGHTS.day && weather === 'clear' ? WINTER_DAY : preset;
   applyLight(scene, hemi, sun, light);
   // The dark hides what the light bar reaches, so the fog must not; before applyWeather, so rain and fog still close in.
   const fog = scene.fog as THREE.Fog;
@@ -639,6 +640,11 @@ async function main() {
   const layer = dips ? fogLayer(stage.ys, coverage + (fogTest ? 0.1 : 0.2 * Math.random())) : undefined;
   const volume = layer || weather === 'fog';
   applyWeather(scene, hemi, sun, weather, layer, stage.def.winter);
+  if (daylight) {
+    forestDay.value = 1;
+    // The existing shadow maps limit the extra direct light to gaps in the canopy.
+    sun.intensity *= 1.12;
+  }
   setWind(weather);
   const glitter = stage.def.winter && light.headlights && weather === 'clear';
   const precipitation = weather === 'rain' || weather === 'snowfall' ? new Precipitation(weather, light.headlights) : glitter ? new Precipitation('glitter') : null;
@@ -662,7 +668,6 @@ async function main() {
   const fogLog = import.meta.env.DEV && query.has('fogPerf') && shadows && banks && !lite
     ? (await import('./fogPerf')).fogPerf(renderer, banks.settings, stage.def.name, model.make().name, weather)
     : null;
-  const daylight = light === LIGHTS.day && !stage.def.winter && (weather === 'clear' || weather === 'wetClear') ? uniform(1) : undefined;
   const budget = new PictureBudget();
   const picture = realPicture(scenePass, camera, sunStrength.value > 0 && cascade ? cascade : null, mirrors, water, banks, daylight, budget);
   pipeline.outputNode = finish(glow ? picture.add(bloom(scenePass.getTextureNode('emissive'), lampBloom, 0.5, 0)) : picture);
@@ -1631,7 +1636,7 @@ async function main() {
     canopy.value += ((+stage.wooded(along, 1, 6) + +stage.wooded(along, -1, 6)) / 2 - canopy.value) * Math.min(1, frameDt * 2);
     // Meter sky visibility already computed for the road. No frame readback or extra pass.
     if (daylight && hemi instanceof SkyLight) {
-      const target = 1 + 0.18 * (1 - THREE.MathUtils.smoothstep(hemi.roadSky(along), 0.32, 0.93));
+      const target = 1 + 0.27 * (1 - THREE.MathUtils.smoothstep(hemi.roadSky(along), 0.32, 0.93));
       daylight.value = THREE.MathUtils.damp(daylight.value, target, 1.8, frameDt);
     }
     stones.update(along);

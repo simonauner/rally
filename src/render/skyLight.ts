@@ -129,7 +129,7 @@ export class SkyLight extends THREE.HemisphereLight {
   }
 
   /** `road`: the x and z of points along the stage's road. */
-  shadeBy(trees: SkyTree[], road: { xs: ArrayLike<number>; zs: ArrayLike<number> }) {
+  shadeBy(trees: SkyTree[], road: { xs: ArrayLike<number>; zs: ArrayLike<number> }, daylight = false) {
     if (!trees.length) return;
     const { x0, z0, nx, nz, data } = skyMap(trees);
     this.skyAlong = Float32Array.from(road.xs, (x, k) => {
@@ -139,6 +139,15 @@ export class SkyLight extends THREE.HemisphereLight {
     });
     const seen = this.skyAlong.slice().sort();
     this.gain.value = 1 / THREE.MathUtils.lerp(LEAST, 1, seen[seen.length >> 1]!);
+    // Bake the contrast into the existing map after metering, so exposure
+    // stays stable. Sheltered ground darkens, but an open side lights the verge.
+    if (daylight) {
+      for (let i = 0; i < data.length; i += 4) {
+        const sky = data[i]!;
+        const edge = data[i + 3]!;
+        data[i] = Math.min(1, sky - 0.8 * sky * (1 - sky) ** 2 + edge * 1.55);
+      }
+    }
     this.map.value.dispose();
     this.map.value = mapTexture(data, nx, nz);
     this.corner.value.set(x0 - CELL / 2, z0 - CELL / 2);

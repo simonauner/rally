@@ -116,6 +116,8 @@ export function cloudySky(way: THREE.Node<'vec3'>): THREE.Node<'vec3'> {
 
 /** How much forest stands round the car, 0 (open ground) to 1 (trees on both sides); main.ts follows the stage with it. */
 export const canopy = uniform(0.5).setGroup(renderGroup);
+/** Clear daylight on a non-winter stage. Reset for each scene, including the garage. */
+export const forestDay = uniform(0).setGroup(renderGroup);
 
 /**
  * What a mirror shows looking `way` (world, normalised): the sky with its clouds above a ragged
@@ -324,7 +326,10 @@ export function fogAmount(): THREE.Node<'float'> {
   // Separate successive stands in daylight without washing out the road next to the car.
   const airDepth = dist.div(fogFar);
   const scatter = smoothstep(25, 115, dist).mul(smoothstep(360, 520, fogFar)).mul(0.24).add(0.8);
-  const hazed = max(rangeFogFactor(fogNear, fogFar), airDepth.mul(scatter).negate().exp().oneMinus());
+  // Less sky scattered into the shaded foreground. Keep the distant haze and
+  // the fog cutoff so the tree line still blends into the horizon.
+  const shelter = forestDay.mul(canopy).mul(smoothstep(55, 190, dist).oneMinus());
+  const hazed = max(rangeFogFactor(fogNear, fogFar), airDepth.mul(scatter.sub(shelter.mul(0.42))).negate().exp().oneMinus());
   // Mist thins out exponentially and lies thicker among trees, and its last stretch before `far` closes in on the fog's colour, so nothing is cut off sharply where the tiles end.
   const air = dist.mul(mistDensity.mul(canopy.mul(FOREST_MIST).add(1))).pow(mistPower).negate().exp().oneMinus();
   const misted = air.add(smoothstep(0.64, 1, dist.div(fogFar)).mul(air.oneMinus()));
@@ -395,6 +400,7 @@ export function graded(picture: THREE.Node<'vec4'>): THREE.Node<'vec4'> {
 }
 
 export function applyLight(scene: THREE.Scene, hemi: THREE.HemisphereLight, sun: THREE.DirectionalLight, preset: LightPreset) {
+  forestDay.value = 0;
   gradeTint.value.setRGB(preset.grade[0], preset.grade[1], preset.grade[2]);
   gradeSaturation.value = preset.grade[3];
   sunColor.value.setHex(preset.sun[0]);
