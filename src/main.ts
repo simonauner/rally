@@ -53,7 +53,7 @@ import { StageTimer } from './physics/timing';
 import type { StageRecord } from './account/protocol';
 import { loadGhosts, loadRecord, saveRecord } from './records';
 import { loadStage } from './custom/client';
-import { CarMesh, loadCarModel } from './render/carMesh';
+import { BODIES, CarMesh, loadCarModel } from './render/carMesh';
 import { garagePhotos } from './render/garagePhotos';
 import { pickCar, type PickOptions, type Showroom, showroom } from './carSelect';
 import { awaitsFirstCar, currentCarName, fittedLevels, formatMoney, levelsOf, TIERS } from './career/career';
@@ -1594,7 +1594,7 @@ async function main() {
       sound.flame = 0;
     }
     carMesh.update();
-    updatePlantMask(car);
+    updatePlantMask(car, BODIES[model.body]);
     if (!blurBoxed) speedBlurBox(carMesh.group, carMesh.wheels);
     blurBoxed = true;
     dust.update(car, stage, frameDt * slow, camera.position, carMesh);

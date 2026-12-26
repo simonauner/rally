@@ -231,7 +231,7 @@ function shutLines(geo: THREE.BufferGeometry, paint: THREE.Color, black: number)
   return line;
 }
 
-const BODIES: Record<CarModel['body'], BodyShape> = {
+export const BODIES: Record<CarModel['body'], BodyShape> = {
   kvarn240,
   kvarn240Turbo,
   henryTurbo4x4,

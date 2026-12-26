@@ -16,7 +16,7 @@ import { buildLandmarks, facingUp, WATER_F0, waterColor, waterMaterial } from '.
 import { buildSponsorSigns } from './sponsorSigns';
 import { buildTestSigns } from './testSigns';
 import { BIRCH_WOOD, cardMaterial, drawnTile } from './foliage';
-import { outsideCar } from './plantMask';
+import { outsideCabin, outsideCar } from './plantMask';
 import { CONIFER_SWAY, swayed, type Sway } from './wind';
 import { bumped, mirroredRoundCar, schlick, skyTone } from './lighting';
 import { stone, stoned } from './stones';
@@ -189,7 +189,7 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
   const areaColors = stage.def.autumn ? AUTUMN_AREA : AREA;
   // Gravel drawn on the grid, where the ground isn't fine (the test track), has a grain of its own (`gravel`, 1 on it).
   const coarseGravel = !stage.def.winter && stage.surfaces.some((surface, s) => surface === 'gravel' && !stage.onFineGround(s));
-  const groundMat = stage.def.winter ? new WetMaterial() : floored(new WetMaterial(), coarseGravel);
+  const groundMat = stage.def.winter ? outsideCabin(new WetMaterial()) : floored(new WetMaterial(), coarseGravel);
   // One mesh per tile, from its own T × T quads plus a ring of one quad around them, so the normals along its edges
   // are the same as in the neighbouring tile's.
   const T = BLOCK * TILE_BLOCKS;
@@ -470,7 +470,7 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
   for (const k of kinds) {
     const n = Math.floor(stage.length / k.every) * 2;
     // Tufts as the meadows' and the forest floor's.
-    const ground = () => (k.mossy ? stoned(new THREE.MeshToonNodeMaterial({ color: k.color }), (autumn ? AUTUMN_FLOOR : FLOOR).moss) : new THREE.MeshToonMaterial({ color: k.color }));
+    const ground = () => (k.mossy ? stoned(new THREE.MeshToonNodeMaterial({ color: k.color }), (autumn ? AUTUMN_FLOOR : FLOOR).moss) : outsideCabin(new THREE.MeshToonNodeMaterial({ color: k.color })));
     const material = k.youngSpruce ? outsideCar(cardMaterial())
       : k.cards ? cardMaterial()
       : k.tufts ? outsideCar(new THREE.MeshLambertNodeMaterial({ color: k.color, vertexColors: true }))
@@ -2696,6 +2696,7 @@ class FineEdgeMaterial extends WetMaterial {
     private readonly frayed = false,
   ) {
     super();
+    if (winter) outsideCabin(this);
     if (!frayed) return;
     const q = positionWorld.xz;
     this.alphaTestNode = float(0.5);
