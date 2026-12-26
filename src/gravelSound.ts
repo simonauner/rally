@@ -65,56 +65,85 @@ export class GravelWheel {
   }
 }
 
-// Fine grit, wheel arch and floor pan. A short spray of grit excites a
-// broad resonance. Reuse the buffers with different playback rates.
+/**
+ * Fine grit, wheel arch and floor pan. A hit is a small shower: `grains` of them within `span` s, each `decay` s of noise
+ * round `hz`, and under them the panel's dull `body` (Hz, level), dying in `ring` s.
+ *
+ * Fitted to a recording by the wheels of a car on a gravel road: there the stones have no edge at the top, where 1 ms
+ * peaks at 6-14 kHz stand 14 dB over the median, and as much at 150-400 Hz as at 1 kHz. A single click with white noise
+ * in its attack, as it was before, stood 18-20 dB over it and sounded like dry crackle.
+ */
 const materials = [
-  { hz: 4750, decay: 0.003, level: 0.34 },
-  { hz: 1460, decay: 0.007, level: 0.46 },
-  { hz: 530, decay: 0.014, level: 0.56 },
-];
+  { hz: 2300, grains: 12, span: 0.055, decay: 0.003, level: 0.34, body: [420, 0.25], ring: 0.012 },
+  { hz: 1050, grains: 6, span: 0.03, decay: 0.006, level: 0.46, body: [260, 0.6], ring: 0.022 },
+  { hz: 520, grains: 4, span: 0.022, decay: 0.012, level: 0.56, body: [165, 1], ring: 0.035 },
+] as const;
+/** Different showers per material, so the same one isn't heard over and over. */
+const VARIANTS = 4;
+
+/** One shower of a material, with its loudest sample at the material's level. */
+export function renderStones(kind: number, rate: number, random: () => number): Float32Array<ArrayBuffer> {
+  const { hz, grains, span, decay, level, body, ring } = materials[kind]!;
+  const data = new Float32Array(Math.ceil(rate * (span + 6 * Math.max(decay, ring))));
+  const force = new Float32Array(data.length);
+  for (let g = 0; g < grains; g++) {
+    // The first stone at once, the rest thinning out after it.
+    const at = g ? span * random() ** 1.5 : 0;
+    const size = (0.35 + 0.65 * random()) * (1 - (0.5 * at) / span);
+    for (let i = Math.ceil(at * rate); i < data.length; i++) {
+      const t = i / rate - at;
+      if (t > 7 * decay) break;
+      force[i]! += size * Math.min(1, t / 0.0008) * Math.exp(-t / decay);
+    }
+  }
+  const pole = (freq: number) => 1 - Math.exp((-2 * Math.PI * freq) / rate);
+  const top = pole(hz * 1.6), bottom = pole(hz * 0.55);
+  let a = 0, b = 0, low = 0, peak = 0;
+  for (let i = 0; i < data.length; i++) {
+    const t = i / rate;
+    a += top * ((random() * 2 - 1) * force[i]! - a);
+    b += top * (a - b);
+    low += bottom * (b - low);
+    const thud = body[1] * 0.25 * Math.min(1, t / 0.002) * Math.sin(2 * Math.PI * body[0] * t) * Math.exp(-t / ring);
+    // Noise through so narrow a band is weaker the lower it lies.
+    data[i] = (b - low) * Math.sqrt(1500 / hz) + thud;
+    peak = Math.max(peak, Math.abs(data[i]!));
+  }
+  for (let i = 0; i < data.length; i++) data[i]! *= level / peak;
+  return data;
+}
 
 export class GravelSound {
   private wheels: GravelWheel[];
-  private buffers: AudioBuffer[];
+  /** Per kind of stone (Stone.kind), its variants. */
+  private buffers: AudioBuffer[][];
   private slots: { gain: GainNode; pan: StereoPannerNode; until: number; source?: AudioBufferSourceNode }[] = [];
 
   constructor(private ctx: AudioContext, output: AudioNode) {
     const seed = Math.floor(Math.random() * 0xffffffff);
     this.wheels = [0, 1, 2, 3].map(i => new GravelWheel(rng(seed + i * 7919)));
-    this.buffers = materials.map(({ hz, decay, level }) => {
-      const buffer = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * decay * 6), ctx.sampleRate);
-      const data = buffer.getChannelData(0);
-      const filter = (freq: number) => 1 - Math.exp(-2 * Math.PI * freq / ctx.sampleRate);
-      const top = filter(hz * 1.8);
-      const bottom = filter(hz * 0.62);
-      let high = 0, low = 0;
+    const buffers = (kind: number) =>
+      Array.from({ length: VARIANTS }, () => {
+        const data = renderStones(kind, ctx.sampleRate, Math.random);
+        const buffer = ctx.createBuffer(1, data.length, ctx.sampleRate);
+        buffer.copyToChannel(data, 0);
+        return buffer;
+      });
+    // Only the largest stones set the sheet metal ringing: the floor's hit with
+    // short, inharmonic modes of the flexing panel.
+    const plates = buffers(2);
+    for (const plate of plates) {
+      const data = plate.getChannelData(0);
       for (let i = 0; i < data.length; i++) {
         const t = i / ctx.sampleRate;
-        const x = Math.random() * 2 - 1;
-        high += top * (x - high);
-        low += bottom * (high - low);
-        const ring = 0.32 * Math.sin(2 * Math.PI * hz * t) * Math.exp(-1.9 * t / decay);
-        const burst = 0.72 * Math.exp(-t / 0.0015) + 0.48 * Math.exp(-Math.abs(t - decay * 0.8) / 0.0007);
-        const shell = (high - low) * Math.sqrt(14000 / hz) * Math.exp(-t / decay);
-        data[i] = level * Math.min(1, t / 0.00032) * Math.tanh(shell + ring + x * burst);
+        const phase = 2 * Math.PI * t;
+        const flex = 0.19 * Math.sin(phase * 387) + 0.14 * Math.sin(phase * 681);
+        const ring = 0.17 * Math.sin(phase * 1187) + 0.12 * Math.sin(phase * 1930);
+        const envelope = Math.min(1, t / 0.0015, (data.length - 1 - i) / (ctx.sampleRate * 0.012));
+        data[i]! += envelope * (flex * Math.exp(-t / 0.021) + ring * Math.exp(-t / 0.014));
       }
-      return buffer;
-    });
-    // Only the largest stones set the sheet metal ringing. Keep the same
-    // floor impact and add short, inharmonic modes of the flexing panel.
-    const floor = this.buffers[2]!;
-    const plate = ctx.createBuffer(1, floor.length, ctx.sampleRate);
-    const data = plate.getChannelData(0);
-    data.set(floor.getChannelData(0));
-    for (let i = 0; i < data.length; i++) {
-      const t = i / ctx.sampleRate;
-      const phase = 2 * Math.PI * t;
-      const flex = 0.19 * Math.sin(phase * 387) + 0.14 * Math.sin(phase * 681);
-      const ring = 0.17 * Math.sin(phase * 1187) + 0.12 * Math.sin(phase * 1930);
-      const envelope = Math.min(1, t / 0.0015, (data.length - 1 - i) / (ctx.sampleRate * 0.012));
-      data[i] += envelope * (flex * Math.exp(-t / 0.021) + ring * Math.exp(-t / 0.014));
     }
-    this.buffers.push(plate);
+    this.buffers = [buffers(0), buffers(1), buffers(2), plates];
     for (let i = 0; i < 12; i++) {
       const gain = ctx.createGain();
       const pan = ctx.createStereoPanner();
@@ -142,7 +171,7 @@ export class GravelSound {
       const slot = this.slots.find(s => s.until <= now);
       if (!slot) continue;
       const src = this.ctx.createBufferSource();
-      src.buffer = this.buffers[hit.kind]!;
+      src.buffer = this.buffers[hit.kind]![Math.floor(Math.random() * VARIANTS)]!;
       src.playbackRate.value = hit.pitch;
       slot.gain.gain.setValueAtTime(hit.level, now);
       slot.pan.pan.setValueAtTime(hit.pan, now);

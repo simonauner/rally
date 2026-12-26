@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { GravelWheel, gravelMix, gravelSlip, type Stone } from '../src/gravelSound';
+import { GravelWheel, gravelMix, gravelSlip, renderStones, type Stone } from '../src/gravelSound';
 import { rng } from '../src/physics/rng';
 
 const wheel = { surface: 'gravel' as const, contact: true, fz: 3000, omega: 0, kappa: 0, tanAlpha: 0 };
@@ -41,3 +41,13 @@ assert.equal(gravelMix(30, 0, 0), 1);
 assert.equal(gravelMix(30, 1, 0.45), 1);
 assert.equal(gravelMix(0, 1, 0), 1);
 assert.equal(gravelMix(30, 0.5, 0), 0.75);
+
+// A shower of stones, not a click: a soft start, no sharp edge from one sample to the next, silent at the end.
+for (const kind of [0, 1, 2]) {
+  const data = renderStones(kind, 48000, rng(17 + kind));
+  const peak = data.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+  assert.ok(peak > 0.3 && peak < 0.6 && Math.abs(data[0]!) < peak * 0.05);
+  assert.ok(data.slice(1).every((v, i) => Math.abs(v - data[i]!) < peak * 0.8));
+  assert.ok(data.slice(-48).every((v) => Math.abs(v) < peak * 0.03));
+  assert.ok(data.slice(720).some((v) => Math.abs(v) > peak * 0.2), 'still sounding after 15 ms');
+}
