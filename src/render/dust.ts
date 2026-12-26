@@ -65,7 +65,7 @@ export interface DustStyle {
   streak?: number;
   /** Which part of the road throws this: the hard-packed wheel tracks or the loose gravel beside them. Without it, both alike. */
   from?: 'packed' | 'loose';
-  /** How bright a highlight the puff has where it mirrors the sun (0–1), for wet grit and mud. */
+  /** How bright a highlight the puff has where it mirrors the sun (0–1), for wet grit and mud; over 1 is snow powder in a `clear` sheet. */
   wet?: number;
   /**
    * A second kind thrown up together with this one. With a rate of its own (`perSpeed` or `perSlip`) it is thrown on its
@@ -265,8 +265,11 @@ function puffMaterial(data: THREE.InstancedBufferAttribute, sheet = false, clear
       const veil = smoothstep(0, 0.4, mask.sub(edge)).mul(mottle.mul(0.9).add(0.6).clamp(0.1, 1)).mul(t.mul(-0.6).add(1)).mul(0.6);
       // Without `wet`, all of the shape is equally see-through.
       material.opacityNode = mix(step(edge, mask).mul(0.6), veil, film);
-      material.colorNode = tone.mul(mix(1, 0.35, film));
-      material.emissiveNode = skyTone.mul(puff.w).mul(0.4);
+      // Snow powder (`wet` over 1) is lit as the snow on the ground, and a little lighter by the sky, as much as the time of day gives.
+      const powder = step(1.01, puff.w);
+      material.colorNode = tone.mul(mix(1, 0.35, film.sub(powder)));
+      material.emissiveNode = skyTone.mul(puff.w).mul(mix(1, ambientLevel, powder)).mul(0.4);
+      material.normalNode = mix(normalViewGeometry, cameraViewMatrix.mul(vec4(0, 1, 0, 0)).xyz, powder).normalize();
     }
     return material;
   }
@@ -419,6 +422,8 @@ export class Dust {
     for (const mesh of this.layers) {
       // The particles move across the whole stage; the mesh's own bounding sphere says nothing about where they are.
       mesh.frustumCulled = false;
+      // Or a low sun lights what flies in the shade as bright as what flies in the sun.
+      mesh.receiveShadow = true;
       // Every slot is drawn, alive or not, so an empty layer is hidden (simulate).
       mesh.visible = false;
       for (let i = 0; i < MAX; i++) {
