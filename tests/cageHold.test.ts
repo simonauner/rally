@@ -12,6 +12,7 @@ import { cageBalls, rollCage } from '../src/render/rollCage';
 const tri = new THREE.Triangle();
 const v = new THREE.Vector3();
 const at = new THREE.Vector3();
+const box = new THREE.Box3();
 
 for (const model of CARS) {
   const { body } = model;
@@ -20,6 +21,7 @@ for (const model of CARS) {
   const data: ModelData = (await import('../src/render/models/' + shell + '.ts'))[shell];
   const b = (await import('../src/render/bodies/' + body + '.ts'))[body];
   const cage = cageBalls(rollCage(body, tierOf(name)));
+  const reach = Math.max(...cage.map((c) => c.r));
   const panels = data.parts.filter((p) => /^body(_|$)/.test(p.name)).map((p) => new DeformablePart(partGeometry(p), new THREE.Material()));
   const braceStart = performance.now();
   for (const p of panels) p.brace(cage);
@@ -30,9 +32,13 @@ for (const model of CARS) {
     let n = 0;
     for (const { mesh: { geometry: g }, near } of panels) {
       const pos = g.getAttribute('position');
+      // Only the balls within reach of the panel, then of the triangle, are measured to: that is what takes time.
+      box.setFromBufferAttribute(pos as THREE.BufferAttribute).expandByScalar(reach);
+      const close = cage.filter((c) => box.containsPoint(at.set(c.x, c.y, c.z)));
       for (const t of near!) {
         tri.setFromAttributeAndIndices(pos, ...t.v);
-        if (cage.some((c) => Math.abs(c.x - tri.a.x) < 0.8 && tri.closestPointToPoint(at.set(c.x, c.y, c.z), v).distanceToSquared(at) < (c.r - 0.0005) ** 2)) n++;
+        box.makeEmpty().expandByPoint(tri.a).expandByPoint(tri.b).expandByPoint(tri.c).expandByScalar(reach);
+        if (close.some((c) => box.containsPoint(at.set(c.x, c.y, c.z)) && tri.closestPointToPoint(at, v).distanceToSquared(at) < (c.r - 0.0005) ** 2)) n++;
       }
     }
     return n;
