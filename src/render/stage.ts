@@ -80,8 +80,6 @@ export const DECIDUOUS = 0.45;
 /** Snow-covered forest floor on winter stages. */
 const WINTER_FOREST = 0xf2f5f7;
 const BANK_SHADE = 0xd4d8e6;
-/** How much the snowbank's lumps rise and fall (m). */
-const BANK_LUMPS = 0.22;
 /** How far from a road's edge its snowbank starts to rise (m), as snowbankHeight in the physics. */
 const BANK_FOOT = 0.3;
 const STEP = 0.75;
@@ -449,11 +447,11 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
   // Bushes, tussocks and rocks near the road edge that whizz past (graphics only, no collision).
   const autumn = !!stage.def.autumn;
   // In winter what lies there is under the snow: humps of it, bare twigs sticking up, and clods off the plough on the bank.
-  const kinds: { geo: THREE.BufferGeometry; color: number; every: number; near: number; far: number; size: number[]; twigs?: boolean; tufts?: boolean; cards?: boolean; mossy?: boolean }[] = winter
+  const kinds: { geo: THREE.BufferGeometry; color: number; every: number; near: number; far: number; size: number[]; twigs?: boolean; clods?: boolean; tufts?: boolean; cards?: boolean; mossy?: boolean }[] = winter
     ? [
         { geo: snowLump(0.7, 0.5), color: SNOW_LUMP, every: 3, near: 2.8, far: 7, size: [0.6, 1.4] },
         { geo: twigs(), twigs: true, color: BARE_BOUGHS, every: 2.5, near: 1.9, far: 6.8, size: [0.45, 1.65] },
-        { geo: snowLump(0.17, 0.62), color: SNOW_LUMP, every: 0.8, near: 0.3, far: 2.6, size: [0.55, 1.85] },
+        { geo: snowLump(0.14, 0.8, true), clods: true, color: SNOW_LUMP, every: 0.8, near: 0.24, far: 0.62, size: [0.36, 1.3] },
       ]
     : [
         // Mats of blueberry, as in the forest beyond (buildUnderbrush).
@@ -487,7 +485,8 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
         q.setFromAxisAngle(pos.set(0, 1, 0), r() * Math.PI * 2);
         // Embed the plough debris in the bank and break up the even spacing of the scrub.
         if (k.twigs) scale.multiplyScalar(0.73 + 0.36 * Math.sin(s * 0.34 + side) + 0.25 * Math.cos(s * 0.15));
-        const lift = winter ? (k.twigs ? -0.02 : 0.015) : k.tufts ? -0.03 : 0.1 * scale.y;
+        if (k.clods) scale.multiplyScalar(0.68 + 0.32 * Math.sin(s * 0.8 + side) + 0.2 * Math.sin(s * 0.25));
+        const lift = winter ? (k.twigs || k.clods ? -0.02 : 0.015) : k.tufts ? -0.03 : 0.1 * scale.y;
         pos.set(x, stage.heightAt(x, z) + lift, z);
         inst.setMatrixAt(ki++, mat.compose(pos, q, scale));
       }
@@ -497,7 +496,7 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
     inst.castShadow = !winter && k.every > 2 && !k.tufts;
     inst.receiveShadow = winter || !!k.tufts;
     for (const m of k.cards ? swayed(tiled(inst), { height: 0.8, tremble: 0 }) : tiled(inst)) {
-      if (k.tufts || k.twigs || (winter && k.every < 1)) groundDetail(m);
+      if (k.tufts || k.twigs || k.clods) groundDetail(m);
       else group.add(m);
     }
   }
@@ -506,8 +505,17 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
 }
 
 /** A hump of snow of this radius and flatness, lit nearly as the ground it lies on, or it looks like a stone in low sunlight. */
-function snowLump(radius: number, flat: number): THREE.BufferGeometry {
+function snowLump(radius: number, flat: number, broken = false): THREE.BufferGeometry {
   const geo = new THREE.IcosahedronGeometry(radius, 1).scale(1, flat, 1);
+  if (broken) {
+    // Sheared chunks with a chipped, flat top. Shared vertices move together.
+    const p = geo.getAttribute('position');
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+      p.setXYZ(i, x * 1.3 + y * 0.35, Math.min(y, radius * 0.4 + x * 0.14 - z * 0.17), z * 0.82);
+    }
+    geo.computeVertexNormals();
+  }
   const normal = geo.getAttribute('normal');
   const n = new THREE.Vector3();
   for (let i = 0; i < normal.count; i++) normal.setXYZ(i, ...n.fromBufferAttribute(normal, i).multiplyScalar(0.8).setY(1).normalize().toArray());
@@ -1476,14 +1484,27 @@ function buildFineEdge(stage: Stage, keep: (s: number) => boolean, floor: FloorC
       const b = col < 0 ? col : Math.abs(o) - edge;
       const x = p.x + lx * o;
       const z = p.z + lz * o;
-      row.x.push(x);
-      row.z.push(z);
-      // The plough leaves the bank in lumps (drawn only; the physics has it smooth). One noise per whole metre, as poseAt:
-      // every fourth row lies on the one before it, and with a height of its own it would leave a gap between them.
-      // None on a side road.
-      const near = winter && b > BANK_FOOT && b < 3 && !row.bridge ? stage.withWays(stage.project(x, z), x, z, false) : null;
-      const lumps = near ? BANK_LUMPS * cellNoise(Math.round(s), Math.round(b * 2) * side) * smooth(BANK_FOOT, 0.9, Math.min(b, near.d - near.width / 2)) * (1 - smooth(2, 3, b)) : 0;
-      row.y.push(stage.heightAt(x, z) + lumps - FINE_SINK * smooth(FINE_HOLE - 1.1, FINE_BAND, Math.max(b, 0)) - (row.bridge && b > DECK_EDGE ? 0.5 : 0));
+      // Shape the visible cut from the smooth collision bank. Keep the foot and
+      // the outer slope fixed, and fade the cut away at crossings and bridges.
+      let inset = 0;
+      let lift = 0;
+      if (winter && b > BANK_FOOT && b < 3 && !row.bridge && o === wide) {
+        const near = stage.withWays(stage.project(x, z), x, z, false);
+        const clear = smooth(BANK_FOOT, b, near.d - near.width / 2);
+        // Rows sharing a pose must agree, including across chunk boundaries.
+        const m = Math.round(s);
+        const pile = Math.sin(m * 0.18 + side * 2) * 0.07 + Math.sin(m * 0.51 + side) * 0.04;
+        const cut = 0.5 + 0.28 * Math.sin(m * 0.29 + side * 2) + 0.22 * (2 * cellNoise(m, side) - 1);
+        // Leave at least 3 cm between columns so the steep face still winds upwards.
+        inset = clear * (0.01 + 0.21 * cut) * smooth(0.7, 1, b) * (1 - smooth(1, 1.5, b));
+        const broken = cellNoise(m, Math.round(b * 4) * side);
+        const crest = smooth(0.75, 1.2, b) * (1 - smooth(1.4, 2.8, b));
+        lift = clear * (crest * (0.01 + pile + 0.21 * broken)
+          + (0.13 * broken - 0.07 * cut) * (1 - smooth(0, 0.5, Math.abs(b - 0.75))));
+      }
+      row.x.push(x - lx * side * inset);
+      row.z.push(z - lz * side * inset);
+      row.y.push(stage.heightAt(x, z) + lift - FINE_SINK * smooth(FINE_HOLE - 1.1, FINE_BAND, Math.max(b, 0)) - (row.bridge && b > DECK_EDGE ? 0.5 : 0));
     }
     // The far lip on each side: from the lowest point within FINE_LIP m, out to where the ground levels out. Column m
     // beyond the edge (FINE_BEYOND[m]; 0 is the road's edge) on the left lies at n - 1 - m, on the right at n + 3 + m.
@@ -2710,8 +2731,13 @@ class FineEdgeMaterial extends WetMaterial {
       const ragged = edge.add(mx_noise_float(p.mul(0.8)).mul(0.25)).add(mx_noise_float(p.mul(2.7)).mul(0.12));
       // Low winter sunlight leaves the bank's face towards the road in blue shadow, and the hollows between its lumps are darker.
       const face = smoothstep(0.1, 0.7, ragged).mul(smoothstep(1.3, 1.9, ragged).oneMinus()).mul(0.65).mul(sunlit);
-      const hollows = smoothstep(0.05, 0.4, mx_noise_float(p.mul(2.6).add(5.1))).mul(smoothstep(0.1, 0.5, edge)).mul(smoothstep(2, 3, edge).oneMinus()).mul(0.1);
-      const bank = mix(attribute('side', 'vec3'), color(BANK_SHADE), face).mul(hollows.oneMinus()).mul(ragged.sub(edge).mul(0.22).add(1));
+      const bankFace = smoothstep(0.25, 0.65, edge).mul(smoothstep(1.25, 2.2, edge).oneMinus());
+      // Include height so the chip pattern does not stretch down the steep cut.
+      const bankUv = vec2(lane.y, edge.add(positionWorld.y));
+      const chips = mx_noise_float(bankUv.mul(4.2));
+      const hollows = chips.add(0.3).max(0).mul(bankFace).mul(0.16);
+      const toe = smoothstep(0.05, 0.42, ragged).mul(smoothstep(0.5, 0.98, ragged).oneMinus());
+      const bank = mix(attribute('side', 'vec3'), color(BANK_SHADE), face).mul(mix(vec3(1), vec3(0.78, 0.75, 0.71), toe)).mul(hollows.oneMinus()).mul(ragged.sub(edge).mul(0.22).add(1));
       // Loose snow along the road's edge in patches, and lumps fallen off the bank.
       const loose = smoothstep(-1.3, -0.1, edge).mul(smoothstep(-0.1, 0.5, mx_noise_float(p.mul(0.9).add(7.3)))).mul(0.7);
       const clodNoise = mx_noise_float(p.mul(3.5));
@@ -2726,6 +2752,11 @@ class FineEdgeMaterial extends WetMaterial {
       // Without the clods: lit from the lamps' low and moving angle, their dark sides would turn and crawl as the car drives.
       const lit = packedSnow.mul(-0.05).add(snowRidge.mul(0.04)).add(swells.mul(0.15)).add(loose.mul(0.02)).mul(snowy);
       this.pond(surface, lit, float(SNOW_POND_LEVEL), float(0.03), snowy);
+      // Reuse the road noise for crumbled snow. Fade the relief before it
+      // shimmers at distance and keep it out of the moving headlight beam.
+      const crumble = clodNoise.mul(0.022).sub(chips.mul(0.015));
+      const relief = (lite ? crumble : crumble.add(texture(STONES, bankUv.mul(0.18)).g.mul(0.006))).mul(bankFace);
+      this.heightNode = this.heightNode!.add(relief.mul(smoothstep(12, 42, positionView.length()).oneMinus()));
       this.glossNode = packedSnow.mul(mix(0.25, 0.8, wetness)).mul(sheen).mul(snowy).mul(this.offRoad().oneMinus());
       // Reuse the mipmapped grain so tiny crystals merge at distance instead of flickering.
       if (!lite) {
