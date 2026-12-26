@@ -1,3 +1,4 @@
+import { slushTyre, type SlushK } from './slushK';
 import { Quaternion, Vector3 } from 'three';
 import { collide, type DamageEvent } from './collision';
 import { Drivetrain, splitDiff } from './drivetrain';
@@ -223,6 +224,7 @@ export class Car {
   tcActive = false;
   /** The share of the throttle the traction control lets through. */
   tcFactor = 1;
+  slush?: SlushK;
   assistedThrottle = 0;
   private lastSlip = 0;
   private slipGrowth = 0;
@@ -285,6 +287,7 @@ export class Car {
       w.bankHit = 0;
       w.previousStroke = undefined;
     }
+    this.slush?.reset();
     this.steerAngle = 0;
     this.lastSlip = this.slipGrowth = this.spinCut = 0;
     this.tcFactor = 1;
@@ -421,10 +424,16 @@ export class Car {
     if (this.keyboardSlush(surface)) {
       return TYRE_GRIP.snow.snow * 0.90 * gripScale;
     }
+    if (surface === 'snow' && this.slush?.active(this)) {
+      // Packed-road grip, then the 0.90 thaw multiplier instead of 0.80.
+      return gripOf(tyre, surface, weather) * (gripScale * 1.25) * (0.90 / 0.80);
+    }
     return gripOf(tyre, surface, weather) * gripScale;
   }
 
   step(dt: number, input: Input) {
+    const slush = this.slush?.active(this) ? this.slush : undefined;
+    if (this.slush) input = this.slush.pedal(this, input, dt);
     const p = this.params;
     const R = p.wheelRadius;
     const wheels = this.wheels;
@@ -477,7 +486,11 @@ export class Car {
       input.steer * frontTravel > 0 ? Math.max(maxAngle, Math.abs(frontTravel) * (1 - closing)) * (1 - fwdGasCut * slideShare) : maxAngle;
     const returnDamping = p.frontShare === 1 && this.assists.caster > 0 && closing > 0 ? FWD_RETURN_DAMPING * yaw : 0;
     const caster = this.assists.caster * (1 - fwdGasCut) * (1 - closing);
-    const driverAngle = input.steer * lock + (frontTravel * caster * slideShare - returnDamping) * (1 - Math.abs(input.steer));
+    const slushKeys = slush && input.keySteer && this.forwardSpeed > 4;
+    const snowKeys = slushKeys && input.handbrake <= 0.1;
+    const precision = snowKeys ? 0.35 * Math.min(1, Math.max(0, (v - 11) / 17)) * (1 - slideShare) : 0;
+    const steer = input.steer * (1 - precision * (1 - input.steer ** 2));
+    const driverAngle = steer * lock + (frontTravel * caster * slideShare - returnDamping) * (1 - Math.abs(input.steer));
     let target = driverAngle;
     // A short tap can leave a rear-driven car rotating under power. Dampen only
     // excess yaw, yielding to deliberate lock and handbrake turns.
@@ -491,6 +504,10 @@ export class Car {
       keyDamping = (damping.grip + (damping.slide - damping.grip) * slide) * (1 - input.steer ** 2);
     }
     const rearKeys = this.assists.schoolSpin === 'late' && input.keySteer && p.frontShare === 0 && this.forwardSpeed > 4;
+    if (snowKeys) {
+      // Fade the short-tap damper out as caster takes over.
+      keyDamping = Math.max(keyDamping, 0.55 * (1 - input.steer ** 2)) * (1 - slideShare);
+    }
     // Keep the normal RWD tap response. Only help catch deep slides (15–25°),
     // yielding to held steering and leaving handbrake initiation alone.
     if (rearKeys && input.handbrake <= 0.1) {
@@ -637,6 +654,9 @@ export class Car {
 
     const frontKeys = p.frontShare === 1 && this.assists.spinLimit > 0 && !this.assists.tc && !reversing;
     const handbraking = input.handbrake > 0.1;
+    if (this.slush) this.slush.handbrakeTime = slush && handbraking ? this.slush.handbrakeTime + dt : 0;
+    const pull = slushKeys ? 0.4 + 0.6 * Math.min(1, Math.max(0, (slush.handbrakeTime - 0.25) / 0.25)) : 1;
+    const appliedHandbrake = input.handbrake * pull;
     // Keep second through a handbrake turn, including the gap between the brake and handbrake.
     if (!frontKeys || !dtn.autoShift || dtn.gear !== 2) this.holdSecondTime = 0;
     else if (handbraking) this.holdSecondTime = 2.4;
@@ -762,7 +782,7 @@ export class Car {
 
       const foot = brakePedal * p.brake.total * fade * (def.front ? p.brake.bias / 2 : (1 - p.brake.bias) / 2);
       let brake = foot;
-      if (!def.front) brake += input.handbrake * p.brake.handbrake / 2;
+      if (!def.front) brake += appliedHandbrake * p.brake.handbrake / 2;
       // The handbrake is meant to lock the rear wheels, so it turns the ABS off there but not on the front: braking into a
       // handbrake turn would otherwise lock the front wheels, which then steer nothing, and an automatic gearbox would
       // read them as standing still and shift down to first, where the engine holds them sliding for a second more.
@@ -816,13 +836,19 @@ export class Car {
       const vx = _vP.dot(_fw);
       const vy = _vP.dot(_lw);
       const den = Math.max(Math.abs(vx), V_MIN);
-      const sp = TYRE_SURFACES[p.tyre][surf];
+      const roadSlush = slush && surf === 'snow';
+      const sp = roadSlush ? slushTyre : TYRE_SURFACES[p.tyre][surf];
       const mu = this.surfaceGrip(surf) * (1 - 0.15 * w.damage);
       const tanA = vy / den;
 
+      // Apply the same longitudinal forces to the wheel and the body.
+      const brakeGrip = roadSlush && input.handbrake < 0.1 && !reversing && vx > 0
+        ? (1 + 0.12 * brakePedal) * (1 + 0.20 * brakePedal) : 1;
+      const driveGrip = roadSlush && !def.front && !reversing && brakePedal === 0 && !handbraking ? 1.10 : 1;
       const fxAt = (om: number) => {
         const kappa = (om * R - vx) / den;
-        return tyreForce(kappa, tanA, fz, sp, mu, den, out).fx;
+        const fx = tyreForce(kappa, tanA, fz, sp, mu, den, out).fx;
+        return fx < 0 ? fx * brakeGrip : fx * driveGrip;
       };
       const om0 = w.omega;
       const fx0 = fxAt(om0);
@@ -839,7 +865,8 @@ export class Car {
 
       const kappa = (om * R - vx) / den;
       tyreForce(kappa, tanA, fz, sp, mu, den, out, this.keyboardSlush(surf) ? 0.4 : 0);
-      let fy = out.fy;
+      out.fx *= out.fx < 0 ? brakeGrip : driveGrip;
+      let fy = roadSlush ? out.fy * (def.front ? 1.05 : 1.10) : out.fy;
       const maxFy = ((fz / G) * Math.abs(vy)) / dt * 0.5;
       if (Math.abs(fy) > maxFy) fy = Math.sign(fy) * maxFy;
       w.fx = out.fx;

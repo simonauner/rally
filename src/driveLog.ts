@@ -43,6 +43,7 @@ interface DriveLogHeader {
   stage: string;
   weather: string;
   keyboardPreset?: 'rwd-snow-v1';
+  slushVariant?: 'K';
 }
 
 class DriveLog {
@@ -56,6 +57,7 @@ class DriveLog {
     this.logPreset = !!header.keyboardPreset;
     const columns = COLUMNS.flatMap((c) => (PER_WHEEL.has(c) ? ['FL', 'FR', 'RL', 'RR'].map((w) => `${c}${w}`) : [c]));
     if (this.logPreset) columns.push('steeringProfile', 'steerKey', 'softKeyThrottle', 'schoolSpin');
+    if (header.slushVariant) columns.push('slushGripFactor', 'slushThrottleCap', 'throttleBeforeSen2');
     this.post({ ...header, started: new Date().toISOString(), commit: import.meta.env.VITE_COMMIT, stepsPerRow: STEPS_PER_ROW, columns });
     addEventListener('pagehide', () => this.flush(true));
   }
@@ -72,6 +74,7 @@ class DriveLog {
       car.assistedThrottle,
       ...(this.logPreset ? [steerKey === undefined ? 'stock' : 'balance', steerKey ?? 0, Number(softThrottle),
         car.assists.spinLimit > 0 && !car.assists.tc ? 'late-v2' : 'off'] : []),
+      ...(car.slush ? [car.slush.active(car) ? 1.125 : 1, car.slush.cap, Math.min(input.throttle, car.slush.cap)] : []),
     ].map((v) => (typeof v === 'number' ? Math.round(v * 1e4) / 1e4 : v)));
     if (this.rows.length >= ROWS_PER_POST) this.flush(false);
   }
