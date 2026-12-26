@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { GravelWheel, gravelMix, gravelSlip, renderStones, type Stone } from '../src/gravelSound';
+import { GravelWheel, gravelMix, gravelSlip, renderStones, shovelled, type Stone } from '../src/gravelSound';
 import { rng } from '../src/physics/rng';
 
 const wheel = { surface: 'gravel' as const, contact: true, fz: 3000, omega: 0, kappa: 0, tanAlpha: 0 };
@@ -51,3 +51,14 @@ for (const kind of [0, 1, 2]) {
   assert.ok(data.slice(-48).every((v) => Math.abs(v) < peak * 0.03));
   assert.ok(data.slice(720).some((v) => Math.abs(v) > peak * 0.2), 'still sounding after 15 ms');
 }
+
+// Shovels as the grains that show: nothing straight ahead under throttle, all it can in a slide, on gravel only.
+const slide = (tanAlpha: number, speed: number, patch = {}) => shovelled({ ...wheel, omega: speed / 0.3, tanAlpha, ...patch }, speed, 0.3);
+assert.equal(slide(0, 30), 0);
+assert.equal(slide(0.02, 30, { omega: 33 / 0.3 }), 0);
+assert.ok(slide(0.15, 25) > 0.3 && slide(0.15, 25) < 0.7);
+assert.equal(slide(-0.4, 25), 1);
+assert.ok(slide(0.4, 5) < slide(0.4, 15));
+assert.ok(slide(0, 2, { omega: 40 }) > 0.4);
+assert.equal(slide(0.4, 25, { contact: false }), 0);
+assert.equal(slide(0.4, 25, { surface: 'asphalt' }), 0);

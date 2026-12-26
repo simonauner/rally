@@ -1075,6 +1075,7 @@ export class Sound {
     this.turbo(es, car.params, dtn.rpm, dtn.shiftTimer > 0 ? 0 : thr, throttle, dtn.boost, dtn.gear, t, loud, dtn.shiftTimer > 0);
 
     this.asphalt.update(car);
+    this.stones?.update(car, this.stonesEnabled);
 
     // Tyres on the rest: rolling noise by speed, slip sound by how much the wheels slide.
     let slip = 0;

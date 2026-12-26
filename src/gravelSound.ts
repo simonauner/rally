@@ -1,5 +1,6 @@
 import type { Car } from './physics/car';
 import { rng } from './physics/rng';
+import { balance } from './soundView';
 
 type Wheel = Pick<Car['wheels'][number], 'contact' | 'surface' | 'omega' | 'fz' | 'kappa' | 'tanAlpha'>;
 
@@ -18,6 +19,16 @@ export function gravelMix(speed: number, throttle: number, slip: number) {
   const cruise = Math.min(1, Math.max(0, (speed - 5) / 12));
   const grip = Math.min(1, Math.max(0, (0.32 - slip) / 0.28));
   return 1 - 0.5 * cruise * throttle * grip;
+}
+
+/** Sideways slide (m/s) at which a tyre starts to shovel gravel aside, and at which it throws all it can. */
+const SHOVEL = [2, 5.75] as const;
+
+/** How much gravel a wheel shovels aside (0-1), as the grains that show (GRAVEL_GRAINS in render/dust.ts): sliding counts more than spinning. */
+export function shovelled(w: Wheel, speed: number, radius: number) {
+  if (!w.contact || w.surface !== 'gravel' || w.fz <= 0) return 0;
+  const slide = Math.hypot(0.4 * (w.omega * radius - speed), w.tanAlpha * Math.max(speed, 1.5));
+  return Math.min(1, Math.max(0, (slide - SHOVEL[0]) / (SHOVEL[1] - SHOVEL[0])));
 }
 
 export interface Stone {
@@ -113,7 +124,16 @@ export function renderStones(kind: number, rate: number, random: () => number): 
   return data;
 }
 
+/**
+ * What a slide shovels aside, raining on the car and the road: `stones` a second in each ear, of grit and every `coarse`th
+ * for the wheel arch, so that 1-6 kHz follows the roar of a sliding tyre at 750 Hz. Number and level set by ear in the game:
+ * four times as many, 4 dB louder each, had the spectrum of a recording by the wheels.
+ */
+const SHOWER = { seconds: 4, stones: 40, coarse: 5, level: 0.5 };
+
 export class GravelSound {
+  private shower: GainNode;
+  private showerSide: StereoPannerNode;
   private wheels: GravelWheel[];
   /** Per kind of stone (Stone.kind), its variants. */
   private buffers: AudioBuffer[][];
@@ -122,6 +142,26 @@ export class GravelSound {
   constructor(private ctx: AudioContext, output: AudioNode) {
     const seed = Math.floor(Math.random() * 0xffffffff);
     this.wheels = [0, 1, 2, 3].map(i => new GravelWheel(rng(seed + i * 7919)));
+    const rain = ctx.createBuffer(2, ctx.sampleRate * SHOWER.seconds, ctx.sampleRate);
+    for (const c of [0, 1]) {
+      const data = rain.getChannelData(c);
+      const showers = [0, 1].map((kind) => Array.from({ length: VARIANTS }, () => renderStones(kind, ctx.sampleRate, Math.random)));
+      for (let n = 0; n < SHOWER.stones * SHOWER.seconds; n++) {
+        const hit = showers[n % SHOWER.coarse ? 0 : 1]![Math.floor(Math.random() * VARIANTS)]!;
+        const at = Math.floor(Math.random() * data.length);
+        const size = 0.3 + 0.7 * Math.random() ** 2;
+        // Round the end to the start, so the loop has no seam.
+        for (let i = 0; i < hit.length; i++) data[(at + i) % data.length]! += size * hit[i]!;
+      }
+    }
+    const raining = ctx.createBufferSource();
+    raining.buffer = rain;
+    raining.loop = true;
+    this.shower = ctx.createGain();
+    this.shower.gain.value = 0;
+    this.showerSide = ctx.createStereoPanner();
+    raining.connect(this.shower).connect(this.showerSide).connect(output);
+    raining.start();
     const buffers = (kind: number) =>
       Array.from({ length: VARIANTS }, () => {
         const data = renderStones(kind, ctx.sampleRate, Math.random);
@@ -158,6 +198,17 @@ export class GravelSound {
       slot.source = undefined;
       slot.until = 0;
     }
+  }
+
+  /** Called once per frame. */
+  update(car: Car, on: boolean) {
+    const t = this.ctx.currentTime;
+    const sides = [0, 0];
+    if (on) car.wheels.forEach((w, i) => (sides[car.params.wheels[i]!.left ? 0 : 1]! += shovelled(w, car.speed, car.params.wheelRadius)));
+    const [left, right] = sides as [number, number];
+    if (left + right) this.showerSide.pan.setTargetAtTime(balance(left, right), t, 0.05);
+    // Four wheels are twice as loud as one.
+    this.shower.gain.setTargetAtTime(Math.sqrt((left + right) / 4) * SHOWER.level, t, 0.04);
   }
 
   step(car: Car, dt: number) {
