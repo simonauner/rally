@@ -18,8 +18,15 @@ export interface DustStyle {
   speedMin?: number;
   /** Particles per second and wheel per m/s of slip (wheelspin or slide). */
   perSlip: number;
+  /** Particles per second a wheel throws at most (default MAX_RATE). A chase camera at speed sees only the last quarter of a second of them. */
+  maxRate?: number;
   /** Slip below this (m/s) gives no slip dust. */
   slipMin: number;
+  /**
+   * Thrown by sliding more than by spinning, and from nothing at `slipMin`: under throttle the wheels slip a metre or two per
+   * second straight ahead, which should throw little. For a `mix` with a rate of its own.
+   */
+  slides?: boolean;
   /** Seconds a wheel must have slipped over `slipMin` before its slip dust starts. */
   slipDelay?: number;
   life: number;
@@ -31,7 +38,10 @@ export interface DustStyle {
   drag: number;
   /** Upward speed (m/s) it leaves with; what is thrown off a `tread` gets its own from the car's speed. */
   lift?: number;
-  /** The share of the car's velocity a particle leaves with (default 0.3): more keeps it close behind the wheel. */
+  /**
+   * The share of the car's velocity a particle leaves with (default 0.3): more keeps it close behind the wheel. Off a
+   * `tread` it is for what is loose and dry: dragged along by the tyre, and its `side` share shovelled the way the tyre slides.
+   */
   carry?: number;
   /** The share (0–1) pressed out to the side of the tyre in a wave, as water too deep for the tread to take. */
   side?: number;
@@ -69,13 +79,17 @@ export interface DustStyle {
   still?: boolean;
 }
 
+/** The finest of what a sliding tyre shovels aside, a ragged veil among the grit: darker than the road, so it shows against it. */
+const GRAVEL_CLOUD: DustStyle = { color: 0xd9b88c, perSpeed: 0, perSlip: 0, slipMin: 0, life: 0.5, size: 0.28, grow: 1, gravity: 5, drag: 1, carry: 0.55, side: 0.85, tread: 12, puff: true, sheet: true, clear: true, stretch: 0.15, wet: 0.02 };
 /**
- * Grit thrown off a dry gravel road: a spray of small separate grains that rises a little behind the wheel and falls back,
- * most where the gravel lies loose. A little while the wheels roll, much more when they spin or slide.
+ * Grit thrown off a dry gravel road: a spray of small separate grains, most where the gravel lies loose. A little while the
+ * wheels roll, much more when they spin or slide: then the tyre shovels it aside the way it slides, clear of the car's body.
  */
-const GRAVEL_GRAINS: DustStyle = { color: 0x6a6154, perSpeed: 0.8, perSlip: 7, slipMin: 0.5, life: 0.7, size: 0.1, grow: 0.45, gravity: 9, drag: 0.8, lift: 2.8, carry: 0.6, puff: true, stretch: 0.03, over: true, grains: 0.022, from: 'loose' };
+const GRAVEL_GRAINS: DustStyle = { color: 0x5f5546, perSpeed: 0.75, perSlip: 80, maxRate: 300, slipMin: 2, slides: true, life: 0.5, size: 0.14, grow: 0.7, gravity: 9, drag: 0.6, carry: 0.55, side: 0.7, tread: 25, puff: true, stretch: 0.03, over: true, grains: 0.032, from: 'loose', mix: GRAVEL_CLOUD, mixShare: 0.5 };
+/** Loose snow a sliding tyre shovels aside: a veil of powder, whiter than the driven road. */
+const SNOW_CLOUD: DustStyle = { color: 0xffffff, perSpeed: 0, perSlip: 0, slipMin: 0, life: 0.55, size: 0.3, grow: 1.2, gravity: 4, drag: 1, carry: 0.55, side: 0.85, tread: 12, puff: true, sheet: true, clear: true, stretch: 0.15, wet: 1.5 };
 /** Snow torn off the road: grains and small lumps that fall out of the powder. */
-const SNOW_GRAINS: DustStyle = { color: 0xf4f7fa, perSpeed: 0.5, perSlip: 6, slipMin: 0.5, life: 0.8, size: 0.1, grow: 0.45, gravity: 9, drag: 0.8, lift: 2.4, carry: 0.6, puff: true, stretch: 0.03, over: true, grains: 0.024 };
+const SNOW_GRAINS: DustStyle = { color: 0xf4f7fa, perSpeed: 0.5, perSlip: 42, maxRate: 300, slipMin: 0.5, life: 0.5, size: 0.14, grow: 0.7, gravity: 9, drag: 0.7, carry: 0.55, side: 0.7, tread: 25, puff: true, stretch: 0.03, over: true, grains: 0.034, mix: SNOW_CLOUD, mixShare: 0.5 };
 
 /** Look per surface: gravel gives a haze, mud splashes, snow powder and asphalt only smoke on wheelspin. */
 const STYLES: Record<SurfaceId, DustStyle> = {
@@ -132,6 +146,7 @@ const PLAIN: RoadUnder = { loose: 0.25, pool: false };
 /** The share of its rate a style is thrown with where the road is `loose` (0–1). Even a packed track gives a few grains, and loose gravel some water. */
 const shareOn = (st: DustStyle, loose: number) => {
   const l = Math.min(1, loose / LOOSE_RIDGE);
+  if (st.from === 'loose' && st.carry !== undefined) return 0.6 + 0.9 * l; // a sliding tyre digs into a dry track too
   return st.from === 'loose' ? 0.15 + 1.35 * l : st.from === 'packed' ? 1 - 0.75 * l : 1;
 };
 
@@ -316,8 +331,8 @@ function grainMaterial(data: THREE.InstancedBufferAttribute) {
   const material = new THREE.MeshToonNodeMaterial({ color: 0xffffff, side: THREE.DoubleSide });
   const puff = instancedDynamicBufferAttribute(data, 'vec4') as THREE.Node<'vec4'>;
   const chip = attribute('chip', 'vec3');
-  // Gone at the end of its life by shrinking; a slot of another layer has no width here.
-  const wide = puff.w.negate().max(0).mul(puff.x.oneMinus().mul(4).min(1));
+  // Gone at the end of its life by shrinking, and small as it flies past the camera; a slot of another layer has no width here.
+  const wide = puff.w.negate().max(0).mul(puff.x.oneMinus().mul(4).min(1)).mul(smoothstep(1, 4, positionLocal.distance(cameraPosition)));
   // A streak lies along the way the spray flies, as the camera sees it: the geometry's normal is up, which the instance
   // turns that way. `z` is how many times longer than wide it is; at 1 the grain keeps its own shape.
   const flight = cameraViewMatrix.mul(vec4(normalLocal, 0)).xy;
@@ -454,7 +469,7 @@ export class Dust {
         for (; this.poolDebt[i]! >= 1; this.poolDebt[i]! -= 1) this.spawn(this.either(POOL), i, car, slipLong);
       }
       if (!own) return;
-      this.mixDebt[i]! += this.rate(own, car.speed, slip > own.slipMin ? slip : 0) * shareOn(own, road.loose) * dt;
+      this.mixDebt[i]! += this.rate(own, car.speed, this.slipOf(own, slipLong, w.tanAlpha * vx)) * shareOn(own, road.loose) * dt;
       while (this.mixDebt[i]! >= 1) {
         this.mixDebt[i]! -= 1;
         this.spawn(this.either(own), i, car, slipLong);
@@ -467,11 +482,18 @@ export class Dust {
     return st.mix && Math.random() < (st.mixShare ?? 0.5) ? st.mix : st;
   }
 
+  /** The slip that a `mix` of its own is thrown by. */
+  private slipOf(st: DustStyle, spin: number, slide: number) {
+    if (st.slides) return Math.max(0, Math.hypot(spin * 0.4, slide) - st.slipMin);
+    const slip = Math.hypot(spin, slide);
+    return slip > st.slipMin ? slip : 0;
+  }
+
   /** Particles per second a wheel throws of `st`, at `speed` with `slip` (0 when not slipping enough). */
   private rate(st: DustStyle, speed: number, slip: number) {
     // Dust and smoke are many thin wisps.
     const thin = st.puff && !st.sheet && st.stretch === undefined ? WISPS : 1;
-    return Math.min(MAX_RATE, st.perSpeed * Math.max(0, speed - (st.speedMin ?? 0)) + st.perSlip * slip) * thin;
+    return Math.min(st.maxRate ?? MAX_RATE, st.perSpeed * Math.max(0, speed - (st.speedMin ?? 0)) + st.perSlip * slip) * thin;
   }
 
   /**
@@ -574,7 +596,15 @@ export class Dust {
     const forward = car.vel.dot(along);
     this.v.copy(side).multiplyScalar(car.vel.dot(side) * SLIP_THROW);
     this.s.copy(w.contactW);
-    if (Math.random() < (st.side ?? 0)) {
+    const aside = Math.random() < (st.side ?? 0);
+    const slide = car.vel.dot(side);
+    if (st.carry !== undefined && aside && slide > -1) {
+      // Only out from the car: what the wheels on its other side shovel goes in under the floor and stops there.
+      const reach = (slide * 0.5 + Math.abs(forward) * 0.14) * (0.2 + 0.8 * Math.random());
+      this.v.copy(car.vel).multiplyScalar(st.carry).addScaledVector(side, Math.max(0, slide) * (1 - st.carry) + reach);
+      this.v.y += 0.8 + reach * 0.7;
+      this.s.addScaledVector(side, 0.15).addScaledVector(car.vel, -Math.random() * this.dt);
+    } else if (aside && st.carry === undefined) {
       const reach = st.fan ? 0.15 + 0.85 * Math.random() : 1;
       this.v.addScaledVector(side, Math.abs(forward) * (0.27 + Math.random() * 0.09) * reach);
       this.v.y += Math.abs(forward) * (0.18 + Math.random() * 0.09) * reach;
