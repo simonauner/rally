@@ -70,11 +70,29 @@ jobs:
 
       - run: npm ci
       - run: npm run test:stages -- ${{ matrix.part }}/${{ strategy.job-total }}
+
+  # Building every stage as it is drawn takes about as long again, so it has jobs of its own.
+  geometry:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
       - run: npm run test:geometry -- ${{ matrix.part }}/${{ strategy.job-total }}
 
   deploy:
     if: github.event_name != 'pull_request'
-    needs: [build, stages]
+    needs: [build, stages, geometry]
     runs-on: ubuntu-latest
     permissions:
       pages: write
@@ -92,7 +110,7 @@ jobs:
   # in production. A pull request's ref is refs/pull/…, so pull requests never deploy either.
   deploy-sync:
     if: github.ref == 'refs/heads/main'
-    needs: [build, stages]
+    needs: [build, stages, geometry]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
