@@ -2477,12 +2477,17 @@ class StreakLighting extends THREE.PhongLightingModel {
   }
 }
 
+interface SnowShine {
+  crystals: THREE.Node<'float'>;
+  ice: THREE.Node<'float'>;
+}
+
 class GroundLighting extends THREE.LightingModel {
   constructor(
     private readonly lampNormal: THREE.Node<'vec3'> | null,
     private readonly gloss: THREE.Node<'float'> | null = null,
     private readonly asphalt: THREE.Node<'float'> | null = null,
-    private readonly crystals: THREE.Node<'float'> | null = null,
+    private readonly snow?: SnowShine,
   ) {
     super();
   }
@@ -2499,10 +2504,16 @@ class GroundLighting extends THREE.LightingModel {
     const lit = (data.lightColor as THREE.Node<'vec3'>).mul(band.mul(relief));
     const light = sun || !this.asphalt ? lit : lit.mul(asphaltLamp(flat, this.asphalt));
     (data.reflectedLight.directDiffuse as THREE.Node<'vec3'>).addAssign(light.mul(lambert()));
-    if (sun && this.crystals) {
+    if (sun && this.snow) {
       // Only direct light reaches the facets. The shadow map also masks the glints.
       const grazing = positionViewDirection.dot(toLight).negate().max(0);
-      (data.reflectedLight.directSpecular as THREE.Node<'vec3'>).addAssign(light.mul(this.crystals).mul(grazing));
+      const glints = this.snow.crystals.mul(grazing);
+      // A broken highlight on compressed snow. The broad road normal keeps
+      // the sun streak stable while the car passes over fine-grained bumps.
+      const reflected = reflect(positionViewDirection.negate(), normalViewGeometry);
+      const streak = smoothstep(0.78, 0.995, reflected.dot(toLight));
+      const shine = glints.add(this.snow.ice.mul(streak.mul(streak)));
+      (data.reflectedLight.directSpecular as THREE.Node<'vec3'>).addAssign(light.mul(shine));
     }
     if (this.gloss && !sun) wetStreak(data, this.gloss);
   }
@@ -2673,7 +2684,7 @@ class FineEdgeMaterial extends WetMaterial {
     return `${super.customProgramCacheKey()}${this.verge}${this.frayed}${this.reach}`;
   }
 
-  private crystals?: THREE.Node<'float'>;
+  private snowShine?: SnowShine;
   private offRoadNode?: THREE.Node<'float'>;
 
   /** The ground's relief in metres, built by ground(), which runs before the normal and the ambient occlusion are set up. */
@@ -2692,7 +2703,7 @@ class FineEdgeMaterial extends WetMaterial {
   }
 
   override setupLightingModel(): THREE.LightingModel {
-    return new GroundLighting(this.lampHeightNode ? bumped(normalViewGeometry, this.lampHeightNode) : null, this.glossNode ?? null, this.asphaltNode ?? null, this.crystals ?? null);
+    return new GroundLighting(this.lampHeightNode ? bumped(normalViewGeometry, this.lampHeightNode) : null, this.glossNode ?? null, this.asphaltNode ?? null, this.snowShine);
   }
 
   /**
@@ -2820,20 +2831,37 @@ class FineEdgeMaterial extends WetMaterial {
       // The road's snow: tracks packed into ruts, polished greyer and icy, with loose snow in a ridge between them, swells,
       // and the clods off the bank standing up. In thaw the slush and water stand in the lowest stretches of the ruts.
       const snowy = lane.z.sub(1).clamp(0, 1);
-      const surface = packedSnow.mul(-0.05).add(snowRidge.mul(0.04)).add(lumps.mul(0.4)).add(clodTops.mul(0.04)).add(loose.mul(0.02)).mul(snowy);
+      // A narrow polished strip inside the older, wider rut. Reuse the grader
+      // streaks and snow mottling to break it up without more noise samples.
+      const patch = mx_noise_float(vec2(lane.x.mul(0.46), lane.y.mul(0.095)).add(3.1));
+      const dry = wetness.oneMinus();
+      const depth = sheen.add(patch.mul(0.91)).sub(0.3).saturate();
+      const track = this.fromTrack().add(swells.mul(0.72)).add(patch.mul(0.085));
+      const strip = smoothstep(0.06, 0.29, track).oneMinus().mul(depth).mul(packedSnow);
+      const ice = strip.mul(dry).mul(snowy).mul(loose.oneMinus());
+      // The tyres push powder onto both lips of each rut. Retain the original
+      // heights in thaw so the pools of slush stay in the same hollows.
+      const lip = smoothstep(0.045, 0.19, abs(track.sub(0.39))).oneMinus().mul(depth).mul(lane.w).mul(dry);
+      const profile = packedSnow.mul(-0.05).add(snowRidge.mul(0.04)).add(loose.mul(0.02));
+      const reliefDepth = lip.mul(0.017).sub(strip.mul(dry).mul(0.016));
+      const surface = profile.add(reliefDepth).add(lumps.mul(0.4).mul(ice.mul(-0.64).add(1))).add(clodTops.mul(0.04)).mul(snowy);
       // Without the clods: lit from the lamps' low and moving angle, their dark sides would turn and crawl as the car drives.
-      const lit = packedSnow.mul(-0.05).add(snowRidge.mul(0.04)).add(swells.mul(0.15)).add(loose.mul(0.02)).mul(snowy);
+      const lit = profile.add(swells.mul(0.15)).mul(snowy);
       this.pond(surface, lit, float(SNOW_POND_LEVEL), float(0.03), snowy);
       // Reuse the road noise for crumbled snow. Fade the relief before it
       // shimmers at distance and keep it out of the moving headlight beam.
       const crumble = clodNoise.mul(0.022).sub(chips.mul(0.015));
       const relief = (lite ? crumble : crumble.add(texture(STONES, bankUv.mul(0.18)).g.mul(0.006))).mul(bankFace);
-      this.heightNode = this.heightNode!.add(relief.mul(smoothstep(12, 42, positionView.length()).oneMinus()));
-      this.glossNode = packedSnow.mul(mix(0.25, 0.8, wetness)).mul(sheen).mul(snowy).mul(this.offRoad().oneMinus());
+      const nearby = smoothstep(12, 42, positionView.length()).oneMinus();
+      this.heightNode = this.heightNode!.add(relief.mul(nearby));
+      const roadMask = this.offRoad().oneMinus();
+      const gloss = packedSnow.mul(mix(0.12, 0.8, wetness)).mul(sheen).mul(snowy);
+      this.glossNode = gloss.add(ice.mul(0.42)).mul(roadMask);
       // Reuse the mipmapped grain so tiny crystals merge at distance instead of flickering.
       if (!lite) {
         const grain = texture(STONES, p.mul(0.8)).r;
-        this.crystals = smoothstep(0.72, 0.92, grain).mul(0.16).mul(wetness.oneMinus()).mul(snowy);
+        const crystals = smoothstep(0.72, 0.92, grain).mul(0.13).mul(dry).mul(snowy).mul(ice.oneMinus());
+        this.snowShine = { crystals, ice: ice.mul(roadMask).mul(0.26) };
       }
       const tracked = packedSnow.mul(snowy).mul(sheen.mul(0.14).sub(0.21)).add(1);
       // Two-lane roads carry older, overlapping wheel paths. Keep the existing single
@@ -2847,14 +2875,17 @@ class FineEdgeMaterial extends WetMaterial {
       const recent = abs(wheel.sub(wander).add(0.14));
       const wear = smoothstep(0.04, 0.38, old).oneMinus().mul(0.12)
         .add(smoothstep(0.03, 0.24, recent).oneMinus().mul(0.16)).add(packedSnow.mul(0.06));
-      const polish = wear.mul(traffic).mul(snowy).mul(wetness.oneMinus()).mul(sheen).mul(smoothstep(-0.65, -0.05, edge).oneMinus());
+      const polish = wear.mul(depth.mul(0.68).add(0.53)).mul(traffic).mul(snowy).mul(wetness.oneMinus()).mul(sheen).mul(smoothstep(-0.65, -0.05, edge).oneMinus());
       // Older passes cut between the main arcs, leaving a diffuse third track
       // through the churned snow instead of a clean fork in the ruts.
       const crossing = lane.w.oneMinus().mul(snowy).mul(wetness.oneMinus());
       const cut = abs(abs(lane.x.add(wander.mul(2))).sub(TRACK_MID));
       const churn = smoothstep(0.05, 0.51, cut).oneMinus().mul(sheen).mul(crossing).mul(0.23);
-      const road = vertexColor().rgb.mul(tracked).mul(polish.add(churn).oneMinus()).mul(mx_noise_float(p.mul(0.35).add(3.1)).mul(0.065).add(1));
-      const ridged = max(max(loose, clods), snowRidge.mul(snowy).mul(0.4));
+      const packedTint = mix(vec3(1), vec3(0.78, 0.84, 0.93), ice);
+      // The loose shoulders keep their granular texture where the ruts are smooth.
+      const powder = clodNoise.mul(0.095).mul(packedSnow.oneMinus()).mul(dry).mul(nearby);
+      const road = vertexColor().rgb.mul(tracked).mul(polish.add(churn).oneMinus()).mul(patch.mul(0.065).add(powder).add(1)).mul(packedTint);
+      const ridged = max(max(loose, clods), max(snowRidge.mul(0.4), lip.mul(0.66)).mul(snowy));
       return mix(mix(road, color(this.verge), ridged), bank, this.offRoad());
     }
     const q = p.add(31.7);
