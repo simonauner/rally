@@ -527,9 +527,10 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
         }
         if (k.twigs) {
           scale.multiplyScalar(0.73 + 0.36 * Math.sin(s * 0.34 + side) + 0.25 * Math.cos(s * 0.15));
-          // Broader scrub among the saplings, low sticks out in the fields.
+          // The snowbank tapers to ground level 4.5 m beyond the road edge.
           const edge = road.d - road.width / 2;
-          if (edge > 2.7 && stage.wooded(road.s, road.side, edge)) {
+          if (edge < 4.5) continue;
+          if (stage.wooded(road.s, road.side, edge)) {
             const spread = 1 + 0.6 * vergeGrowth(x, z);
             scale.x *= spread;
             scale.z *= spread;
