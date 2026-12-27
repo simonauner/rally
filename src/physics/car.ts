@@ -232,6 +232,7 @@ export class Car {
   private holdSecondTime = 0;
   private keyLift = 0;
   private keyLaunch = false;
+  private readonly keyLaunchRpm: number;
   absActive = false;
   /** Brake disc temperature (°C), shared by all four; hard braking heats them, speed cools them. */
   brakeTemp = BRAKE_AMBIENT;
@@ -257,6 +258,9 @@ export class Car {
     public world: World,
   ) {
     this.params = params = levelled(params);
+    // A purchased launch kit keeps its own setting. Factory kits have a separate calibration.
+    const tune = params.keyLaunchRpm;
+    this.keyLaunchRpm = (params.fitted?.includes('launch') ? tune?.works : tune?.stock) ?? params.engine.launchRpm;
     this.lightMount = params.lightBar ? 'roof' : 'off';
     this.wheels = params.wheels.map(() => new WheelState());
     this.drivetrain = new Drivetrain(params.engine, params.gearbox);
@@ -675,7 +679,9 @@ export class Car {
     const late = this.assists.schoolSpin === 'late' && p.frontShare === 0 && this.assists.spinLimit > 0 && !this.assists.tc;
     // Arm only from rest. Use road speed so spinning wheels cannot end the launch early.
     const roadRpm = this.speed / p.wheelRadius * dtn.totalRatio(1) * 60 / (2 * Math.PI);
-    this.keyLaunch = (this.keyLaunch || this.speed < 1) && roadRpm < p.engine.launchRpm &&
+    // Wait until the shaft can carry both targets before returning to the normal clutch setting.
+    const launchRpm = this.keyLaunchRpm;
+    this.keyLaunch = (this.keyLaunch || this.speed < 1) && roadRpm < Math.max(launchRpm, p.engine.launchRpm) &&
       this.assists.spinLimit > 0 && !this.assists.tc && dtn.gear === 1 &&
       !input.neutral && !handbraking && brakePedal === 0 && gas > 0;
     let clutchFactor = 1;
@@ -742,7 +748,7 @@ export class Car {
         if (this.keyLaunch) {
           // Keep the requested pedal (including corner/slide assists) while the clutch handles
           // wheelspin, including the slush cap. Fade back to each preset's normal pedal.
-          const blend = Math.max(0, (roadRpm - p.engine.clutchLockRpm) / Math.max(1, p.engine.launchRpm - p.engine.clutchLockRpm));
+          const blend = Math.min(1, Math.max(0, (roadRpm - p.engine.clutchLockRpm) / Math.max(1, launchRpm - p.engine.clutchLockRpm)));
           const requested = Math.min(driverThrottle * (1 - this.keyLift), 1 - this.spinCut);
           const limited = gas * factor;
           const normal = late ? gas : limited;
@@ -769,6 +775,7 @@ export class Car {
       : 0;
     const shaftTorque = dtn.update(dt, gas, shaftOmega, input.throttle, declutch, this.forwardSpeed / p.wheelRadius, airborne, {
       launchThrottle, holdSecond, higherLaunch, extraSecondRpm, clutchFactor,
+      launchRpm: this.keyLaunch ? launchRpm : undefined,
     });
     const iRef = p.engine.inertia * dtn.ratio * dtn.ratio * dtn.engage * dtn.engage;
 

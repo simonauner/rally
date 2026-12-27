@@ -556,7 +556,7 @@ for (const make of [kvarn240Turbo, corbeauGt, henryTurbo4x4]) {
     minEngage = Math.min(minEngage, car.drivetrain.engage);
   });
   check('keyboard launch limits wheelspin through the clutch on snow',
-    minGas === 1 && minEngage < 0.7 && car.forwardSpeed > 1 && car.drivetrain.rpm >= p.engine.launchRpm,
+    minGas === 1 && minEngage < 0.7 && car.forwardSpeed > 1 && car.drivetrain.rpm >= p.keyLaunchRpm!.stock,
     `${p.name}: gas ${minGas}, clutch ${minEngage.toFixed(2)}, ${car.forwardSpeed.toFixed(1)} m/s, ${car.drivetrain.rpm.toFixed(0)} rpm`);
 }
 

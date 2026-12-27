@@ -141,7 +141,7 @@ export class Drivetrain {
    * @param options A spin cut may reduce torque without reducing clutch launch rpm. During a handbrake
    * turn the automatic can also hold second and let the clutch slip as it would in first.
    */
-  update(dt: number, throttle: number, shaftOmega: number, pedal: number, declutch = false, groundOmega = shaftOmega, airborne = false, options: { launchThrottle?: number; holdSecond?: boolean; higherLaunch?: boolean; extraSecondRpm?: number; clutchFactor?: number } = {}): number {
+  update(dt: number, throttle: number, shaftOmega: number, pedal: number, declutch = false, groundOmega = shaftOmega, airborne = false, options: { launchThrottle?: number; holdSecond?: boolean; higherLaunch?: boolean; extraSecondRpm?: number; clutchFactor?: number; launchRpm?: number } = {}): number {
     const { launchThrottle = throttle, holdSecond = false } = options;
     const { engine, gearbox } = this;
 
@@ -185,10 +185,11 @@ export class Drivetrain {
     // Engine rpm: follows the shaft, or clutch slip when pulling away in first or reverse; rolling in a higher gear the
     // clutch is in, so the engine bogs at low revs.
     // Let revs build with wheel speed as the clutch takes up, up to 85% of the limiter.
-    const headroom = Math.max(0, 0.85 * engine.limiterRpm - engine.launchRpm);
+    const launchRpm = options.launchRpm ?? engine.launchRpm;
+    const headroom = Math.max(0, 0.85 * engine.limiterRpm - launchRpm);
     const secondHeadroom = holdSecond ? Math.min(headroom, options.extraSecondRpm ?? 0) : 0;
-    const extra = (options.higherLaunch ? headroom : secondHeadroom) * clamp01(shaftRpmIn / engine.launchRpm);
-    const launch = this.gear === 1 || this.gear < 0 || holdSecond ? engine.idleRpm + (engine.launchRpm + extra - engine.idleRpm) * launchThrottle : engine.idleRpm;
+    const extra = (options.higherLaunch ? headroom : secondHeadroom) * clamp01(shaftRpmIn / launchRpm);
+    const launch = this.gear === 1 || this.gear < 0 || holdSecond ? engine.idleRpm + (launchRpm + extra - engine.idleRpm) * launchThrottle : engine.idleRpm;
     const free = this.gear === 0 || declutch;
     // With nothing to drive, full throttle runs the engine into the limiter and it bounces there.
     const bouncing = free && this.limiterCut;
