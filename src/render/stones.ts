@@ -1,10 +1,11 @@
 import * as THREE from 'three/webgpu';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { color, materialColor, mix, normalViewGeometry, normalWorldGeometry, positionWorld, smoothstep, texture } from 'three/tsl';
+import { color, materialColor, mix, normalViewGeometry, normalWorldGeometry, positionWorld, smoothstep } from 'three/tsl';
 import { rng } from '../physics/rng';
 import { drawnTile } from './foliage';
 import { bumped } from './lighting';
 import { towards } from './trees';
+import { detailTexture } from './detailTexture';
 
 /**
  * The stone of this radius: a rounded lump with a few faces broken flat, smooth between them.
@@ -125,13 +126,13 @@ export function stoned<T extends THREE.NodeMaterial>(material: T, top?: number):
   const p = positionWorld.div(REPEAT);
   const facing = normalWorldGeometry.abs().pow(4);
   const share = facing.div(facing.x.add(facing.y).add(facing.z));
-  const face = texture(stoneTexture(), p.zy).mul(share.x).add(texture(stoneTexture(), p.xz.add(0.37)).mul(share.y)).add(texture(stoneTexture(), p.xy.add(0.71)).mul(share.z));
+  const face = detailTexture(stoneTexture(), p.zy).mul(share.x).add(detailTexture(stoneTexture(), p.xz.add(0.37)).mul(share.y)).add(detailTexture(stoneTexture(), p.xy.add(0.71)).mul(share.z));
   const bare = ((material.colorNode ?? materialColor) as THREE.Node<'vec3'>).mul(face.r.sub(0.5).mul(1.2).add(1));
   if (top === undefined) material.colorNode = bare;
   else {
     const crusted = mix(bare, color(LICHEN).mul(face.r.add(0.45)), face.b.mul(0.55));
     // On what faces up, ragged by the stone's own grain, and in patches some decimetres across.
-    const patches = texture(stoneTexture(), p.xz.mul(0.21).add(0.53)).r;
+    const patches = detailTexture(stoneTexture(), p.xz.mul(0.21).add(0.53)).r;
     const cover = smoothstep(0.62, 0.9, normalWorldGeometry.y.add(face.r.sub(0.5).mul(0.8))).mul(smoothstep(0.4, 0.52, patches));
     material.colorNode = mix(crusted, color(top).mul(face.g.mul(0.5).add(0.7)), cover);
   }

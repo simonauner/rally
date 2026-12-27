@@ -1,5 +1,5 @@
 import type { WebGPURenderer } from 'three/webgpu';
-import { fullPixelRatio, resolution } from './resolution';
+import { drawnShare, resolution } from './resolution';
 
 // Rows use performance.now()'s clock. A long gap before a frame can belong to the
 // previous frame's work. GPU results arrive later and carry the sampled frame's time.
@@ -77,7 +77,7 @@ export function perfLog(renderer: WebGPURenderer, stage: string, car: string, we
       row[11] = +running;
       row[12] = renderer.domElement.width;
       row[13] = renderer.domElement.height;
-      row[14] = renderer.getPixelRatio() * 100 / fullPixelRatio();
+      row[14] = drawnShare(renderer) * 100;
       row[15] = +reduced;
       row[16] = r.drawCalls;
       row[17] = r.triangles;

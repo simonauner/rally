@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { abs, attribute, BRDF_Lambert, cameraPosition, cameraViewMatrix, color, cos, diffuseColor, float, luminance, materialColor, max, mix, mx_cell_noise_float, mx_noise_float, normalView, normalViewGeometry, normalWorldGeometry, positionLocal, positionView, positionViewDirection, positionWorld, reflect, sin, smoothstep, step, texture, time, uniform, vec2, vec3, vec4, vertexColor } from 'three/tsl';
+import { abs, attribute, BRDF_Lambert, cameraPosition, cameraViewMatrix, color, cos, diffuseColor, float, luminance, materialColor, max, mix, mx_cell_noise_float, mx_noise_float, normalView, normalViewGeometry, normalWorldGeometry, positionLocal, positionView, positionViewDirection, positionWorld, reflect, sin, smoothstep, step, time, uniform, vec2, vec3, vec4, vertexColor } from 'three/tsl';
 import { DECK_EDGE, FENCE_OFFSET, isMeadow, STAGE_CORRIDOR, standHeight, START_S, STREAM_STRAIGHT, type Landmark, type Stage, type Stream } from '../physics/stage';
 import { bankExposure, type BankExposure } from './bankExposure';
 import { forestStand } from './forestStand';
@@ -29,6 +29,7 @@ import { raining, slush, sunlit, wetness } from './weather';
 import type { SkyTree } from './skyLight';
 import { TILE, TILE_NAME, tiled } from './tiles';
 import { buildFarLand, FAR_FROM, type FarLand } from './farLand';
+import { detailTexture } from './detailTexture';
 
 /** Beside a summer road: dry grass on gravelly earth, out to the ditch's far lip. */
 const VERGE = 0x8a8562;
@@ -2500,8 +2501,8 @@ function floorTexture(): THREE.DataTexture {
  */
 function floorDetail(): { tone: THREE.Node<'vec3'>; height: THREE.Node<'float'> } {
   const p = positionWorld.xz;
-  const near = texture(floorTexture(), p.mul(1 / 2.3));
-  const wide = texture(floorTexture(), vec2(p.y, p.x.negate()).mul(1 / 9.7).add(0.37));
+  const near = detailTexture(floorTexture(), p.mul(1 / 2.3));
+  const wide = detailTexture(floorTexture(), vec2(p.y, p.x.negate()).mul(1 / 9.7).add(0.37));
   const patches = mx_noise_float(p.mul(0.07).add(13.1)).mul(0.6).add(mx_noise_float(p.mul(0.33).add(4.7)).mul(0.4));
   const shade = near.r.sub(0.45).mul(0.9).add(wide.r.sub(0.45).mul(0.6)).add(patches.mul(0.12)).add(1);
   const litter = mix(vec3(1), vec3(1.48, 1.04, 0.65), near.b);
@@ -2736,8 +2737,8 @@ class PavedMaterial extends WetMaterial {
   protected override ground(): THREE.Node<'vec3'> {
     const xz = positionWorld.xz;
     const loose = attribute('loose', 'float');
-    const grains = texture(STONES, xz.mul(1 / 0.35)).r.sub(STONES_MEAN).mul(0.6);
-    const coarse = texture(STONES, vec2(xz.y, xz.x.negate()).mul(1 / 2).add(0.37)).r.sub(STONES_MEAN).mul(1.4);
+    const grains = detailTexture(STONES, xz.mul(1 / 0.35)).r.sub(STONES_MEAN).mul(0.6);
+    const coarse = detailTexture(STONES, vec2(xz.y, xz.x.negate()).mul(1 / 2).add(0.37)).r.sub(STONES_MEAN).mul(1.4);
     const patches = mx_noise_float(xz.mul(0.3).add(3.1)).mul(0.1).add(mx_noise_float(xz.mul(1.7).add(8.2)).mul(0.05));
     const tone = mix(vec3(1, 1, 1), color(LOOSE_TONE), loose);
     // Wet asphalt shines all over, the gravel along its edge not.
@@ -2962,7 +2963,7 @@ class FineEdgeMaterial extends WetMaterial {
       // Reuse the road noise for crumbled snow. Fade the relief before it
       // shimmers at distance and keep it out of the moving headlight beam.
       const crumble = clodNoise.mul(0.022).sub(chips.mul(0.015));
-      const relief = (lite ? crumble : crumble.add(texture(STONES, bankUv.mul(0.18)).g.mul(0.006))).mul(bankFace);
+      const relief = (lite ? crumble : crumble.add(detailTexture(STONES, bankUv.mul(0.18)).g.mul(0.006))).mul(bankFace);
       const nearby = smoothstep(12, 42, positionView.length()).oneMinus();
       this.heightNode = this.heightNode!.add(relief.mul(nearby));
       const roadMask = this.offRoad().oneMinus();
@@ -2970,7 +2971,7 @@ class FineEdgeMaterial extends WetMaterial {
       this.glossNode = gloss.add(ice.mul(0.42)).mul(roadMask);
       // Reuse the mipmapped grain so tiny crystals merge at distance instead of flickering.
       if (!lite) {
-        const grain = texture(STONES, p.mul(0.8)).r;
+        const grain = detailTexture(STONES, p.mul(0.8)).r;
         const crystals = smoothstep(0.72, 0.92, grain).mul(0.13).mul(dry).mul(snowy).mul(ice.oneMinus());
         this.snowShine = { crystals, ice: ice.mul(roadMask).mul(0.26) };
       }
@@ -3031,8 +3032,8 @@ class FineEdgeMaterial extends WetMaterial {
     const fans = loose.mul(sweep.mul(0.72).add(fray).add(0.96)).add(patch.mul(0.52).sub(0.085).max(0).mul(gravel));
     const scatter = mix(fans.mul(rubber.mul(-0.74).add(1)).saturate(), loose, wetness);
     // The stones themselves, small in the packed gravel and larger in the loose; the texture's mipmaps fade them out with distance.
-    const fine = texture(STONES, p.mul(1 / 0.7));
-    const coarse = texture(STONES, vec2(p.y, p.x.negate()).mul(1 / 2).add(0.37));
+    const fine = detailTexture(STONES, p.mul(1 / 0.7));
+    const coarse = detailTexture(STONES, vec2(p.y, p.x.negate()).mul(1 / 2).add(0.37));
     const strewn = smoothstep(0.05, 0.45, scatter);
     // Soaked, the stones darken less than the gaps between them, which fill with water and mud.
     const stones = shot ? float(0) : mix(fine.r.sub(STONES_MEAN).mul(0.5), coarse.r.sub(STONES_MEAN).mul(1.4), loose).mul(gravel).mul(wetness.mul(0.8).add(1));

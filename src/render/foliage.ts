@@ -1,7 +1,8 @@
 import * as THREE from 'three/webgpu';
-import { attribute, cameraProjectionMatrixInverse, mix, mx_noise_float, normalViewGeometry, positionGeometry, positionView, positionWorld, referenceAttribute, select, smoothstep, step, texture, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { attribute, cameraProjectionMatrixInverse, mix, mx_noise_float, normalViewGeometry, positionGeometry, positionView, positionWorld, referenceAttribute, select, smoothstep, step, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { SHADOW_SIZE } from '../quality';
 import { rng } from '../physics/rng';
+import { detailTexture } from './detailTexture';
 
 /**
  * The foliage: flat cards that carry a drawn bough or spray of leaves, cut out along the drawing. One picture holds every drawing, in cells side by side.
@@ -130,7 +131,7 @@ export const grassUv = (u: number, v: number): [number, number] => cellUv(SPRAY,
 export function groundPlantMaterial(grass = false) {
   const mat = new THREE.MeshLambertNodeMaterial({ vertexColors: true, side: THREE.DoubleSide });
   const coords = grass ? varying(uv().add(referenceAttribute('userData.grassOffset', 'vec2') as unknown as THREE.Node<'vec2'>)) : uv();
-  const blade = texture(foliageTexture(), coords);
+  const blade = detailTexture(foliageTexture(), coords);
   mat.normalNode = normalViewGeometry;
   mat.maskNode = blade.a.greaterThan(mix(0.45, 0.33, smoothstep(25, 70, positionView.z.negate())));
   mat.colorNode = blade.rgb.mul(1.9);
@@ -421,7 +422,7 @@ export const FAR = 4;
 export function carded(material: THREE.NodeMaterial, edge = false, bare = false): THREE.Node<'vec3'> {
   const kind = attribute('card', 'vec2').x;
   // One wrap per trunk keeps dark birch scars visible from the road. V follows local height even on tapered trunks.
-  const wood = texture(barkTexture(), vec2(uv().x, positionGeometry.y.mul(0.6)));
+  const wood = detailTexture(barkTexture(), vec2(uv().x, positionGeometry.y.mul(0.6)));
   material.side = THREE.DoubleSide;
   material.normalNode = normalViewGeometry;
   const bark = vec3(mix(wood.r.mul(1.2), wood.g.mul(1.26), step(1.5, kind)));
@@ -436,7 +437,7 @@ export function carded(material: THREE.NodeMaterial, edge = false, bare = false)
     return select(isFar, mottled, select(kind.greaterThan(2.5), vec3(1), bark));
   }
   const isCard = kind.greaterThan(0.5).and(kind.lessThan(1.5));
-  const leaf = texture(bare ? twigTexture() : foliageTexture(), uv());
+  const leaf = detailTexture(bare ? twigTexture() : foliageTexture(), uv());
   // Far off a bough is a few pixels wide and its drawing blurs to half clear, so a lower cut keeps the crowns whole. No noise in it
   // (hashed alpha testing): the anti-aliasing can't smooth it in motion, and the treetops sparkled against the sky.
   const depth = positionView.z.negate();

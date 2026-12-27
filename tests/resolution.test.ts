@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import type { WebGPURenderer } from 'three/webgpu';
-import { autoScale, watchResolution, stepAuto, resolutionPressure } from '../src/resolution';
+import { autoScale, splitShare, watchResolution, stepAuto, resolutionPressure } from '../src/resolution';
 
 let now = 0;
 let tick: FrameRequestCallback;
@@ -54,6 +54,12 @@ for (let i = 0; i < 140; i++) {
 assert.equal(fixed.needsTiming(), false);
 assert.equal(dpr, 1.25);
 assert.equal(autoScale(), 1, 'a fixed benchmark cannot change auto');
+
+// Upscaled, the picture keeps the screen's size down to half, and the scene never goes under half the picture.
+for (const share of [1, 0.75, 0.5]) assert.deepEqual(splitShare(share, true), { picture: 1, scene: share });
+assert.deepEqual(splitShare(0.25, true), { picture: 0.5, scene: 0.5 });
+assert.deepEqual(splitShare(1.5, true), { picture: 1.5, scene: 1 });
+for (const share of [1, 0.75, 0.25]) assert.deepEqual(splitShare(share, false), { picture: share, scene: 1 });
 
 const state = { scale: 0.512, ceiling: 1, calm: 0, tried: false };
 assert.ok(resolutionPressure(18, 16).slow);

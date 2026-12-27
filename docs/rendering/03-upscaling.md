@@ -30,3 +30,46 @@ The scene is drawn small and shifted a little each frame, and a full-size pictur
 
 - At 50–75 % it is clearly sharper than today's scaling at the same frame time, still and at speed.
 - It has been measured on a computer or phone that needs it, not only on the Mac.
+
+## Built behind `?taau`, 27 Dec: waiting for a drive and a time
+
+The game is unchanged without the switch. With it, `splitShare` (`src/resolution.ts`) keeps the canvas at the screen's size
+down to 50 % and draws only the scene smaller. Below that the canvas shrinks too, with the scene at half its side, or what
+runs at the canvas's size would eat the gain. `?dpr`, the menu's choice and `auto` mean the same share of the screen as before.
+
+What the plan had wrong or left out:
+
+- **three's `taau` is not good enough.** It spreads each sample over the scene's pixels and weighs every frame alike. At 50 %
+  it was little sharper than today standing still, and worse in motion. `src/render/gathered.ts` keeps its targets and shift
+  but weighs a sample by how near it falls to the picture's pixel, and reads the gathered picture with a Catmull-Rom curve.
+- The occlusion, light shafts and reflections measure themselves against the canvas, not the scene, so their sizes are
+  multiplied by the scene's share. So is the picture the gathering reads, which otherwise is made at full size.
+- A narrow weight in motion left a pattern of dots round the trees that no error figure showed. It is wider in motion.
+- Textures get a mipmap bias (`src/render/detailTexture.ts`), except the Sora's body decals, which pick their own mipmap.
+- `auto` changes the scene's size without starting the gathering over, down to 50 %.
+- A paused picture is drawn 40 frames to settle, not 12.
+
+Measured on a small scene of trees, grass, posts and a wire at 640 × 360, against the same frames drawn at twice the size.
+The error is the root mean square of the brightness (of 255); sharpness is the mean contrast between neighbours, 1 as the reference.
+
+| | Still: error | sharpness | 20 m/s: error | sharpness |
+| --- | --- | --- | --- | --- |
+| 100 %, today | 5.7 | 0.77 | 7.1 | 0.73 |
+| 100 %, `?taau` | 6.3 | 0.78 | 6.6 | 0.77 |
+| 75 %, today | 9.0 | 0.57 | 9.6 | 0.53 |
+| 75 %, FSR 1 | 8.7 | 0.76 | 9.5 | 0.75 |
+| 75 %, `?taau` | 7.1 | 0.73 | 8.0 | 0.71 |
+| 50 %, today | 13.2 | 0.44 | 13.6 | 0.39 |
+| 50 %, FSR 1 | 13.1 | 0.58 | 13.4 | 0.53 |
+| 50 %, three's `taau` | 12.2 | 0.51 | 15.5 | 0.38 |
+| 50 %, `?taau` | 9.2 | 0.66 | 10.6 | 0.61 |
+
+FSR 1 only sharpens what is there: the picture looks crisper, but is hardly nearer the reference.
+
+Left before it is kept:
+
+- **The time.** It was built on a computer without a graphics card. `?taau` must be compared with today at the same *frame
+  time*, not the same share: gathering, speed blur and bloom now run at the canvas's size.
+- A drive at 50 and 75 %: shimmer in leaves, trails after rain, dust and sparks, the car's outline in the speed blur, `auto`'s steps.
+- A phone, and rain, night, fog, winter and `?lite` on a real graphics card.
+- Then `?taau` goes: either it is always on, or it and `gathered.ts` are thrown away.

@@ -3,10 +3,11 @@
  * along the windscreen's top. On a small canvas of its own, only made for a car that has them (docs/garage/10.md).
  */
 import * as THREE from 'three/webgpu';
-import { abs, attribute, fwidth, select, texture, vec2 } from 'three/tsl';
+import { abs, attribute, fwidth, select, vec2 } from 'three/tsl';
 import type { CrewMember, Decor } from '../physics/params';
 import { FLAGS } from './flags';
 import type { Mounts } from './mounts';
+import { detailTexture } from './detailTexture';
 
 /** The canvas (px): the names in its upper half and the windscreen's strip in its lower. */
 const W = 1024;
@@ -150,7 +151,7 @@ export function onGlass({ tex, mounts, crew, strip }: GlassDecals, p: THREE.Node
     // The foot fades over a pixel, or it is jagged. Multiplied, as WGSL allows no fwidth inside a branch.
     cover = cover.add(select(is(1), 1, 0).mul(y.sub(y0).div(fwidth(y)).add(0.5).clamp(0, 1)));
   }
-  return texture(tex, uv).mul(cover) as THREE.Node<'vec4'>;
+  return detailTexture(tex, uv).mul(cover) as THREE.Node<'vec4'>;
 }
 
 /** `glass` with the decals over it. */
