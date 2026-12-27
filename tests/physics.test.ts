@@ -21,6 +21,8 @@ import { Lake, naturalShore } from '../src/physics/ground';
 import { loadGround } from '../src/physics/loadGround';
 import { crowdNear, crowdSpots } from '../src/physics/crowdSpots';
 import { TEST_OBSTACLES, TEST_TRACK } from '../src/physics/stage';
+import { prepareLaunch } from '../src/prepareLaunch';
+import { launchTime } from '../src/physics/launch';
 import { DT, idle, makeCar, run } from './sim';
 
 /** Takes the trees off a stage, for a test of something else at the road's edge; posts and rails stay. */
@@ -542,22 +544,31 @@ const loggedSlide = (surface: 'gravel' | 'asphalt') => {
   check('throttle key spin limit catches a logged slide', max < 45, `tail out at most ${max.toFixed(0)}° (expected < 45), ${replay(0).toFixed(0)}° without`);
 }
 
-// A standing keyboard start keeps the engine on throttle while the clutch meters wheel torque.
-for (const make of [kvarn240Turbo, corbeauGt, henryTurbo4x4]) {
-  const p = make();
-  p.tyre = 'snow';
-  const car = new Car(p, new FlatWorld('snow'));
-  Object.assign(car.assists, { tc: false, spinLimit: keySpinLimit(p.frontShare) });
-  run(car, 1, () => ({ ...idle, neutral: true, throttle: 1, brake: 1, handbrake: 1 }));
-  let minGas = 1;
-  let minEngage = 1;
-  run(car, 1, () => ({ ...idle, throttle: 1 }), () => {
-    minGas = Math.min(minGas, car.assistedThrottle);
-    minEngage = Math.min(minEngage, car.drivetrain.engage);
-  });
-  check('keyboard launch limits wheelspin through the clutch on snow',
-    minGas === 1 && minEngage < 0.7 && car.forwardSpeed > 1 && Math.round(car.drivetrain.rpm) >= p.keyLaunchRpm!.stock.snow,
-    `${p.name}: gas ${minGas}, clutch ${minEngage.toFixed(2)}, ${car.forwardSpeed.toFixed(1)} m/s, ${car.drivetrain.rpm.toFixed(0)} rpm`);
+// A standing keyboard start releases the clutch progressively at the same rate on all surfaces.
+{
+  const start = (surface: SurfaceId, launch: boolean) => {
+    const p = applyUpgrades(henryTurbo4x4(), launch ? { launch: 1 } : {});
+    p.tyre = 'snow';
+    const car = new Car(p, new FlatWorld(surface));
+    Object.assign(car.assists, { tc: false, steerAssist: 0, spinLimit: keySpinLimit(p.frontShare) });
+    run(car, 1, () => ({ ...idle, neutral: true, throttle: 1, brake: 1, handbrake: 1 }));
+    const boost = car.drivetrain.boost;
+    let minGas = 1;
+    run(car, 0.1, () => ({ ...idle, throttle: 1 }), () => {
+      minGas = Math.min(minGas, car.assistedThrottle);
+    });
+    const first = car.drivetrain.engage;
+    run(car, 0.3, () => ({ ...idle, throttle: 1 }));
+    return { boost, minGas, first, last: car.drivetrain.engage, speed: car.forwardSpeed };
+  };
+  const snow = start('snow', false);
+  const asphalt = start('asphalt', false);
+  const kit = start('snow', true);
+  check('standard clutch takes up progressively on full throttle',
+    [snow, asphalt].every(s => s.minGas === 1 && s.first > 0 && s.first <= 0.25 && s.last >= 0.74 && s.speed > 0),
+    JSON.stringify({ snow, asphalt }));
+  check('launch control preloads the turbo and meters clutch torque on snow',
+    kit.boost > snow.boost && kit.first > snow.first && kit.last < snow.last && kit.minGas === 1, JSON.stringify(kit));
 }
 
 // A mixed road must not change the clutch target mid-launch. A reset on the new surface must.
@@ -565,8 +576,9 @@ for (const make of [kvarn240Turbo, corbeauGt, henryTurbo4x4]) {
   const road = new FlatWorld('gravel');
   let surface: SurfaceId = 'asphalt';
   road.surfaceAt = () => surface;
-  const p = kvarn240Turbo();
-  const car = new Car(p, road);
+  const p = applyUpgrades(henryTurbo4x4(), { launch: 1 });
+  const tune = { asphalt: 4000, snow: 5700 };
+  const car = new Car(p, road, tune);
   Object.assign(car.assists, { tc: false, spinLimit: keySpinLimit(p.frontShare) });
   const gas = { ...idle, throttle: 1 };
   car.step(DT, gas);
@@ -576,10 +588,26 @@ for (const make of [kvarn240Turbo, corbeauGt, henryTurbo4x4]) {
   car.reset(0, 0, 0, 0);
   run(car, 0.35, () => gas);
   const snow = car.drivetrain.rpm;
-  const tune = p.keyLaunchRpm!.stock;
   check('keyboard launch holds its starting surface until reset',
     Math.abs(asphalt - tune.asphalt) < 20 && Math.abs(snow - tune.snow) < 20,
     `asphalt ${asphalt.toFixed(0)}, snow ${snow.toFixed(0)} rpm`);
+}
+
+// Reuse a stage but change the motor and the purchased kit independently.
+{
+  const stage = { points: [{ x: 0, y: 0, z: 0, width: 7, surface: 'gravel' as const }] };
+  const stock = henryTurbo4x4();
+  const kit = applyUpgrades(stock, { launch: 1 });
+  const motor = applyUpgrades(stock, { ecu: 3, boost: 1 });
+  const both = applyUpgrades(stock, { ecu: 3, boost: 1, launch: 1 });
+  const rpm = async (p: CarParams) => (await prepareLaunch(p, stage, 'clear'))?.gravel;
+  const [base, a, b, c] = await Promise.all([stock, kit, motor, both].map(rpm));
+  const time = (p: CarParams, target?: number) => launchTime(p, 'gravel', 'clear', target);
+  check('purchased launch control uses the fitted motor and fastest keyboard start',
+    base === undefined && a !== undefined && b === undefined && c !== undefined && c !== a &&
+    time(kit, a) <= time(stock) && time(both, c) < time(motor, b) &&
+    time(both, c) <= time(both, c - 100) && time(both, c) <= time(both, c + 100),
+    `kit ${a}, motor ${b}, both ${c} rpm`);
 }
 
 // 5a1e2. Out of a ditch on a throttle key: the four-wheel-drive Henry stuck at an angle in a muddy ditch 35 cm deep, as

@@ -231,8 +231,10 @@ export class Car {
   private spinCut = 0;
   private holdSecondTime = 0;
   private keyLift = 0;
-  private readonly keyLaunchTune?: LaunchRpm;
+  private readonly keyLaunchTune?: Partial<LaunchRpm>;
   private keyLaunchRpm?: number;
+  private readonly launchControl: boolean;
+  private launchTime = 0;
   absActive = false;
   /** Brake disc temperature (°C), shared by all four; hard braking heats them, speed cools them. */
   brakeTemp = BRAKE_AMBIENT;
@@ -256,11 +258,11 @@ export class Car {
   constructor(
     params: CarParams,
     public world: World,
+    launchTune?: Partial<LaunchRpm>,
   ) {
     this.params = params = levelled(params);
-    // A purchased launch kit keeps its own setting. Factory kits have a separate calibration.
-    const tune = params.keyLaunchRpm;
-    this.keyLaunchTune = params.fitted?.includes('launch') ? tune?.works : tune?.stock;
+    this.launchControl = !!(params.factoryLaunch || params.fitted?.includes('launch'));
+    this.keyLaunchTune = launchTune;
     this.lightMount = params.lightBar ? 'roof' : 'off';
     this.wheels = params.wheels.map(() => new WheelState());
     this.drivetrain = new Drivetrain(params.engine, params.gearbox);
@@ -682,10 +684,14 @@ export class Car {
     const canLaunch = this.assists.spinLimit > 0 && !this.assists.tc && dtn.gear === 1 &&
       !input.neutral && !handbraking && brakePedal === 0 && gas > 0;
     if (!canLaunch) this.keyLaunchRpm = undefined;
-    else if (this.keyLaunchRpm === undefined && this.speed < 1) {
-      const surface = this.world.surfaceAt(this.pos.x, this.pos.z);
-      const road = surface === 'snowbank' ? 'snow' : surface === 'mud' || surface === 'water' ? 'gravel' : surface;
-      this.keyLaunchRpm = this.keyLaunchTune?.[road] ?? p.engine.launchRpm;
+    else if (this.keyLaunchRpm === undefined && this.speed < 0.25) {
+      this.launchTime = 0;
+      this.keyLaunchRpm = p.engine.launchRpm;
+      if (this.launchControl && this.keyLaunchTune) {
+        const surface = this.world.surfaceAt(this.pos.x, this.pos.z);
+        const road = surface === 'snowbank' ? 'snow' : surface === 'mud' || surface === 'water' ? 'gravel' : surface;
+        this.keyLaunchRpm = this.keyLaunchTune[road] ?? p.engine.launchRpm;
+      }
     }
     // Use road speed so spinning wheels cannot end the launch early.
     if (this.keyLaunchRpm !== undefined && roadRpm >= Math.max(this.keyLaunchRpm, p.engine.launchRpm)) {
@@ -754,15 +760,22 @@ export class Car {
           factor = Math.min(factor, Math.max(0.1, floor, 1 - (spin - this.assists.spinLimit)));
         }
         if (launchRpm !== undefined) {
-          // Keep the requested pedal (including corner/slide assists) while the clutch handles
-          // wheelspin, including the slush cap. Fade back to each preset's normal pedal.
-          const blend = Math.min(1, Math.max(0, (roadRpm - p.engine.clutchLockRpm) / Math.max(1, launchRpm - p.engine.clutchLockRpm)));
           const requested = Math.min(driverThrottle * (1 - this.keyLift), 1 - this.spinCut);
           const limited = gas * factor;
           const normal = late ? gas : limited;
-          gas = requested + blend * (normal - requested);
-          const target = limited + blend * (normal - limited);
-          clutchFactor = gas > 0 ? target / gas : 1;
+          if (this.launchControl) {
+            // Meter wheel torque with the clutch, then hand the spin cut back to the pedal.
+            const blend = Math.min(1, Math.max(0, (roadRpm - p.engine.clutchLockRpm) / Math.max(1, launchRpm - p.engine.clutchLockRpm)));
+            gas = requested + blend * (normal - requested);
+            const target = limited + blend * (normal - limited);
+            clutchFactor = gas > 0 ? target / gas : 1;
+          } else {
+            // Release over 0.4 s regardless of slip. After 0.6 s ease the usual key assist back in.
+            this.launchTime += dt;
+            clutchFactor = Math.min(1, this.launchTime / 0.4);
+            const blend = Math.min(1, Math.max(0, (this.launchTime - 0.6) / 0.3));
+            gas = requested + blend * (normal - requested);
+          }
         } else gas *= factor;
       }
     }
@@ -784,6 +797,7 @@ export class Car {
     const shaftTorque = dtn.update(dt, gas, shaftOmega, input.throttle, declutch, this.forwardSpeed / p.wheelRadius, airborne, {
       launchThrottle, holdSecond, higherLaunch, extraSecondRpm, clutchFactor,
       launchRpm,
+      preSpool: this.launchControl && this.assists.spinLimit > 0 && !!input.neutral && this.speed < 1,
     });
     const iRef = p.engine.inertia * dtn.ratio * dtn.ratio * dtn.engage * dtn.engage;
 

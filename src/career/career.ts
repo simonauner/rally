@@ -1527,7 +1527,7 @@ export const UPGRADES: Upgrade[] = [
     group: 'Drivlina',
     name: 'Launch control',
     price: 4000,
-    effect: t('Håller 800 rpm mer vid start och kopplingen tar senare', 'Holds 800 rpm more at the start and the clutch bites later'),
+    effect: t('Anpassar startvarvet till motorn och underlaget, reglerar hjulspinn med kopplingen och bygger laddtryck före start med tangentbord.', 'Tunes keyboard launches to the engine and surface, controls wheelspin with the clutch and builds boost before the start.'),
     apply: (p) => {
       p.engine = { ...p.engine, launchRpm: p.engine.launchRpm + 800, clutchLockRpm: p.engine.clutchLockRpm + 400 };
     },

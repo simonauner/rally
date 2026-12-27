@@ -141,7 +141,7 @@ export class Drivetrain {
    * @param options A spin cut may reduce torque without reducing clutch launch rpm. During a handbrake
    * turn the automatic can also hold second and let the clutch slip as it would in first.
    */
-  update(dt: number, throttle: number, shaftOmega: number, pedal: number, declutch = false, groundOmega = shaftOmega, airborne = false, options: { launchThrottle?: number; holdSecond?: boolean; higherLaunch?: boolean; extraSecondRpm?: number; clutchFactor?: number; launchRpm?: number } = {}): number {
+  update(dt: number, throttle: number, shaftOmega: number, pedal: number, declutch = false, groundOmega = shaftOmega, airborne = false, options: { launchThrottle?: number; holdSecond?: boolean; higherLaunch?: boolean; extraSecondRpm?: number; clutchFactor?: number; launchRpm?: number; preSpool?: boolean } = {}): number {
     const { launchThrottle = throttle, holdSecond = false } = options;
     const { engine, gearbox } = this;
 
@@ -214,7 +214,9 @@ export class Drivetrain {
       const rpm = Math.max(this.rpm, engine.idleRpm);
       // The throttle closes for a shift, so the boost goes unless anti-lag holds it; a quicker box loses less.
       // The limiter's short cuts in neutral leave the throttle open, so the boost stays for the launch.
-      this.boost = spoolBoost(this.boost, turbo, rpm, this.shiftTimer > 0 ? 0 : free ? throttle : thr, dt);
+      // Launch control builds boost faster on the line, still limited by throttle and engine speed.
+      const spoolDt = options.preSpool && free ? dt * 2 : dt;
+      this.boost = spoolBoost(this.boost, turbo, rpm, this.shiftTimer > 0 ? 0 : free ? throttle : thr, spoolDt);
       // The curve already holds the boost reached at each rpm; scale it by the boost there is now.
       const share = (b: number) => turbo.offBoost + (1 - turbo.offBoost) * b;
       full *= share(this.boost) / share(boostReach(turbo, rpm));

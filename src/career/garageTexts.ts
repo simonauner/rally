@@ -75,7 +75,7 @@ export const STAT_NAMES = {
   antilag: t('Laddtryck kvar utan gas', 'Boost kept off the throttle'),
   flywheel: t('Motorns tröghet', 'Engine inertia'),
   first: t('Högsta fart på ettan', 'Top speed in first gear'),
-  launch: t('Varvtal vid start', 'Launch revs'),
+  launch: t('Startvarv med pedal', 'Pedal launch revs'),
   lock: t('Diffspärr', 'Diff lock'),
   centre: t('Mittdiffens spärr', 'Centre diff lock'),
   front: t('Drivkraft fram', 'Drive to the front'),
