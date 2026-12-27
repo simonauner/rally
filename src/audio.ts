@@ -5,7 +5,10 @@ import { BodyNoise, SNOW_SECONDS, renderKnock, renderSnow } from './bodySound';
 import { GravelSound, gravelMix, gravelSlip } from './gravelSound';
 import { KNOCK_DUCK, knockOverEngine, outputCeiling } from './soundMix';
 import { balance, placed, type SoundPart, type SoundView, ViewBus } from './soundView';
-import { HOSHI_RATE, renderHoshiExhaust } from './hoshiExhaust';
+import { renderBrennerFlutter } from './brennerFlutter';
+import { EXHAUST_RATE } from './exhaustSynthesis';
+import { renderLimiter, type Limiter } from './limiterSound';
+import { renderHoshiExhaust } from './hoshiExhaust';
 import { ExhaustPops } from './exhaustPops';
 import { FLUTTER, type FlutterProfile, FlutterRelease, flutterAtBoost, flutterOverExhaust, flutterPulses } from './turboFlutter';
 import { UpgradeSoundCache, colourEngine } from './upgradeSound';
@@ -173,8 +176,8 @@ interface EngineSound {
   turbo?: TurboSound;
   /** A bigger turbo's sound, blended in as the boost is raised from `bar[0]` (factory) to `bar[1]`. */
   bigTurbo?: TurboSound & { bar: [number, number] };
-  /** Use the Group A launch and anti-lag synthesis. */
-  hoshiExhaust?: boolean;
+  /** Model-specific synthesis for the start line, rev limiter or turbo release. */
+  effect?: Limiter | 'hoshi' | 'brenner';
   /** Strength of the exhaust bangs when anti-lag is fitted (0.8 if absent). */
   crackle?: number;
   /** A second cam profile that takes over at `rpm` under throttle: intake and rasp times these, and this much more drive. */
@@ -467,7 +470,7 @@ const HENRY_TURBO: EngineSound = {
 const HOSHI_RALLY_ORDERS = [0, 0.06, 0.13, 0.12, 1, 0.21, 0.33, 0.28, 1.03, 0.19, 0.25, 0.16, 0.36, 0.11, 0.15, 0.1, 0.14];
 const HOSHI_RALLY: EngineSound = {
   ...RALLY_FOUR,
-  hoshiExhaust: true,
+  effect: 'hoshi',
   harmonic: (k) => HOSHI_RALLY_ORDERS[k] ?? BIG_FOUR.harmonic(k),
   drive: [0.3, 0.42],
   gain: [0.095, 0.205, 0.33],
@@ -566,8 +569,8 @@ export const ENGINE_SOUND: Record<string, EngineSound> = {
   },
   // The turbos, tuned by ear on sound.html.
   // shortcut: the road-going Henry sounds like its Group A version; give it a muffled turbo once tuned by ear.
-  'Henry Mesa 2.0 Turbo 4x4': HENRY_TURBO,
-  'Henry Mesa 2.0 4x4 Rally': { ...HENRY_TURBO, turbo: { level: 0.03, hz: [1000, 5650], hiss: 0.145, blowoff: [0.99, 0.65] } },
+  'Henry Mesa 2.0 Turbo 4x4': { ...HENRY_TURBO, effect: 'mesa' },
+  'Henry Mesa 2.0 4x4 Rally': { ...HENRY_TURBO, effect: 'mesa', turbo: { level: 0.03, hz: [1000, 5650], hiss: 0.145, blowoff: [0.99, 0.65] } },
   // shortcut: the works hatchback has the saloon's four with a works car's turbo and crackle; tune it by ear on sound.html.
   'Henry Lens 2.0 Rally': { ...HENRY_TURBO, turbo: { level: 0.05, hz: [1000, 7300], hiss: 0.16, blowoff: [0.76, 0.45] }, crackle: 5 },
   'Hoshi 2.0 4WD': HOSHI_ROAD,
@@ -580,10 +583,10 @@ export const ENGINE_SOUND: Record<string, EngineSound> = {
     crackle: 5,
     pulses: { share: 0.5, level: 0.2, scatter: 1.2 },
   },
-  'Brenner 5T Coupé Rally': FIVE,
-  'Sora 2.0 Turbo': BOXER,
+  'Brenner 5T Coupé Rally': { ...FIVE, effect: 'brenner' },
+  'Sora 2.0 Turbo': { ...BOXER, effect: 'sora' },
   // shortcut: the rally Sora has the road car's boxer with a works car's turbo and crackle; tune it by ear on sound.html.
-  'Sora II 2.0 Rally': { ...BOXER, turbo: { level: 0.05, hz: [1000, 7500], hiss: 0.16, blowoff: [0.76, 0.45] }, crackle: 5 },
+  'Sora II 2.0 Rally': { ...BOXER, effect: 'sora', turbo: { level: 0.05, hz: [1000, 7500], hiss: 0.16, blowoff: [0.76, 0.45] }, crackle: 5 },
   // shortcut: the rally Corbeau has the plain rally four with a works car's turbo and crackle; tune it by ear on sound.html.
   'Corbeau 6 2.0 Rally': { ...RALLY_FOUR, gain: [0.064, 0.144, 0.24], turbo: { level: 0.045, hz: [1000, 7000], hiss: 0.15, blowoff: [0.8, 0.4] }, crackle: 5, pulses: { share: 0.5, level: 0.2, scatter: 1.2 } },
   // The Arashi's four is smooth and round. A recording of the original on a dyno, 3,100 to 6,500 rpm, and one of a
@@ -679,10 +682,13 @@ export class Sound {
   private hissGain!: GainNode;
   private lastGear = 0;
   private lastPedal = 0;
-  private launchBuffer?: AudioBuffer;
+  private preparedEffect?: EngineSound['effect'];
+  private brenner?: { shift: AudioBuffer; lift: AudioBuffer };
+  private launchBuffer?: { launch: AudioBuffer; cuts: AudioBuffer };
+  private limiterGain!: GainNode;
   private bangBuffer?: AudioBuffer;
   private lastBang = -1;
-  private launchVoice?: { source: AudioBufferSourceNode; gain: GainNode };
+  private launchVoice?: { source: AudioBufferSourceNode; gain: GainNode }[];
   /** When the blow-off may sound again, so shifting and lifting don't give two. */
   private blowoffUntil = 0;
   flutterEnabled = true;
@@ -840,7 +846,8 @@ export class Sound {
     });
     this.engGain = ctx.createGain();
     this.engGain.gain.value = 0;
-    shaper.connect(this.engFilter).connect(this.engGain).connect(this.shiftGains[0]!);
+    this.limiterGain = ctx.createGain();
+    shaper.connect(this.engFilter).connect(this.engGain).connect(this.limiterGain).connect(this.shiftGains[0]!);
     this.pulseGain.connect(this.engFilter);
     this.intakeFilter = ctx.createBiquadFilter();
     this.intakeFilter.type = 'bandpass';
@@ -1105,9 +1112,11 @@ export class Sound {
     }
 
     const half = dtn.rpm / 120;
-    if (es.hoshiExhaust && !this.bangBuffer) this.prepareExhaust(car.params.name);
-    const launch = onStartLine && es.hoshiExhaust && throttle >= 0.7 && dtn.rpm >= 3200 ? this.launchBuffer : null;
-    // The launch sound includes the cuts, so don't trigger additional bangs at the neutral limiter.
+    if (es.effect !== this.preparedEffect) this.prepareExhaust(car.params.name);
+    // Keep the same cut pattern across limiter dips and as the clutch bites.
+    const holding = dtn.limiterCut || (this.launchVoice && dtn.rpm > dtn.engine.limiterRpm - 450);
+    const launch = holding && throttle >= 0.7 && dtn.shiftTimer <= 0 ? this.launchBuffer : null;
+    // The pulses already include the cuts. Avoid triggering a second bang.
     const thr = dtn.limiterCut && !launch ? 0 : throttle;
     // The wild cam only runs under throttle, as the real switch wants load as well as revs.
     const cam = es.cam && thr > 0 && dtn.rpm >= es.cam.rpm ? es.cam : undefined;
@@ -1168,11 +1177,11 @@ export class Sound {
     this.firingOsc.frequency.setTargetAtTime(wobble * (es.firings ?? 4), t, revTime);
     this.engDrive.gain.setTargetAtTime(es.drive[0] + (es.drive[1] - es.drive[0]) * thr + (cam?.drive ?? 0) + 0.1 * loud, t, tau);
     const cutoff = (filter[0] + half * (filter[1] + filter[2] * thr)) * (1 + 0.3 * loud);
-    this.engFilter.frequency.setTargetAtTime(launch ? 430 : cutoff, t, tau);
+    this.engFilter.frequency.setTargetAtTime(cutoff, t, tau);
     const level = (gain[0] + gain[1] * thr + gain[2] * rev * rev) * camLevel * (1 + 0.3 * loud);
-    if (launch) this.playLaunch(launch);
+    if (launch) this.playLaunch(launch, onStartLine);
     else this.stopLaunch();
-    this.engGain.gain.setTargetAtTime(launch ? level * 0.1 : level, t, tau);
+    this.engGain.gain.setTargetAtTime(level, t, tau);
     const rasp = (raspBy[0] + raspBy[1] * thr + raspBy[2] * strain) * (cam?.rasp ?? 1) * (1 + 0.6 * loud);
     const pulses = es.pulses ?? NO_PULSES;
     const share = this.firing ? pulses.share : 0;
@@ -1271,10 +1280,12 @@ export class Sound {
     const antilag = params?.antilag ?? 0;
     const tb = turboSound(es, params?.bar ?? 0);
     const hz = tb ? tb.hz[0] + (tb.hz[1] - tb.hz[0]) * pressure : 1000;
+    // The intake remains pressurised on the line. The cuts mask most of its whistle.
+    const turboLevel = this.launchVoice && (es.effect === 'sora' || es.effect === 'mesa') ? 0.12 : 1;
     this.turboOsc.frequency.setTargetAtTime(hz, t, 0.05);
-    this.turboGain.gain.setTargetAtTime(tb ? tb.level * pressure ** 2 : 0, t, 0.05);
+    this.turboGain.gain.setTargetAtTime(tb ? tb.level * turboLevel * pressure ** 2 : 0, t, 0.05);
     this.hissFilter.frequency.setTargetAtTime(hz, t, 0.05);
-    this.hissGain.gain.setTargetAtTime((tb?.hiss ?? 0) * pressure ** 2, t, 0.05);
+    this.hissGain.gain.setTargetAtTime((tb?.hiss ?? 0) * turboLevel * pressure ** 2, t, 0.05);
 
     const shifted = gear !== this.lastGear && this.lastGear > 0;
     // The pedal, not the fuel: the limiter leaves the throttle open, so the valve stays shut.
@@ -1286,7 +1297,7 @@ export class Sound {
       if (burst.kind === 'pop') {
         // Square root: twice the exhaust is not twice the bang, and the output would clip.
         this.pop(POP_LEVEL * Math.sqrt(loud) * burst.size, burst.at);
-      } else if (es.hoshiExhaust && this.bangBuffer && (shifting || shifted || pedal < 0.2)) {
+      } else if (this.bangBuffer && (shifting || shifted || pedal < 0.2)) {
         this.hoshiBang(this.bangBuffer, shifting || shifted, burst.size, burst.at);
       } else {
         this.bang((es.crackle ?? 0.8) * burst.size * 1.2, burst.at);
@@ -1316,6 +1327,7 @@ export class Sound {
 
   private stopFlutter() {
     if (!this.flutterGain || !this.ctx) return;
+    this.flutterGain.gain.cancelScheduledValues(this.ctx.currentTime);
     this.flutterGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.005);
     this.flutterGain = undefined;
   }
@@ -1325,6 +1337,18 @@ export class Sound {
     this.stopFlutter();
     const bus = (this.flutterGain = ctx.createGain());
     bus.connect(this.front);
+    if (this.brenner) {
+      const src = ctx.createBufferSource();
+      src.buffer = shiftOnly ? this.brenner.shift : this.brenner.lift;
+      src.playbackRate.value = 0.88 + 0.12 * boost;
+      bus.gain.value = amp * 1.5;
+      src.connect(bus);
+      // A partial lift vents less air and runs out of pulses earlier.
+      const duration = src.buffer.duration * (0.25 + 0.75 * boost);
+      bus.gain.setTargetAtTime(0, t + duration - 0.025, 0.005);
+      src.start(t, 0, duration);
+      return;
+    }
     // Keep a soft rush underneath the individual chirps. One cancellable
     // bus silences the entire scheduled sequence when power returns.
     this.blowoff(amp * profile.air, len, hz, t, bus, profile.whistle);
@@ -1398,15 +1422,28 @@ export class Sound {
 
   /** Render during stage loading. The sound test page can also change the car on the fly. */
   prepareExhaust(name: string) {
-    if (!ENGINE_SOUND[name]?.hoshiExhaust || this.bangBuffer) return;
+    const effect = ENGINE_SOUND[name]?.effect;
+    if (effect === this.preparedEffect) return;
+    this.stopLaunch();
+    this.stopFlutter();
+    this.release.reset();
+    this.preparedEffect = effect;
+    this.launchBuffer = this.bangBuffer = this.brenner = undefined;
     const buffer = (samples: Float32Array) => {
-      const audio = new AudioBuffer({ numberOfChannels: 1, length: samples.length, sampleRate: HOSHI_RATE });
+      const audio = new AudioBuffer({ numberOfChannels: 1, length: samples.length, sampleRate: EXHAUST_RATE });
       audio.getChannelData(0).set(samples);
       return audio;
     };
-    const { launch, bangs } = renderHoshiExhaust();
-    this.launchBuffer = buffer(launch);
-    this.bangBuffer = buffer(bangs);
+    if (effect === 'hoshi') {
+      const { launch, bangs, cuts } = renderHoshiExhaust();
+      this.launchBuffer = { launch: buffer(launch), cuts: buffer(cuts) };
+      this.bangBuffer = buffer(bangs);
+    } else if (effect === 'brenner') {
+      this.brenner = { shift: buffer(renderBrennerFlutter(true)), lift: buffer(renderBrennerFlutter(false)) };
+    } else if (effect) {
+      const { launch, cuts } = renderLimiter(effect);
+      this.launchBuffer = { launch: buffer(launch), cuts: buffer(cuts) };
+    }
   }
 
   /** ExhaustPops supplies the timing. Pick a different acoustic profile on successive hits. */
@@ -1426,26 +1463,36 @@ export class Sound {
     source.start(at, index * duration, duration);
   }
 
-  /** The Group A car held on the line. */
-  private playLaunch(buffer: AudioBuffer) {
+  /** Keep the live engine's pitch and timbre. The two loops share a sample clock. */
+  private playLaunch(buffers: { launch: AudioBuffer; cuts: AudioBuffer }, onStartLine: boolean) {
     if (this.launchVoice) return;
     const ctx = this.ctx!;
-    const source = ctx.createBufferSource();
-    source.buffer = buffer;
-    source.loop = true;
-    const gain = ctx.createGain();
-    gain.gain.value = 2.7;
-    source.connect(gain).connect(this.exhaust);
-    source.start();
-    this.launchVoice = { source, gain };
+    const t = ctx.currentTime;
+    const loop = (buffer: AudioBuffer, level: number) => {
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      source.loop = true;
+      const gain = ctx.createGain();
+      gain.gain.value = 0;
+      gain.gain.setTargetAtTime(level, t, 0.016);
+      source.connect(gain);
+      source.start(t);
+      return { source, gain };
+    };
+    const pulses = loop(buffers.launch, onStartLine ? 0.92 : 0.75);
+    const cuts = loop(buffers.cuts, 1);
+    pulses.gain.connect(this.exhaust);
+    cuts.gain.connect(this.limiterGain.gain);
+    this.launchVoice = [pulses, cuts];
   }
 
   private stopLaunch() {
     if (!this.launchVoice) return;
-    const { source, gain } = this.launchVoice;
-    const t = source.context.currentTime;
-    gain.gain.setTargetAtTime(0, t, 0.008);
-    source.stop(t + 0.04);
+    for (const { source, gain } of this.launchVoice) {
+      const t = source.context.currentTime;
+      gain.gain.setTargetAtTime(0, t, 0.032);
+      source.stop(t + 0.18);
+    }
     this.launchVoice = undefined;
   }
 

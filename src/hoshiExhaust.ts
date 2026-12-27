@@ -1,17 +1,7 @@
-// Fixed synthesis rate. Web Audio resamples the buffers to the device rate on playback.
-export const HOSHI_RATE = 32000;
+import { EXHAUST_RATE, finish, launchTrim, limiterCuts, noiseSource, strike, type Hit, type Spectrum } from './exhaustSynthesis';
+
+export const HOSHI_RATE = EXHAUST_RATE;
 const ms = HOSHI_RATE / 1000;
-const bands = [100, 200, 400, 800, 1600, 3200, 6400] as const;
-// Correct for overlapping resonances and the additional low motor tone on the line.
-const bangTrim = [1, -1, -1.5, -3, -1.5, -2, -6] as const;
-const launchTrim = [-1, -1, -1, 0, 2, 3, -5] as const;
-type Spectrum = readonly [number, number, number, number, number, number, number];
-type Hit = {
-  db: Spectrum;
-  decay: number;
-  secondMs?: number;
-  echo?: [delayMs: number, strength: number];
-};
 
 // Octave levels (dB RMS over the attack) and approximate time to lose 20 dB (ms).
 // Measured on isolated grp-a.wav hits after the same bass/treble balance as the local preview.
@@ -57,55 +47,8 @@ const launchHits: [number, number, number, Spectrum][] = [
   [1868, 82, 24, [-28, -24, -27, -34, -43, -41, -50]],
 ];
 
-/** Excite seven damped resonances with a pressure impulse and turbulent noise. Each band
- * gets its own attack and decay. The low thump builds after the much faster high crack. */
-function strike(out: Float32Array, start: number, length: number, hit: Hit, level: number, random: () => number, trim: Spectrum = bangTrim) {
-  const wave = new Float32Array(length);
-  for (const [j, hz] of bands.entries()) {
-    const angle = 2 * Math.PI * hz / HOSHI_RATE;
-    const r = Math.exp(-angle * 0.32);
-    const a = 2 * r * Math.cos(angle);
-    const b = r * r;
-    const second = j >= 3 && hit.secondMs ? hit.secondMs * ms : 0;
-    const decay = 0.1 ** (1 / (ms * hit.decay * (second ? 0.52 : j < 2 ? 0.8 : 1)));
-    const attack = Math.min(7 * ms, HOSHI_RATE / hz);
-    let y1 = 0, y2 = 0, z1 = 0, z2 = 0, envelope = 1, energy = 0;
-    for (let i = 0; i < length; i++) {
-      const excitation = i === 0 ? 0.8 / Math.sqrt(angle) : 2 * random() - 1;
-      const y = excitation + a * y1 - b * y2;
-      // Difference rejects DC and keeps each resonator in its own band.
-      const z = (y - y2) + a * z1 - b * z2;
-      const sample = (z - z2) * envelope * Math.min(1, i / attack);
-      z2 = z1;
-      z1 = z;
-      wave[i] = sample;
-      if (i < 22 * ms) energy += sample * sample;
-      envelope *= decay;
-      y2 = y1;
-      y1 = y;
-    }
-    const gain = level * 10 ** ((hit.db[j]! + trim[j]!) / 20) * Math.sqrt(22 * ms / energy);
-    for (let i = 0; i < length; i++) {
-      const crack = second && i >= second ? wave[i - second]! * 0.83 : 0;
-      out[start + i] += (wave[i]! + crack) * gain;
-    }
-  }
-}
-
-function finish(x: Float32Array, rms: number) {
-  let power = 0;
-  for (const v of x) power += v * v;
-  const gain = rms * Math.sqrt(x.length / power);
-  for (let i = 0; i < x.length; i++) {
-    const fade = Math.min(1, i / ms, (x.length - 1 - i) / (10 * ms));
-    x[i] = fade * Math.tanh(x[i]! * gain);
-  }
-}
-
 export function renderHoshiExhaust() {
-  // A repeatable noise source independent of the game's random sequence.
-  let seed = 205;
-  const random = () => ((seed = Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+  const random = noiseSource(205);
   const slot = 240 * ms;
   const bangs = new Float32Array(slot * hits.length);
   for (const [i, hit] of hits.entries()) {
@@ -123,13 +66,6 @@ export function renderHoshiExhaust() {
     const start = time * ms;
     strike(launch, start, Math.min(120 * ms, launch.length - start), { db, decay, secondMs }, 1, random, launchTrim);
   }
-  // Firing harmonics continue through the cuts, with a slight sag halfway through the hold.
-  let phase = 0;
-  for (let i = 0; i < launch.length; i++) {
-    const t = i / HOSHI_RATE;
-    phase += (52 - 4 * Math.max(0, 1 - Math.abs(t - 1.35) * 4)) * 2 * Math.PI / HOSHI_RATE;
-    launch[i] += 0.042 * Math.sin(2 * phase) + 0.059 * Math.sin(3 * phase) + 0.084 * Math.sin(5 * phase) + 0.032 * Math.sin(9 * phase);
-  }
   finish(launch, 0.1);
-  return { launch, bangs };
+  return { launch, bangs, cuts: limiterCuts(launch.length, launchHits, 0.54) };
 }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { HOSHI_RATE, renderHoshiExhaust } from '../src/hoshiExhaust';
 
-const { bangs, launch } = renderHoshiExhaust();
+const { bangs, launch, cuts } = renderHoshiExhaust();
 const ms = HOSHI_RATE / 1000;
 const rms = (x: Float32Array) => Math.sqrt(x.reduce((sum, v) => sum + v * v, 0) / x.length);
 function check(x: Float32Array) {
@@ -21,11 +21,15 @@ for (let i = 0; i < 8; i++) {
   if (i) assert.notDeepEqual(x, bangs.subarray((i - 1) * slot, i * slot));
 }
 
-// High-frequency attacks stand out above the continuous motor tone.
+// The live engine recovers on each attack and stays audible between cuts.
+assert.equal(cuts.length, launch.length);
+assert.ok(cuts.every(v => v >= -0.55 && v <= 0));
+assert.ok(cuts[840 * ms]! < -0.5);
 check(launch);
 assert.equal(launch.length, 1940 * ms);
 const edges = launch.map((v, i) => v - (launch[i - 1] ?? 0));
 for (const onset of [36, 335, 800, 1116, 1606, 1868]) {
   const at = onset * ms;
+  assert.equal(Math.abs(cuts[at]!), 0);
   assert.ok(rms(edges.subarray(at, at + 12 * ms)) > rms(edges.subarray(at - 12 * ms, at)));
 }
