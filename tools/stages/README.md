@@ -272,5 +272,15 @@ are stored in 20-row strips across all of Sweden, so a stage downloads a few hun
 python3 -I tools/stages/forest.py > src/physics/real/forest.ts
 ```
 
+For all built-in routes the renderer also uses a finer strip of the same rasters. Every 20 m it stores
+cover, P95, broadleaf and pine shares at 10, 30, 50 and 70 m on each side. Missing cells fall back to
+the regular forest data. Reversed routes mirror the distance and swap sides. Whole stages reuse the
+individual strips at the same offsets as the road joins. This strip never places collision trunks. Bump the stands key in
+`src/render/groundCache.ts` when regenerating it.
+
+```sh
+RALLY_GEO="${RALLY_GEO:-$HOME/Documents/rally/geo}" python3 -I tools/stages/forest.py --stands > src/render/standData.ts
+```
+
 With the current `route.json`, `elev.json` and the OSM extracts from November 2026 the scripts produce exactly the
 checked-in files. A new OSM extract can give different junctions or a different route.

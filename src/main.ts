@@ -27,6 +27,7 @@ import { ProfileDriver } from './physics/autopilot';
 import { Barriers } from './physics/barriers';
 import { BRAKE_AMBIENT, Car, keySpinLimit, LOOSE_CASTER } from './physics/car';
 import { CARS, type CarModel } from './physics/params';
+import { prepareLaunch } from './prepareLaunch';
 import { loadGround } from './physics/loadGround';
 import { crowdNear, crowdSpots } from './physics/crowdSpots';
 import { bestTyre, FULL_STAGES, START_S, Stage, STAGE_GRINSBOL, STAGES, TEST_TRACK, type StageDef } from './physics/stage';
@@ -572,6 +573,9 @@ async function main() {
   // The bar: the road to 5 %, the landscape (the bulk) to 80 %, then the car, the ghost and the graphics.
   await loading.status(t('Bygger vägen…', 'Building the road…'), 0.02);
   const started = performance.now();
+  const carParams = model.make();
+  if (tyre) carParams.tyre = tyre;
+  const launchTune = prepareLaunch(carParams, stageDef, weather);
   await loadGround(stageDef.ground);
   const stage = new Stage(stageDef);
   stage.weather = weather;
@@ -682,8 +686,7 @@ async function main() {
 
   await loading.status(t('Hämtar bilen…', 'Fetching the car…'), 0.82);
   await loadCarModel(model);
-  const car = new Car(model.make(), stage);
-  if (tyre) car.params.tyre = tyre;
+  const car = new Car(carParams, stage, await launchTune);
   car.params.lightBar = lightBar;
   car.lightMount = mount;
   // Neither assist is offered: the caster (set per frame from the steering source) is what makes keys drivable.

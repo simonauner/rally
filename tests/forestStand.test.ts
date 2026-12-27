@@ -1,0 +1,76 @@
+import assert from 'node:assert/strict';
+import { FULL_STAGES, STAGES, START_S, Stage, stageByName } from '../src/physics/stage';
+import { loadGround } from '../src/physics/loadGround';
+import { forestStand, hasStands } from '../src/render/forestStand';
+import { stands } from '../src/render/standData';
+import { STAGE_LENGTHS } from '../src/physics/real/lengths';
+import { groundKey } from '../src/render/groundCache';
+
+for (const name of ['Grinsbol', 'Rickleån']) {
+  const def = stageByName(name)!;
+  await loadGround(def.ground);
+  const stage = new Stage(def);
+  const data = stands[name]!;
+  assert.equal(data.length % 32, 0);
+  assert.ok((data.length / 32 - 1) * 20 >= stage.finish);
+  assert.equal(hasStands({ ...def, id: 'custom' }), false);
+  assert.notEqual(groundKey(def), groundKey({ ...def, forest: undefined }));
+  const at = (s: number, offset: number) => {
+    const p = stage.poseAt(s);
+    return forestStand(stage, p.x + offset * Math.cos(p.heading), p.z - offset * Math.sin(p.heading), s);
+  };
+  assert.equal(at(500, 95), undefined);
+  for (let s = 0; s < stage.finish; s += 10) {
+    for (const offset of [-80, -50, -20, -10, 10, 20, 50, 80]) {
+      const f = at(s, offset);
+      if (!f) continue;
+      assert.ok(f.heightScale >= 0.65 && f.heightScale <= 1.32);
+      assert.ok(f.birch >= 0 && f.pine >= 0 && f.birch + f.pine <= 1.000001);
+      assert.ok(Math.abs(f.competition) <= 0.5);
+    }
+  }
+  if (name === 'Grinsbol') {
+    assert.ok(at(520, 10)!.birch > 0.7);
+    assert.ok(at(2960, 10)!.pine > at(2960, 30)!.pine + 0.15);
+  } else {
+    assert.ok(at(390, -30)!.birch > at(390, 30)!.birch + 0.3);
+  }
+}
+
+
+// Verify coverage up to each splice or finish, including legs not individually playable.
+for (const def of [...STAGES, ...FULL_STAGES]) {
+  assert.ok(hasStands(def), def.name);
+  const strips = def.forestParts ?? [{ part: def.name, from: 0 }];
+  if (def.legs) assert.deepEqual(strips.map((strip) => strip.part), def.legs);
+  for (const [i, strip] of strips.entries()) {
+    const end = strips[i + 1]?.from ?? STAGE_LENGTHS[def.name]! + START_S;
+    const data = stands[strip.part]!;
+    assert.ok(data && data.length % 32 === 0 && /[a-z]/.test(data), strip.part);
+    assert.ok(end > strip.from && (data.length / 32 - 1) * 20 >= end - strip.from, strip.part);
+  }
+}
+
+// Compare exact cell centres on both sides after mirroring and crossing a join.
+for (const name of ['Åsterud baklänges', 'Näs–Valsfäboda']) {
+  const def = stageByName(name)!;
+  await loadGround(def.ground);
+  const stage = new Stage(def);
+  for (const strip of def.forestParts!) {
+    const data = stands[strip.part]!;
+    for (const side of [0, 1]) {
+      let checked = 0;
+      for (let row = 1; row < 30; row++) {
+        const s = strip.reverseEnd !== undefined ? strip.reverseEnd - row * 20 : strip.from + row * 20;
+        const p = stage.poseAt(s);
+        const offset = (side === 0 ? 1 : -1) * (strip.reverseEnd !== undefined ? -10 : 10);
+        const index = row * 32 + side * 16;
+        if (data[index] === '-') continue;
+        const f = forestStand(stage, p.x + offset * Math.cos(p.heading), p.z - offset * Math.sin(p.heading), s)!;
+        assert.ok(Math.abs(f.birch - (data.charCodeAt(index + 2) - 97) / 25) < 0.002, name);
+        checked++;
+      }
+      assert.ok(checked > 0, strip.part);
+    }
+  }
+}

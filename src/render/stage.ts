@@ -2,6 +2,8 @@ import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { abs, attribute, BRDF_Lambert, cameraPosition, cameraViewMatrix, color, cos, diffuseColor, float, luminance, materialColor, max, mix, mx_cell_noise_float, mx_noise_float, normalView, normalViewGeometry, normalWorldGeometry, positionLocal, positionView, positionViewDirection, positionWorld, reflect, sin, smoothstep, step, texture, time, uniform, vec2, vec3, vec4, vertexColor } from 'three/tsl';
 import { DECK_EDGE, FENCE_OFFSET, isMeadow, STAGE_CORRIDOR, standHeight, START_S, STREAM_STRAIGHT, type Landmark, type Stage, type Stream } from '../physics/stage';
+import { bankExposure, type BankExposure } from './bankExposure';
+import { forestStand } from './forestStand';
 import type { Landscape, RingData } from './groundCache';
 import type { StageProfile } from './stageProfile';
 import { lite } from '../quality';
@@ -148,6 +150,7 @@ export function buildStage(stage: Stage, parts?: [number, number][], trackReach 
  */
 export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach = TRACK_REACH, far: FarLand | null = null, landscape: Landscape = { ground: [] }, profile?: StageProfile): Generator<number, THREE.Group> {
   const groundTiles = landscape.ground;
+  const exposureAt = bankExposure(stage);
   const keep = (s: number) => !parts || parts.some(([a, b]) => s >= a && s <= b);
   const group = new THREE.Group();
   let minX = Infinity;
@@ -247,6 +250,7 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
         // Under a bridge the ground drops to the cutting or stream the deck spans (render/landmarks.ts draws the deck).
         const gap = onDeck ? stage.underBridge(x, z) : null;
         if (gap) c.setHex(CUTTING);
+        else if (!hole && d > hw) shadeBank(c, exposureAt(hit), !!stage.def.winter);
         index[lj * W + li] = positions.length / 3;
         const under = hole && (span !== null || pinched[Math.round(hit.s)] === Math.sign(hit.side));
         inHole.push(hole && !under);
@@ -294,7 +298,7 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
 
   yield GROUND;
   profile?.start(group);
-  for (const m of buildFineEdge(stage, keep, floor, areaColors, stage.def.winter ? COLORS.snowbank! : stage.def.autumn ? AUTUMN_VERGE : VERGE, trackReach)) group.add(m);
+  for (const m of buildFineEdge(stage, keep, exposureAt, floor, areaColors, stage.def.winter ? COLORS.snowbank! : stage.def.autumn ? AUTUMN_VERGE : VERGE, trackReach)) group.add(m);
   profile?.lap('fineEdge', group);
   for (const m of buildTracks(stage, keep)) group.add(m);
   profile?.lap('tracks', group);
@@ -371,13 +375,15 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
   const all = stage.trunks.flatMap((t, i) => {
     if (t.hidden) return [];
     const hit = stage.roadAt(t.x, t.z);
-    return [{ ...t, s: hit.s, room: hit.d - hit.width / 2, fall: snapSpeed(t) < Infinity ? i : -1 }];
+    const stand = forestStand(stage, t.x, t.z, hit.s);
+    const tall = stand ? Math.max(0.4, (t.tall ?? t.scale) * stand.heightScale) : t.tall;
+    return [{ ...t, stand, tall, s: hit.s, room: hit.d - hit.width / 2, fall: snapSpeed(t) < Infinity ? i : -1 }];
   }).filter((t) => !parts || keep(t.s));
   // Every tree that hides the sky, for the light under them (SkyLight.shadeBy).
   group.userData.trees = [...all.map((t): SkyTree => ({ x: t.x, y: t.y, z: t.z, scale: t.scale, height: (t.tall ?? t.scale) * TREE_TOP })), ...(ring.userData.trees as SkyTree[])];
   const winter = !!stage.def.winter;
   const pick = rng(53);
-  const species = all.map((t) => treeKind(stage, t.x, t.z, t.s, pick()));
+  const species = all.map((t) => treeKind(stage, t.x, t.z, t.s, pick(), t.stand));
   const trees = all.filter((_, i) => species[i] === 'spruce');
   const scale = new THREE.Vector3();
   const q = new THREE.Quaternion();
@@ -398,7 +404,8 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
     nearSpruces.push(...exposed);
     farSpruces = distant.filter((t) => !exposed.has(t));
   }
-  const mature = (t: Tree) => (t.tall ?? t.scale) > 1.45 && Math.sin(t.x * 0.18) + Math.sin(t.z * 0.21) > (winter ? 0.32 : -0.45);
+  const mature = (t: typeof all[number]) => (t.tall ?? t.scale) > 1.45 &&
+    Math.sin(t.x * 0.18) + Math.sin(t.z * 0.21) + 1.4 * (t.stand?.competition ?? 0) > (winter ? 0.32 : -0.45);
   const stands = [
     { some: nearSpruces.filter((t) => !mature(t)), fine: true, high: false },
     { some: nearSpruces.filter(mature), fine: true, high: true },
@@ -411,7 +418,7 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
       // The boughs reach out over the verge, but not over the road.
       const wide = Math.min(t.scale, (t.room - 0.3) / SPRUCE_REACH);
       // Vary crown width within the available clearance, keeping the trunk centred.
-      const breadth = wide * (1 - (winter ? 0.09 : 0.05) * (1 - Math.sin(t.x * 2.7 + t.z)));
+      const breadth = wide * (1 - 0.22 * (t.stand?.competition ?? 0)) * (1 - (winter ? 0.09 : 0.05) * (1 - Math.sin(t.x * 2.7 + t.z)));
       scale.set(breadth, t.tall ?? t.scale, wide);
       q.setFromAxisAngle(up, tr() * Math.PI * 2);
       spruces.setMatrixAt(i, mat.compose(pos.set(t.x, t.y, t.z), q, scale));
@@ -440,9 +447,9 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
   if (!winter) {
     for (const m of buildMeadows(stage, keep)) groundDetail(m);
     profile?.lap('meadows', group);
-    for (const m of buildUnderbrush(stage, keep)) groundDetail(m);
+    for (const m of buildUnderbrush(stage, keep, exposureAt)) groundDetail(m);
     profile?.lap('underbrush', group);
-    for (const m of buildBushes(stage, keep)) group.add(m);
+    for (const m of buildBushes(stage, keep, exposureAt)) group.add(m);
     profile?.lap('bushes', group);
   }
 
@@ -501,6 +508,17 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
         if (road.d < road.width / 2 + k.near - 0.1 || stage.inStream(x, z)) continue; // not on a crossing road, however wide, or in a stream
         scale.set(1, 0.6 + r() * 0.5, 1).multiplyScalar(k.size[0]! + r() * (k.size[1]! - k.size[0]!));
         q.setFromAxisAngle(pos.set(0, 1, 0), r() * Math.PI * 2);
+        const bank = exposureAt(road);
+        // Keep snow in low pockets, exposing more twig tips on the shoulders.
+        if (winter && !k.clods) {
+          if (k.twigs || k.youngSpruce) scale.y *= 1 + 0.28 * bank;
+          else {
+            scale.x *= 1 - 0.23 * bank;
+            scale.z *= 1 - 0.23 * bank;
+            scale.y *= 1 - 0.55 * bank;
+          }
+        }
+        if (k.mossy) scale.multiplyScalar(1 + 0.42 * bank);
         // Embed the plough debris in the bank and break up the even spacing of the scrub.
         if (k.youngSpruce) {
           const edge = road.d - road.width / 2;
@@ -513,9 +531,10 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
         }
         if (k.twigs) {
           scale.multiplyScalar(0.73 + 0.36 * Math.sin(s * 0.34 + side) + 0.25 * Math.cos(s * 0.15));
-          // Broader scrub among the saplings, low sticks out in the fields.
+          // The snowbank tapers to ground level 4.5 m beyond the road edge.
           const edge = road.d - road.width / 2;
-          if (edge > 2.7 && stage.wooded(road.s, road.side, edge)) {
+          if (edge < 4.5) continue;
+          if (stage.wooded(road.s, road.side, edge)) {
             const spread = 1 + 0.6 * vergeGrowth(x, z);
             scale.x *= spread;
             scale.z *= spread;
@@ -523,19 +542,20 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
         }
         if (k.clods) scale.multiplyScalar(0.68 + 0.32 * Math.sin(s * 0.8 + side) + 0.2 * Math.sin(s * 0.25));
         if (k.tufts) {
-          const growth = vergeGrowth(x, z);
+          const growth = vergeGrowth(x, z, bank);
           const edge = road.d - road.width / 2;
           const fringe = smooth(0.28, 1.75, edge);
           const wood = stage.forestAt(x, z, road.s, road.d);
           // Keep the low strip by the gravel. The same patches colour the
           // soil beneath the grass, with more straw on exposed banks.
           const patch = 0.5 + 0.5 * Math.sin(x * 0.075 + z * 0.12 + Math.cos(z * 0.21));
-          const dry = (1 - growth) * 0.4 + (1 - wood) * 0.4 + patch * 0.2;
+          const dry = THREE.MathUtils.clamp((1 - growth) * 0.4 + (1 - wood) * 0.4 + patch * 0.2 + bank * 0.34, 0, 1);
           const spread = 0.93 + growth * 0.61;
           const clearance = Math.max(0.25, edge - 0.1) / 0.66;
           scale.x = Math.min(clearance, scale.x * spread);
           scale.z = Math.min(clearance, scale.z * spread * (0.63 + 0.34 * patch));
           scale.y *= (0.32 + fringe * 0.86) * (0.32 + growth * 0.82 + dry * 0.33);
+          scale.y *= 1 - bank * 0.43;
           if (k.grass) scale.y *= 1.18 - wood * 0.38;
           // Match the sunlit field at the edge, including the short blades
           // whose tips barely clear the ground. Keep real tree shadows.
@@ -549,7 +569,7 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
           if (variants) {
             const local = plants();
             const bed = Math.sin(x * 0.34 + Math.sin(z * 0.47)) * Math.cos(z * 0.31);
-            const leafy = (shaded && local > 0.2) || (wood > 0.42 && growth + 0.32 * local > 1.01);
+            const leafy = (bank < -0.36 && wood > 0.25 && local > 0.3) || (shaded && local > 0.2) || (wood > 0.42 && growth + 0.32 * local > 1.01);
             const flowering = !autumn && !leafy && edge > 1 && wood < 0.53 && bed + local * 0.28 > 0.62;
             variants[ki] = leafy ? 1 : flowering ? (patch > 0.5 ? 2 : 3) : 0;
             if (leafy) {
@@ -563,8 +583,7 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
           inst.setColorAt(ki, blade);
         }
         const lift = winter ? (k.twigs || k.clods || k.youngSpruce ? -0.02 : 0.015) : k.tufts ? -0.03 : 0.1 * scale.y;
-        const relief = !winter && stage.onFineGround(road.s) ? ditchRelief(x, z, road) : 0;
-        pos.set(x, stage.heightAt(x, z) + lift + relief, z);
+        pos.set(x, stage.heightAt(x, z) + lift, z);
         inst.setMatrixAt(ki++, mat.compose(pos, q, scale));
       }
     }
@@ -656,20 +675,23 @@ function tuftMaterial() {
 
 /** Green runs interrupted by patches of exposed soil. Sample the same pattern
  * for the ground and plants, in world space so the two verges vary independently. */
-function vergeGrowth(x: number, z: number) {
+function vergeGrowth(x: number, z: number, bank = 0) {
   const long = Math.sin(x * 0.21 + Math.sin(z * 0.17) * 2) * Math.sin(z * 0.25 - x * 0.09);
-  return smooth(-0.57, 0.52, long + 0.28 * Math.sin(z * 0.84 + x * 0.72));
+  return smooth(-0.57, 0.52, long + 0.28 * Math.sin(z * 0.84 + x * 0.72) - 0.35 * bank);
 }
 
-/** A shallow gutter and uneven outer bank, confined to the drawn ditch.
- * Use the same offset for its plants. Leave junctions and the driving surface flat. */
-function ditchRelief(x: number, z: number, hit: ReturnType<Stage['roadAt']>) {
-  const d = hit.d - hit.width / 2;
-  if (hit.way >= 0 || d <= 0.35 || d >= 3.5) return 0;
-  const growth = vergeGrowth(x, z);
-  const rise = smooth(0.9, 2.3, d);
-  return smooth(0.35, 1, d) * (1 - smooth(2.3, 3.5, d)) *
-    (rise * (0.08 + 0.17 * growth) - 0.08 - 0.035 * Math.sin(x * 0.54 - z * 0.33));
+// Bake a little cool occlusion in hollows, warmer exposed mineral soil on
+// steep banks. Use the same response on both sides of the fine/grid seam.
+function shadeBank(c: THREE.Color, bank: number, winter: boolean) {
+  if (winter) {
+    c.r *= 1 + 0.13 * bank;
+    c.g *= 1 + 0.09 * bank;
+    c.b *= 1 + 0.045 * bank;
+  } else {
+    c.r *= 1 + 0.16 * bank;
+    c.g *= 1 - 0.055 * Math.abs(bank);
+    c.b *= 1 + 0.13 * bank;
+  }
 }
 
 /** The forest floor's colour at (x, z), s m along the road (the corridor's, the fine edge's and the ring's ground). */
@@ -680,8 +702,9 @@ type FloorColor = (x: number, z: number, s: number, out: THREE.Color) => THREE.C
  * and how far (0–1) it lies in a patch of clumps or of open ground, in patches of a few to fifteen metres.
  */
 function floorAt(stage: Stage, x: number, z: number, s: number) {
-  const birch = stage.broadleafAt(x, z, s) ?? (stage.def.autumn ? DECIDUOUS : 0);
-  const pine = Math.min(1 - birch, stage.pineAt(x, z, s) ?? 0);
+  const stand = forestStand(stage, x, z, s);
+  const birch = stand?.birch ?? stage.broadleafAt(x, z, s) ?? (stage.def.autumn ? DECIDUOUS : 0);
+  const pine = Math.min(1 - birch, stand?.pine ?? stage.pineAt(x, z, s) ?? 0);
   const g =
     0.65 * Math.sin(x * 0.15 + Math.sin(z * 0.11) * 2) * Math.sin(z * 0.17 + Math.sin(x * 0.13) * 2) +
     0.35 * Math.sin(x * 0.53 + Math.sin(z * 0.41) * 1.5) * Math.sin(z * 0.47 + Math.sin(x * 0.37) * 1.5);
@@ -711,7 +734,7 @@ function floorColor(stage: Stage, f: ReturnType<typeof floorAt>, out: THREE.Colo
  * only): blueberry under spruces and pines, ferns and grass under birches, where floorAt's patches put them. Each is the
  * floor's colour beneath it, darker at the foot and lighter at the tips, so the patches end without a seam.
  */
-function buildUnderbrush(stage: Stage, keep: (s: number) => boolean): THREE.InstancedMesh[] {
+function buildUnderbrush(stage: Stage, keep: (s: number) => boolean, exposureAt: BankExposure): THREE.InstancedMesh[] {
   const r = rng(83);
   const fernColor = new THREE.Color((stage.def.autumn ? AUTUMN_FLOOR : FLOOR).fern);
   // Blueberry: low and leafy. Grass: thin blades. Fern: a few broad fronds arching far out.
@@ -737,7 +760,8 @@ function buildUnderbrush(stage: Stage, keep: (s: number) => boolean): THREE.Inst
         let u = r();
         // Taller banks of fern reach the light at the verge, even under conifers.
         const fringe = smooth(7, UNDER_NEAR, edge);
-        const fern = f.birch + (1 - f.birch) * fringe * 0.65;
+        const bank = exposureAt(hit);
+        const fern = THREE.MathUtils.clamp(f.birch + (1 - f.birch) * fringe * 0.65 - 0.4 * bank, 0, 1);
         const kind = [(1 - fern) * f.clump, (1 - f.clump) * (f.birch * 0.5 + fringe * 0.25), fern * f.clump].findIndex((odds) => (u -= odds) < 0);
         if (kind < 0) continue;
         // Blueberry spreads in mats, wider than it is tall.
@@ -750,8 +774,8 @@ function buildUnderbrush(stage: Stage, keep: (s: number) => boolean): THREE.Inst
           c.lerp(fernColor, 0.65);
           scale.y *= 0.78 + 0.32 * f.birch;
         }
-        const relief = edge < 3.5 && stage.onFineGround(hit.s) ? ditchRelief(x, z, hit) : 0;
-        lists[kind]!.push({ m: new THREE.Matrix4().compose(at.set(x, stage.heightAt(x, z) + relief - 0.03, z), q, scale), c: c.multiplyScalar(TIPS) });
+        scale.y *= 1 - 0.36 * bank;
+        lists[kind]!.push({ m: new THREE.Matrix4().compose(at.set(x, stage.heightAt(x, z) - 0.03, z), q, scale), c: c.multiplyScalar(TIPS) });
       }
     }
   }
@@ -778,7 +802,7 @@ const BUSH_FAR = 15;
  * The bushes under the trees (graphics only): low leafy bushes, saplings a couple of metres tall and
  * young spruces, thickest where the forest floor's own clumps are.
  */
-function buildBushes(stage: Stage, keep: (s: number) => boolean): THREE.InstancedMesh[] {
+function buildBushes(stage: Stage, keep: (s: number) => boolean, exposureAt: BankExposure): THREE.InstancedMesh[] {
   const r = rng(89);
   const up = new THREE.Vector3(0, 1, 0);
   const wood = 0x7d7468;
@@ -833,12 +857,13 @@ function buildBushes(stage: Stage, keep: (s: number) => boolean): THREE.Instance
         const bank = stage.roadAt(bx, bz);
         if (bank.way < 0 && bank.d > bank.width / 2 + 1.4 && !stage.clearAt(bx, bz) && !stage.inStream(bx, bz)
             && stage.project(bx, bz).surface !== 'water') {
-          at.set(bx, stage.onFineGround(bank.s) ? ditchRelief(bx, bz, bank) : 0, bz);
+          at.set(bx, 0, bz);
           scale.x = Math.min(scale.x, bank.d - bank.width / 2);
           scale.z = Math.min(scale.z, bank.d - bank.width / 2);
         }
       }
-      at.y += stage.heightAt(at.x, at.z) - 0.05;
+      if (kind === 0) scale.y *= 1 - 0.3 * exposureAt(stage.roadAt(at.x, at.z));
+      at.y = stage.heightAt(at.x, at.z) - 0.05;
       lists[kind]!.push({ m: new THREE.Matrix4().compose(at, q, scale), c });
     }
   }
@@ -910,9 +935,9 @@ function buildMeadows(stage: Stage, keep: (s: number) => boolean): THREE.Instanc
 }
 
 /** Which tree stands at (x, z), at s along the road, for a random number `u` in 0–1: as the forest data's shares. */
-function treeKind(stage: Stage, x: number, z: number, s: number, u: number): TreeKind {
-  const birch = stage.broadleafAt(x, z, s) ?? (stage.def.autumn ? DECIDUOUS : 0);
-  return u < birch ? 'birch' : u < birch + (stage.pineAt(x, z, s) ?? 0) ? 'pine' : 'spruce';
+function treeKind(stage: Stage, x: number, z: number, s: number, u: number, stand: ReturnType<typeof forestStand>): TreeKind {
+  const birch = stand?.birch ?? stage.broadleafAt(x, z, s) ?? (stage.def.autumn ? DECIDUOUS : 0);
+  return u < birch ? 'birch' : u < birch + (stand?.pine ?? stage.pineAt(x, z, s) ?? 0) ? 'pine' : 'spruce';
 }
 
 /** A tree along the road as drawn, and `fall`: its index in stage.trunks if it is a young one that can snap, else -1. */
@@ -1337,7 +1362,8 @@ function makeRing(stage: Stage, x0: number, z0: number, nx: number, nz: number, 
         }
         const keep = stage.forestAt(x, z, k, d) * (1 - 0.6 * smooth(150, EDGE_FOREST, d));
         if (d < STAGE_CORRIDOR + 0.5 || r() > keep || stage.clearAt(x, z) || roadEdge(x, z) < 2.5) continue;
-        const kind = treeKind(stage, x, z, k, r());
+        const stand = forestStand(stage, x, z, k);
+        const kind = treeKind(stage, x, z, k, r(), stand);
         const colors = kind === 'birch' && !winter ? leaves : winter ? TONES.slice(0, 3) : TONES;
         const color = colors[Math.floor(r() * colors.length)]!;
         const key = `${Math.floor(x / TILE)},${Math.floor(z / TILE)}`;
@@ -1346,7 +1372,7 @@ function makeRing(stage: Stage, x0: number, z0: number, nx: number, nz: number, 
         // As tall as the laser data's tallest trees where there is data, most a little lower, as along the road.
         const thick = 0.8 + r() * 0.8;
         const h = stage.treeHeightAt(x, z, k);
-        const tall = h === null ? thick : Math.max(0.4, (h / EDGE_TOP) * (0.7 + r() * 0.35));
+        const tall = h === null ? thick : Math.max(0.4, (h / EDGE_TOP) * (stand?.heightScale ?? 1) * (0.7 + r() * 0.35));
         const ground = heightOut(x, z, k, d);
         // Not out on a lake: inside a map lake's shoreline, or under the water of one along the road (render/landmarks.ts).
         if (stage.lakes ? stage.lakeAt(x, z) && ground.y < stage.lakeAt(x, z)!.y : ground.a?.lm.kind === 'lake' && ground.y < stage.lakeSurface.get(ground.a.lm)! + 0.3) continue;
@@ -1579,7 +1605,7 @@ function snowPaths(stage: Stage, s: number, hw: number, bend: number) {
  * On the inside of a hairpin tighter than the band the rows end at the corner's centre, like a fan, instead of crossing,
  * and the grid under them fills what they miss.
  */
-function buildFineEdge(stage: Stage, keep: (s: number) => boolean, floor: FloorColor, areaColors: Record<string, number>, verge: number, trackReach: number): THREE.Mesh[] {
+function buildFineEdge(stage: Stage, keep: (s: number) => boolean, exposureAt: BankExposure, floor: FloorColor, areaColors: Record<string, number>, verge: number, trackReach: number): THREE.Mesh[] {
   // Signed offsets across as [beyond the edge (m) or -1 on the road, fraction of the half width, side]: left ditch
   // (outside in), the road (edge to edge), right ditch (inside out).
   const beyond = FINE_BEYOND.slice(1);
@@ -1630,7 +1656,7 @@ function buildFineEdge(stage: Stage, keep: (s: number) => boolean, floor: FloorC
         lift = clear * (crest * (0.01 + pile + 0.21 * broken)
           + (0.13 * broken - 0.07 * cut) * (1 - smooth(0, 0.5, Math.abs(b - 0.75))));
       }
-      if (!winter && b > 0.35 && b < 3.5 && !row.bridge) lift = ditchRelief(x, z, stage.roadAt(x, z));
+      // The measured summer ditch is already part of heightAt, including its outer lip.
       row.x.push(x - lx * side * inset);
       row.z.push(z - lz * side * inset);
       row.y.push(stage.heightAt(x, z) + lift - FINE_SINK * smooth(FINE_HOLE - 1.1, FINE_BAND, Math.max(b, 0)) - (row.bridge && b > DECK_EDGE ? 0.5 : 0));
@@ -1696,9 +1722,10 @@ function buildFineEdge(stage: Stage, keep: (s: number) => boolean, floor: FloorC
           if (winter) c.lerpColors(snow, c, smooth(hit.width / 2 + 2, hit.width / 2 + 6, hit.d));
           const area = winter ? null : stage.areaAt(hit.s, hit.side);
           if (area && area.lm.kind !== 'lake') c.lerp(new THREE.Color(areaColors[areaKey(area.lm)]!), area.t * smooth(row.hw + 3, row.hw + 7, row.hw + Math.max(b, 0)));
+          const bank = b > 0 && !row.bridge ? exposureAt(hit) : 0;
           let bareWidth = lip[sd > 0 ? 0 : 1]!;
           if (!winter && b > 0 && b < 5 && hit.way < 0) {
-            const growth = vergeGrowth(x, z);
+            const growth = vergeGrowth(x, z, bank);
             const weight = 1 - smooth(2, 5, b);
             const open = 1 - stage.forestAt(x, z, hit.s, hit.d);
             c.lerp(litter, (1 - growth) * weight * 0.92).lerp(turf, growth * weight * 0.72);
@@ -1707,6 +1734,7 @@ function buildFineEdge(stage: Stage, keep: (s: number) => boolean, floor: FloorC
             // Reuse the lip attribute to carry changing widths of exposed soil.
             bareWidth = Math.max(0.22, bareWidth * (1.3 - growth) + 0.34 - growth * 0.45);
           }
+          shadeBank(c, bank, winter);
           c.multiplyScalar(noise);
           sides.push(c.r, c.g, c.b);
           // How far past the nearest road's edge, and past the lip on the stage's side.

@@ -76,8 +76,8 @@ export interface CarParams {
   frontShare: number;
   /** Most throttle to ease off when steering a front-driven car on keys, as a fraction. */
   keyCornerLift?: number;
-  /** Standing keyboard starts, calibrated with tools/launchRpm.ts. Works cars also have a factory launch kit. */
-  keyLaunchRpm?: { stock: LaunchRpm; works?: LaunchRpm };
+  /** Works cars also have launch control outside the career garage. */
+  factoryLaunch?: boolean;
   /** Centre diff for four-wheel drive; without it the torque is split fixed by frontShare. */
   centerDiff?: DiffParams;
   engine: EngineParams;
@@ -144,7 +144,6 @@ export function kvarn240(): CarParams {
   const wheelbase = 2.645;
   return {
     name: 'Kvarn 240 GL',
-    keyLaunchRpm: { stock: { gravel: 4000, asphalt: 4600, snow: 5600 } },
     mass,
     inertia: boxInertia(mass, 4.82, 1.71, 1.43, 0.8),
     cgHeight: cg,
@@ -208,7 +207,6 @@ export function kvarn240Turbo(): CarParams {
     ...p,
     susp: { ...p.susp, bump: 2550, rebound: 4000, arbFront: 12500, arbRear: 9000 },
     name: 'Kvarn 240 Turbo',
-    keyLaunchRpm: { stock: { gravel: 5900, asphalt: 4000, snow: 5700 } },
     steer: { ...p.steer, keyYawDamping: { grip: 0.6, slide: 0.16 } },
     mass: 1310,
     inertia: boxInertia(1310, 4.82, 1.71, 1.43, 0.8),
@@ -238,7 +236,6 @@ export function ljung1600(): CarParams {
   const wheelbase = 2.475;
   return {
     name: 'Ljung 1600 S',
-    keyLaunchRpm: { stock: { gravel: 4200, asphalt: 4300, snow: 6500 } },
     mass,
     inertia: boxInertia(mass, 4.02, 1.66, 1.38, 0.8),
     cgHeight: cg,
@@ -312,7 +309,6 @@ export function corbeauGt(): CarParams {
   const wheelbase = 2.42;
   return {
     name: 'Corbeau 5 1.6 GTi',
-    keyLaunchRpm: { stock: { gravel: 4700, asphalt: 4900, snow: 6800 } },
     mass,
     inertia: boxInertia(mass, 3.63, 1.66, 1.36, 0.8),
     cgHeight: cg,
@@ -386,7 +382,6 @@ export function nami16(): CarParams {
   const wheelbase = 2.355;
   return {
     name: 'Nami 1.6 Roadster',
-    keyLaunchRpm: { stock: { gravel: 5500, asphalt: 5600, snow: 7100 } },
     mass,
     inertia: boxInertia(mass, 3.95, 1.63, 1.23, 0.8),
     cgHeight: cg,
@@ -462,7 +457,6 @@ export function kaze18r(): CarParams {
   return {
     ...p,
     name: 'Kaze 1.8 R',
-    keyLaunchRpm: { stock: { gravel: 8500, asphalt: 6100, snow: 8500 } },
     mass,
     inertia: boxInertia(mass, 4.38, 1.695, 1.33, 0.8),
     cgHeight: cg,
@@ -543,7 +537,6 @@ function bayern3(): CarParams {
   const cg = 0.498;
   return {
     name: 'Bayern 3 Sport',
-    keyLaunchRpm: { stock: { gravel: 4200, asphalt: 5100, snow: 7200 } },
     mass,
     inertia: boxInertia(mass, 4.44, 1.75, 1.42, 0.78),
     cgHeight: cg,
@@ -621,7 +614,6 @@ export function henryGrpA(): CarParams {
   return {
     ...p,
     name: 'Henry Mesa 2.0 4x4 Rally',
-    keyLaunchRpm: { stock: { gravel: 4300, asphalt: 4400, snow: 6700 }, works: { gravel: 4000, asphalt: 4400, snow: 6500 } },
     // The road-going original's 0.33 × 1.95 m², and a low spoiler on the boot lid.
     // shortcut: nothing is published on what rally trim does to any of the class's cars: each has its road car's air.
     aero: { cdA: 0.65, rho: 1.2, rearClA: 0.1 },
@@ -684,7 +676,6 @@ export function henryTurbo4x4(): CarParams {
     ...p,
     susp: { ...p.susp, bump: 2450, rebound: 3800, arbFront: 12000, arbRear: 9500 },
     name: 'Henry Mesa 2.0 Turbo 4x4',
-    keyLaunchRpm: { stock: { gravel: 4000, asphalt: 4000, snow: 5800 } },
     mass,
     inertia: boxInertia(mass, 4.468, 1.697, 1.359, 0.8),
     engine: {
@@ -723,7 +714,6 @@ function hoshiGrpA(): CarParams {
   return {
     ...p,
     name: 'Hoshi 2.0 4WD Rally',
-    keyLaunchRpm: { stock: { gravel: 3400, asphalt: 3500, snow: 5500 }, works: { gravel: 3300, asphalt: 3500, snow: 4700 } },
     // The original's 0.33 × 1.9 m² (quoted as 0.32-0.34, none from its maker), and a low wing on the hatch.
     aero: { cdA: 0.62, rho: 1.2, rearClA: 0.15 },
     mass,
@@ -772,7 +762,6 @@ function hoshi4wd(): CarParams {
     ...p,
     susp: { ...p.susp, bump: 2650, rebound: 4100, arbFront: 11500, arbRear: 9500 },
     name: 'Hoshi 2.0 4WD',
-    keyLaunchRpm: { stock: { gravel: 4500, asphalt: 4600, snow: 4600 } },
     mass,
     inertia: boxInertia(mass, 4.35, 1.78, 1.3, 0.86),
     engine: {
@@ -804,7 +793,6 @@ function volpeTurbo(): CarParams {
   return {
     ...p,
     name: 'Volpe 2.0 Turbo 16V Rally',
-    keyLaunchRpm: { stock: { gravel: 3900, asphalt: 4300, snow: 7400 }, works: { gravel: 3700, asphalt: 4300, snow: 7400 } },
     // The original's 0.41 × 1.92 m², the bluntest of the class, and a spoiler on the roof's rear edge.
     aero: { cdA: 0.79, rho: 1.2, rearClA: 0.1 },
     mass,
@@ -859,7 +847,6 @@ function brenner5t(): CarParams {
   return {
     ...p,
     name: 'Brenner 5T Coupé Rally',
-    keyLaunchRpm: { stock: { gravel: 3700, asphalt: 3700, snow: 6900 }, works: { gravel: 3800, asphalt: 3800, snow: 6700 } },
     aero: { cdA: 0.83, rho: 1.2 }, // the original's 0.43 × 1.93 m²; no wing
     mass,
     inertia: boxInertia(mass, 4.4, 1.8, 1.41, 0.85),
@@ -918,7 +905,6 @@ function soraTurbo(): CarParams {
   return {
     ...p,
     name: 'Sora 2.0 Turbo',
-    keyLaunchRpm: { stock: { gravel: 4500, asphalt: 4600, snow: 6600 } },
     // The original's two-door with a low spoiler is 0.35 × 1.97 m²; the tall wing on struts, 1.43 m wide, costs about
     // a quarter of what it presses down.
     aero: { cdA: 0.74, rho: 1.2, rearClA: 0.3 },
@@ -987,7 +973,6 @@ function soraRally(): CarParams {
   return {
     ...p,
     name: 'Sora II 2.0 Rally',
-    keyLaunchRpm: { stock: { gravel: 3500, asphalt: 3600, snow: 5900 }, works: { gravel: 3300, asphalt: 3700, snow: 5500 } },
     // shortcut: no figure was found for the original in rally trim: the road saloon's 0.35 x 2.05 m2, and a wing on
     // tall end plates that presses down as the other Sora's does.
     aero: { cdA: 0.72, rho: 1.2, rearClA: 0.3 },
@@ -1046,7 +1031,6 @@ function henryHatch(): CarParams {
   return {
     ...p,
     name: 'Henry Lens 2.0 Rally',
-    keyLaunchRpm: { stock: { gravel: 3800, asphalt: 3500, snow: 7000 }, works: { gravel: 3500, asphalt: 3500, snow: 6400 } },
     // The original's 0.36 x 2.1 m2, and a spoiler on the roof's rear edge that presses down less than a wing on end plates.
     aero: { cdA: 0.76, rho: 1.2, rearClA: 0.2 },
     mass,
@@ -1102,7 +1086,6 @@ function corbeauRally(): CarParams {
   return {
     ...p,
     name: 'Corbeau 6 2.0 Rally',
-    keyLaunchRpm: { stock: { gravel: 3500, asphalt: 3300, snow: 6600 }, works: { gravel: 3300, asphalt: 3400, snow: 6000 } },
     // shortcut: no figure was found for the original in rally trim: a small hatchback's 0.33 x 1.95 m2 plus its
     // arches, scoop and wing, which presses down as the Sora II's does.
     aero: { cdA: 0.7, rho: 1.2, rearClA: 0.3 },
@@ -1160,7 +1143,6 @@ export function arashiTurbo(): CarParams {
   return {
     ...p,
     name: 'Arashi III 2.0 Turbo',
-    keyLaunchRpm: { stock: { gravel: 4900, asphalt: 5100, snow: 5600 } },
     // shortcut: no figure is published for the original; 0.36 × 2.0 m² is what later cars of its line are quoted at.
     // A tall wing on struts, 1.35 m wide.
     aero: { cdA: 0.72, rho: 1.2, rearClA: 0.25 },
@@ -1391,11 +1373,11 @@ const CORBEAU_WORKS: Livery = {
  * A works car's exhaust and turbo as if fully built: as loud as every class 2 exhaust part together (competition
  * system, cat, headers and downpipe), the competition system's big tailpipe, a blow-off valve venting to the air, and
  * anti-lag's bangs and flames, but on the Brenner, whose original is older than that.
- * Sound and looks only, so the power stays the car's own.
+ * Also fit factory launch control when driving outside the garage.
  */
-const worksExhaust = (make: () => CarParams, antilag = true) => (): CarParams => {
+const worksCar = (make: () => CarParams, antilag = true) => (): CarParams => {
   const p = make();
-  return { ...p, exhaust: { loud: 1.2, tip: 'race', antilag }, engine: { ...p.engine, turbo: { ...p.engine.turbo!, vents: true } } };
+  return { ...p, factoryLaunch: true, exhaust: { loud: 1.2, tip: 'race', antilag }, engine: { ...p.engine, turbo: { ...p.engine.turbo!, vents: true } } };
 };
 
 /**
@@ -1475,14 +1457,14 @@ export const CARS: CarModel[] = [
     blurb: { sv: 'Kantig fyrdörrars turbosedan med stor vinge och tvärställd motor. Tidigt laddtryck och snabb styrning, men tung nos som trycker utåt på gas.', en: 'Boxy four-door turbo saloon with a big wing and a transverse engine. Early boost and quick steering, but a heavy nose that pushes wide on the throttle.' },
   },
   {
-    make: worksExhaust(henryGrpA),
+    make: worksCar(henryGrpA),
     body: 'henryTurbo4x4',
     paint: HENRY_WORKS.paint,
     livery: () => HENRY_WORKS,
     blurb: { sv: 'Turbosedanen i Grupp A-utförande. Varvar till 7 600 och skickar två tredjedelar av momentet bak, men seg under 3 000 rpm.', en: 'The turbo saloon in Group A trim. Revs to 7,600 and sends two thirds of its torque to the rear, but sluggish below 3,000 rpm.' },
   },
   {
-    make: worksExhaust(hoshiGrpA),
+    make: worksCar(hoshiGrpA),
     body: 'hoshi4wd',
     trim: 'rally',
     paint: HOSHI_WORKS.paint,
@@ -1490,14 +1472,14 @@ export const CARS: CarModel[] = [
     blurb: { sv: 'Turbocoupén i Grupp A-utförande. Enormt mellanregister och tätstegad sexväxlad låda, stabil i fart men trög att vrida in.', en: 'The turbo coupé in Group A trim. Huge mid-range and a close-ratio six-speed, stable at speed but slow to turn in.' },
   },
   {
-    make: worksExhaust(volpeTurbo),
+    make: worksCar(volpeTurbo),
     body: 'volpeTurbo',
     paint: VOLPE_WORKS.paint,
     livery: () => VOLPE_WORKS,
     blurb: { sv: 'Kantig italiensk halvkombi i Grupp A-utförande, med kort hjulbas och mer moment bak. Varvvillig och vrider sig villigt, men nervös på krön.', en: 'Boxy Italian hatchback in Group A trim, with a short wheelbase and more torque to the rear. Rev-happy and turns in willingly, but nervous over crests.' },
   },
   {
-    make: worksExhaust(brenner5t, false),
+    make: worksCar(brenner5t, false),
     body: 'brenner5t',
     paint: BRENNER_WORKS.paint,
     livery: () => BRENNER_WORKS,
@@ -1508,21 +1490,21 @@ export const CARS: CarModel[] = [
   ...(UNRELEASED
     ? [
         {
-          make: worksExhaust(soraRally),
+          make: worksCar(soraRally),
           body: 'soraRally',
           paint: SORA_WORKS.paint,
           livery: () => SORA_WORKS,
           blurb: { sv: 'Fyrdörrars boxersedan byggd för rally från skalet. Enormt moment redan från 3 500 rpm, jämn fördelning och stor vinge, men slut vid 6 500.', en: 'Four-door boxer saloon built for rallying from the shell up. Huge torque from 3,500 rpm, an even split and a big wing, but all done by 6,500.' },
         },
         {
-          make: worksExhaust(henryHatch),
+          make: worksCar(henryHatch),
           body: 'henryHatch',
           paint: HENRY_WORKS.paint,
           livery: () => HENRY_WORKS,
           blurb: { sv: 'Tredörrars halvkombi byggd för rally från skalet. Tvärställd turbofyra som drar från 3 500 rpm och håller effekten till 6 500, med jämn fördelning.', en: 'Three-door hatchback built for rallying from the shell up. A transverse turbo four that pulls from 3,500 rpm and holds its power to 6,500, with an even split.' },
         },
         {
-          make: worksExhaust(corbeauRally),
+          make: worksCar(corbeauRally),
           body: 'corbeauRally',
           paint: CORBEAU_WORKS.paint,
           livery: () => CORBEAU_WORKS,
