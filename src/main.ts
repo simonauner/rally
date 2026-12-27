@@ -63,7 +63,7 @@ import { awardPrize, careerMenu, championshipLegDone, confirmAbort, holdNotices,
 import { ownedModels } from './career/menuParts';
 import { standings } from './career/rivals';
 import { loadCareer } from './career/store';
-import { applyWinterKeyboardDefaults, dryGravelKeyboardSteering } from './schoolSteering';
+import { applyWinterKeyboardDefaults, gravelKeyboardSteering } from './schoolSteering';
 import { driveLog } from './driveLog';
 import { DebugVectors } from './render/debug';
 import { Dust } from './render/dust';
@@ -699,8 +699,8 @@ async function main() {
   }
   const controls = new Controls();
   const winterKeys = !autopilotOn && photoAt === null && applyWinterKeyboardDefaults(stage.def, car, controls);
-  const gravelSteering = !autopilotOn && photoAt === null ? dryGravelKeyboardSteering(stage, car) : undefined;
-  const keyboardPreset = winterKeys ? 'rwd-snow-v1' : gravelSteering ? 'rwd-dry-gravel-light' : undefined;
+  const gravelSteering = !autopilotOn && photoAt === null ? gravelKeyboardSteering(stage, car) : undefined;
+  const keyboardPreset = winterKeys ? 'rwd-snow-v1' : gravelSteering?.preset;
   const log = driveLog({ slushVariant: car.slush ? 'K' : undefined, keyboardPreset, car: car.params.name, tyre: car.params.tyre, frontShare: car.params.frontShare, mass: car.params.mass, upgrades: entered?.parts ?? (stageDef === TEST_TRACK ? fittedLevels(loadCareer().career, car.params.name) : null), stage: stage.def.name, weather });
   // Daylight needs lit lenses, but no projected beams, spill lights or bloom.
   const headlights = light.headlights || weatherLamps || lightBar ? new Headlights(stage.def.winter) : null;
@@ -1480,7 +1480,7 @@ async function main() {
     // On a touch screen the countdown also waits for the touch question and, with the controls on, for landscape.
     if (goAt === null && intro === 1 && document.hasFocus() && touchAsked && !touch.waiting && !(touch.on && portrait())) goAt = now + COUNT_DELAY_MS + COUNTDOWN_MS;
     const left = goAt === null ? Infinity : goAt - now;
-    if (gravelSteering) controls.schoolSteering = gravelSteering();
+    if (gravelSteering) controls.schoolSteering = gravelSteering.select();
     const driver = controls.sample(frameDt, car.speed);
     // A wheel held in the centre is held straight; only then is the caster off. Otherwise the F1 panel may tune it.
     if (settings.wheel) car.assists.caster = controls.steerSource === 'pad' ? 0 : LOOSE_CASTER;

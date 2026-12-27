@@ -42,7 +42,7 @@ interface DriveLogHeader {
   upgrades: Record<string, number> | null;
   stage: string;
   weather: string;
-  keyboardPreset?: 'rwd-snow-v1' | 'rwd-dry-gravel-light';
+  keyboardPreset?: 'rwd-snow-v1' | 'rwd-dry-gravel-light' | 'rwd-wet-gravel-A';
   slushVariant?: 'K';
 }
 

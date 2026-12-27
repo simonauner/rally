@@ -64,14 +64,20 @@ export function applyWinterKeyboardDefaults(
 }
 
 // Follow the road through mixed stages so clipping the verge doesn't change the steering.
-export function dryGravelKeyboardSteering(stage: Stage, car: Car) {
-  if (stage.def.winter || car.params.frontShare !== 0 ||
-      !['clear', 'overcast', 'fog'].includes(stage.weather)) return;
+export function gravelKeyboardSteering(stage: Stage, car: Car) {
+  if (stage.def.winter || car.params.frontShare !== 0) return;
+  const wet = ['rain', 'wetClear', 'wetOvercast'].includes(stage.weather);
+  if (!wet && !['clear', 'overcast', 'fog'].includes(stage.weather)) return;
   if (!stage.def.points.some(p => p.surface === 'gravel')) return;
   const allGravel = stage.def.points.every(p => p.surface === 'gravel');
   const steering = new SchoolSteering();
-  return () => {
-    steering.profile = allGravel || stage.project(car.pos.x, car.pos.z).surface === 'gravel' ? 'light' : 'stock';
-    return steering;
-  };
+  const profile = wet ? 'balance' : 'light';
+  return {
+    preset: wet ? 'rwd-wet-gravel-A' : 'rwd-dry-gravel-light',
+    select() {
+      const gravel = allGravel || stage.project(car.pos.x, car.pos.z).surface === 'gravel';
+      steering.profile = gravel ? profile : 'stock';
+      return steering;
+    },
+  } as const;
 }
