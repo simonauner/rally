@@ -149,6 +149,8 @@ const PINK = [
 interface EngineSound {
   /** Amplitude of harmonic k. */
   harmonic: (k: number) => number;
+  /** A separate exhaust note at idle, fading into the running note over the first 800 rpm. */
+  idle?: (k: number) => number;
   /** How hard the tone saturates in the distortion, off and at full throttle. */
   drive: [number, number];
   /** Exhaust filter cutoff: base + half the rpm × (off throttle, extra on throttle). */
@@ -170,6 +172,8 @@ interface EngineSound {
   turbo?: TurboSound;
   /** A bigger turbo's sound, blended in as the boost is raised from `bar[0]` (factory) to `bar[1]`. */
   bigTurbo?: TurboSound & { bar: [number, number] };
+  /** Use the recorded Group A launch and anti-lag hits. */
+  hoshiRecordings?: boolean;
   /** Strength of the exhaust bangs when anti-lag is fitted (0.8 if absent). */
   crackle?: number;
   /** A second cam profile that takes over at `rpm` under throttle: intake and rasp times these, and this much more drive. */
@@ -178,6 +182,7 @@ interface EngineSound {
   free?: {
     loud: number;
     harmonic: (k: number) => number;
+    idle?: (k: number) => number;
     /** The wild cam's timbre through it, where the engine has one, and its volume times this. */
     wild?: { harmonic: (k: number) => number; level: number };
     filter: [number, number, number];
@@ -455,14 +460,52 @@ const HENRY_TURBO: EngineSound = {
   crackle: 5,
   pulses: { share: 0.5, level: 0.2, scatter: 1.2 },
 };
-/**
- * The Hoshi's four, from two dyno pulls of the original from 3,000 to 6,500 rpm: the firing frequency's second and
- * third harmonics at -9 and -11 dB, and orders 3 and 5, which the rally four hardly had, at -15 and -16; half orders
- * 2.5 and 3.5 at -33 and -29. These values and a softer distortion come out so at full throttle, but for orders 0.5
- * to 1.5, at -32 to -17 dB in the recordings, raised by ear to -15 to -12 dB for rumble like the other cars.
- */
-const HOSHI_ORDERS = [0, 0.182, 0.276, 0.199, 1, 0.063, 0.239, 0.069, 0.416, 0.006, 0.188, 0.006, 0.276];
-const HOSHI_FOUR: EngineSound = { ...RALLY_FOUR, harmonic: (k) => HOSHI_ORDERS[k] ?? RALLY_FOUR.harmonic(k), drive: [0.25, 0.35] };
+
+// Group A passes (0:35, 1:13 and 1:59). The second harmonic is as strong as the
+// firing frequency, the third about 8–10 dB down. Keep the rough half orders in between.
+const HOSHI_RALLY_ORDERS = [0, 0.06, 0.13, 0.12, 1, 0.21, 0.33, 0.28, 1.03, 0.19, 0.25, 0.16, 0.36, 0.11, 0.15, 0.1, 0.14];
+const HOSHI_RALLY: EngineSound = {
+  ...RALLY_FOUR,
+  hoshiRecordings: true,
+  harmonic: (k) => HOSHI_RALLY_ORDERS[k] ?? BIG_FOUR.harmonic(k),
+  drive: [0.3, 0.42],
+  gain: [0.095, 0.205, 0.33],
+  filter: [430, 20, 12],
+  rasp: [0.24, 0.22, 0.52],
+  turbo: { level: 0.01, hz: [1000, 4100], hiss: 0.085, blowoff: [0.76, 0.45] },
+  crackle: 3.5,
+  pulses: { share: 0.5, level: 0.2, scatter: 1.2 },
+};
+
+// Stock vs HKS Silent Hi-Power, stationary blips (0:33 and 2:03). The firing frequency dominates
+// both. The freer pipe has less high-frequency rasp relative to the low note, even as it gets louder.
+const HOSHI_STOCK = [0, 0.06, 0.14, 0.07, 1, 0.044, 0.1, 0.04, 0.19, 0.02, 0.06, 0.02, 0.15];
+const HOSHI_HKS = [0, 0.055, 0.15, 0.06, 1, 0.035, 0.08, 0.035, 0.12, 0.015, 0.04, 0.015, 0.085];
+// At settled idle (0:25 and 1:57), 47 and 70 Hz stand out on both pipes. The 94 Hz
+// harmonic grows to match 47 Hz on the HKS. Track engine orders so pitch follows the in-game idle.
+const HOSHI_IDLE: Record<number, number> = { 4: 0.2, 8: 1, 12: 0.56, 16: 0.19, 20: 0.12, 32: 0.1 };
+const HOSHI_HKS_IDLE: Record<number, number> = { 4: 0.22, 8: 1, 12: 0.54, 14: 0.23, 16: 0.98, 20: 0.21, 24: 0.09 };
+const HOSHI_ROAD: EngineSound = {
+  ...BIG_FOUR,
+  drive: [0.25, 0.35],
+  harmonic: (k) => HOSHI_STOCK[k] ?? BIG_FOUR.harmonic(k),
+  idle: (k) => HOSHI_IDLE[k] ?? 0,
+  // Road Hoshi pass at 0:58: little sustained whistle, then a short rush across 2–4 kHz on lift.
+  turbo: { level: 0.005, hz: [1000, 3300], hiss: 0.045, blowoff: [0.32, 0.65] },
+  crackle: 4.3,
+  pulses: { share: 0.5, level: 0.2, scatter: 1.2 },
+  gain: [0.065, 0.17, 0.27],
+  filter: [230, 16, 11],
+  rasp: [0.105, 0.24, 0.45],
+  free: {
+    loud: 0.3, // Sport exhaust. Steel and race systems keep adding volume and drive.
+    harmonic: (k) => HOSHI_HKS[k] ?? BIG_FOUR.harmonic(k),
+    idle: (k) => HOSHI_HKS_IDLE[k] ?? 0,
+    gain: [0.13, 0.115, 0.26],
+    filter: [190, 11, 8],
+    rasp: [0.06, 0.105, 0.22],
+  },
+};
 
 /** Exported for the sound test page (sound.html), which tunes it live. */
 export const ENGINE_SOUND: Record<string, EngineSound> = {
@@ -526,10 +569,9 @@ export const ENGINE_SOUND: Record<string, EngineSound> = {
   'Henry Mesa 2.0 4x4 Rally': { ...HENRY_TURBO, turbo: { level: 0.03, hz: [1000, 5650], hiss: 0.145, blowoff: [0.99, 0.65] } },
   // shortcut: the works hatchback has the saloon's four with a works car's turbo and crackle; tune it by ear on sound.html.
   'Henry Lens 2.0 Rally': { ...HENRY_TURBO, turbo: { level: 0.05, hz: [1000, 7300], hiss: 0.16, blowoff: [0.76, 0.45] }, crackle: 5 },
-  // The road Hoshi's turbo whistles softer and lower than the Group A car's, with a smaller blow-off.
-  'Hoshi 2.0 4WD': { ...HOSHI_FOUR, turbo: { level: 0.04, hz: [1000, 4650], hiss: 0.165, blowoff: [0.22, 0.4] }, crackle: 4.3, pulses: { share: 0.5, level: 0.2, scatter: 1.2 } },
+  'Hoshi 2.0 4WD': HOSHI_ROAD,
   // Softer bangs than the other rally cars', as its original's anti-lag was smoother than the Henrys' and Soras'.
-  'Hoshi 2.0 4WD Rally': { ...HOSHI_FOUR, turbo: { level: 0.055, hz: [1000, 8150], hiss: 0.165, blowoff: [0.76, 0.45] }, crackle: 3.5, pulses: { share: 0.5, level: 0.2, scatter: 1.2 } },
+  'Hoshi 2.0 4WD Rally': HOSHI_RALLY,
   'Volpe 2.0 Turbo 16V Rally': {
     ...RALLY_FOUR,
     harmonic: (k) => VOLPE_ORDERS[k] ?? RALLY_FOUR.harmonic(k),
@@ -573,6 +615,8 @@ export class Sound {
   private knockLevel = 1;
   private panner!: StereoPannerNode;
   private engOsc!: OscillatorNode;
+  private idleNote?: { osc: OscillatorNode; level: GainNode };
+  private runningGain!: GainNode;
   private engDrive!: GainNode;
   private raspBand!: BiquadFilterNode;
   private engSound: EngineSound | null = null;
@@ -636,6 +680,11 @@ export class Sound {
   private lastGear = 0;
   private lastPedal = 0;
   /** When the blow-off may sound again, so shifting and lifting don't give two. */
+  private hoshiLoaded = false;
+  private launchBuffer?: AudioBuffer;
+  private bangBuffer?: AudioBuffer;
+  private lastBang = -1;
+  private launchVoice?: { source: AudioBufferSourceNode; gain: GainNode };
   private blowoffUntil = 0;
   flutterEnabled = true;
   private release = new FlutterRelease();
@@ -743,7 +792,8 @@ export class Sound {
     for (let i = 0; i < 256; i++) curve[i] = Math.tanh(((i / 255) * 2 - 1) * 3);
     shaper.curve = curve;
     this.engDrive = ctx.createGain();
-    this.engOsc.connect(this.engDrive).connect(shaper);
+    this.runningGain = ctx.createGain();
+    this.engOsc.connect(this.runningGain).connect(this.engDrive).connect(shaper);
 
     // Rasp: noise pulsing in time with the firings.
     const raspBand = (this.raspBand = ctx.createBiquadFilter());
@@ -1003,6 +1053,7 @@ export class Sound {
     this.suspensionVoices.clear();
     this.stones?.reset();
     this.release.reset();
+    this.stopLaunch();
     this.blowoffUntil = 0;
     this.stopFlutter();
     this.lastGear = 0;
@@ -1016,7 +1067,11 @@ export class Sound {
   }
 
   /** Called once per frame. */
-  update(car: Car, throttle: number, shiftSound = true, box?: ReturnType<typeof shiftProfile>) {
+  update(car: Car, throttle: number, { onStartLine = false, shiftSound = true, box }: {
+    onStartLine?: boolean;
+    shiftSound?: boolean;
+    box?: ReturnType<typeof shiftProfile>;
+  } = {}) {
     const ctx = this.ctx;
     if (!ctx) return;
     const t = ctx.currentTime;
@@ -1051,7 +1106,10 @@ export class Sound {
     }
 
     const half = dtn.rpm / 120;
-    const thr = dtn.limiterCut ? 0 : throttle;
+    if (es.hoshiRecordings && !this.hoshiLoaded) this.loadHoshi(ctx);
+    const launch = onStartLine && es.hoshiRecordings && throttle >= 0.7 && dtn.rpm >= 3200 ? this.launchBuffer : null;
+    // The recording includes the cuts, so don't trigger additional bangs at the neutral limiter.
+    const thr = dtn.limiterCut && !launch ? 0 : throttle;
     // The wild cam only runs under throttle, as the real switch wants load as well as revs.
     const cam = es.cam && thr > 0 && dtn.rpm >= es.cam.rpm ? es.cam : undefined;
     const harmonic = cam?.harmonic ?? es.harmonic;
@@ -1073,6 +1131,25 @@ export class Sound {
       const freed = (cam && es.free?.wild?.harmonic) || es.free?.harmonic;
       for (let k = 1; k <= 40; k++) imag[k] = (harmonic(k) + (free && (freed!(k) - harmonic(k)) * free)) * (k <= 3 ? 1 + 0.5 * loud : 1);
       this.engOsc.setPeriodicWave(ctx.createPeriodicWave(real, imag));
+      if (es.idle) {
+        if (!this.idleNote) {
+          const osc = ctx.createOscillator();
+          const level = ctx.createGain();
+          level.gain.value = 0;
+          osc.connect(level).connect(this.engDrive);
+          osc.start(t);
+          this.idleNote = { osc, level };
+        }
+        for (let k = 1; k <= 40; k++) {
+          const stock = es.idle(k);
+          imag[k] = stock + free * ((es.free?.idle?.(k) ?? stock) - stock);
+        }
+        this.idleNote.osc.setPeriodicWave(ctx.createPeriodicWave(real, imag));
+      } else if (this.idleNote) {
+        this.idleNote.osc.stop(t);
+        this.runningGain.gain.setValueAtTime(1, t);
+        this.idleNote = undefined;
+      }
     }
     // 0 at idle, 1 at the limiter. The engine doesn't like it above ~4500 rpm, so it sounds strained there.
     const { idleRpm, limiterRpm } = dtn.engine;
@@ -1083,10 +1160,20 @@ export class Sound {
     const wobble = half * (1 + (Math.random() - 0.5) * 0.012);
     const revTime = cutting ? (box.hard ? 0.012 : 0.075) : tau;
     this.engOsc.frequency.setTargetAtTime(wobble, t, revTime);
+    if (this.idleNote) {
+      const idle = Math.min(1, Math.max(0, 1 - (dtn.rpm - idleRpm) / 800));
+      this.idleNote.osc.frequency.setTargetAtTime(wobble, t, revTime);
+      this.idleNote.level.gain.setTargetAtTime(idle, t, tau);
+      this.runningGain.gain.setTargetAtTime(1 - idle, t, tau);
+    }
     this.firingOsc.frequency.setTargetAtTime(wobble * (es.firings ?? 4), t, revTime);
     this.engDrive.gain.setTargetAtTime(es.drive[0] + (es.drive[1] - es.drive[0]) * thr + (cam?.drive ?? 0) + 0.1 * loud, t, tau);
-    this.engFilter.frequency.setTargetAtTime((filter[0] + half * (filter[1] + filter[2] * thr)) * (1 + 0.3 * loud), t, tau);
-    this.engGain.gain.setTargetAtTime((gain[0] + gain[1] * thr + gain[2] * rev * rev) * camLevel * (1 + 0.3 * loud), t, tau);
+    const cutoff = (filter[0] + half * (filter[1] + filter[2] * thr)) * (1 + 0.3 * loud);
+    this.engFilter.frequency.setTargetAtTime(launch ? 430 : cutoff, t, tau);
+    const level = (gain[0] + gain[1] * thr + gain[2] * rev * rev) * camLevel * (1 + 0.3 * loud);
+    if (launch) this.playLaunch(launch);
+    else this.stopLaunch();
+    this.engGain.gain.setTargetAtTime(launch ? level * 0.1 : level, t, tau);
     const rasp = (raspBy[0] + raspBy[1] * thr + raspBy[2] * strain) * (cam?.rasp ?? 1) * (1 + 0.6 * loud);
     const pulses = es.pulses ?? NO_PULSES;
     const share = this.firing ? pulses.share : 0;
@@ -1197,9 +1284,14 @@ export class Sound {
     this.lastPedal = pedal;
     const burst = this.pops.update(car, rpm, thr, pressure, shifted, t);
     if (burst) {
-      if (burst.kind === 'bang') this.bang((es.crackle ?? 0.8) * burst.size * 1.2, burst.at);
-      // Square root: twice the exhaust is not twice the bang, and the output would clip.
-      else this.pop(POP_LEVEL * Math.sqrt(loud) * burst.size, burst.at);
+      if (burst.kind === 'pop') {
+        // Square root: twice the exhaust is not twice the bang, and the output would clip.
+        this.pop(POP_LEVEL * Math.sqrt(loud) * burst.size, burst.at);
+      } else if (es.hoshiRecordings && this.bangBuffer && (shifting || shifted || pedal < 0.2)) {
+        this.hoshiBang(this.bangBuffer, shifting || shifted, burst.size, burst.at);
+      } else {
+        this.bang((es.crackle ?? 0.8) * burst.size * 1.2, burst.at);
+      }
       this.flame = Math.max(this.flame, burst.flame);
     }
     const base = FLUTTER[car.name];
@@ -1236,7 +1328,7 @@ export class Sound {
     bus.connect(this.front);
     // Keep a soft rush underneath the individual chirps. One cancellable
     // bus silences the entire scheduled sequence when power returns.
-    this.blowoff(amp * profile.air, len, hz, t, bus);
+    this.blowoff(amp * profile.air, len, hz, t, bus, profile.whistle);
     const src = ctx.createBufferSource();
     src.buffer = this.noise;
     const pulses = flutterPulses(boost, shiftOnly, profile);
@@ -1278,7 +1370,7 @@ export class Sound {
   }
 
   /** The blow-off valve: a hiss that falls from the whistle's pitch, and the whistle itself dropping away. */
-  private blowoff(amp: number, len: number, hz: number, t: number, output = this.front) {
+  private blowoff(amp: number, len: number, hz: number, t: number, output = this.front, whistle = 0.3) {
     const ctx = this.ctx!;
     const src = ctx.createBufferSource();
     src.buffer = this.noise;
@@ -1298,11 +1390,69 @@ export class Sound {
     osc.frequency.setValueAtTime(hz, t);
     osc.frequency.exponentialRampToValueAtTime(hz * 0.5, t + len * 0.7);
     const og = ctx.createGain();
-    og.gain.setValueAtTime(amp * 0.3, t);
+    og.gain.setValueAtTime(amp * whistle, t);
     og.gain.exponentialRampToValueAtTime(0.001, t + len * 0.7);
     osc.connect(og).connect(output);
     osc.start(t);
     osc.stop(t + len);
+  }
+
+  private loadHoshi(ctx: AudioContext) {
+    this.hoshiLoaded = true;
+    // Local reference clips are optional. A clean checkout uses the synthesised effects.
+    const clips = import.meta.glob<string>('./assets/hoshi-{launch,bangs}.wav', {
+      eager: true, query: '?url', import: 'default',
+    });
+    const load = async (url: string) => {
+      const response = await fetch(url);
+      return ctx.decodeAudioData(await response.arrayBuffer());
+    };
+    // Each recording can fail independently. Keep the synthesised effects until it is ready.
+    const launchUrl = clips['./assets/hoshi-launch.wav'];
+    const bangsUrl = clips['./assets/hoshi-bangs.wav'];
+    if (launchUrl) void load(launchUrl).then((b) => { this.launchBuffer = b; }).catch(() => {});
+    if (bangsUrl) void load(bangsUrl).then((b) => { this.bangBuffer = b; }).catch(() => {});
+  }
+
+  /** grp-a.wav, 240 ms per slot. Shifts at 143.368, 56.558 and 42.098 s, then overrun
+   * at 58.768, 60.586, 61.572, 163.940 and 43.162 s. ExhaustPops supplies the timing. */
+  private hoshiBang(buffer: AudioBuffer, shift: boolean, size: number, at: number) {
+    const first = shift ? 0 : 3;
+    const count = shift ? 3 : 5;
+    let index = first + Math.floor(Math.random() * count);
+    if (index === this.lastBang) index = first + (index - first + 1) % count;
+    this.lastBang = index;
+    const ctx = this.ctx!;
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    const gain = ctx.createGain();
+    gain.gain.value = (shift ? 2.55 : 2.1) * size;
+    source.connect(gain).connect(this.exhaust);
+    const duration = buffer.duration / 8;
+    source.start(at, index * duration, duration);
+  }
+
+  /** The Group A car held on the line (grp-a.wav, 7.015–8.955 s), cut between exhaust hits. */
+  private playLaunch(buffer: AudioBuffer) {
+    if (this.launchVoice) return;
+    const ctx = this.ctx!;
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.loop = true;
+    const gain = ctx.createGain();
+    gain.gain.value = 2.7;
+    source.connect(gain).connect(this.exhaust);
+    source.start();
+    this.launchVoice = { source, gain };
+  }
+
+  private stopLaunch() {
+    if (!this.launchVoice) return;
+    const { source, gain } = this.launchVoice;
+    const t = source.context.currentTime;
+    gain.gain.setTargetAtTime(0, t, 0.008);
+    source.stop(t + 0.04);
+    this.launchVoice = undefined;
   }
 
   /**

@@ -30,15 +30,15 @@ export class FlutterRelease {
 function profile(bar: number, pitch: number, spacing: number, pulses: number, air: number, tone: number, level: number) {
   return { bar, pitch, spacing, pulses, air, tone, level };
 }
-export type FlutterProfile = ReturnType<typeof profile>;
+export type FlutterProfile = ReturnType<typeof profile> & { whistle?: number };
 const sora = profile(1.07, 1, 1, 6, 0.38, 0.68, 1);
 export const FLUTTER: Record<string, FlutterProfile> = {
   'Kvarn 240 Turbo':          profile(0.7, 0.72, 1.28, 5, 0.55, 0.46, 1.1),
   'Henry Mesa 2.0 Turbo 4x4': profile(0.7, 0.88, 1.06, 3, 0.95, 0.36, 0.55),
   'Henry Mesa 2.0 4x4 Rally': profile(1.6, 0.94, 0.83, 6, 0.48, 0.62, 0.29),
   'Henry Lens 2.0 Rally':    profile(2, 1.16, 0.79, 7, 0.35, 0.65, 0.37),
-  'Hoshi 2.0 4WD':           profile(0.9, 1.12, 0.95, 5, 0.42, 0.72, 0.95),
-  'Hoshi 2.0 4WD Rally':     profile(1.5, 1.09, 0.81, 7, 0.38, 0.66, 0.41),
+  'Hoshi 2.0 4WD':           { ...profile(0.9, 0.9, 0.78, 2, 1, 0.08, 0.95), whistle: 0.06 },
+  'Hoshi 2.0 4WD Rally':     { ...profile(1.5, 0.89, 0.81, 3, 0.65, 0.16, 0.17), whistle: 0.08 },
   'Volpe 2.0 Turbo 16V Rally': profile(1.8, 0.91, 0.86, 6, 0.78, 0.28, 0.41),
   'Brenner 5T Coupé Rally':  profile(1.6, 0.64, 1.22, 5, 0.58, 0.54, 0.31),
   'Sora 2.0 Turbo': sora,

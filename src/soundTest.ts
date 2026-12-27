@@ -456,7 +456,10 @@ function frame(now: number) {
   });
   car.world.weather = wet.checked ? 'rain' : 'clear';
   sound.stepGravel(car, dt);
-  sound.update(car, Number(pedal), shifts.checked && !soloCrash.checked && !soloStones.checked && !soloSuspension.checked && !soloAsphalt.checked, shiftProfiles[boxes[selected]![0]]);
+  sound.update(car, Number(pedal), {
+    shiftSound: shifts.checked && !soloCrash.checked && !soloStones.checked && !soloSuspension.checked && !soloAsphalt.checked,
+    box: shiftProfiles[boxes[selected]![0]],
+  });
   updateGauges();
   requestAnimationFrame(frame);
 }

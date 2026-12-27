@@ -5,3 +5,7 @@ dist-single
 drive-logs
 # Each worktree picks its own dev server port for the preview
 .claude/launch.json
+
+# Local Group A reference recordings
+/src/assets/hoshi-launch.wav
+/src/assets/hoshi-bangs.wav

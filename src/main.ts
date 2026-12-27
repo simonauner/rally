@@ -1591,7 +1591,7 @@ async function main() {
     if (!Number.isFinite(car.pos.y) || car.pos.y < stage.heightAt(car.pos.x, car.pos.z) - 20) place(spawn, true);
 
     // After the finish the car's time stands still, so its frozen revs and boost must not keep the anti-lag banging.
-    if (slow) sound.update(car, input.throttle);
+    if (slow) sound.update(car, input.throttle, { onStartLine: counting && !holdLeft && !finished });
     if (sound.flame) {
       carMesh.flame(sound.flame);
       sound.flame = 0;
