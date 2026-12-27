@@ -1,12 +1,14 @@
 import * as THREE from 'three/webgpu';
-import { unpackRGBToNormal, packNormalToRGB, float, getScreenPosition, getViewPosition, max, min, mix, normalView, property, reflect, sample, smoothstep, step, textureSize, uniform, uv, vec2, vec3, vec4, velocity } from 'three/tsl';
+import { unpackRGBToNormal, packNormalToRGB, float, getScreenPosition, getViewPosition, max, min, mix, normalView, property, reflect, rtt, sample, smoothstep, step, textureSize, uniform, uv, vec2, vec3, vec4, velocity } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { godrays } from 'three/addons/tsl/display/GodraysNode.js';
 import { ssr } from 'three/addons/tsl/display/SSRNode.js';
 import { traa } from 'three/addons/tsl/display/TRAANode.js';
 import type { FogBanks } from './fogBanks';
-import { lite } from '../quality';
+import { lite, upscale } from '../quality';
+import { followSceneScale } from '../resolution';
+import { gatheredPicture } from './gathered';
 import { canopy, sunDirection } from './lighting';
 import { speedBlurred } from './speedBlur';
 import { sunColor, sunStrength } from './sunRays';
@@ -37,9 +39,11 @@ const AO_TO = 70;
 export class PictureBudget {
   occlusion?: ReturnType<typeof ao>;
   shafts?: ReturnType<typeof godrays>;
+  /** The scene's share of the picture's size (resolution.ts), as three measures the effects' sizes against the picture. */
+  scale = 1;
 
   update(reduced: boolean) {
-    if (this.occlusion) this.occlusion.resolutionScale = reduced ? 0.42 : 0.5;
+    if (this.occlusion) this.occlusion.resolutionScale = (reduced ? 0.42 : 0.5) * this.scale;
     if (this.shafts) this.shafts.raymarchSteps.value = reduced ? 24 : 36;
   }
 }
@@ -107,6 +111,8 @@ export function realPicture(scenePass: THREE.PassNode, camera: THREE.Perspective
   const drawn = scenePass.getTextureNode('output');
   const depth = scenePass.getTextureNode('depth');
   let colour: THREE.Node<'vec4'> = drawn;
+  /** What is drawn at the scene's size, not the picture's: sets it from the scene's share. */
+  const sized: ((scale: number) => void)[] = [(scale) => scenePass.setResolutionScale(scale)];
   // One output of eight bits holds both, the normal packed as a colour (mirrorOutput): WebGPU allows four outputs of
   // this size, and the picture, the lamps' glow and the motion are three.
   if (mirrors || water) scenePass.getTexture('mirror').type = THREE.UnsignedByteType;
@@ -115,7 +121,7 @@ export function realPicture(scenePass: THREE.PassNode, camera: THREE.Perspective
     const normal = sample((at) => unpackRGBToNormal(scenePass.getTextureNode('mirror').sample(at).rgb));
     // Still water is a clean mirror: no roughness to blur it by.
     const images = ssr(drawn, depth, normal as unknown as THREE.Node<'vec3'>, { metalnessNode: mirror, roughnessNode: float(0), camera });
-    images.resolutionScale = 0.5;
+    sized.push((scale) => (images.resolutionScale = 0.5 * scale));
     // A step every tenth pixel along the ray: its default of every other pixel took over half the frame in rain and showed no different.
     images.quality.value = 0.1;
     images.maxDistance.value = 60;
@@ -152,7 +158,10 @@ export function realPicture(scenePass: THREE.PassNode, camera: THREE.Perspective
   // Without normals it works them out from the depth, which three allows and its types don't.
   const occlusion = ao(depth, null as unknown as THREE.Node, camera);
   if (budget) budget.occlusion = occlusion;
-  occlusion.resolutionScale = 0.5;
+  sized.push((scale) => {
+    occlusion.resolutionScale = 0.5 * scale;
+    if (budget) budget.scale = scale;
+  });
   occlusion.radius.value = 1.2;
   // Deeper than it works out, so the car and the tufts sit on the ground in flat light too.
   occlusion.scale.value = daylight ? 1.38 : 1.6;
@@ -179,6 +188,7 @@ export function realPicture(scenePass: THREE.PassNode, camera: THREE.Perspective
     const shafts = godrays(depth, camera, shaftLight);
     // Half-resolution shafts are already accumulated by the temporal resolve.
     if (budget) budget.shafts = shafts;
+    sized.push((scale) => (shafts.resolutionScale = 0.5 * scale));
     shafts.raymarchSteps.value = 36;
     shafts.density.value = 1.1;
     shafts.maxDensity.value = 0.75;
@@ -192,7 +202,10 @@ export function realPicture(scenePass: THREE.PassNode, camera: THREE.Perspective
     lit = lit.add(sunColor.mul(sunStrength).mul(towards).mul(shafts.getTextureNode().r).mul(mix(0.4, 1, canopy)).mul(clear).mul(SHAFTS));
   }
   if (banks) lit = banks.apply(lit, depth.r, camera);
-  const gathered = traa(vec4(lit, colour.a), depth, scenePass.getTextureNode('velocity'), camera);
+  const small = rtt(vec4(lit, colour.a));
+  sized.push((scale) => small.setResolutionScale(scale));
+  const gathered = (upscale ? gatheredPicture : traa)(small, depth, scenePass.getTextureNode('velocity'), camera);
+  followSceneScale((scale) => sized.forEach((set) => set(scale)));
   // In speed the road and verges near the camera streak past, the car left sharp; none in the lite mode. After the
   // gathering, which would take the streaks' noise for detail, and before the glare, so a streaked light glows as one.
   const sharp = (at: THREE.Node<'vec2'>) => step(STREAK_OVER, scenePass.getTextureNode('velocity').sample(at).b);

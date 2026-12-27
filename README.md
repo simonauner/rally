@@ -24,6 +24,8 @@ At 51.2% and below it also spreads distant shadows and reflections over more fra
 and a smaller ambient occlusion buffer. Manual and fixed resolutions keep full effects. A failed step up has a
 36-second cooldown. From 37% down, if a cut improves both GPU and frame time by less than 4% and frames remain
 slow, auto restores the previous resolution and waits before trying again.
+`?taau` in the address draws only the scene at the lower resolution and gathers it over the frames into a picture of the
+screen's size (`src/render/gathered.ts`), to compare with the above; see `docs/rendering/03-upscaling.md`.
 On a slow Windows start screen a notice explains how to give the browser a laptop's discrete GPU (`src/gpuNotice.ts`).
 
 Phones and tablets get lighter graphics (`src/quality.ts`): two shadow cascades instead of three with half-size maps, no

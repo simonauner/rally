@@ -18,7 +18,7 @@ import { portrait, requestTilt, touchCapable, TouchControls, type SteerMode } fr
 import { applause, backItem, showLoading, showMenu, type MenuOptions, type ShowMenu } from './menu';
 import { gpuTimer } from './gpuTimer';
 import { perfPanel } from './perf';
-import { watchResolution } from './resolution';
+import { followSceneScale, watchResolution } from './resolution';
 import { slowGpuNotice } from './gpuNotice';
 import { confetti } from './confetti';
 import { account, boardLeads, resetAccount, restore, startSync, syncAvailable, syncNow, syncStatus } from './account/sync';
@@ -95,7 +95,7 @@ import { applyWeather, followFog, Precipitation, wetness } from './render/weathe
 import { garageRoom, serviceTent } from './render/workshop';
 import { Lightning } from './render/lightning';
 import { fogLayer, rollWeather, wetRoad, type Weather } from './physics/weather';
-import { lite } from './quality';
+import { lite, upscale } from './quality';
 
 // Caches the hashed build assets across deploys (public/sw.js). Not in dev, where files have no hashes.
 if (import.meta.env.PROD && 'serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
@@ -1272,10 +1272,11 @@ async function main() {
 
   let paused = false;
   /** Frames for the anti-aliasing to settle on a still picture. */
-  const SETTLE = 12;
+  const SETTLE = upscale ? 40 : 12;
   /** Frames of the paused picture left to draw. Setting the canvas's size clears it, even to the same size (a resize, or the resolution in Settings). */
   let toDraw = 0;
   renderer.getCanvasTarget().addEventListener('resize', () => (toDraw = SETTLE));
+  followSceneScale(() => (toDraw = SETTLE));
   /** Where the driving camera is, and how far it has stepped to the left of it for the pause menu's map, 0-1. */
   const camHome = new THREE.Vector3();
   let aside = 0;

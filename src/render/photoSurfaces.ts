@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { float, mix, mx_noise_float, smoothstep, texture, uniform, vec2, vec3 } from 'three/tsl';
 import { lite } from '../quality';
+import { detailTexture } from './detailTexture';
 
 /**
  * The gravel road's and the asphalt's fine grain come from photographs: Poly Haven's `ground_grey`, `rock_ground_02` and
@@ -44,9 +45,9 @@ export function photographed(name: string, p: THREE.Node<'vec2'>, size: number, 
   const a = p.div(size);
   const b = vec2(p.y, p.x.negate()).div(size * 1.31).add(0.37);
   const turn = smoothstep(-0.12, 0.12, mx_noise_float(p.mul(0.23).add(17.3)));
-  const colour = mix(texture(set.colour, a).rgb, texture(set.colour, b).rgb, turn);
+  const colour = mix(detailTexture(set.colour, a).rgb, detailTexture(set.colour, b).rgb, turn);
   // The smallest mipmap is the picture's mean.
   const mean = texture(set.colour, a).level(float(20)).rgb.max(0.02);
   // The ground's own colour alone until the picture has loaded, not black.
-  return { tone: mix(vec3(1, 1, 1), colour.div(mean).pow(contrast), set.shown), height: mix(texture(set.height, a).r, texture(set.height, b).r, turn) };
+  return { tone: mix(vec3(1, 1, 1), colour.div(mean).pow(contrast), set.shown), height: mix(detailTexture(set.height, a).r, detailTexture(set.height, b).r, turn) };
 }

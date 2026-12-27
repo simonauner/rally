@@ -10,6 +10,7 @@ import { rng } from '../physics/rng';
 import { soraRally } from './bodies/soraRally';
 import type { BodyShape } from './bodies/shape';
 import { drawLogo } from './logos';
+import { detailTexture } from './detailTexture';
 
 type Range = readonly [number, number];
 
@@ -410,7 +411,7 @@ function onPaint(sp: Sponsor, paint: string): Sponsor {
 }
 
 /** Where the canvas has the paint colour, what lies underneath shows through (mouldings, seams). */
-function over(under: THREE.Node<'color'>, tex: THREE.Texture, uv: THREE.Node<'vec2'>, mask: THREE.Node<'bool'>, paint: THREE.Color, t = texture(tex, uv)) {
+function over(under: THREE.Node<'color'>, tex: THREE.Texture, uv: THREE.Node<'vec2'>, mask: THREE.Node<'bool'>, paint: THREE.Color, t = detailTexture(tex, uv)) {
   const a = smoothstep(0.01, 0.06, t.rgb.sub(vec3(paint.r, paint.g, paint.b)).length()).mul(select(mask, float(1), float(0)));
   return color(mix(under, t.rgb, a));
 }

@@ -10,5 +10,11 @@ const param = query?.get('lite') ?? null;
  */
 export const lite = param === null ? touchCapable() : param !== '0';
 
+/**
+ * `?taau` draws the scene small and gathers it over the frames into a picture of the screen's own size, instead of
+ * shrinking the whole picture (resolution.ts). Temporary, to compare the two (docs/rendering/03-upscaling.md).
+ */
+export const upscale = query?.has('taau') ?? false;
+
 /** The size of a shadow map's side, in texels. */
 export const SHADOW_SIZE = lite ? 1024 : 2048;

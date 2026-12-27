@@ -1,5 +1,5 @@
 import type * as THREE from 'three/webgpu';
-import { lite } from './quality';
+import { lite, upscale } from './quality';
 
 /** The render resolution as a share of the screen's; 'auto' starts at full and lowers it while the GPU can't keep up. */
 export const RESOLUTIONS = ['auto', 1, 0.75, 0.5, 0.25] as const;
@@ -98,6 +98,25 @@ export const resolution = () => chosen;
 export const fullPixelRatio = () => Math.min(devicePixelRatio, lite ? 1.5 : 2);
 export const autoScale = () => auto.scale;
 
+/** The least share of the picture's side the scene is drawn at when it is upscaled. Smaller than that the picture shrinks too, or what runs at its full size would eat the gain. */
+const LEAST_SCENE = 0.5;
+
+/** How `share` of the screen's resolution is split: the picture's share of the screen, and the scene's share of the picture. */
+export function splitShare(share: number, upscaled = upscale) {
+  const picture = upscaled ? Math.max(share, Math.min(1, share / LEAST_SCENE)) : share;
+  return { picture, scene: share / picture };
+}
+
+let sceneScale = 1;
+const followers: ((scale: number) => void)[] = [];
+/** Calls `follow` with the scene's share of the picture's size, now and each time it changes. */
+export function followSceneScale(follow: (scale: number) => void) {
+  followers.push(follow);
+  follow(sceneScale);
+}
+/** The share of the screen's full resolution the scene is drawn at. */
+export const drawnShare = (renderer: THREE.WebGPURenderer) => (renderer.getPixelRatio() * sceneScale) / fullPixelRatio();
+
 export function setResolution(r: Resolution) {
   chosen = r;
   try {
@@ -114,11 +133,17 @@ export function setResolution(r: Resolution) {
  */
 export function watchResolution(renderer: THREE.WebGPURenderer, fixed: number | null, onSlow: () => void = () => {}) {
   const apply = () => {
-    const target = fixed ?? fullPixelRatio() * (chosen === 'auto' ? auto.scale : chosen);
+    const share = fixed !== null ? fixed / fullPixelRatio() : chosen === 'auto' ? auto.scale : chosen;
+    const { picture, scene } = splitShare(share);
+    const target = fullPixelRatio() * picture;
     if (renderer.getPixelRatio() !== target) renderer.setPixelRatio(target);
+    if (sceneScale !== scene) {
+      sceneScale = scene;
+      for (const follow of followers) follow(scene);
+    }
   };
   apply();
-  let ratio = renderer.getPixelRatio();
+  let share = drawnShare(renderer);
   let settleUntil = performance.now() + 1000;
   let prev = performance.now();
   let width = renderer.domElement.width;
@@ -145,10 +170,10 @@ export function watchResolution(renderer: THREE.WebGPURenderer, fixed: number | 
     const changed = driving !== drawing;
     driving = drawing;
     drawing = false;
-    if (changed || (!driving && !rendered) || canvas.width !== width || canvas.height !== height || document.hidden || renderer.getPixelRatio() !== ratio || dt > 250) {
+    if (changed || (!driving && !rendered) || canvas.width !== width || canvas.height !== height || document.hidden || drawnShare(renderer) !== share || dt > 250) {
       width = canvas.width;
       height = canvas.height;
-      ratio = renderer.getPixelRatio();
+      share = drawnShare(renderer);
       since = frames = gpu = gpuFrames = lateFrames = 0;
       settleUntil = now + (changed ? 650 : 350);
       if (changed) {

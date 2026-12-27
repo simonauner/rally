@@ -1,5 +1,5 @@
 import type * as THREE from 'three/webgpu';
-import { fullPixelRatio } from './resolution';
+import { drawnShare } from './resolution';
 import { t } from './i18n';
 
 interface Backend {
@@ -55,7 +55,7 @@ export function perfPanel(renderer: THREE.WebGPURenderer) {
       `CPU: ${parts.join(' · ')} · ${t('väntan', 'idle')} ${Math.max(0, frame - busy).toFixed(1)} ms`,
       `GPU: ${gpuFrames ? `${(gpu / gpuFrames).toFixed(1)} ms (${t('intervall', 'span')})` : t('kan inte mätas här', "can't be measured here")}`,
       scene,
-      `${width}×${height} (dpr ${Number(renderer.getPixelRatio().toFixed(3))} · ${Math.round(renderer.getPixelRatio() * 100 / fullPixelRatio())}%)`,
+      `${width}×${height} (dpr ${Number(renderer.getPixelRatio().toFixed(3))} · ${Math.round(drawnShare(renderer) * 100)}%)`,
       about,
     ].join('\n');
     cpu.clear();
