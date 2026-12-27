@@ -773,7 +773,7 @@ async function main() {
   let damageAtFinish: CarDamage | null = null;
   // None on the test track, where the driver picks the way.
   const gripAt = (s: number) => car.surfaceGrip(stage.surfaces[Math.max(0, Math.min(stage.surfaces.length - 1, Math.floor(s)))]!);
-  const caller = new NoteCaller(stage.def.loop ? [] : generateNotes(stage, START_S, stage.finish), gripAt);
+  const caller = new NoteCaller(stage.def.loop ? [] : generateNotes(stage, START_S, stage.finish, true), gripAt);
   const codriver = new CoDriver(active => sound.focusNotes(active));
   /** Nothing it drives is saved, synced or paid. */
   const autopilot = autopilotOn ? new ProfileDriver(stage, car) : null;

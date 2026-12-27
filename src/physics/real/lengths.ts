@@ -79,7 +79,7 @@ export const STAGE_LENGTHS: Record<string, number> = {
   'Larssäter–Stor-Jangen': 8663,
   'Åsjön–Trollberget': 26109,
   'Näs–Valsfäboda': 10294,
-  'Storberget–Flarkån': 20503,
+  'Storberget–Flarkån': 20523,
   'Södra Hulteby–Lungsund': 19243,
   'Sundstorp–Bäckelid': 11307,
   'Niklasdamm–Broby': 8593,

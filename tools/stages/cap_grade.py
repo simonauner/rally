@@ -13,11 +13,16 @@ for k in range(1, len(parts), 2):
     seg = [math.hypot(vals[i+1][0]-vals[i][0], vals[i+1][1]-vals[i][1]) for i in range(len(vals)-1)]
     ys = [v[2] for v in vals]
     worst_before = max(worst_before, max(abs(ys[i+1]-ys[i]) / max(seg[i], 1e-6) for i in range(len(seg))))
+    # All samples in a part share its precision. A value like 20.100 is
+    # serialized as 20.1 but may need millimetre corrections after capping.
+    digits = max(1, max(len(t[2].partition('.')[2]) for t in toks))
+    # Reserve one rounding unit across the two ends of a short segment.
+    margin = 10**(-digits) + 1e-3 if digits >= 3 else 0
     for _ in range(5000):
         changed = False
         for i in range(len(ys)-1):
             # The start straight (first 60 m) nearly flat, so a car can pull away from standstill on snow.
-            d = ys[i+1] - ys[i]; lim = (0.05 if sum(seg[:i]) < 60 else g) * seg[i]
+            d = ys[i+1] - ys[i]; lim = (0.05 if sum(seg[:i]) < 60 else g) * seg[i] - margin
             if abs(d) > lim + 1e-3:
                 adj = (abs(d) - lim) / 2 * (1 if d > 0 else -1); ys[i] += adj; ys[i+1] -= adj; changed = True
         if not changed: break
@@ -25,7 +30,7 @@ for k in range(1, len(parts), 2):
     worst_after = max(worst_after, max(abs(ys[i+1]-ys[i]) / max(seg[i], 1e-6) for i in range(len(seg))))
     new = []
     for t, y0_, y in zip(toks, [v[2] for v in vals], ys):
-        yt = t[2] if abs(round(y, 1) - y0_) < 1e-9 else repr(round(y, 1))
+        yt = t[2] if abs(round(y, digits) - y0_) < 1e-9 else repr(round(y, digits))
         new.append('      [' + ', '.join([t[0], t[1], yt] + t[3:]) + '],')
     res += head + '\n'.join(new) + '\n' + body[end:]
 open(p, 'w').write(res)

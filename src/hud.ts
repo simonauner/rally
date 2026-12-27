@@ -308,7 +308,7 @@ export class Hud {
 
   /** Read-out notes ahead of the car, nearest first; `atStart` puts the prompt to cross the start line above them. */
   updateNotes(notes: PaceNote[], missingVoice: boolean, atStart = false) {
-    const icon = (n: PaceNote) => (n.kind === 'corner' ? (n.dir! > 0 ? TURN_LEFT : TURN_RIGHT) : n.kind === 'crest' ? CREST : n.kind === 'bridge' ? BRIDGE : n.kind === 'finish' ? FINISH : n.kind === 'warning' ? WARNING : SURFACE);
+    const icon = (n: PaceNote) => (n.kind === 'corner' ? (n.dir! > 0 ? TURN_LEFT : TURN_RIGHT) : n.kind === 'crest' || n.kind === 'jump' ? CREST : n.kind === 'bridge' ? BRIDGE : n.kind === 'finish' ? FINISH : n.kind === 'warning' ? WARNING : SURFACE);
     const html = (atStart ? `<div>${t('Kör över startlinjen', 'Cross the start line')}</div>` : '') + notes
       .slice(0, 3)
       .map((n, i) => `<div class="${i === 0 ? 'now' : ''} ${n.grade ? `g${n.grade}` : ''}"><span class="icon">${icon(n)}</span> ${n.label[lang]}</div>`)

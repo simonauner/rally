@@ -1,3 +1,5 @@
+import { applyRoadProfile } from './roadProfile';
+import { ROAD_PROFILES } from './real/profiles';
 import { CatmullRomCurve3, Vector3 } from 'three';
 import { BALE_RADIUS } from './barriers';
 import { FINISH_BOARDS, placeSigns, START_BOARDS, type Sign } from './signs';
@@ -239,6 +241,7 @@ export function houses(data: number[] | undefined, ox = 0, oz = 0, have: House[]
 }
 
 export interface StageDef {
+  profile?: string;
   name: string;
   /**
    * The stage version, major.minor.patch. Major: records and ghost are always reset.
@@ -554,6 +557,8 @@ export class Stage extends World {
   readonly xs: Float64Array;
   readonly zs: Float64Array;
   readonly ys: Float64Array;
+  /** Long-scale reference for distinguishing sustained crests from survey ripples. */
+  readonly referenceYs?: Float64Array;
   readonly widths: Float64Array;
   readonly surfaces: SurfaceId[];
   readonly length: number;
@@ -916,6 +921,10 @@ export class Stage extends World {
         const g = this.realGround(this.xs[i]!, this.zs[i]!, 0, i * SAMPLE_STEP);
         if (g !== null) this.ys[i] = this.ys[end]! + g - base;
       }
+    if (def.profile) {
+      this.referenceYs = this.ys.slice();
+      applyRoadProfile(this.ys, def.profile);
+    }
     this.fineShift = this.fineGround && this.shiftOf();
     this.fineLift =
       this.fineGround &&
@@ -933,7 +942,7 @@ export class Stage extends World {
         const p = this.poseAt(i * SAMPLE_STEP);
         const off = this.widths[i]! / 2 + LAKE_ROAD_GAP;
         for (const side of [1, -1])
-          if (lake.contains(p.x + Math.cos(p.heading) * off * side, p.z - Math.sin(p.heading) * off * side)) lake.y = Math.min(lake.y, ys[i]! - LAKE_BELOW_ROAD);
+          if (lake.contains(p.x + Math.cos(p.heading) * off * side, p.z - Math.sin(p.heading) * off * side)) lake.y = Math.min(lake.y, this.ys[i]! - LAKE_BELOW_ROAD);
       }
     for (const { part, points } of def.ground ? streamsOf(def.ground) : []) {
       let course: Course = { points: [], box: null };
@@ -979,7 +988,7 @@ export class Stage extends World {
         const seen = new Map<number, number>();
         let n = 0;
         for (let i = Math.max(0, Math.round(lm.from)); i <= Math.min(xs.length - 1, Math.round(lm.to)); i++) {
-          y = Math.min(y, ys[i]!);
+          y = Math.min(y, this.ys[i]!);
           if (i % 4) continue;
           const p = this.poseAt(i * SAMPLE_STEP);
           for (const off of [40, 80, 120, 160]) {
@@ -1556,13 +1565,14 @@ export class Stage extends World {
   }
 
   /** The fine ground `o` m left of road sample i, moved by fineShift (once known). */
-  private fineAcross(i: number, o: number, shift = this.fineShift?.[i] ?? 0): number {
+  fineAcross(i: number, o: number, shift = this.fineShift?.[i] ?? 0): number {
+    if (!this.fineGround) return NaN;
     const a = Math.max(0, i - 1);
     const b = Math.min(this.xs.length - 1, i + 1);
     const ex = this.xs[b]! - this.xs[a]!;
     const ez = this.zs[b]! - this.zs[a]!;
     const l = Math.hypot(ex, ez) || 1;
-    return this.fineGround!.at(this.xs[i]! + (ez / l) * (o + shift), this.zs[i]! - (ex / l) * (o + shift), i * SAMPLE_STEP);
+    return this.fineGround.at(this.xs[i]! + (ez / l) * (o + shift), this.zs[i]! - (ex / l) * (o + shift), i * SAMPLE_STEP);
   }
 
   /**
@@ -2171,14 +2181,14 @@ function realStages(
  * Andersvattnet from Rally Sweden in four parts (see andersvattnet.ts). The last part is run at dusk,
  * like the afternoon loop in the rally. 1.1.0: gradient capped at 12 %, so older records don't apply.
  * 1.2.0: landmarks. 1.3.0: bogs and clear-cuts. 1.4.0: heights from Lantmäteriet's laser scan, so older records
- * don't apply.
+ * don't apply. 1.7.0: adaptive laser profile on all four parts.
  */
 export const [STAGE_STORBERGET, STAGE_HOSJOALVEN, STAGE_ROJMYRBERGET, STAGE_FLARKAN] = realStages(
   'Andersvattnet i Rally Sweden',
   ANDERSVATTNET,
   'winter',
   [undefined, undefined, undefined, 'dusk'],
-  '1.6.0',
+  '1.7.0',
   '1.6.0',
 ) as [StageDef, StageDef, StageDef, StageDef];
 
@@ -2193,7 +2203,7 @@ export const [STAGE_ASJON, STAGE_ALTARLIDEN, STAGE_BERGTJARNEN, STAGE_TORPET, ST
   BYGDSILJUM,
   'winter',
   [undefined, undefined, undefined, undefined, 'night'],
-  '1.7.0',
+  '1.8.0',
   '1.7.0',
 ) as [StageDef, StageDef, StageDef, StageDef, StageDef];
 
@@ -2202,16 +2212,16 @@ export const [STAGE_ASJON, STAGE_ALTARLIDEN, STAGE_BERGTJARNEN, STAGE_TORPET, ST
  * 1.3.0: heights from Lantmäteriet's laser scan and the stretches over a lake and fields redrawn on its roads, so
  * older records don't apply. 1.4.0: widths from the OSM road types.
  */
-export const [STAGE_NAS, STAGE_RICKLEAN, STAGE_VALSFABODA] = realStages('Bäck i Rally Sweden', BACK, 'winter', [undefined, undefined, 'dusk'], '1.6.0', '1.6.0') as [
+export const [STAGE_NAS, STAGE_RICKLEAN, STAGE_VALSFABODA] = realStages('Bäck i Rally Sweden', BACK, 'winter', [undefined, undefined, 'dusk'], '1.7.0', '1.6.0') as [
   StageDef,
   StageDef,
   StageDef,
 ];
 
 // 1.7.0: the timber landings on Näs and Rickleån leave the driving line unchanged.
-STAGE_NAS.version = '1.7.0';
+STAGE_NAS.version = '1.8.0';
 STAGE_NAS.landings = NAS_LANDINGS;
-STAGE_RICKLEAN.version = '1.7.0';
+STAGE_RICKLEAN.version = '1.8.0';
 STAGE_RICKLEAN.landings = RICKLEAN_LANDINGS;
 
 const ROYAL = 'i Royal Rally of Scandinavia';
@@ -2219,8 +2229,8 @@ const ROYAL = 'i Royal Rally of Scandinavia';
 /** Värmskog in three parts (see real/varmskog.ts). The last part is run at dusk. */
 // 1.4.0: heights from Lantmäteriet's laser scan, so older records don't apply. 1.5.0: hand-drawn obstacles (real/hazards.ts) on Grinsbol.
 // Grinsbol 1.7.0: its start on S 668 is asphalt, so older records don't apply. 1.9.0: the hand-drawn obstacles are gone; records still apply.
-export const [STAGE_GRINSBOL, STAGE_TOLLESRUD, STAGE_ASTERUD] = realStages(`Värmskog ${ROYAL}`, VARMSKOG, 'summer', [undefined, undefined, 'dusk'], '1.7.0', '1.7.0').map((def) =>
-  def.name === 'Grinsbol' ? { ...def, version: '1.9.0', recordsSince: '1.8.0' } : def,
+export const [STAGE_GRINSBOL, STAGE_TOLLESRUD, STAGE_ASTERUD] = realStages(`Värmskog ${ROYAL}`, VARMSKOG, 'summer', [undefined, undefined, 'dusk'], '1.8.0', '1.7.0').map((def) =>
+  def.name === 'Grinsbol' ? { ...def, version: '1.10.0', recordsSince: '1.8.0' } : def,
 ) as [
   StageDef,
   StageDef,
@@ -2228,12 +2238,12 @@ export const [STAGE_GRINSBOL, STAGE_TOLLESRUD, STAGE_ASTERUD] = realStages(`Vär
 ];
 /** Gårdsjö and Colins in two parts each (see real/gardsjo.ts, real/colins.ts). The first part is run at dawn. */
 // 1.4.0: heights from Lantmäteriet's laser scan, so older records don't apply.
-export const [STAGE_BOTTEN, STAGE_RANNSJON] = realStages(`Gårdsjö ${ROYAL}`, GARDSJO, 'summer', ['dawn'], '1.6.0', '1.6.0') as [StageDef, StageDef];
+export const [STAGE_BOTTEN, STAGE_RANNSJON] = realStages(`Gårdsjö ${ROYAL}`, GARDSJO, 'summer', ['dawn'], '1.7.0', '1.6.0') as [StageDef, StageDef];
 // 1.4.0: heights from Lantmäteriet's laser scan, so older records don't apply.
-export const [STAGE_LARSSATER, STAGE_STOR_JANGEN] = realStages(`Colins ${ROYAL}`, COLINS, 'summer', [], '1.7.0', '1.7.0') as [StageDef, StageDef];
+export const [STAGE_LARSSATER, STAGE_STOR_JANGEN] = realStages(`Colins ${ROYAL}`, COLINS, 'summer', [], '1.8.0', '1.7.0') as [StageDef, StageDef];
 /** Royal Forest in four parts (see real/royalForest.ts). */
 // 1.4.0: heights from Lantmäteriet's laser scan, so older records don't apply.
-export const [STAGE_SODRA_HULTEBY, STAGE_AMTEN, STAGE_LINDAS, STAGE_LUNGSUND] = realStages(`Royal Forest ${ROYAL}`, ROYAL_FOREST, 'summer', [], '1.6.0', '1.6.0') as [
+export const [STAGE_SODRA_HULTEBY, STAGE_AMTEN, STAGE_LINDAS, STAGE_LUNGSUND] = realStages(`Royal Forest ${ROYAL}`, ROYAL_FOREST, 'summer', [], '1.7.0', '1.6.0') as [
   StageDef,
   StageDef,
   StageDef,
@@ -2241,9 +2251,9 @@ export const [STAGE_SODRA_HULTEBY, STAGE_AMTEN, STAGE_LINDAS, STAGE_LUNGSUND] = 
 ];
 /** Ängebäckstorp and Ölme in two parts each (see real/angebackstorp.ts, real/olme.ts). The last part is run at dusk. */
 // 1.4.0: heights from Lantmäteriet's laser scan, so older records don't apply.
-export const [STAGE_SUNDSTORP, STAGE_BACKELID] = realStages(`Ängebäckstorp ${ROYAL}`, ANGEBACKSTORP, 'summer', [], '1.6.0', '1.6.0') as [StageDef, StageDef];
+export const [STAGE_SUNDSTORP, STAGE_BACKELID] = realStages(`Ängebäckstorp ${ROYAL}`, ANGEBACKSTORP, 'summer', [], '1.7.0', '1.6.0') as [StageDef, StageDef];
 // 1.4.0: heights from Lantmäteriet's laser scan, so older records don't apply.
-export const [STAGE_NIKLASDAMM, STAGE_BROBY] = realStages(`Ölme ${ROYAL}`, OLME, 'summer', [undefined, 'dusk'], '1.7.0', '1.7.0') as [StageDef, StageDef];
+export const [STAGE_NIKLASDAMM, STAGE_BROBY] = realStages(`Ölme ${ROYAL}`, OLME, 'summer', [undefined, 'dusk'], '1.8.0', '1.7.0') as [StageDef, StageDef];
 
 /**
  * Vännäs, Sarsjöliden and Kolksele from Rally Sweden in two parts each (see real/vannas.ts, real/sarsjoliden.ts,
@@ -2251,9 +2261,9 @@ export const [STAGE_NIKLASDAMM, STAGE_BROBY] = realStages(`Ölme ${ROYAL}`, OLME
  * laser scan and the stretch through the forest at the start moved onto the track beside it. Sarsjöliden and Kolksele 1.2.0:
  * heights from the laser scan.
  */
-export const [STAGE_HAKNAS, STAGE_GRANLUNDSBERGET] = realStages('Vännäs i Rally Sweden', VANNAS, 'autumn', [], '1.5.0', '1.5.0') as [StageDef, StageDef];
-export const [STAGE_VASTERBACK, STAGE_ONSKANAS] = realStages('Sarsjöliden i Rally Sweden', SARSJOLIDEN, 'autumn', [], '1.5.0', '1.5.0') as [StageDef, StageDef];
-export const [STAGE_YTTERKOLKSELE, STAGE_HOLMBACK] = realStages('Kolksele i Rally Sweden', KOLKSELE, 'autumn', [undefined, 'dusk'], '1.4.0', '1.4.0') as [
+export const [STAGE_HAKNAS, STAGE_GRANLUNDSBERGET] = realStages('Vännäs i Rally Sweden', VANNAS, 'autumn', [], '1.6.0', '1.5.0') as [StageDef, StageDef];
+export const [STAGE_VASTERBACK, STAGE_ONSKANAS] = realStages('Sarsjöliden i Rally Sweden', SARSJOLIDEN, 'autumn', [], '1.6.0', '1.5.0') as [StageDef, StageDef];
+export const [STAGE_YTTERKOLKSELE, STAGE_HOLMBACK] = realStages('Kolksele i Rally Sweden', KOLKSELE, 'autumn', [undefined, 'dusk'], '1.5.0', '1.4.0') as [
   StageDef,
   StageDef,
 ];
@@ -2263,14 +2273,14 @@ export const [STAGE_YTTERKOLKSELE, STAGE_HOLMBACK] = realStages('Kolksele i Rall
  * Sälsjön is run at dawn and Göranstorp at dusk.
  */
 // 1.2.0: heights from Lantmäteriet's laser scan, so older records don't apply.
-export const [STAGE_SALSJON, STAGE_BAKSJON, STAGE_GRASJON, STAGE_SVARTANA] = realStages(`Stensjön ${ROYAL}`, STENSJON, 'summer', ['dawn'], '1.4.0', '1.4.0') as [
+export const [STAGE_SALSJON, STAGE_BAKSJON, STAGE_GRASJON, STAGE_SVARTANA] = realStages(`Stensjön ${ROYAL}`, STENSJON, 'summer', ['dawn'], '1.5.0', '1.4.0') as [
   StageDef,
   StageDef,
   StageDef,
   StageDef,
 ];
 // 1.2.0: heights from Lantmäteriet's laser scan, so older records don't apply.
-export const [STAGE_VASTANA, STAGE_GORANSTORP] = realStages(`Lövhöjden ${ROYAL}`, LOVHOJDEN, 'summer', [undefined, 'dusk'], '1.4.0', '1.4.0') as [StageDef, StageDef];
+export const [STAGE_VASTANA, STAGE_GORANSTORP] = realStages(`Lövhöjden ${ROYAL}`, LOVHOJDEN, 'summer', [undefined, 'dusk'], '1.5.0', '1.4.0') as [StageDef, StageDef];
 
 
 /**
@@ -2282,7 +2292,7 @@ export const [STAGE_LUSTIGKULLA, STAGE_HOGFORSEN, STAGE_GRUBBERGET, STAGE_RONNAS
   VASTERVIK,
   'winter',
   ['dawn', undefined, undefined, undefined, 'dusk'],
-  '1.5.0',
+  '1.6.0',
   '1.5.0',
 ) as [StageDef, StageDef, StageDef, StageDef, StageDef];
 
@@ -2293,14 +2303,14 @@ const MIDNIGHT_SUN = 'i Midnattssolsrallyt 2025';
  * Midnattssolsrallyt 2025 in Södermanland. Kråksten is run at dawn and Samuelstorp at dusk.
  */
 // 1.2.0: heights from Lantmäteriet's laser scan, so older records don't apply.
-export const [STAGE_KRAKSTEN, STAGE_FALLUDDEN, STAGE_STOCKSJO, STAGE_OLOFSLUND] = realStages(`Dremo ${MIDNIGHT_SUN}`, DREMO, 'summer', ['dawn'], '1.4.0', '1.4.0') as [
+export const [STAGE_KRAKSTEN, STAGE_FALLUDDEN, STAGE_STOCKSJO, STAGE_OLOFSLUND] = realStages(`Dremo ${MIDNIGHT_SUN}`, DREMO, 'summer', ['dawn'], '1.5.0', '1.4.0') as [
   StageDef,
   StageDef,
   StageDef,
   StageDef,
 ];
 // 1.2.0: heights from Lantmäteriet's laser scan, so older records don't apply.
-export const [STAGE_SVENSTORP, STAGE_SAMUELSTORP] = realStages(`Älgsjötorp ${MIDNIGHT_SUN}`, ALGSJOTORP, 'summer', [undefined, 'dusk'], '1.4.0', '1.4.0') as [
+export const [STAGE_SVENSTORP, STAGE_SAMUELSTORP] = realStages(`Älgsjötorp ${MIDNIGHT_SUN}`, ALGSJOTORP, 'summer', [undefined, 'dusk'], '1.5.0', '1.4.0') as [
   StageDef,
   StageDef,
 ];
@@ -2310,9 +2320,9 @@ export const [STAGE_SVENSTORP, STAGE_SAMUELSTORP] = realStages(`Älgsjötorp ${M
  * Midnattssolsrallyt 2025 in Södermanland. Kärrsätter is run at dawn and Vinsätter at dusk.
  */
 // 1.2.0: heights from Lantmäteriet's laser scan, so older records don't apply.
-export const [STAGE_KARRSATTER, STAGE_STORA_ASA] = realStages(`Kåretorp ${MIDNIGHT_SUN}`, KARETORP, 'summer', ['dawn'], '1.5.0', '1.5.0') as [StageDef, StageDef];
+export const [STAGE_KARRSATTER, STAGE_STORA_ASA] = realStages(`Kåretorp ${MIDNIGHT_SUN}`, KARETORP, 'summer', ['dawn'], '1.6.0', '1.5.0') as [StageDef, StageDef];
 // 1.2.0: heights from Lantmäteriet's laser scan, so older records don't apply.
-export const [STAGE_VIKMANSTORP, STAGE_VINSATTER] = realStages(`Stocktorp ${MIDNIGHT_SUN}`, STOCKTORP, 'summer', [undefined, 'dusk'], '1.5.0', '1.5.0') as [
+export const [STAGE_VIKMANSTORP, STAGE_VINSATTER] = realStages(`Stocktorp ${MIDNIGHT_SUN}`, STOCKTORP, 'summer', [undefined, 'dusk'], '1.6.0', '1.5.0') as [
   StageDef,
   StageDef,
 ];
@@ -2546,68 +2556,68 @@ export const TEST_TRACK: StageDef = (() => {
 export const FULL_STAGES: StageDef[] = [
   // 1.2.0: heights from Lantmäteriet's laser scan, as its parts. 1.3.0: Grinsbol's hand-drawn obstacles. 1.5.0: Grinsbol's
   // start on S 668 is asphalt.
-  fullStage(`Värmskog ${ROYAL}`, VARMSKOG, false, '1.6.0', '1.6.0'),
+  fullStage(`Värmskog ${ROYAL}`, VARMSKOG, false, '1.7.0', '1.6.0'),
   // 1.2.0: heights from Lantmäteriet's laser scan, as its parts.
-  fullStage(`Gårdsjö ${ROYAL}`, GARDSJO, false, '1.4.0', '1.4.0'),
+  fullStage(`Gårdsjö ${ROYAL}`, GARDSJO, false, '1.5.0', '1.4.0'),
   // 1.2.0: heights from Lantmäteriet's laser scan, as its parts.
-  fullStage(`Colins ${ROYAL}`, COLINS, false, '1.5.0', '1.5.0'),
+  fullStage(`Colins ${ROYAL}`, COLINS, false, '1.6.0', '1.5.0'),
   // 1.1.0: laser heights and a redrawn end, as its parts. 1.2.0: widths.
-  fullStage('Bygdsiljum i Rally Sweden', BYGDSILJUM, true, '1.4.0', '1.4.0'),
+  fullStage('Bygdsiljum i Rally Sweden', BYGDSILJUM, true, '1.5.0', '1.4.0'),
   // 1.1.0: laser heights and redrawn stretches, as its parts. 1.2.0: widths.
-  fullStage('Bäck i Rally Sweden', BACK, true, '1.6.0', '1.4.0'),
-  // 1.1.0: laser heights, as its parts.
-  fullStage('Andersvattnet i Rally Sweden', ANDERSVATTNET, true, '1.3.0', '1.3.0'),
+  fullStage('Bäck i Rally Sweden', BACK, true, '1.7.0', '1.4.0'),
+  // 1.4.0: adaptive heights and the full 100 m overlap at the first joint, restoring 20 m of road.
+  fullStage('Andersvattnet i Rally Sweden', ANDERSVATTNET, true, '1.4.0', '1.4.0'),
   // 1.2.0: heights from Lantmäteriet's laser scan, as its parts.
-  fullStage(`Royal Forest ${ROYAL}`, ROYAL_FOREST, false, '1.4.0', '1.4.0'),
+  fullStage(`Royal Forest ${ROYAL}`, ROYAL_FOREST, false, '1.5.0', '1.4.0'),
   // 1.2.0: heights from Lantmäteriet's laser scan, as its parts.
-  fullStage(`Ängebäckstorp ${ROYAL}`, ANGEBACKSTORP, false, '1.4.0', '1.4.0'),
+  fullStage(`Ängebäckstorp ${ROYAL}`, ANGEBACKSTORP, false, '1.5.0', '1.4.0'),
   // 1.2.0: heights from Lantmäteriet's laser scan, as its parts.
-  fullStage(`Ölme ${ROYAL}`, OLME, false, '1.5.0', '1.5.0'),
+  fullStage(`Ölme ${ROYAL}`, OLME, false, '1.6.0', '1.5.0'),
   // 1.2.0: heights from Lantmäteriet's laser scan, as its parts.
-  fullStage(`Stensjön ${ROYAL}`, STENSJON, false, '1.4.0', '1.4.0'),
+  fullStage(`Stensjön ${ROYAL}`, STENSJON, false, '1.5.0', '1.4.0'),
   // 1.2.0: heights from Lantmäteriet's laser scan, as its parts.
-  fullStage(`Lövhöjden ${ROYAL}`, LOVHOJDEN, false, '1.4.0', '1.4.0'),
+  fullStage(`Lövhöjden ${ROYAL}`, LOVHOJDEN, false, '1.5.0', '1.4.0'),
   // 1.2.0: laser heights, as its parts.
-  fullStage('Västervik i Rally Sweden', VASTERVIK, true, '1.5.0', '1.5.0'),
+  fullStage('Västervik i Rally Sweden', VASTERVIK, true, '1.6.0', '1.5.0'),
   // Royal Rally 2026's shakedown, driven only whole (Vänerrallyt). 1.2.0: heights from Lantmäteriet's laser scan.
-  fullStage(`Träfors ${ROYAL}`, TRAFORS, false, '1.4.0', '1.4.0'),
+  fullStage(`Träfors ${ROYAL}`, TRAFORS, false, '1.5.0', '1.4.0'),
   // 1.2.0: heights from Lantmäteriet's laser scan, as its parts.
-  fullStage(`Dremo ${MIDNIGHT_SUN}`, DREMO, false, '1.4.0', '1.4.0'),
+  fullStage(`Dremo ${MIDNIGHT_SUN}`, DREMO, false, '1.5.0', '1.4.0'),
   // 1.2.0: heights from Lantmäteriet's laser scan, as its parts.
-  fullStage(`Älgsjötorp ${MIDNIGHT_SUN}`, ALGSJOTORP, false, '1.4.0', '1.4.0'),
+  fullStage(`Älgsjötorp ${MIDNIGHT_SUN}`, ALGSJOTORP, false, '1.5.0', '1.4.0'),
   // 1.2.0: heights from Lantmäteriet's laser scan, as its parts.
-  fullStage(`Kåretorp ${MIDNIGHT_SUN}`, KARETORP, false, '1.5.0', '1.5.0'),
+  fullStage(`Kåretorp ${MIDNIGHT_SUN}`, KARETORP, false, '1.6.0', '1.5.0'),
   // 1.2.0: heights from Lantmäteriet's laser scan, as its parts.
-  fullStage(`Stocktorp ${MIDNIGHT_SUN}`, STOCKTORP, false, '1.5.0', '1.5.0'),
+  fullStage(`Stocktorp ${MIDNIGHT_SUN}`, STOCKTORP, false, '1.6.0', '1.5.0'),
   // Driven only whole, in the long championships: their parts are not stages of their own.
-  fullStage('Hemlinge i Rally Bergslagen 2026', HEMLINGE, false, '1.1.0', '1.1.0'),
-  fullStage('Lisjö i Rally Bergslagen 2026', LISJO, false, '1.2.0', '1.2.0'),
-  fullStage('Staffas i Rally Bergslagen 2026', STAFFAS, false, '1.3.0', '1.3.0'),
+  fullStage('Hemlinge i Rally Bergslagen 2026', HEMLINGE, false, '1.2.0', '1.1.0'),
+  fullStage('Lisjö i Rally Bergslagen 2026', LISJO, false, '1.3.0', '1.2.0'),
+  fullStage('Staffas i Rally Bergslagen 2026', STAFFAS, false, '1.4.0', '1.3.0'),
   // 1.1.0: the first 2 km on asphalt, as the road is in OpenStreetMap.
-  fullStage('Bockhammar i Rally Bergslagen 2026', BOCKHAMMAR, false, '1.2.0', '1.2.0'),
-  fullStage('Godkärra i Rally Bergslagen 2026', GODKARRA, false, '1.1.0', '1.1.0'),
+  fullStage('Bockhammar i Rally Bergslagen 2026', BOCKHAMMAR, false, '1.3.0', '1.2.0'),
+  fullStage('Godkärra i Rally Bergslagen 2026', GODKARRA, false, '1.2.0', '1.1.0'),
   // 1.1.0: a turning place from the map widens the road; older records still apply.
-  fullStage('Ormkärret i Rally Bergslagen 2026', ORMKARRET, false, '1.2.0', '1.2.0'),
-  fullStage('Botvidstorp i Rally Bergslagen 2026', BOTVIDSTORP, false, '1.3.0', '1.3.0'),
-  fullStage('Trugsbo i Rally Bergslagen 2026', TRUGSBO, false, '1.2.0', '1.2.0'),
-  fullStage(`Grönlund ${ROYAL}`, GRONLUND, false, '1.3.0', '1.3.0'),
-  fullStage(`Bjurerud ${ROYAL}`, BJURERUD, false, '1.2.0', '1.2.0'),
-  fullStage(`Bäckelid ${ROYAL}`, BACKELID, false, '1.3.0', '1.3.0'),
-  fullStage(`Ängebäckstorp ${ROYAL} 2026`, ANGEBACKSTORP_2026, false, '1.2.0', '1.2.0'),
-  fullStage('Dalvik i Nattkröken 2024', DALVIK, false, '1.2.0', '1.2.0'),
-  fullStage('Nya Larsbo i Nattkröken 2024', NYA_LARSBO, false, '1.2.0', '1.2.0'),
-  fullStage('Saxrönningen i Nattkröken 2024', SAXRONNINGEN, false, '1.3.0', '1.3.0'),
-  fullStage('Vibberbo i Nattkröken 2024', VIBBERBO, false, '1.2.0', '1.2.0'),
-  fullStage('Tunkarlsbo i Nattkröken 2024', TUNKARLSBO, false, '1.2.0', '1.2.0'),
-  fullStage('Vännäs i Rally Sweden', VANNAS_WHOLE, true, '1.3.0', '1.3.0'),
+  fullStage('Ormkärret i Rally Bergslagen 2026', ORMKARRET, false, '1.3.0', '1.2.0'),
+  fullStage('Botvidstorp i Rally Bergslagen 2026', BOTVIDSTORP, false, '1.4.0', '1.3.0'),
+  fullStage('Trugsbo i Rally Bergslagen 2026', TRUGSBO, false, '1.3.0', '1.2.0'),
+  fullStage(`Grönlund ${ROYAL}`, GRONLUND, false, '1.4.0', '1.3.0'),
+  fullStage(`Bjurerud ${ROYAL}`, BJURERUD, false, '1.3.0', '1.2.0'),
+  fullStage(`Bäckelid ${ROYAL}`, BACKELID, false, '1.4.0', '1.3.0'),
+  fullStage(`Ängebäckstorp ${ROYAL} 2026`, ANGEBACKSTORP_2026, false, '1.3.0', '1.2.0'),
+  fullStage('Dalvik i Nattkröken 2024', DALVIK, false, '1.3.0', '1.2.0'),
+  fullStage('Nya Larsbo i Nattkröken 2024', NYA_LARSBO, false, '1.3.0', '1.2.0'),
+  fullStage('Saxrönningen i Nattkröken 2024', SAXRONNINGEN, false, '1.4.0', '1.3.0'),
+  fullStage('Vibberbo i Nattkröken 2024', VIBBERBO, false, '1.3.0', '1.2.0'),
+  fullStage('Tunkarlsbo i Nattkröken 2024', TUNKARLSBO, false, '1.3.0', '1.2.0'),
+  fullStage('Vännäs i Rally Sweden', VANNAS_WHOLE, true, '1.4.0', '1.3.0'),
   // 1.1.0: a turning place from the map widens the road; older records still apply.
-  fullStage('Sarsjöliden i Rally Sweden', SARSJOLIDEN_WHOLE, true, '1.4.0', '1.4.0'),
-  fullStage('Kolksele i Rally Sweden', KOLKSELE_WHOLE, true, '1.2.0', '1.2.0'),
-  fullStage(`SS6 ${MIDNIGHT_SUN}`, OKNABY, false, '1.2.0', '1.2.0'),
-  fullStage(`SS7 ${MIDNIGHT_SUN}`, KLICKESTA, false, '1.1.0', '1.1.0'),
-  fullStage(`SS8 ${MIDNIGHT_SUN}`, TYBBLE, false, '1.2.0', '1.2.0'),
-  fullStage(`SS9 ${MIDNIGHT_SUN}`, STUBBETORP, false, '1.2.0', '1.2.0'),
-  fullStage(`SS11 ${MIDNIGHT_SUN}`, KNUTSBERG, false, '1.2.0', '1.2.0'),
+  fullStage('Sarsjöliden i Rally Sweden', SARSJOLIDEN_WHOLE, true, '1.5.0', '1.4.0'),
+  fullStage('Kolksele i Rally Sweden', KOLKSELE_WHOLE, true, '1.3.0', '1.2.0'),
+  fullStage(`SS6 ${MIDNIGHT_SUN}`, OKNABY, false, '1.3.0', '1.2.0'),
+  fullStage(`SS7 ${MIDNIGHT_SUN}`, KLICKESTA, false, '1.2.0', '1.1.0'),
+  fullStage(`SS8 ${MIDNIGHT_SUN}`, TYBBLE, false, '1.3.0', '1.2.0'),
+  fullStage(`SS9 ${MIDNIGHT_SUN}`, STUBBETORP, false, '1.3.0', '1.2.0'),
+  fullStage(`SS11 ${MIDNIGHT_SUN}`, KNUTSBERG, false, '1.3.0', '1.2.0'),
 ];
 
 /** All stages, in the order the menus show them. */
@@ -2679,6 +2689,12 @@ export const STAGES: StageDef[] = [
   STAGE_VINSATTER,
   STAGE_VINSATTER_BACK,
 ];
+
+// Profiles are measured along the actual driven line, including reversed runs and joins.
+for (const def of [...STAGES, ...FULL_STAGES]) {
+  const profile = ROAD_PROFILES[def.name];
+  if (profile) def.profile = profile;
+}
 
 /** Fraction of the stage per surface, measured along straight lines between the control points. */
 export function surfaceShares(def: StageDef): Partial<Record<SurfaceId, number>> {

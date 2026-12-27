@@ -1750,6 +1750,53 @@ for (const arrow of [0, 1] as const) {
     const stage = new Stage(STAGES.find((d) => d.name === n)!);
     return generateNotes(stage, START_S, stage.finish);
   };
+  // Åsjön: the first crest and the stronger lip 32 m later share one call.
+  const asjon = new Stage(STAGE_ASJON);
+  const live = generateNotes(asjon, START_S, asjon.finish, true);
+  const run = new NoteCaller(live, () => 0.66);
+  run.seek(1350);
+  const slow = run.update(1410, 100 / 3.6);
+  run.seek(1350);
+  run.update(1362, 100.4 / 3.6);
+  run.update(1385, 108.1 / 3.6);
+  const fast = run.update(1393, 111 / 3.6);
+  check('pacenotes: accelerate into the Åsjön jump, preserve distance and translation',
+    slow.length === 1 && slow[0]?.kind === 'crest' && fast.length === 1 && fast[0]?.kind === 'jump' &&
+    fast[0].speech.sv === 'hopp, trehundra' && fast[0].label.en === 'jump · 300',
+    slow[0]?.speech.sv + ' / ' + fast[0]?.speech.sv);
+  check('pacenotes: one call, HUD keeps the decision even after braking',
+    run.update(1430, 20).length === 0 && run.active(1430)[0] === fast[0] && run.update(1480, 35).length === 0, 'Åsjön');
+  run.seek(1350);
+  run.update(1360, 140 / 3.6);
+  const braking = run.update(1385, 122 / 3.6);
+  check('pacenotes: braking before the crest changes the forecast after restart',
+    braking[0]?.kind === 'crest' && run.active(1385)[0]?.label.sv === 'krön · 300', braking[0]?.speech.sv ?? 'missing');
+  const ripple = live.find(n => n.jumpOnly && n.s === 3899)!;
+  const optional = new NoteCaller([ripple]);
+  check('pacenotes: a minor ripple stays silent on the road and HUD at low speed',
+    !optional.update(3860, 25).length && !optional.active(3860).length, 'Åsjön');
+  optional.seek(3800);
+  check('pacenotes: the same ripple is announced at launch speed',
+    optional.update(3800, 46)[0]?.kind === 'jump', 'Åsjön');
+  const larssater = notesOn('Larssäter');
+  const approachBend = new NoteCaller(larssater, () => 0.85);
+  approachBend.seek(1900);
+  check('pacenotes: a bend tightening beyond the lip does not suppress the jump',
+    approachBend.update(1940, 100 / 3.6).some(n => n.kind === 'jump'), 'Larssäter');
+  const hosjo = notesOn('Hösjöälven').find(n => n.kind === 'jump')!;
+  const jumpCaller = new NoteCaller([hosjo]);
+  const low = jumpCaller.update(hosjo.s - 50, 20);
+  jumpCaller.seek(hosjo.s - 100);
+  check('pacenotes: a reference jump can become a crest, then a jump again',
+    low[0]?.kind === 'crest' && jumpCaller.update(hosjo.s - 80, 35)[0]?.kind === 'jump' && hosjo.kind === 'jump', 'Hösjöälven');
+  // The ripples before the Hösjöälven jump should not drown out the takeoff or the bridge.
+  const approachNotes = notesOn('Hösjöälven').filter((n) => n.s > 3050 && n.s < 3520);
+  const vertical = approachNotes.filter((n) => n.kind === 'crest' || n.kind === 'jump' || n.kind === 'bridge');
+  const jump = vertical[0];
+  check('pacenotes: Hösjöälven jump then bridge without extra crests',
+    vertical.length === 2 && jump?.kind === 'jump' && Math.abs(jump.s - 3347) < 10 &&
+    jump.speech.sv.startsWith('hopp') && jump.label.en.startsWith('jump') && vertical[1]?.kind === 'bridge',
+    vertical.map((n) => n.speech.sv).join(', '));
   const nas = notesOn('Näs');
   const warnings = nas.filter((n) => n.kind === 'warning');
   const approach = new NoteCaller(nas);
@@ -1777,9 +1824,9 @@ for (const arrow of [0, 1] as const) {
   const chicane = notesOn('Lindås baklänges').find((n) => n.s === 2662);
   const chicanes = notesOn('Valsfäboda').filter((n) => /chikan/.test(n.speech.sv));
   check('pacenotes: chicane', chicane?.speech.sv === 'korsning, chikan höger' && chicane.speech.en === 'junction, chicane right' && chicane.grade === 1 && chicane.end === 2727 && chicanes.length === 0, `${chicane?.speech.sv} · ${chicane?.label.sv}`);
-  // Over a crest: the short right bend just past Grinsbol's crest at 676 m (radius 130–200 m, 17°) is called, with the crest.
+  // Over a crest: the short right bend just past Grinsbol's crest at 656 m (radius 130–200 m, 17°) is called, with the crest.
   const crestNotes = notesOn('Grinsbol');
-  const crestAt = crestNotes.findIndex((n) => n.kind === 'crest' && Math.abs(n.s + 5 - 676) < 3);
+  const crestAt = crestNotes.findIndex((n) => n.kind === 'crest' && Math.abs(n.s + 5 - 656) < 3);
   const over = crestNotes[crestAt + 1];
   const overCaller = new NoteCaller(crestNotes);
   overCaller.seek(crestNotes[crestAt]!.s - 200);

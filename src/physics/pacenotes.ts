@@ -4,7 +4,7 @@ import type { SurfaceId } from './surfaces';
 /** The languages of the notes, and of the UI (i18n.ts). */
 export type Lang = 'sv' | 'en';
 
-type NoteKind = 'corner' | 'crest' | 'bridge' | 'surface' | 'warning' | 'finish';
+type NoteKind = 'corner' | 'crest' | 'jump' | 'bridge' | 'surface' | 'warning' | 'finish';
 
 export interface PaceNote {
   kind: NoteKind;
@@ -21,8 +21,14 @@ export interface PaceNote {
   grade?: number;
   /** Smallest smoothed radius in metres, for estimating the approach speed. */
   radius?: number;
+  /** Where the minimum radius occurs. The bend may tighten after a crest. */
+  tightestAt?: number;
   /** Called together with the note before: a corner straight after a corner ("into"), a corner just over a crest or a hazard in the bend. */
   linked?: boolean;
+  /** Position and minimum squared speed (m²/s²) for a clear flight. */
+  takeoff?: { at: number; speed2: number };
+  /** A ripple below the crest threshold is silent unless it launches the car. */
+  jumpOnly?: boolean;
 }
 
 /** Half the window (m) for measuring curvature. */
@@ -51,6 +57,20 @@ const OVER_CREST_GAP = 50;
 const TIGHTENS_MIN = 30;
 const CREST_SPAN = 15;
 const CREST_DROP = 0.5;
+// A sustained change of grade across 70 m distinguishes a crest from a short ripple.
+const CREST_CONTEXT = 35;
+const CREST_CONTEXT_DROP = 1.5;
+const CREST_GAP = 60;
+// Estimate clearance 12 m into free flight at a reference 100 km/h. Allow for
+// suspension travel so a brief unloading of the wheels stays a crest.
+const FLIGHT_DISTANCE = 12;
+const REFERENCE_SPEED2 = (100 / 3.6) ** 2;
+// Express the 20 cm reserve at 100 km/h as a fraction of ballistic drop.
+// The same 12 m take less time at high speed, so a fixed reserve would
+// miss lower, fast flights. Preserve the reference classification at 100.
+const GRAVITY_TERM = 0.5 * 9.81 * FLIGHT_DISTANCE ** 2;
+const RESERVE = 0.2;
+const FLIGHT_TERM = GRAVITY_TERM + RESERVE * REFERENCE_SPEED2;
 /** How close (m) to a surface change a crossing road must join for it to count as a junction. */
 const JUNCTION_GAP = 15;
 
@@ -67,6 +87,7 @@ const WORDS = {
     into: 'in i',
     chicane: 'chikan',
     crest: 'krön',
+    jump: 'hopp',
     bridge: 'bro',
     junction: 'korsning',
     finish: 'mål',
@@ -85,6 +106,7 @@ const WORDS = {
     into: 'into',
     chicane: 'chicane',
     crest: 'crest',
+    jump: 'jump',
     bridge: 'over bridge',
     junction: 'junction',
     finish: 'finish',
@@ -100,8 +122,8 @@ export const SAMPLE_CALL = speak((w) => `${w.left} ${w.grades[5]}, ${w.into} ${w
 
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
-/** Derives notes from the stage geometry and map data: corners (and where they tighten), crests, bridges, surface changes, junctions and the finish. */
-export function generateNotes(stage: Stage, startS: number, finishS: number): PaceNote[] {
+/** Derives notes from the stage geometry and map data: corners (and where they tighten), crests, jumps, bridges, surface changes, junctions and the finish. */
+export function generateNotes(stage: Stage, startS: number, finishS: number, includeFastJumps = false): PaceNote[] {
   // The stage is sampled once per metre, so the sample index equals the distance.
   const n = stage.xs.length;
   const heading = (i: number) => {
@@ -174,11 +196,11 @@ export function generateNotes(stage: Stage, startS: number, finishS: number): Pa
     if (turn < (grade === 7 ? MIN_SLIGHT_TURN : MIN_TURN)) continue;
     const long = grade < 7 && b - a > LONG;
     // The grade to turn in at, when the corner tightens: the tightest point lies in the last third and the first third is faster.
+    let tightest = a;
+    for (let i = a; i <= b; i++) if (Math.abs(k[i]!) > Math.abs(k[tightest]!)) tightest = i;
     let entry = grade;
     if (grade < 7 && b - a >= TIGHTENS_MIN) {
       const third = Math.floor((b - a) / 3);
-      let tightest = a;
-      for (let i = a; i <= b; i++) if (Math.abs(k[i]!) > Math.abs(k[tightest]!)) tightest = i;
       let entryK = 0;
       for (let i = a; i <= a + third; i++) entryK = Math.max(entryK, Math.abs(k[i]!));
       if (tightest > b - third) entry = GRADE_R.findIndex((g) => 1 / entryK < g) + 1 || 6;
@@ -193,6 +215,7 @@ export function generateNotes(stage: Stage, startS: number, finishS: number): Pa
       dir,
       grade,
       radius: r,
+      tightestAt: tightest,
       speech: speak((w) =>
         grade === 7 ? w.slight(dir > 0 ? w.left : w.right) : `${called ? `${w.junction}, ` : ''}${dir > 0 ? w.left : w.right} ${w.grades[entry]}${long ? ` ${w.long}` : ''}${tightens ? `, ${w.tightens} ${w.grades[grade]}` : ''}`,
       ),
@@ -200,15 +223,70 @@ export function generateNotes(stage: Stage, startS: number, finishS: number): Pa
     });
   }
 
-  // Crests: the road is clearly convex vertically.
-  let lastCrest = -Infinity;
-  for (let i = CREST_SPAN; i < n - CREST_SPAN; i++) {
-    const drop = stage.ys[i - CREST_SPAN]! + stage.ys[i + CREST_SPAN]! - 2 * stage.ys[i]!;
-    if (drop < -CREST_DROP && i - lastCrest > 40 && i > startS && i < finishS) {
-      notes.push({ kind: 'crest', s: i - 5, end: i + 5, speech: speak((w) => w.crest), label: speak((w) => w.crest) });
-      lastCrest = i;
+  // Group adjacent convex samples into one feature. Keep the early warning
+  // position for crests, but locate a jump at its strongest takeoff.
+  const y = stage.ys;
+  const drop = (i: number, span: number, heights = y) => 2 * heights[i]! - heights[i - span]! - heights[i + span]!;
+  const summits: PaceNote[] = [];
+  const launches: { at: number; rise: number }[] = [];
+  let lastSummit: PaceNote | undefined;
+  const stop = Math.min(finishS, n - CREST_SPAN);
+  for (let i = Math.max(CREST_SPAN, Math.floor(startS) + 1); i < stop; i++) {
+    if (drop(i, CREST_SPAN) <= CREST_DROP) continue;
+    const first = i;
+    let sustained = false;
+    let confirmed = !stage.referenceYs;
+    let rise = 0;
+    let at = first;
+    do {
+      // Require a sustained bend in both surveys somewhere on this crest.
+      // A predicted takeoff always uses the actual driven profile alone.
+      if (i >= CREST_CONTEXT && i + CREST_CONTEXT < n) {
+        if (drop(i, CREST_CONTEXT) > CREST_CONTEXT_DROP) sustained = true;
+        if (!confirmed && drop(i, CREST_CONTEXT, stage.referenceYs) > CREST_CONTEXT_DROP) confirmed = true;
+      }
+      const slope = (y[i]! - y[i - 5]!) / 5;
+      // Solve gap = slope * distance + height loss - g * distance² / (2 * speed²).
+      const margin = y[i]! + slope * FLIGHT_DISTANCE - y[i + FLIGHT_DISTANCE]!;
+      if (margin > rise) {
+        rise = margin;
+        at = i;
+      }
+      i++;
+    } while (i < stop && drop(i, CREST_SPAN) > CREST_DROP);
+    if (rise > 0) launches.push({ at, rise });
+    // Preserve the reference survey for route generation and the order of ordinary notes.
+    const kind = FLIGHT_TERM / rise < REFERENCE_SPEED2 ? 'jump' : 'crest';
+    if (kind === 'crest' && (!sustained || !confirmed)) continue;
+    const pos = kind === 'jump' ? at : first;
+    if (lastSummit && pos - 5 - lastSummit.s < CREST_GAP) {
+      if (kind !== 'jump' || lastSummit.kind === 'jump') continue;
+      summits.pop();
+    }
+    const words = speak((w) => w[kind]);
+    lastSummit = { kind, s: pos - 5, end: pos + 5, speech: words, label: { ...words } };
+    summits.push(lastSummit);
+  }
+  // Two close lips (e.g. Åsjön) share the early call and the lower launch threshold.
+  // Keep speed-only warnings out of corner linking and distance calculations.
+  const extras: PaceNote[] = [];
+  for (const { at, rise } of launches) {
+    const near = (note: PaceNote) => Math.abs(note.s + 5 - at) < CREST_GAP;
+    const crest = summits.find(near);
+    // On unconfirmed ripples keep the full 20 cm reserve at every speed.
+    if (!crest && (!includeFastJumps || rise <= RESERVE)) continue;
+    const speed2 = crest ? FLIGHT_TERM / rise : GRAVITY_TERM / (rise - RESERVE);
+    const summit = crest ?? extras.find(near);
+    if (summit) {
+      if (!summit.takeoff || speed2 < summit.takeoff.speed2) summit.takeoff = { at, speed2 };
+    } else if (speed2 < (250 / 3.6) ** 2) {
+      extras.push({
+        kind: 'jump', s: at - 5, end: at + 5, takeoff: { at, speed2 }, jumpOnly: true,
+        speech: speak((w) => w.jump), label: speak((w) => w.jump),
+      });
     }
   }
+  notes.push(...summits);
 
   // Bridges over streams and railways: the road is narrow between the rails, and a crest often hides it.
   for (const lm of stage.landmarks) {
@@ -274,14 +352,14 @@ export function generateNotes(stage: Stage, startS: number, finishS: number): Pa
     end = Math.max(end, notes[i]!.end);
     const next = notes[i + 1]!;
     const current = notes[i]!;
-    if (next.kind === 'warning' && current.kind === 'corner' && next.s <= current.end) next.linked = true;
+    if ((next.kind === 'warning' || next.kind === 'jump') && current.kind === 'corner' && next.s <= current.end) next.linked = true;
     // A warning in a bend does not break an 'into' between its two corners.
     const previous = current.kind === 'warning' && current.linked ? notes[i - 1]! : current;
     if (next.kind === 'corner' && previous.kind === 'corner' && next.s - end < INTO_GAP) {
       next.linked = true;
       for (const lang of ['sv', 'en'] as const) (next.speech[lang] = `${WORDS[lang].into} ${next.speech[lang]}`), (next.label[lang] = `» ${next.label[lang]}`);
     }
-    if (next.kind === 'corner' && notes[i]!.kind === 'crest' && next.s - end < OVER_CREST_GAP) next.linked = true;
+    if (next.kind === 'corner' && (current.kind === 'crest' || current.kind === 'jump') && next.s - end < OVER_CREST_GAP) next.linked = true;
     const gap = Math.min(300, Math.floor((next.s - end) / 50) * 50);
     if (gap < 50) continue;
     for (const lang of ['sv', 'en'] as const) {
@@ -289,12 +367,22 @@ export function generateNotes(stage: Stage, startS: number, finishS: number): Pa
       notes[i]!.label[lang] += ` · ${gap}`;
     }
   }
-  return notes;
+  if (!extras.length) return notes;
+  const combined = notes.concat(extras).sort((a, b) => a.s - b.s);
+  // An optional warning inserted inside a linked phrase must not split it.
+  for (let i = combined.length - 2; i >= 0; i--) {
+    if (combined[i]!.jumpOnly && combined[i + 1]!.linked) combined[i]!.linked = true;
+  }
+  return combined;
 }
 
 /** Keeps track of which notes the co-driver has called. */
 export class NoteCaller {
   private next = 0;
+  private lastS = NaN;
+  private lastSpeed2 = 0;
+  private acceleration = 0;
+  private readonly decisions = new Map<PaceNote, PaceNote>();
 
   constructor(
     readonly notes: PaceNote[],
@@ -303,8 +391,41 @@ export class NoteCaller {
 
   /** The next note becomes the first one after s, e.g. after a restart or teleport. */
   seek(s: number) {
+    this.decisions.clear();
+    this.lastS = NaN;
+    this.acceleration = 0;
     this.next = this.notes.findIndex((n) => n.s > s);
     if (this.next < 0) this.next = this.notes.length;
+  }
+
+  private resolve(note: PaceNote, s: number, speed: number): PaceNote | null {
+    const original = note.kind;
+    if (!note.takeoff || (original !== 'jump' && original !== 'crest')) return note;
+    const { at, speed2 } = note.takeoff;
+    // Extrapolate only the next three seconds. A corner before the lip
+    // limits speed by available grip, with room to accelerate after its exit.
+    const distance = Math.min(Math.max(0, at - s), 3 * speed);
+    let predicted = speed ** 2 + 2 * this.acceleration * distance;
+    if (this.gripAt) {
+      for (const bend of this.notes) {
+        if (bend.s > at) break;
+        const apex = bend.tightestAt ?? bend.s;
+        if (!bend.radius || apex <= s || apex > at || bend.grade === 7) continue;
+        // The driver may already be too close to brake to the ideal corner speed.
+        const grip = 9.81 * this.gripAt(apex);
+        const reachable = speed ** 2 - 2 * 0.85 * grip * (apex - s);
+        const cornerSpeed2 = Math.max(grip * bend.radius, reachable);
+        predicted = Math.min(predicted, cornerSpeed2 + 2 * Math.max(0, this.acceleration) * Math.max(0, at - bend.end));
+      }
+    }
+    const kind = predicted > speed2 ? 'jump' : 'crest';
+    if (kind === 'crest' && note.jumpOnly) return null;
+    if (kind === note.kind) return note;
+    const wording = (text: Record<Lang, string>) => ({
+      sv: text.sv.replace(WORDS.sv[original], WORDS.sv[kind]),
+      en: text.en.replace(WORDS.en[original], WORDS.en[kind]),
+    });
+    return { ...note, kind, speech: wording(note.speech), label: wording(note.label) };
   }
 
   /**
@@ -314,13 +435,25 @@ export class NoteCaller {
    * are called together with it, so the order is kept, and a linked note (into, over a crest) is called with the one before.
    */
   update(s: number, speed: number): PaceNote[] {
+    // Estimate acceleration from Δv² = 2aΔs, smoothed over 15 m so gear
+    // changes and individual frames have little influence on the forecast.
+    const ds = s - this.lastS;
+    if (ds > 0 && ds < 50) {
+      const a = Math.max(-7, Math.min(5, (speed ** 2 - this.lastSpeed2) / (2 * ds)));
+      this.acceleration += (a - this.acceleration) * (1 - Math.exp(-ds / 15));
+    } else if (ds !== 0 || speed < 1) this.acceleration = 0;
+    this.lastS = s;
+    this.lastSpeed2 = speed ** 2;
     const lead = (n: PaceNote) => n.grade !== undefined && n.grade <= 2
       ? Math.min(250, Math.max(60, speed * 5))
       : Math.min(150, Math.max(40, speed * 3));
     // Do not extrapolate straight-line speed through a tighter bend already called.
-    const previous = this.notes[this.next - 1];
+    let previousIndex = this.next - 1;
+    while (this.notes[previousIndex]?.jumpOnly) previousIndex--;
+    const previous = this.notes[previousIndex];
     const approachingBend = previous?.radius && previous.grade !== 7 && previous.s > s;
     let last = this.next;
+    let preceding = 0;
     for (let j = this.next; j < this.notes.length; j++) {
       const note = this.notes[j]!;
       const distance = note.s - s;
@@ -333,19 +466,27 @@ export class NoteCaller {
           const decel = 0.85 * 9.81 * this.gripAt(s);
           const braking = (speed * speed - targetSquared) / (2 * decel);
           // Budget for speech and reaction, including notes that must be read first.
-          const seconds = 3 + 0.8 * (j - this.next);
+          const seconds = 3 + 0.8 * preceding;
           ahead = Math.max(ahead, braking + speed * seconds);
         }
       }
+      if (!note.jumpOnly || speed ** 2 + 2 * Math.max(0, this.acceleration) * 3 * speed > note.takeoff!.speed2) preceding++;
       if (distance <= ahead) last = j + 1;
     }
     while (last > this.next && this.notes[last]?.linked) last++;
-    const out = this.notes.slice(this.next, last);
+    const out: PaceNote[] = [];
+    for (let i = this.next; i < last; i++) {
+      const note = this.notes[i]!;
+      const resolved = this.resolve(note, s, speed);
+      if (!resolved) continue;
+      if (note.takeoff) this.decisions.set(note, resolved);
+      out.push(resolved);
+    }
     const first = out[0];
     // Speak a distance to the first feature only on a clear approach. Never change the stored
     // note: the distance is valid at call time, not on the HUD or on a later restart.
     if (this.gripAt && first?.kind === 'corner' && !first.linked && first.s - s >= 100 &&
-        !this.notes.slice(0, this.next).some((n) => n.end > s)) {
+        !this.active(s).length) {
       const metres = Math.round((first.s - s) / 10) * 10;
       // A sentence boundary gives the browser voice a stronger pause than the commas between calls.
       const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
@@ -360,6 +501,13 @@ export class NoteCaller {
 
   /** Called notes the car has not passed yet. */
   active(s: number): PaceNote[] {
-    return this.notes.slice(0, this.next).filter((n) => n.end > s);
+    const visible: PaceNote[] = [];
+    for (let i = 0; i < this.next; i++) {
+      const note = this.notes[i]!;
+      if (note.end <= s) continue;
+      const shown = this.decisions.get(note) ?? (note.jumpOnly ? null : note);
+      if (shown) visible.push(shown);
+    }
+    return visible;
   }
 }
