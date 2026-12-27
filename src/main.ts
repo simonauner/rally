@@ -1708,7 +1708,7 @@ async function main() {
     aim();
     mirrorSurroundings(renderer, scene, sun, camera, tmpV.copy(car.pos).setY(car.pos.y + 0.6), carMesh.group, reflectionExclusions, defer);
     pipeline.render();
-    resolutionMonitor.drawn();
+    resolutionMonitor.drawn(now);
     finishSample?.();
     perf?.lap(t('rendering', 'render'));
     trace?.end(along, car.speed, camMode, logging, reduced, !!finishSample);

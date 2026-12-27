@@ -65,4 +65,47 @@ for (const target of [0.46, 0.41, 0.37, 0.33]) {
 stepAuto(state, true, false, 20, 19);
 assert.equal(state.scale, 0.30, 'keep improvements in frame time even if a GPU sample is noisy');
 assert.equal(fixed.reducedEffects(), false);
+
+// The device span includes gaps between submissions. When the main thread
+// also misses vsync, a shorter GPU span alone need not mean smoother frames.
+for (const gpu of [24, null]) {
+  const busy = { scale: 0.33, ceiling: 1, calm: 0, tried: false };
+  stepAuto(busy, true, false, gpu, 30, true);
+  assert.equal(busy.scale, 0.30);
+  stepAuto(busy, true, false, gpu === null ? null : 19, 30, true);
+  assert.equal(busy.scale, 0.33, 'restore an ineffective cut during CPU pressure');
+  for (let i = 0; i < 6; i++) stepAuto(busy, true, false, gpu, 30, true);
+  assert.equal(busy.scale, 0.33, 'hold detail rather than probing every window');
+  stepAuto(busy, true, false, gpu, 30, true);
+  stepAuto(busy, true, false, gpu, 23, true);
+  assert.equal(busy.scale, 0.27, 'keep cutting when fewer pixels improve delivery');
+}
+
+const large = { scale: 0.512, ceiling: 1, calm: 0, tried: false };
+stepAuto(large, true, false, 29, 30, true);
+stepAuto(large, true, false, 28, 30, true);
+assert.equal(large.scale, 0.41, 'late submissions cannot stall reductions at large buffer sizes');
+
+const recovering = { scale: 0.25, ceiling: 1, calm: 0, tried: false };
+const stable = (n: number, gpu: number) => {
+  for (let i = 0; i < n; i++) stepAuto(recovering, false, resolutionPressure(16.7, gpu).calm, gpu, 16.7);
+};
+stable(6, 18);
+assert.equal(recovering.scale, 0.25, 'no speculative increase with high device times');
+for (let i = 0; i < 4; i++) stepAuto(recovering, false, false, 16.8, 16.7, true);
+assert.equal(recovering.scale, 0.25, 'avoid speculative probes when submissions are late');
+stable(4, 16.8);
+assert.equal(recovering.scale, 0.27, 'probe after sustained 60 fps near the floor');
+stepAuto(recovering, true, false, 21, 21);
+assert.equal(recovering.scale, 0.25, 'roll back a failed increase');
+stable(11, 11);
+assert.equal(recovering.scale, 0.25, 'cool down after a failed increase');
+stable(1, 11);
+assert.equal(recovering.scale, 0.27);
+stable(2, 11);
+assert.equal(recovering.scale, 0.30, 'recover faster when there is clear headroom');
+stable(2, 11);
+assert.equal(recovering.scale, 0.33);
+stable(4, 16.8);
+assert.equal(recovering.scale, 0.33, 'stay conservative at higher scales');
 console.log('Resolution monitoring tests passed');

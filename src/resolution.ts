@@ -33,26 +33,30 @@ interface Auto {
   calm: number;
   tried: boolean;
   retryIn?: number;
-  probe?: { scale: number; gpu: number; frame: number };
+  probe?: { scale: number; gpu: number | null; frame: number; late: boolean };
   hold?: number;
 }
 
 /**
  * One measurement window's verdict. A slow one steps down; a run of calm ones steps back up, so a stall in the first
  * seconds (shader compiles, a heavy stretch) doesn't hold the resolution down for the whole session. A step up that falls
- * straight back to slow cools down for half a minute, so a demanding section cannot permanently lock a lower scale.
+ * straight back to slow sets a temporary ceiling, shorter at low scales where lost detail is most visible.
  */
-export function stepAuto(a: Auto, slow: boolean, calm: boolean, gpu: number | null = null, frame = 0) {
+export function stepAuto(a: Auto, slow: boolean, calm: boolean, gpu: number | null = null, frame = 0, late = false) {
   if (a.retryIn && --a.retryIn === 0) a.ceiling = 1;
   const index = SCALES.indexOf(a.scale);
   const lower = SCALES[index + 1] ?? a.scale;
   const probe = a.probe;
   a.probe = undefined;
   if (slow) {
-    // At low resolution geometry can dominate. Undo a cut that saved less than 4% and wait before probing again.
-    if (probe && gpu !== null && gpu >= probe.gpu * 0.96 && frame >= probe.frame * 0.96) {
+    // A long device span can include waiting for CPU submissions. If we
+    // missed the deadline on the main thread in both windows, judge the
+    // cut by actual frame delivery. Otherwise also credit GPU savings.
+    const cpuBound = probe?.late && late && probe.scale <= 0.33;
+    if (probe && frame >= probe.frame * 0.96 &&
+        (cpuBound || (gpu !== null && probe.gpu !== null && gpu >= probe.gpu * 0.96))) {
       a.scale = probe.scale;
-      a.hold = 3;
+      a.hold = cpuBound ? 6 : 3;
       return;
     }
     a.calm = 0;
@@ -62,16 +66,24 @@ export function stepAuto(a: Auto, slow: boolean, calm: boolean, gpu: number | nu
     }
     if (a.tried) {
       a.ceiling = lower;
-      a.retryIn = 30;
-    } else if (gpu !== null && a.scale <= 0.37 && lower < a.scale) a.probe = { scale: a.scale, gpu, frame };
+      a.retryIn = lower <= 0.30 ? 12 : 30;
+    } else if (lower < a.scale && ((gpu !== null && a.scale <= 0.37) || (late && a.scale <= 0.33))) {
+      a.probe = { scale: a.scale, gpu, frame, late };
+    }
     a.tried = false;
     a.scale = lower;
     return;
   }
   a.tried = false;
   a.hold = 0;
-  a.calm = calm ? a.calm + 1 : 0;
-  if (a.calm >= CALM_WINDOWS && a.scale < a.ceiling - 1e-6) {
+  // At low scales, test a single small step even when the GPU span
+  // includes idle gaps and sits close to vsync. Keep the larger Retina
+  // steps conservative. A missed probe still rolls back on the next window.
+  const low = a.scale <= 0.30;
+  const steady = low && !late && frame > 0 && frame < CALM_FRAME_MS && gpu !== null && gpu < CALM_FRAME_MS;
+  a.calm = calm || steady ? a.calm + 1 : 0;
+  const required = low && !late ? (calm ? 2 : 4) : CALM_WINDOWS;
+  if (a.calm >= required && a.scale < a.ceiling - 1e-6) {
     a.scale = Math.min(a.ceiling, SCALES[index - 1]!);
     a.calm = 0;
     a.tried = true;
@@ -115,6 +127,7 @@ export function watchResolution(renderer: THREE.WebGPURenderer, fixed: number | 
   let frames = 0;
   let gpu = 0;
   let gpuFrames = 0;
+  let lateFrames = 0;
   let drawing = false;
   let driving = false;
   let calls = renderer.info.render.calls;
@@ -136,7 +149,7 @@ export function watchResolution(renderer: THREE.WebGPURenderer, fixed: number | 
       width = canvas.width;
       height = canvas.height;
       ratio = renderer.getPixelRatio();
-      since = frames = gpu = gpuFrames = 0;
+      since = frames = gpu = gpuFrames = lateFrames = 0;
       settleUntil = now + (changed ? 650 : 350);
       if (changed) {
         auto.calm = 0;
@@ -152,8 +165,9 @@ export function watchResolution(renderer: THREE.WebGPURenderer, fixed: number | 
     const meanGpu = gpuFrames >= 2 ? gpu / gpuFrames : null;
     const meanFrame = since / frames;
     const { slow, calm } = resolutionPressure(meanFrame, meanGpu);
-    since = frames = gpu = gpuFrames = 0;
-    if (driving && chosen === 'auto' && fixed === null) stepAuto(auto, slow, calm, meanGpu, meanFrame);
+    const late = lateFrames > frames / 2;
+    since = frames = gpu = gpuFrames = lateFrames = 0;
+    if (driving && chosen === 'auto' && fixed === null) stepAuto(auto, slow, calm, meanGpu, meanFrame, late);
     if (slow && meanFrame > 22) onSlow();
   };
   requestAnimationFrame(tick);
@@ -166,7 +180,12 @@ export function watchResolution(renderer: THREE.WebGPURenderer, fixed: number | 
       if (fixed !== null || chosen !== 'auto' || !driving || performance.now() < settleUntil) return false;
       return gpuFrames < 2 && (auto.scale < 1 || since > frames * SLOW_FRAME_MS);
     },
-    drawn() { drawing = true; },
+    drawn(raf?: number) {
+      drawing = true;
+      // Include a delayed callback as well as work up to the last submit.
+      // Count late frames rather than letting a single GC pause bias a window.
+      if (raf !== undefined && raf >= settleUntil && performance.now() - raf > 16.7) lateFrames++;
+    },
     sample(ms: number) {
       if (!driving || performance.now() < settleUntil) return;
       gpu += ms;
