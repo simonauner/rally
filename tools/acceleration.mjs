@@ -1,6 +1,7 @@
 // Run from the repo with Playwright and its Chromium installed:
 // node tools/acceleration.mjs --out /tmp/after 'Sora II 2.0 Rally'
 // Supply --root /path/to/old/checkout for the other take. Both use this same score.
+// --references renders the full reference set, including exhaust variants.
 // No car arguments selects all the comparison cars. Output stays outside the repo.
 import { createRequire } from 'node:module';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -11,7 +12,7 @@ import { build } from 'vite';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const { values, positionals } = parseArgs({
-  allowPositionals: true, options: { root: { type: 'string' }, out: { type: 'string' } },
+  allowPositionals: true, options: { references: { type: 'boolean' }, root: { type: 'string' }, out: { type: 'string' } },
 });
 const root = resolve(values.root ?? '.');
 const out = resolve(values.out ?? join(tmpdir(), 'rally-acceleration'));
@@ -23,6 +24,23 @@ const cars = {
   'Sora 2.0 Turbo': 'subaru-road',
   'Henry Mesa 2.0 Turbo 4x4': 'sierra-road',
 };
+
+// Exhaust loudness at the end of each car's measured blend. No performance changes.
+const references = [
+  ...Object.keys(cars).map(name => ({ name })),
+  { name: 'Kvarn 240 GL', sport: 0.9 },
+  { name: 'Kvarn 240 Turbo' },
+  { name: 'Bayern 3 Sport', sport: 1 },
+  { name: 'Hoshi 2.0 4WD', sport: 0.3 },
+  { name: 'Arashi III 2.0 Turbo' },
+  { name: 'Ljung 1600 S', sport: 0.5 },
+  { name: 'Kaze 1.8 R', sport: 1 },
+  { name: 'Volpe 2.0 Turbo 16V Rally' },
+  { name: 'Nami 1.6 Roadster', sport: 0.9 },
+  { name: 'Corbeau 5 1.6 GTi', sport: 0.9 },
+];
+if (values.references && positionals.length) throw Error('Choose --references or specify car names');
+const selected = values.references ? references : (positionals.length ? positionals : Object.keys(cars)).map(name => ({ name }));
 
 // Build in memory, including any optional local assets used by the selected revision.
 const entry = join(root, 'acceleration-entry.js');
@@ -48,7 +66,7 @@ const result = await build({
 const code = [result].flat()[0].output.find(x => x.isEntry).code;
 
 // A scripted rev sweep, not a timed performance run. No road or wind noise.
-async function render(name) {
+async function render({ name, loud }) {
   const { Sound, Car, CARS, FlatWorld, spoolBoost } = window.Rally;
   const rate = 48000, fps = 50, seconds = 22;
   const ctx = new OfflineAudioContext(2, seconds * rate, rate);
@@ -57,6 +75,7 @@ async function render(name) {
   Math.random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
   const params = CARS.map(m => m.make()).find(c => c.name === name);
   if (!params || params.gearbox.ratios.length < 5) throw Error('Expected five forward gears on ' + name);
+  if (loud) params.exhaust = { loud };
   const car = new Car(params, new FlatWorld('asphalt'));
   const d = car.drivetrain;
   const { idleRpm: idle, limiterRpm: max, launchRpm, turbo } = d.engine;
@@ -146,13 +165,13 @@ async function render(name) {
 mkdirSync(out, { recursive: true });
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
 try {
-  for (const name of positionals.length ? positionals : Object.keys(cars)) {
+  for (const { name, loud } of selected.flatMap(({ name, sport }) => sport ? [{ name }, { name, loud: sport }] : [{ name }])) {
     const page = await browser.newPage();
     // A secure local origin for Web Audio without a running HTTP server.
     await page.route('http://localhost/**', route => route.fulfill({ contentType: 'text/html', body: '<html></html>' }));
     await page.goto('http://localhost/');
     await page.addScriptTag({ content: code });
-    const { pcm, rate, peak } = await page.evaluate(render, name);
+    const { pcm, rate, peak } = await page.evaluate(render, { name, loud });
     await page.close();
     const data = Buffer.from(pcm, 'base64');
     const header = Buffer.alloc(44);
@@ -168,7 +187,7 @@ try {
     header.writeUInt16LE(16, 34);
     header.write('data', 36);
     header.writeUInt32LE(data.length, 40);
-    const file = join(out, (cars[name] ?? name.replace(/[^a-z0-9]/gi, '-')) + '.wav');
+    const file = join(out, (cars[name] ?? name.replace(/[^a-z0-9]/gi, '-')) + (loud ? '-sport.wav' : '.wav'));
     writeFileSync(file, Buffer.concat([header, data]));
     console.log(file, 'peak', peak.toFixed(3));
   }

@@ -1,3 +1,5 @@
+import { EXHAUST_RESPONSES, resonanceDb } from './exhaustResonance';
+import { FIRING_WORKLET } from './firingSound';
 import { onVolumeChange, volume } from './volume';
 import { SUSPENSION_SECONDS, SuspensionDetector, renderSuspension, type SuspensionKind } from './suspensionSound';
 import { AsphaltSound } from './asphaltSound';
@@ -97,52 +99,6 @@ const SAPLING_LEVEL = 1.5;
 
 const NO_PULSES = { share: 0, level: 1, scatter: 1 };
 
-/**
- * Rasp as one pressure pulse per firing instead of noise, after the exhaust pulses in Leonxlnx/Strada (MIT): each firing
- * differs a little in strength and, up to half a millisecond, in timing (more so well below the limiter), so the note is
- * gritty even at a steady throttle. The input is a sawtooth at the firing frequency, one pulse per wrap, so the pulses
- * keep the engine oscillator's pace. The pulse height is the one a white noise of the same power would have.
- */
-const FIRING_WORKLET = `class Firing extends AudioWorkletProcessor {
-  static get parameterDescriptors() {
-    return [{ name: 'scatter', defaultValue: 1, automationRate: 'k-rate' }, { name: 'low', defaultValue: 0.5, automationRate: 'k-rate' }];
-  }
-  constructor() {
-    super();
-    this.prev = 0; this.step = 0.01; this.seed = 19873157; this.mood = 0; this.n = 0; this.queue = [];
-  }
-  random() {
-    let x = this.seed | 0;
-    x ^= x << 13; x ^= x >>> 17; x ^= x << 5;
-    this.seed = x;
-    return (x >>> 0) / 4294967296;
-  }
-  process(inputs, outputs, params) {
-    const saw = inputs[0][0], out = outputs[0][0];
-    if (!saw) { out.fill(0); return true; }
-    const scatter = params.scatter[0], low = params.low[0];
-    for (let i = 0; i < out.length; i++) {
-      const d = saw[i] - this.prev;
-      this.prev = saw[i];
-      if (d < -1) {
-        const u = this.random();
-        this.mood = 0.811 * this.mood + 0.189 * u;
-        const delay = ((0.181 * low + 0.127) * u + 0.256 * this.mood) * 0.001 * sampleRate * scatter;
-        const strength = 1 + scatter * ((0.272 + 0.133 * low) * this.random() + 0.624 * (this.mood - 0.5));
-        this.queue.push([this.n + delay, strength * Math.sqrt(2 / (3 * this.step))]);
-      } else if (d > 0) this.step = d;
-      let sum = 0;
-      for (let k = this.queue.length - 1; k >= 0; k--) {
-        if (this.queue[k][0] <= this.n) { sum += this.queue[k][1]; this.queue.splice(k, 1); }
-      }
-      out[i] = sum;
-      this.n++;
-    }
-    return true;
-  }
-}
-registerProcessor('firing', Firing);`;
-
 /** A pinking filter (-3 dB an octave) for white noise: feedforward and feedback coefficients. */
 const PINK = [
   [0.049922035, -0.095993537, 0.050612699, -0.004408786],
@@ -153,6 +109,12 @@ const PINK = [
 interface EngineSound {
   /** Amplitude of harmonic k. */
   harmonic: (k: number) => number;
+  /** Relative level of the first three half orders, including with a free exhaust. */
+  rumble?: number;
+  /** Turbulence between the harmonics under load, before exhaust filtering. */
+  roar?: [cutoffHz: number, level: number];
+  /** Firing-to-firing pressure variation. Zero leaves only the rasp pulses uneven. */
+  variation?: number;
   /** A separate exhaust note at idle, fading into the running note over the first 800 rpm. */
   idle?: (k: number) => number;
   /** How hard the tone saturates in the distortion, off and at full throttle. */
@@ -173,6 +135,8 @@ interface EngineSound {
   firings?: number;
   /** Rasp strength: base, per throttle and per strain above 4,500 rpm. */
   rasp: [number, number, number];
+  /** Fraction of the rasp remaining at closed pedal, at idle and at speed. */
+  coastRasp?: [idle: number, running: number];
   turbo?: TurboSound;
   /** A bigger turbo's sound, blended in as the boost is raised from `bar[0]` (factory) to `bar[1]`. */
   bigTurbo?: TurboSound & { bar: [number, number] };
@@ -260,28 +224,27 @@ const LJUNG_FREE: Record<number, number> = {
 
 /**
  * The Corbeau's harmonics (order k/2). Three dyno pulls of the original, 3,500 to 7,000 rpm, have the firing
- * frequency's second and third harmonics (orders 4 and 6) nearly as strong as it, at -2 and -3 dB, the half orders
- * 1.5 to 3.5 at -21 to -11 and order 5 at -20. Two recordings of stock cars on the road, one of them inside, have the
- * half orders so too, but the second and third harmonics at -4 to -14 and -13 to -23, the cabin's damping included.
- * These values come out between the two at full throttle, at -4 and -9 dB, and the fourth at -17, but for orders 0.5 to
- * 1.5, at -38 to -21 dB on the dyno (under the noise of a cooling fan), raised by ear to -15 to -12 dB for rumble.
- * An earlier recording revved standing still had 4–10 dB less above 4 kHz than SMALL_FOUR, hence the lower exhaust
- * filter.
+ * frequency's second and third harmonics at -2 and -3 dB. The road takes have less of both.
+ * Keep the bite of the dyno pulls but soften the third harmonic and high-frequency rasp.
  */
-const CORBEAU_ORDERS = [0, 0.159, 0.234, 0.263, 1, 0.242, -0.153, -0.122, 0.161, 0.053, 0.051, -0.024, -0.373, -0.014, 0.083, -0.005, 0.103, -0.03, 0.057, -0.008, 0.143, 0.038, -0.086, 0.006, 0.075];
+const CORBEAU_ORDERS = [0, 0.159, 0.234, 0.263, 1, 0.242, -0.153, -0.122, 0.161, 0.053, 0.051, -0.024, -0.265, -0.014, 0.083, -0.005, 0.103, -0.03, 0.057, -0.008, 0.143, 0.038, -0.086, 0.006, 0.075];
 
 /**
  * Boxer four with unequal-length headers: the firing frequency leads but half orders 1.5, 2.5 and 3.5 are strong
  * and give the uneven rumble. Three dyno recordings of turbo boxers pulling under load have, through a lot of roller
  * and turbo noise, half orders 1.5 to 5.5 at -6 to -18 dB of the firing frequency, and disagree on orders 4 and 6
- * (-3 to -17 dB). A rally game's Group A boxer heard from behind, 70 s of a stage flat out, sorts them: order 1.5 at
- * -7 to -11 dB, 2.5 at -13, 4 at -16 and the rest from 3 to 6 at -18 to -23. These values come out so, within 3 dB,
- * pulling at full throttle on gravel, and 0.7–2 and 2–8 kHz then lie 7.5 and 9.5 dB under the band below 700 Hz, as
- * in the game (2 dB brighter before). Orders 0.5 and 1 stay at -12 dB, raised by ear for rumble (-26 to -36 there).
+ * (-3 to -17 dB). The rally stage has stronger low orders than the dyno pulls.
+ * Keep the third half order and bring out the second harmonic under load.
  */
-const BOXER_ORDERS = [0, 0.204, 0.304, 0.507, 1, 0.34, 0.155, 0.19, 0.22, 0.128, 0.13, 0.144, 0.117];
+const BOXER_ORDERS = [0, 0.204, 0.304, 0.507, 1, 0.45, 0.21, 0.22, 0.46, 0.128, 0.13, 0.144, 0.23];
+// Both idle takes (7 s and 1 s) have a stronger second and third harmonic
+// than the firing frequency. The fourth stands out on the warmer, faster idle.
+const BOXER_IDLE: Record<number, number> = { 2: 0.12, 4: 0.42, 6: 0.15, 8: 1, 10: 0.11, 12: 0.87, 16: 0.52, 20: 0.12 };
 const BOXER: EngineSound = {
   ...BIG_FOUR,
+  idle: (k) => BOXER_IDLE[k] ?? 0,
+  coastRasp: [0.14, 0.72],
+  rumble: 0.65, variation: 0.19, roar: [1060, 0.46],
   harmonic: (k) => BOXER_ORDERS[k] ?? (k % 2 === 0 ? 0.02 : 0.01),
   drive: [0.35, 0.55],
   rasp: [0.25, 0.15, 0.6],
@@ -297,16 +260,17 @@ const BOXER: EngineSound = {
 
 /**
  * Inline five: firing frequency at 2.5 times rpm, a rumble below and a rough warble around it. Three dyno pulls of
- * the original, 3,000 to 6,000 rpm, have the firing frequency's second harmonic (order 5) at -7 dB as before, but
- * its third (7.5) at -20 dB rather than -12, and orders 2 to 4 between them, which the five hardly had, at -13 to
- * -23 dB. These values come out so at full throttle, but for orders 0.5 to 1.5, at -32 to -23 dB in the
- * recordings, raised by ear to -15 to -12 dB for rumble.
+ * the original, 3,000 to 6,000 rpm, put the second harmonic around -7 dB. The passes have
+ * more third harmonic and broad energy around 1 kHz, even away from the turbo releases.
  */
-const FIVE_ORDERS: Record<number, number> = { 1: 0.204, 2: 0.289, 3: 0.244, 4: 0.16, 5: 1, 6: 0.318, 7: 0.175, 8: 0.24, 10: 0.463, 15: 0.096, 20: 0.24 };
+const FIVE_ORDERS: Record<number, number> = { 1: 0.204, 2: 0.289, 3: 0.244, 4: 0.16, 5: 1, 6: 0.318, 7: 0.175, 8: 0.24, 10: 0.463, 15: 0.23, 20: 0.18 };
 const FIVE: EngineSound = {
   ...BIG_FOUR,
   harmonic: (k) => FIVE_ORDERS[k] ?? (k % 5 === 0 ? 0.4 / k : 0.02),
   firings: 5,
+  rumble: 0.86, variation: 0.23, roar: [1350, 0.76],
+  filter: [800, 24, 21],
+  rasp: [0.28, 0.26, 0.53],
   // Set by ear on sound.html.
   pulses: { share: 0.7, level: 0.15, scatter: 1 },
   // Tuned by ear on sound.html, but for the blow-off's length: a recording has a chirp of 25–85 ms at each shift.
@@ -334,24 +298,21 @@ const HENRY_1800: EngineSound = { ...HENRY_FOUR, rasp: [0.25, 0.1, 1], intake: [
  * The Kaze's two cam profiles, from a dyno recording of the original pulling from 2,500 to 8,500 rpm (MrGidod,
  * "Dyno TEST - Honda Integra Type R DC2", CC BY). On the mild cam the firing frequency leads, with its second and
  * third harmonics at -13 dB; from about 6,200 rpm the wild cam howls, with them at +6 and +1 dB, louder than the
- * firing frequency itself. These values come out at those levels at full throttle, 4,500 and 7,500 rpm, but for
- * orders 0.5 and 1 (k = 1, 2), raised some 10 dB by ear for more rumble, as are the softer rasp and exhaust filter.
- * The half orders and orders 3, 5 and 7, which the recording has lower still, are also raised on purpose, so the note is
- * not too smooth: about halfway in dB to where the free exhaust has them (KAZE_FREE_MILD).
+ * firing frequency itself. The two on-board sweeps have far less of both. Keep the cam
+ * change audible without letting the intake bury the firing frequency.
  */
 const KAZE_MILD = [0, 0.062, 0.149, 0.097, 1, 0.095, 0.105, 0.072, 0.097, 0.073, 0.097, 0.094, 0.189, 0.107, 0.12, 0.103, 0.112, 0.048, 0.086, 0.041, 0.027, 0.037, 0.077, 0.039, 0.04];
-const KAZE_WILD = [0, 0.124, 0.207, 0, 1, 0.141, 0.084, -0.129, 0.724, -0.093, -0.227, -0.181, 0.94, -0.186, -0.274, -0.15, 0.349, -0.069, -0.076, 0.005, 0.196, -0.02, 0.01, 0.052, 0.134];
+const KAZE_WILD = [0, 0.124, 0.207, 0, 1, 0.175, 0.106, -0.15, 0.29, -0.093, -0.227, -0.181, 0.31, -0.186, -0.274, -0.15, 0.349, -0.069, -0.076, 0.005, 0.196, -0.02, 0.01, 0.052, 0.134];
 
 /**
  * The Kaze's harmonics (order k/2) with every exhaust part fitted, on the mild and the wild cam. A recording from behind
  * an original with a free system, blipped to 7,600 rpm, has far more between the firing frequency's harmonics than
  * the dyno's. On the mild cam its second to fourth harmonics are level, 1 to 5 dB under it, on the throttle and
  * nearly as much off it; on the wild cam the second and third are at +5 and +8 dB, orders 5 and 7 at -2 and -4 and half
- * orders 2.5 and 4.5 at -10. These values come out mostly within 3 dB of that, the intake included, but for orders 0.5
- * to 1.5, which keep the level they had by ear. Signs are phases: they keep the distortion and the peaks in hand.
+ * orders 2.5 and 4.5 at -10. Blend with the gentler balance in the other two pulls.
  */
-const KAZE_FREE_MILD = [0, 0.03, 0.092, 0.035, 1, -0.142, -0.18, -0.128, -0.55, -0.199, -0.237, -0.212, -0.775, -0.286, -0.277, -0.262, -0.582, -0.255, -0.29, -0.249, -0.469, -0.225, -0.24, -0.19, -0.339];
-const KAZE_FREE_WILD = [0, 0.075, 0.289, 0.162, 1, 0.499, -0.372, 0.347, -1.028, 0.487, -1.141, 0.533, -2.464, -0.165, -1.251, 0.383, -1.209, -0.125, -0.543, -0.15, -0.373, -0.143, 0.215, -0.15, 0.275];
+const KAZE_FREE_MILD = [0, 0.03, 0.092, 0.035, 1, -0.142, -0.18, -0.128, -0.32, -0.17, -0.19, -0.17, -0.52, -0.286, -0.277, -0.262, -0.582, -0.255, -0.29, -0.249, -0.469, -0.225, -0.24, -0.19, -0.339];
+const KAZE_FREE_WILD = [0, 0.075, 0.238, 0.162, 1, 0.39, -0.28, 0.27, -0.82, 0.487, -1.141, 0.533, -0.8, -0.165, -0.5, 0.3, -0.76, -0.125, -0.543, -0.15, -0.373, -0.143, 0.215, -0.15, 0.275];
 
 /**
  * The Kvarns' big four. Two free revs of the original on a dyno, to 4,400 rpm, have the firing frequency's second
@@ -362,7 +323,7 @@ const KAZE_FREE_WILD = [0, 0.075, 0.289, 0.162, 1, 0.499, -0.372, 0.347, -1.028,
  * 1.5 are 15–19 dB up from the recording, to -11 to -15 dB, by ear for more rumble.
  */
 const KVARN_ORDERS = [0, 0.2, 0.3, 0.2, 1, 0.11, 0.178, 0.111, 0.8, 0.006, 0.163, 0.006, 0.536];
-const KVARN_FOUR: EngineSound = { ...BIG_FOUR, harmonic: (k) => KVARN_ORDERS[k] ?? BIG_FOUR.harmonic(k) };
+const KVARN_FOUR: EngineSound = { ...BIG_FOUR, rumble: 0.59, variation: 0.2, harmonic: (k) => KVARN_ORDERS[k] ?? BIG_FOUR.harmonic(k) };
 
 /**
  * The Kvarns' harmonics (order k/2) with every exhaust part fitted. Two recordings from inside originals driven in
@@ -381,22 +342,21 @@ const kvarnFree = (loud: number): EngineSound['free'] => ({ loud, harmonic: (k) 
 const KVARN_TURBO: TurboSound = { level: 0.02, hz: [800, 5000], hiss: 0.2, blowoff: [0.27, 0.35] };
 
 /** The Arashi's harmonics (order k/2), see its entry in ENGINE_SOUND; 10 and 12 come from the distortion alone. */
-const ARASHI_ORDERS = [0, 0.018, 0.27, 0.056, 1, 0.042, 0.079, 0.033, 0.092, 0.006, 0, 0.006, 0];
+const ARASHI_ORDERS = [0, 0.018, 0.27, 0.056, 1, 0.042, 0.105, 0.054, 0.155, 0.006, 0, 0.006, 0.145];
 
 /**
  * The Volpe's four, from two dyno recordings: one of the original held at 4,500 to 5,500 rpm, and a pull of the 16V
  * to 7,000 rpm (GioBert, "Lancia Delta Integrale 16V on dyno", CC BY). The first has orders 2.5 to 6 at -22 to
- * -29 dB of the firing frequency, the second, noisier, has orders 3 and 4 nearly as loud as it. These values come out
- * at the two's mean at full throttle: orders 2.5 to 6 at -16 to -22 dB, where the rally four had its second
- * harmonic at -11 and the rest near -45. Orders 0.5 to 1.5, at -36 to -24 dB, are raised by ear to -15 to -12 dB.
+ * -29 dB of the firing frequency, the second, noisier, has orders 3 and 4 nearly as loud as it.
+ * The two passes at 5,300–6,300 rpm help separate the upper harmonics from roller noise.
  */
-const VOLPE_ORDERS = [0, 0.208, 0.311, 0.267, 1, 0.21, 0.264, 0.172, 0.197, 0.006, 0.072, 0.006, 0.035];
+const VOLPE_ORDERS = [0, 0.208, 0.311, 0.267, 1, 0.21, 0.264, 0.172, 0.27, 0.006, 0.072, 0.006, 0.16];
 
 /**
  * The Bayern's harmonics (order k/2), stock and with every exhaust part fitted, see its entry in ENGINE_SOUND. The
  * signs are the same in both, or orders would cancel with only some of the parts.
  */
-const BAYERN_ORDERS = [0, 0.154, 0.309, 0.159, 1, -0.112, 0.19, -0.129, 0.355, 0.056, 0.087, 0.039, -0.287, -0.048, -0.015, -0.037, 0.112, -0.033, 0.013, -0.049, -0.053, -0.05, 0.027, -0.03, 0.056];
+const BAYERN_ORDERS = [0, 0.154, 0.309, 0.159, 1, -0.112, 0.19, -0.129, 0.45, 0.056, 0.087, 0.039, -0.287, -0.048, -0.015, -0.037, 0.112, -0.033, 0.013, -0.049, -0.053, -0.05, 0.027, -0.03, 0.056];
 const BAYERN_FREE = [0, 0.185, 0.304, 0.217, 1, -0.006, 0.338, 0, 0.426, 0.131, 0.135, 0.061, -0.265, -0.088, 0, -0.081, 0.077, -0.087, 0.014, -0.096, -0.116, -0.079, 0.035, -0.043, 0.073];
 
 /**
@@ -471,11 +431,12 @@ const HOSHI_RALLY_ORDERS = [0, 0.06, 0.13, 0.12, 1, 0.21, 0.33, 0.28, 1.03, 0.19
 const HOSHI_RALLY: EngineSound = {
   ...RALLY_FOUR,
   effect: 'hoshi',
+  rumble: 0.41, variation: 0.26,
   harmonic: (k) => HOSHI_RALLY_ORDERS[k] ?? BIG_FOUR.harmonic(k),
   drive: [0.3, 0.42],
   gain: [0.095, 0.205, 0.33],
-  filter: [430, 20, 12],
-  rasp: [0.24, 0.22, 0.52],
+  filter: [305, 10, 6],
+  rasp: [0.12, 0.09, 0.17],
   turbo: { level: 0.01, hz: [1000, 4100], hiss: 0.085, blowoff: [0.76, 0.45] },
   crackle: 3.5,
   pulses: { share: 0.5, level: 0.2, scatter: 1.2 },
@@ -492,6 +453,7 @@ const HOSHI_HKS_IDLE: Record<number, number> = { 4: 0.22, 8: 1, 12: 0.54, 14: 0.
 const HOSHI_ROAD: EngineSound = {
   ...BIG_FOUR,
   drive: [0.25, 0.35],
+  rumble: 0.64, variation: 0.19, roar: [950, 0.44],
   harmonic: (k) => HOSHI_STOCK[k] ?? BIG_FOUR.harmonic(k),
   idle: (k) => HOSHI_IDLE[k] ?? 0,
   // Road Hoshi pass at 0:58: little sustained whistle, then a short rush across 2–4 kHz on lift.
@@ -499,17 +461,30 @@ const HOSHI_ROAD: EngineSound = {
   crackle: 4.3,
   pulses: { share: 0.5, level: 0.2, scatter: 1.2 },
   gain: [0.065, 0.17, 0.27],
-  filter: [230, 16, 11],
+  filter: [490, 17, 15],
   rasp: [0.105, 0.24, 0.45],
   free: {
     loud: 0.3, // Sport exhaust. Steel and race systems keep adding volume and drive.
     harmonic: (k) => HOSHI_HKS[k] ?? BIG_FOUR.harmonic(k),
     idle: (k) => HOSHI_HKS_IDLE[k] ?? 0,
     gain: [0.13, 0.115, 0.26],
-    filter: [190, 11, 8],
-    rasp: [0.06, 0.105, 0.22],
+    filter: [640, 16, 15],
+    rasp: [0.095, 0.19, 0.29],
   },
 };
+
+// Idle peaks relative to the firing frequency (k = 4). Follow the simulated rpm
+// rather than baking in each recording's warm-up speed. Keep some low firing tone
+// when the recording microphone favours the upper harmonics.
+// Golf exhaust.wav, 0:47–52: 36, 72 and 108 Hz, with a weaker cluster around 290 Hz.
+// The recording has a sport pipe. Soften that upper cluster on the standard car.
+const LJUNG_IDLE: Record<number, number> = { 4: 0.43, 8: 1, 12: 0.36, 16: 0.09, 20: 0.08, 28: 0.11, 32: 0.14, 36: 0.09 };
+// 205 maybe-original.wav, 1:20: 57 Hz leads, then 86 Hz about 6 dB down.
+const CORBEAU_IDLE: Record<number, number> = { 4: 0.38, 8: 1, 12: 0.52, 16: 0.31, 20: 0.32 };
+// Integra exhaust-intake.wav, first 0.65 s before the blip: 142 Hz leads 57 Hz by 4–5 dB.
+const KAZE_IDLE: Record<number, number> = { 4: 0.26, 8: 0.61, 12: 0.36, 16: 0.32, 18: 0.24, 20: 1, 24: 0.27 };
+// M3 maybe-original.wav, 3:51.5–3:53.5 after slowing down: 55 and 83 Hz trade places.
+const BAYERN_IDLE: Record<number, number> = { 4: 0.43, 8: 0.94, 10: 0.14, 12: 1, 16: 0.21, 20: 0.1 };
 
 /** Exported for the sound test page (sound.html), which tunes it live. */
 export const ENGINE_SOUND: Record<string, EngineSound> = {
@@ -517,48 +492,70 @@ export const ENGINE_SOUND: Record<string, EngineSound> = {
   // frequency, than SMALL_FOUR: a darker exhaust filter and less rasp.
   'Ljung 1600 S': {
     ...SMALL_FOUR,
-    free: { loud: 0.5, harmonic: (k) => LJUNG_FREE[k] ?? SMALL_FOUR.harmonic(k), filter: [500, 5, 5], rasp: [0.15, 0.2, 0.25], gain: [0.044, 0.05, 0.5] },
+    idle: (k) => (LJUNG_IDLE[k] ?? 0) * (k >= 28 ? 0.5 : 1),
+    coastRasp: [0.06, 0.29],
+    rumble: 0.78, variation: 0.15,
+    free: { loud: 0.5, idle: (k) => LJUNG_IDLE[k] ?? 0, harmonic: (k) => LJUNG_FREE[k] ?? SMALL_FOUR.harmonic(k), filter: [680, 5, 6], rasp: [0.15, 0.2, 0.25], gain: [0.044, 0.05, 0.5] },
     pulses: { share: 0.45, level: 0.15, scatter: 1.2 },
   },
   'Nami 1.6 Roadster': {
     ...SMALL_FOUR,
+    rumble: 0.8, variation: 0.08,
     harmonic: (k) => NAMI_ORDERS[k] ?? 0,
     filter: [2000, 20, 20],
     gain: [0.05, 0.055, 0.55],
     intakeHz: [520, 0, 0],
     intake: [0.52, 1.05, 0],
-    rasp: [0.08, 0.1, 0.1],
-    pulses: { share: 0.5, level: 0.15, scatter: 1.2 },
+    rasp: [0.1, 0.14, 0.115],
+    pulses: { share: 0.26, level: 0.16, scatter: 1.25 },
     // With the sports system, race catalyst and headers: under half the stock car's rasp, as the recording has it,
     // a fourteenth of the intake, and half as much exhaust again, 2 to 5 dB louder (A-weighted) than the stock car, where the
     // parts make a car with no such voice 4 dB louder.
-    free: { loud: 0.9, harmonic: (k) => NAMI_FREE[k] ?? 0, filter: [2000, 20, 20], rasp: [0.024, 0.03, 0.03], gain: [0.074, 0.081, 0.81], intake: [0.038, 0.078, 0] },
+    free: { loud: 0.9, harmonic: (k) => NAMI_FREE[k] ?? 0, filter: [2000, 20, 20], rasp: [0.035, 0.055, 0.04], gain: [0.074, 0.081, 0.81], intake: [0.038, 0.078, 0] },
   },
-  'Corbeau 5 1.6 GTi': { ...SMALL_FOUR, harmonic: (k) => CORBEAU_ORDERS[k] ?? SMALL_FOUR.harmonic(k), filter: [2000, 20, 20], pulses: { share: 0.35, level: 0.2, scatter: 1.2 } },
+  'Corbeau 5 1.6 GTi': {
+    ...SMALL_FOUR,
+    idle: (k) => CORBEAU_IDLE[k] ?? 0,
+    coastRasp: [0.32, 0.76],
+    rumble: 0.37, variation: 0.14,
+    rasp: [0.22, 0.19, 0.12],
+    intake: [0.2, 0.36, 0],
+    harmonic: (k) => CORBEAU_ORDERS[k] ?? SMALL_FOUR.harmonic(k),
+    filter: [1460, 14, 14],
+    pulses: { share: 0.35, level: 0.2, scatter: 1.2 },
+  },
   // Road car: turbo but no anti-lag. A recording of a pull through the gears has mostly rushing air at 3–6 kHz that
   // follows the boost, and a whistle almost too faint to hear.
   // The turbo is heard with the turbo kit alone (career part), and is the 240 Turbo's.
-  'Kvarn 240 GL': { ...KVARN_FOUR, free: kvarnFree(0.9), turbo: KVARN_TURBO, pulses: { share: 0.6, level: 0.2, scatter: 1.2 } },
-  'Kvarn 240 Turbo': { ...KVARN_FOUR, free: kvarnFree(0.7), turbo: KVARN_TURBO, crackle: 3.65, pulses: { share: 0.55, level: 0.2, scatter: 1.2 } },
+  'Kvarn 240 GL': { ...KVARN_FOUR, roar: [1040, 0.53], filter: [840, 22, 18], rasp: [0.23, 0.28, 0.3], free: kvarnFree(0.9), turbo: KVARN_TURBO, pulses: { share: 0.6, level: 0.2, scatter: 1.2 } },
+  // 240 vs ST, 7.8–10.1 s. The turbo muffles the second and third harmonics.
+  'Kvarn 240 Turbo': { ...KVARN_FOUR, variation: 0.135, harmonic: (k) => k === 8 ? 0.225 : k === 12 ? 0.112 : KVARN_FOUR.harmonic(k), free: kvarnFree(0.7), turbo: KVARN_TURBO, crackle: 3.65, pulses: { share: 0.55, level: 0.2, scatter: 1.2 } },
   'Kaze 1.8 R': {
     ...SMALL_FOUR,
+    idle: (k) => KAZE_IDLE[k] ?? 0,
+    coastRasp: [0.68, 0.48],
+    rumble: 0.45, variation: 0.16, roar: [990, 0.43],
     harmonic: (k) => KAZE_MILD[k] ?? SMALL_FOUR.harmonic(k),
     filter: [1800, 20, 15],
     rasp: [0.15, 0.2, 0.25],
     // Set by ear on sound.html: the level has to stay low, or the pulses sound as separate clicks.
     pulses: { share: 0.65, level: 0.1, scatter: 1 },
-    cam: { rpm: 5400, level: 0.7, intake: 2, rasp: 1.3, drive: 0.25, harmonic: (k) => KAZE_WILD[k] ?? SMALL_FOUR.harmonic(k) },
+    cam: { rpm: 5400, level: 0.91, intake: 1.28, rasp: 1.04, drive: 0.18, harmonic: (k) => KAZE_WILD[k] ?? SMALL_FOUR.harmonic(k) },
     // Half the intake: the free exhaust has the harmonic it amplifies already. The richer wave carries less power for its
     // peak, so the wild cam's level is up, or the parts would make it quieter than the stock car's.
-    free: { loud: 1, harmonic: (k) => KAZE_FREE_MILD[k] ?? 0, wild: { harmonic: (k) => KAZE_FREE_WILD[k] ?? 0, level: 1.5 }, filter: [1800, 20, 15], rasp: [0.15, 0.2, 0.25], intake: [0.12, 0.25, 0] },
+    free: { loud: 1, harmonic: (k) => KAZE_FREE_MILD[k] ?? 0, wild: { harmonic: (k) => KAZE_FREE_WILD[k] ?? 0, level: 1.32 }, filter: [1360, 17, 13], rasp: [0.12, 0.16, 0.18], intake: [0.12, 0.25, 0] },
   },
   // The Henry 1800's rasp and intake howl, unblown and revving past 7,000, with a note of its own. A recording of a stock
   // original, with the camera beside the road and on the boot lid, has its second to fourth harmonics at -3 to -14 dB of
   // the firing frequency and half orders 2.5 and 3.5 at -30 to -23; three dyno pulls have those two at -10, a hard warble.
-  // The half orders come out between the two at full throttle, at -17 and -16 dB, and the harmonics at -9, -12 and -13.
-  // Orders 0.5 to 1.5, at -49 to -20 dB in the recordings, are raised by ear to -15 to -12 dB for rumble.
+  // Use a compromise between the two and retain the low end from the road recording.
   'Bayern 3 Sport': {
     ...HENRY_1800,
+    idle: (k) => BAYERN_IDLE[k] ?? 0,
+    coastRasp: [0.32, 0.4],
+    rumble: 0.49, variation: 0.19, roar: [990, 0.49],
+    filter: [560, 20, 12],
+    rasp: [0.22, 0.18, 0.55],
     harmonic: (k) => BAYERN_ORDERS[k] ?? HENRY_1800.harmonic(k),
     // 2 dB under the Henry's, as this wave carries more power for its peak.
     gain: [0.064, 0.144, 0.24],
@@ -568,9 +565,9 @@ export const ENGINE_SOUND: Record<string, EngineSound> = {
     free: { loud: 1, harmonic: (k) => BAYERN_FREE[k] ?? HENRY_1800.harmonic(k), filter: HENRY_1800.filter, rasp: [0.12, 0.05, 0.45], gain: HENRY_1800.gain },
   },
   // The turbos, tuned by ear on sound.html.
-  // shortcut: the road-going Henry sounds like its Group A version; give it a muffled turbo once tuned by ear.
-  'Henry Mesa 2.0 Turbo 4x4': { ...HENRY_TURBO, effect: 'mesa' },
-  'Henry Mesa 2.0 4x4 Rally': { ...HENRY_TURBO, effect: 'mesa', turbo: { level: 0.03, hz: [1000, 5650], hiss: 0.145, blowoff: [0.99, 0.65] } },
+  // The rally car retains a stronger low note under the cuts.
+  'Henry Mesa 2.0 Turbo 4x4': { ...HENRY_TURBO, effect: 'mesa', rumble: 0.34, variation: 0.15, roar: [940, 0.41] },
+  'Henry Mesa 2.0 4x4 Rally': { ...HENRY_TURBO, effect: 'mesa', rumble: 0.72, variation: 0.18, roar: [970, 0.48], rasp: [0.19, 0.09, 0.37], turbo: { level: 0.03, hz: [1000, 5650], hiss: 0.145, blowoff: [0.99, 0.65] } },
   // shortcut: the works hatchback has the saloon's four with a works car's turbo and crackle; tune it by ear on sound.html.
   'Henry Lens 2.0 Rally': { ...HENRY_TURBO, turbo: { level: 0.05, hz: [1000, 7300], hiss: 0.16, blowoff: [0.76, 0.45] }, crackle: 5 },
   'Hoshi 2.0 4WD': HOSHI_ROAD,
@@ -578,6 +575,8 @@ export const ENGINE_SOUND: Record<string, EngineSound> = {
   'Hoshi 2.0 4WD Rally': HOSHI_RALLY,
   'Volpe 2.0 Turbo 16V Rally': {
     ...RALLY_FOUR,
+    rumble: 0.91, variation: 0.22, roar: [1010, 0.5],
+    rasp: [0.17, 0.1, 0.34],
     harmonic: (k) => VOLPE_ORDERS[k] ?? RALLY_FOUR.harmonic(k),
     turbo: { level: 0.03, hz: [1000, 8450], hiss: 0.15, blowoff: [0.75, 0.4] },
     crackle: 5,
@@ -585,18 +584,17 @@ export const ENGINE_SOUND: Record<string, EngineSound> = {
   },
   'Brenner 5T Coupé Rally': { ...FIVE, effect: 'brenner' },
   'Sora 2.0 Turbo': { ...BOXER, effect: 'sora' },
-  // shortcut: the rally Sora has the road car's boxer with a works car's turbo and crackle; tune it by ear on sound.html.
-  'Sora II 2.0 Rally': { ...BOXER, effect: 'sora', turbo: { level: 0.05, hz: [1000, 7500], hiss: 0.16, blowoff: [0.76, 0.45] }, crackle: 5 },
+  // The stage take has a stronger low note but less high rasp than the road car on rollers.
+  'Sora II 2.0 Rally': { ...BOXER, effect: 'sora', rumble: 0.95, variation: 0.14, roar: [950, 0.52], rasp: [0.16, 0.09, 0.19], turbo: { level: 0.05, hz: [1000, 7500], hiss: 0.16, blowoff: [0.76, 0.45] }, crackle: 5 },
   // shortcut: the rally Corbeau has the plain rally four with a works car's turbo and crackle; tune it by ear on sound.html.
   'Corbeau 6 2.0 Rally': { ...RALLY_FOUR, gain: [0.064, 0.144, 0.24], turbo: { level: 0.045, hz: [1000, 7000], hiss: 0.15, blowoff: [0.8, 0.4] }, crackle: 5, pulses: { share: 0.5, level: 0.2, scatter: 1.2 } },
-  // The Arashi's four is smooth and round. A recording of the original on a dyno, 3,100 to 6,500 rpm, and one of a
-  // later model pulling through first gear agree on the firing frequency well ahead of everything, its second and
-  // third harmonics at -21 and -27 dB and half orders at -28 to -40 dB. On the road the once-per-rev rumble (order 1)
-  // is at -12 dB, on the dyno below -45; it keeps the road's. These values and a softer distortion come out at the
-  // two recordings' mean at full throttle, within 5 dB.
+  // The Arashi's four is smooth and round. The firing frequency stands well ahead
+  // of everything. Keep some of the stronger third harmonic in the lower part of the pull.
   // The turbo is tuned by ear on sound.html: a softer, lower whistle than the Hoshi's it started as, which shrieked.
   'Arashi III 2.0 Turbo': {
     ...RALLY_FOUR,
+    rumble: 0.57, variation: 0.125,
+    filter: [540, 20, 18],
     harmonic: (k) => ARASHI_ORDERS[k] ?? BIG_FOUR.harmonic(k),
     drive: [0.25, 0.35],
     turbo: { level: 0.015, hz: [1000, 4350], hiss: 0.05, blowoff: [0.65, 0.25] },
@@ -637,6 +635,7 @@ export class Sound {
   private firingOsc!: OscillatorNode;
   /** The worklet that makes the rasp's pulses; null until the browser has loaded it, or if it refuses to. */
   private firing: AudioWorkletNode | null = null;
+  private roarBand!: BiquadFilterNode;
   private roarGain!: GainNode;
   private roarDepth!: GainNode;
   private intakeFilter!: BiquadFilterNode;
@@ -654,6 +653,9 @@ export class Sound {
   private gravelSide!: StereoPannerNode;
   private spinSide!: StereoPannerNode;
   private otherSide!: StereoPannerNode;
+  private exhaustBody!: BiquadFilterNode;
+  private exhaustEdge!: BiquadFilterNode;
+  private pressureGain!: GainNode;
   private engGain!: GainNode;
   private engFilter!: BiquadFilterNode;
   private rollGain!: GainNode;
@@ -825,7 +827,7 @@ export class Sound {
     this.firingOsc.start();
     void this.loadFiring(ctx);
     // Roar: the same, low.
-    const roarBand = ctx.createBiquadFilter();
+    const roarBand = (this.roarBand = ctx.createBiquadFilter());
     roarBand.type = 'lowpass';
     roarBand.frequency.value = ROAR.lowpass;
     this.roarGain = ctx.createGain();
@@ -847,14 +849,18 @@ export class Sound {
     this.engGain = ctx.createGain();
     this.engGain.gain.value = 0;
     this.limiterGain = ctx.createGain();
-    shaper.connect(this.engFilter).connect(this.engGain).connect(this.limiterGain).connect(this.shiftGains[0]!);
+    this.pressureGain = ctx.createGain();
+    this.exhaustBody = new BiquadFilterNode(ctx, { type: 'peaking', Q: 3 });
+    this.exhaustEdge = new BiquadFilterNode(ctx, { type: 'peaking', Q: 2 });
+    shaper.connect(this.pressureGain).connect(this.engFilter)
+      .connect(this.exhaustBody).connect(this.exhaustEdge).connect(this.engGain).connect(this.limiterGain).connect(this.shiftGains[0]!);
     this.pulseGain.connect(this.engFilter);
     this.intakeFilter = ctx.createBiquadFilter();
     this.intakeFilter.type = 'bandpass';
     this.intakeFilter.Q.value = 6;
     this.intakeGain = ctx.createGain();
     this.intakeGain.gain.value = 0;
-    shaper.connect(this.intakeFilter).connect(this.intakeGain).connect(this.shiftGains[1]!);
+    this.pressureGain.connect(this.intakeFilter).connect(this.intakeGain).connect(this.shiftGains[1]!);
     this.engOsc.start();
 
     // Turbo: a pure tone that follows boost.
@@ -934,8 +940,9 @@ export class Sound {
         URL.revokeObjectURL(url);
       }
       if (this.ctx !== ctx) return;
-      const node = new AudioWorkletNode(ctx, 'firing', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1] });
+      const node = new AudioWorkletNode(ctx, 'firing', { numberOfInputs: 1, numberOfOutputs: 2, outputChannelCount: [1, 1] });
       this.firingOsc.connect(node).connect(this.pulseBand);
+      node.connect(this.pressureGain.gain, 1);
       this.firing = node;
     } catch {
       // The noise rasp stays.
@@ -1105,7 +1112,12 @@ export class Sound {
       this.tuned = colourEngine(ENGINE_SOUND[car.params.name] ?? BIG_FOUR, voice);
     }
     const es = this.tuned;
+    const response = EXHAUST_RESPONSES[car.params.name];
     if (es !== this.engSound) {
+      if (response) {
+        this.exhaustBody.frequency.value = response.body[0];
+        this.exhaustEdge.frequency.value = response.edge[0];
+      }
       this.engSound = es;
       this.engHarmonic = null;
       this.raspBand.frequency.value = this.pulseBand.frequency.value = es.raspHz;
@@ -1135,11 +1147,21 @@ export class Sound {
       this.engLoud = loud;
       const real = new Float32Array(41);
       const imag = new Float32Array(41);
-      // Orders 0.5 to 1.5, the rumble, up to ~4 dB with a full system.
+      // The calibrated low orders already account for the pipe, including on works cars.
       const freed = (cam && es.free?.wild?.harmonic) || es.free?.harmonic;
-      for (let k = 1; k <= 40; k++) imag[k] = (harmonic(k) + (free && (freed!(k) - harmonic(k)) * free)) * (k <= 3 ? 1 + 0.5 * loud : 1);
+      for (let k = 1; k <= 40; k++) {
+        const base = harmonic(k);
+        const value = base + free * ((freed?.(k) ?? base) - base);
+        const amplitude = value * (k <= 3 ? (es.rumble ?? 1 + 0.5 * loud) : 1);
+        // Keep the low orders in phase. On the high-revving fours, aligning all
+        // upper partials creates a single sharp tick every two crank revolutions.
+        const angle = (response?.spread ?? 0) * Math.max(0, k - 8) ** 2;
+        real[k] = amplitude * Math.sin(angle);
+        imag[k] = amplitude * Math.cos(angle);
+      }
       this.engOsc.setPeriodicWave(ctx.createPeriodicWave(real, imag));
       if (es.idle) {
+        real.fill(0);
         if (!this.idleNote) {
           const osc = ctx.createOscillator();
           const level = ctx.createGain();
@@ -1178,20 +1200,38 @@ export class Sound {
     this.engDrive.gain.setTargetAtTime(es.drive[0] + (es.drive[1] - es.drive[0]) * thr + (cam?.drive ?? 0) + 0.1 * loud, t, tau);
     const cutoff = (filter[0] + half * (filter[1] + filter[2] * thr)) * (1 + 0.3 * loud);
     this.engFilter.frequency.setTargetAtTime(cutoff, t, tau);
+    this.exhaustBody.gain.setTargetAtTime(response ? resonanceDb(response.body, rev, thr) : 0, t, tau);
+    this.exhaustEdge.gain.setTargetAtTime(response ? resonanceDb(response.edge, rev, thr) : 0, t, tau);
     const level = (gain[0] + gain[1] * thr + gain[2] * rev * rev) * camLevel * (1 + 0.3 * loud);
     if (launch) this.playLaunch(launch, onStartLine);
     else this.stopLaunch();
     this.engGain.gain.setTargetAtTime(level, t, tau);
-    const rasp = (raspBy[0] + raspBy[1] * thr + raspBy[2] * strain) * (cam?.rasp ?? 1) * (1 + 0.6 * loud);
+    let rasp = (raspBy[0] + raspBy[1] * thr + raspBy[2] * strain) * (cam?.rasp ?? 1) * (1 + 0.6 * loud);
+    // Use pedal position so limiter cuts at full throttle retain the loaded rasp.
+    if (es.coastRasp) {
+      const [low, high] = es.coastRasp;
+      const coast = low + (high - low) * Math.min(1, rev * 3);
+      rasp *= coast + (1 - coast) * throttle;
+    }
     const pulses = es.pulses ?? NO_PULSES;
     const share = this.firing ? pulses.share : 0;
     this.raspGain.gain.setTargetAtTime(rasp * (1 - share), t, tau);
-    this.raspDepth.gain.setTargetAtTime(rasp * (1 - share), t, tau);
+    this.raspDepth.gain.setTargetAtTime(rasp * (1 - share) * (response?.depth ?? 1), t, tau);
     // Times 3, the distortion's gain for small signals, which the noise gets and the pulses skip.
     this.pulseGain.gain.setTargetAtTime(rasp * share * pulses.level * 3, t, tau);
+    // On lift the firing energy falls while the engine is still spinning fast.
+    // Let low-speed idle retain its pulses but take the flutter out of overrun.
+    const variation = (es.variation ?? 0) * (1 - 0.45 * rev * (1 - thr));
+    this.firing?.parameters.get('variation')?.setTargetAtTime(variation, t, tau);
     this.firing?.parameters.get('scatter')?.setTargetAtTime(pulses.scatter, t, tau);
     this.firing?.parameters.get('low')?.setTargetAtTime(1 - rev, t, tau);
-    const roar = ROAR.level[0] + (ROAR.level[1] - ROAR.level[0]) * thr;
+    // Extra turbulence builds with load. At low speed keep space between
+    // individual firings, especially on the boxer and the five.
+    const load = thr * Math.min(1, rev * 1.4);
+    const roarHz = ROAR.lowpass + ((es.roar?.[0] ?? ROAR.lowpass) - ROAR.lowpass) * load;
+    this.roarBand.frequency.setTargetAtTime(roarHz, t, tau);
+    const roar = ROAR.level[0] + (ROAR.level[1] - ROAR.level[0]) * thr
+      + ((es.roar?.[1] ?? ROAR.level[1]) - ROAR.level[1]) * load;
     this.roarGain.gain.setTargetAtTime(roar, t, tau);
     this.roarDepth.gain.setTargetAtTime(roar, t, tau);
     this.intakeFilter.frequency.setTargetAtTime(es.intakeHz[0] + es.intakeHz[1] * rev + es.intakeHz[2] * half, t, tau);
