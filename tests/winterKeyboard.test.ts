@@ -101,6 +101,13 @@ for (const model of CARS) {
   const pedal = { throttle: 1, steer: 0, brake: 0, handbrake: 0, keySteer: true };
   car.wheels[2]!.kappa = car.wheels[3]!.kappa = 0.6;
   car.step(DT, pedal);
+  assert(car.slush.cap < 1);
+  assert.equal(car.assistedThrottle, 1);
+  assert(car.drivetrain.engage < 0.75);
+  // A rolling car still uses the slush throttle cap.
+  car.reset(start.x, start.z, start.heading, 12);
+  car.wheels[2]!.kappa = car.wheels[3]!.kappa = 0.6;
+  car.step(DT, pedal);
   assert(car.assistedThrottle < 1);
   assert.equal(pedal.throttle, 1);
   car.assists.spinLimit = 0;

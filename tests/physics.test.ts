@@ -542,6 +542,24 @@ const loggedSlide = (surface: 'gravel' | 'asphalt') => {
   check('throttle key spin limit catches a logged slide', max < 45, `tail out at most ${max.toFixed(0)}° (expected < 45), ${replay(0).toFixed(0)}° without`);
 }
 
+// A standing keyboard start keeps the engine on throttle while the clutch meters wheel torque.
+for (const make of [kvarn240Turbo, corbeauGt, henryTurbo4x4]) {
+  const p = make();
+  p.tyre = 'snow';
+  const car = new Car(p, new FlatWorld('snow'));
+  Object.assign(car.assists, { tc: false, spinLimit: keySpinLimit(p.frontShare) });
+  run(car, 1, () => ({ ...idle, neutral: true, throttle: 1, brake: 1, handbrake: 1 }));
+  let minGas = 1;
+  let minEngage = 1;
+  run(car, 1, () => ({ ...idle, throttle: 1 }), () => {
+    minGas = Math.min(minGas, car.assistedThrottle);
+    minEngage = Math.min(minEngage, car.drivetrain.engage);
+  });
+  check('keyboard launch limits wheelspin through the clutch on snow',
+    minGas === 1 && minEngage < 0.7 && car.forwardSpeed > 1 && car.drivetrain.rpm >= p.engine.launchRpm,
+    `${p.name}: gas ${minGas}, clutch ${minEngage.toFixed(2)}, ${car.forwardSpeed.toFixed(1)} m/s, ${car.drivetrain.rpm.toFixed(0)} rpm`);
+}
+
 // 5a1e2. Out of a ditch on a throttle key: the four-wheel-drive Henry stuck at an angle in a muddy ditch 35 cm deep, as
 // on Grinsbol. One wheel hangs over the ditch and spins; when its spin cut the throttle the loaded wheels had too little
 // to climb with.

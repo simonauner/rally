@@ -231,6 +231,7 @@ export class Car {
   private spinCut = 0;
   private holdSecondTime = 0;
   private keyLift = 0;
+  private keyLaunch = false;
   absActive = false;
   /** Brake disc temperature (°C), shared by all four; hard braking heats them, speed cools them. */
   brakeTemp = BRAKE_AMBIENT;
@@ -293,6 +294,7 @@ export class Car {
     this.tcFactor = 1;
     this.holdSecondTime = 0;
     this.keyLift = 0;
+    this.keyLaunch = false;
     this.drivetrain.reset();
     // Pick a gear that suits the speed, so a teleport at speed doesn't start in first.
     const gb = p.gearbox;
@@ -432,6 +434,7 @@ export class Car {
   }
 
   step(dt: number, input: Input) {
+    const driverThrottle = input.throttle;
     const slush = this.slush?.active(this) ? this.slush : undefined;
     if (this.slush) input = this.slush.pedal(this, input, dt);
     const p = this.params;
@@ -670,6 +673,12 @@ export class Car {
     // a second, as the ABS's does: let go at once, a strong rear-driven car's full torque spins the wheels within one step
     // at walking pace, the next step cuts it, and the car stands still with its first gear pulsing.
     const late = this.assists.schoolSpin === 'late' && p.frontShare === 0 && this.assists.spinLimit > 0 && !this.assists.tc;
+    // Arm only from rest. Use road speed so spinning wheels cannot end the launch early.
+    const roadRpm = this.speed / p.wheelRadius * dtn.totalRatio(1) * 60 / (2 * Math.PI);
+    this.keyLaunch = (this.keyLaunch || this.speed < 1) && roadRpm < p.engine.launchRpm &&
+      this.assists.spinLimit > 0 && !this.assists.tc && dtn.gear === 1 &&
+      !input.neutral && !handbraking && brakePedal === 0 && gas > 0;
+    let clutchFactor = 1;
     if (!late) this.lastSlip = this.slipGrowth = this.spinCut = 0;
     if (this.assists.tc && v > 1) {
       let worst = 0;
@@ -705,7 +714,8 @@ export class Car {
           this.spinCut = Math.min(this.spinCut, 0.85 * fade);
         }
         gas = Math.min(gas, 1 - this.spinCut);
-      } else if (this.assists.spinLimit > 0) {
+      }
+      if (this.assists.spinLimit > 0 && (!late || this.keyLaunch)) {
         // Also standing still: stuck on soft ground, a key's full throttle spins the wheels and digs nothing. A wheel that
         // carries little, hanging over a ditch, is left out: its spin would take the throttle the loaded wheels climb with.
         const spins = driven
@@ -729,7 +739,17 @@ export class Car {
             : 0;
           factor = Math.min(factor, Math.max(0.1, floor, 1 - (spin - this.assists.spinLimit)));
         }
-        gas *= factor;
+        if (this.keyLaunch) {
+          // Keep the requested pedal (including corner/slide assists) while the clutch handles
+          // wheelspin, including the slush cap. Fade back to each preset's normal pedal.
+          const blend = Math.max(0, (roadRpm - p.engine.clutchLockRpm) / Math.max(1, p.engine.launchRpm - p.engine.clutchLockRpm));
+          const requested = Math.min(driverThrottle * (1 - this.keyLift), 1 - this.spinCut);
+          const limited = gas * factor;
+          const normal = late ? gas : limited;
+          gas = requested + blend * (normal - requested);
+          const target = limited + blend * (normal - limited);
+          clutchFactor = gas > 0 ? target / gas : 1;
+        } else gas *= factor;
       }
     }
     this.tcActive = this.tcFactor < 1;
@@ -748,7 +768,7 @@ export class Car {
       ? 1000 * Math.min(1, this.holdSecondTime / 0.6)
       : 0;
     const shaftTorque = dtn.update(dt, gas, shaftOmega, input.throttle, declutch, this.forwardSpeed / p.wheelRadius, airborne, {
-      launchThrottle, holdSecond, higherLaunch, extraSecondRpm,
+      launchThrottle, holdSecond, higherLaunch, extraSecondRpm, clutchFactor,
     });
     const iRef = p.engine.inertia * dtn.ratio * dtn.ratio * dtn.engage * dtn.engage;
 
