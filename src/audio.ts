@@ -5,6 +5,7 @@ import { BodyNoise, SNOW_SECONDS, renderKnock, renderSnow } from './bodySound';
 import { GravelSound, gravelMix, gravelSlip } from './gravelSound';
 import { KNOCK_DUCK, knockOverEngine, outputCeiling } from './soundMix';
 import { balance, placed, type SoundPart, type SoundView, ViewBus } from './soundView';
+import { HOSHI_RATE, renderHoshiExhaust } from './hoshiExhaust';
 import { ExhaustPops } from './exhaustPops';
 import { FLUTTER, type FlutterProfile, FlutterRelease, flutterAtBoost, flutterOverExhaust, flutterPulses } from './turboFlutter';
 import { UpgradeSoundCache, colourEngine } from './upgradeSound';
@@ -172,8 +173,8 @@ interface EngineSound {
   turbo?: TurboSound;
   /** A bigger turbo's sound, blended in as the boost is raised from `bar[0]` (factory) to `bar[1]`. */
   bigTurbo?: TurboSound & { bar: [number, number] };
-  /** Use the recorded Group A launch and anti-lag hits. */
-  hoshiRecordings?: boolean;
+  /** Use the Group A launch and anti-lag synthesis. */
+  hoshiExhaust?: boolean;
   /** Strength of the exhaust bangs when anti-lag is fitted (0.8 if absent). */
   crackle?: number;
   /** A second cam profile that takes over at `rpm` under throttle: intake and rasp times these, and this much more drive. */
@@ -466,7 +467,7 @@ const HENRY_TURBO: EngineSound = {
 const HOSHI_RALLY_ORDERS = [0, 0.06, 0.13, 0.12, 1, 0.21, 0.33, 0.28, 1.03, 0.19, 0.25, 0.16, 0.36, 0.11, 0.15, 0.1, 0.14];
 const HOSHI_RALLY: EngineSound = {
   ...RALLY_FOUR,
-  hoshiRecordings: true,
+  hoshiExhaust: true,
   harmonic: (k) => HOSHI_RALLY_ORDERS[k] ?? BIG_FOUR.harmonic(k),
   drive: [0.3, 0.42],
   gain: [0.095, 0.205, 0.33],
@@ -676,15 +677,13 @@ export class Sound {
   private wipeGain!: GainNode;
   private wipeFilter!: BiquadFilterNode;
   private hissGain!: GainNode;
-  /** Boost 0–1, which builds and drops with a delay. */
   private lastGear = 0;
   private lastPedal = 0;
-  /** When the blow-off may sound again, so shifting and lifting don't give two. */
-  private hoshiLoaded = false;
   private launchBuffer?: AudioBuffer;
   private bangBuffer?: AudioBuffer;
   private lastBang = -1;
   private launchVoice?: { source: AudioBufferSourceNode; gain: GainNode };
+  /** When the blow-off may sound again, so shifting and lifting don't give two. */
   private blowoffUntil = 0;
   flutterEnabled = true;
   private release = new FlutterRelease();
@@ -1106,9 +1105,9 @@ export class Sound {
     }
 
     const half = dtn.rpm / 120;
-    if (es.hoshiRecordings && !this.hoshiLoaded) this.loadHoshi(ctx);
-    const launch = onStartLine && es.hoshiRecordings && throttle >= 0.7 && dtn.rpm >= 3200 ? this.launchBuffer : null;
-    // The recording includes the cuts, so don't trigger additional bangs at the neutral limiter.
+    if (es.hoshiExhaust && !this.bangBuffer) this.prepareExhaust(car.params.name);
+    const launch = onStartLine && es.hoshiExhaust && throttle >= 0.7 && dtn.rpm >= 3200 ? this.launchBuffer : null;
+    // The launch sound includes the cuts, so don't trigger additional bangs at the neutral limiter.
     const thr = dtn.limiterCut && !launch ? 0 : throttle;
     // The wild cam only runs under throttle, as the real switch wants load as well as revs.
     const cam = es.cam && thr > 0 && dtn.rpm >= es.cam.rpm ? es.cam : undefined;
@@ -1287,7 +1286,7 @@ export class Sound {
       if (burst.kind === 'pop') {
         // Square root: twice the exhaust is not twice the bang, and the output would clip.
         this.pop(POP_LEVEL * Math.sqrt(loud) * burst.size, burst.at);
-      } else if (es.hoshiRecordings && this.bangBuffer && (shifting || shifted || pedal < 0.2)) {
+      } else if (es.hoshiExhaust && this.bangBuffer && (shifting || shifted || pedal < 0.2)) {
         this.hoshiBang(this.bangBuffer, shifting || shifted, burst.size, burst.at);
       } else {
         this.bang((es.crackle ?? 0.8) * burst.size * 1.2, burst.at);
@@ -1397,25 +1396,20 @@ export class Sound {
     osc.stop(t + len);
   }
 
-  private loadHoshi(ctx: AudioContext) {
-    this.hoshiLoaded = true;
-    // Local reference clips are optional. A clean checkout uses the synthesised effects.
-    const clips = import.meta.glob<string>('./assets/hoshi-{launch,bangs}.wav', {
-      eager: true, query: '?url', import: 'default',
-    });
-    const load = async (url: string) => {
-      const response = await fetch(url);
-      return ctx.decodeAudioData(await response.arrayBuffer());
+  /** Render during stage loading. The sound test page can also change the car on the fly. */
+  prepareExhaust(name: string) {
+    if (!ENGINE_SOUND[name]?.hoshiExhaust || this.bangBuffer) return;
+    const buffer = (samples: Float32Array) => {
+      const audio = new AudioBuffer({ numberOfChannels: 1, length: samples.length, sampleRate: HOSHI_RATE });
+      audio.getChannelData(0).set(samples);
+      return audio;
     };
-    // Each recording can fail independently. Keep the synthesised effects until it is ready.
-    const launchUrl = clips['./assets/hoshi-launch.wav'];
-    const bangsUrl = clips['./assets/hoshi-bangs.wav'];
-    if (launchUrl) void load(launchUrl).then((b) => { this.launchBuffer = b; }).catch(() => {});
-    if (bangsUrl) void load(bangsUrl).then((b) => { this.bangBuffer = b; }).catch(() => {});
+    const { launch, bangs } = renderHoshiExhaust();
+    this.launchBuffer = buffer(launch);
+    this.bangBuffer = buffer(bangs);
   }
 
-  /** grp-a.wav, 240 ms per slot. Shifts at 143.368, 56.558 and 42.098 s, then overrun
-   * at 58.768, 60.586, 61.572, 163.940 and 43.162 s. ExhaustPops supplies the timing. */
+  /** ExhaustPops supplies the timing. Pick a different acoustic profile on successive hits. */
   private hoshiBang(buffer: AudioBuffer, shift: boolean, size: number, at: number) {
     const first = shift ? 0 : 3;
     const count = shift ? 3 : 5;
@@ -1432,7 +1426,7 @@ export class Sound {
     source.start(at, index * duration, duration);
   }
 
-  /** The Group A car held on the line (grp-a.wav, 7.015–8.955 s), cut between exhaust hits. */
+  /** The Group A car held on the line. */
   private playLaunch(buffer: AudioBuffer) {
     if (this.launchVoice) return;
     const ctx = this.ctx!;

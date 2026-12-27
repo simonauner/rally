@@ -747,6 +747,7 @@ async function main() {
   };
   const hud = new Hud();
   const sound = new Sound();
+  sound.prepareExhaust(car.params.name);
 
   type Spawn = { x: number; z: number; heading: number; speed: number };
   const spawns: Record<string, Spawn> = { start: { ...stage.poseAt(START_S - 8), speed: 0 } };
