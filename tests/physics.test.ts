@@ -556,8 +556,30 @@ for (const make of [kvarn240Turbo, corbeauGt, henryTurbo4x4]) {
     minEngage = Math.min(minEngage, car.drivetrain.engage);
   });
   check('keyboard launch limits wheelspin through the clutch on snow',
-    minGas === 1 && minEngage < 0.7 && car.forwardSpeed > 1 && car.drivetrain.rpm >= p.keyLaunchRpm!.stock,
+    minGas === 1 && minEngage < 0.7 && car.forwardSpeed > 1 && Math.round(car.drivetrain.rpm) >= p.keyLaunchRpm!.stock.snow,
     `${p.name}: gas ${minGas}, clutch ${minEngage.toFixed(2)}, ${car.forwardSpeed.toFixed(1)} m/s, ${car.drivetrain.rpm.toFixed(0)} rpm`);
+}
+
+// A mixed road must not change the clutch target mid-launch. A reset on the new surface must.
+{
+  const road = new FlatWorld('gravel');
+  let surface: SurfaceId = 'asphalt';
+  road.surfaceAt = () => surface;
+  const p = kvarn240Turbo();
+  const car = new Car(p, road);
+  Object.assign(car.assists, { tc: false, spinLimit: keySpinLimit(p.frontShare) });
+  const gas = { ...idle, throttle: 1 };
+  car.step(DT, gas);
+  surface = 'snow';
+  run(car, 0.35, () => gas);
+  const asphalt = car.drivetrain.rpm;
+  car.reset(0, 0, 0, 0);
+  run(car, 0.35, () => gas);
+  const snow = car.drivetrain.rpm;
+  const tune = p.keyLaunchRpm!.stock;
+  check('keyboard launch holds its starting surface until reset',
+    Math.abs(asphalt - tune.asphalt) < 20 && Math.abs(snow - tune.snow) < 20,
+    `asphalt ${asphalt.toFixed(0)}, snow ${snow.toFixed(0)} rpm`);
 }
 
 // 5a1e2. Out of a ditch on a throttle key: the four-wheel-drive Henry stuck at an angle in a muddy ditch 35 cm deep, as

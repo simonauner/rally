@@ -11,6 +11,8 @@ export interface WheelDef {
   left: boolean;
 }
 
+export type LaunchRpm = Record<'gravel' | 'asphalt' | 'snow', number>;
+
 export interface CarParams {
   name: string;
   mass: number;
@@ -75,7 +77,7 @@ export interface CarParams {
   /** Most throttle to ease off when steering a front-driven car on keys, as a fraction. */
   keyCornerLift?: number;
   /** Standing keyboard starts, calibrated with tools/launchRpm.ts. Works cars also have a factory launch kit. */
-  keyLaunchRpm?: { stock: number; works?: number };
+  keyLaunchRpm?: { stock: LaunchRpm; works?: LaunchRpm };
   /** Centre diff for four-wheel drive; without it the torque is split fixed by frontShare. */
   centerDiff?: DiffParams;
   engine: EngineParams;
@@ -142,7 +144,7 @@ export function kvarn240(): CarParams {
   const wheelbase = 2.645;
   return {
     name: 'Kvarn 240 GL',
-    keyLaunchRpm: { stock: 4000 },
+    keyLaunchRpm: { stock: { gravel: 4000, asphalt: 4600, snow: 5600 } },
     mass,
     inertia: boxInertia(mass, 4.82, 1.71, 1.43, 0.8),
     cgHeight: cg,
@@ -206,7 +208,7 @@ export function kvarn240Turbo(): CarParams {
     ...p,
     susp: { ...p.susp, bump: 2550, rebound: 4000, arbFront: 12500, arbRear: 9000 },
     name: 'Kvarn 240 Turbo',
-    keyLaunchRpm: { stock: 5900 },
+    keyLaunchRpm: { stock: { gravel: 5900, asphalt: 4000, snow: 5700 } },
     steer: { ...p.steer, keyYawDamping: { grip: 0.6, slide: 0.16 } },
     mass: 1310,
     inertia: boxInertia(1310, 4.82, 1.71, 1.43, 0.8),
@@ -236,7 +238,7 @@ export function ljung1600(): CarParams {
   const wheelbase = 2.475;
   return {
     name: 'Ljung 1600 S',
-    keyLaunchRpm: { stock: 4200 },
+    keyLaunchRpm: { stock: { gravel: 4200, asphalt: 4300, snow: 6500 } },
     mass,
     inertia: boxInertia(mass, 4.02, 1.66, 1.38, 0.8),
     cgHeight: cg,
@@ -310,7 +312,7 @@ export function corbeauGt(): CarParams {
   const wheelbase = 2.42;
   return {
     name: 'Corbeau 5 1.6 GTi',
-    keyLaunchRpm: { stock: 4700 },
+    keyLaunchRpm: { stock: { gravel: 4700, asphalt: 4900, snow: 6800 } },
     mass,
     inertia: boxInertia(mass, 3.63, 1.66, 1.36, 0.8),
     cgHeight: cg,
@@ -384,7 +386,7 @@ export function nami16(): CarParams {
   const wheelbase = 2.355;
   return {
     name: 'Nami 1.6 Roadster',
-    keyLaunchRpm: { stock: 5500 },
+    keyLaunchRpm: { stock: { gravel: 5500, asphalt: 5600, snow: 7100 } },
     mass,
     inertia: boxInertia(mass, 3.95, 1.63, 1.23, 0.8),
     cgHeight: cg,
@@ -460,7 +462,7 @@ export function kaze18r(): CarParams {
   return {
     ...p,
     name: 'Kaze 1.8 R',
-    keyLaunchRpm: { stock: 8500 },
+    keyLaunchRpm: { stock: { gravel: 8500, asphalt: 6100, snow: 8500 } },
     mass,
     inertia: boxInertia(mass, 4.38, 1.695, 1.33, 0.8),
     cgHeight: cg,
@@ -541,7 +543,7 @@ function bayern3(): CarParams {
   const cg = 0.498;
   return {
     name: 'Bayern 3 Sport',
-    keyLaunchRpm: { stock: 4200 },
+    keyLaunchRpm: { stock: { gravel: 4200, asphalt: 5100, snow: 7200 } },
     mass,
     inertia: boxInertia(mass, 4.44, 1.75, 1.42, 0.78),
     cgHeight: cg,
@@ -619,7 +621,7 @@ export function henryGrpA(): CarParams {
   return {
     ...p,
     name: 'Henry Mesa 2.0 4x4 Rally',
-    keyLaunchRpm: { stock: 4300, works: 4000 },
+    keyLaunchRpm: { stock: { gravel: 4300, asphalt: 4400, snow: 6700 }, works: { gravel: 4000, asphalt: 4400, snow: 6500 } },
     // The road-going original's 0.33 × 1.95 m², and a low spoiler on the boot lid.
     // shortcut: nothing is published on what rally trim does to any of the class's cars: each has its road car's air.
     aero: { cdA: 0.65, rho: 1.2, rearClA: 0.1 },
@@ -682,7 +684,7 @@ export function henryTurbo4x4(): CarParams {
     ...p,
     susp: { ...p.susp, bump: 2450, rebound: 3800, arbFront: 12000, arbRear: 9500 },
     name: 'Henry Mesa 2.0 Turbo 4x4',
-    keyLaunchRpm: { stock: 4000 },
+    keyLaunchRpm: { stock: { gravel: 4000, asphalt: 4000, snow: 5800 } },
     mass,
     inertia: boxInertia(mass, 4.468, 1.697, 1.359, 0.8),
     engine: {
@@ -721,7 +723,7 @@ function hoshiGrpA(): CarParams {
   return {
     ...p,
     name: 'Hoshi 2.0 4WD Rally',
-    keyLaunchRpm: { stock: 3400, works: 3300 },
+    keyLaunchRpm: { stock: { gravel: 3400, asphalt: 3500, snow: 5500 }, works: { gravel: 3300, asphalt: 3500, snow: 4700 } },
     // The original's 0.33 × 1.9 m² (quoted as 0.32-0.34, none from its maker), and a low wing on the hatch.
     aero: { cdA: 0.62, rho: 1.2, rearClA: 0.15 },
     mass,
@@ -770,7 +772,7 @@ function hoshi4wd(): CarParams {
     ...p,
     susp: { ...p.susp, bump: 2650, rebound: 4100, arbFront: 11500, arbRear: 9500 },
     name: 'Hoshi 2.0 4WD',
-    keyLaunchRpm: { stock: 4500 },
+    keyLaunchRpm: { stock: { gravel: 4500, asphalt: 4600, snow: 4600 } },
     mass,
     inertia: boxInertia(mass, 4.35, 1.78, 1.3, 0.86),
     engine: {
@@ -802,7 +804,7 @@ function volpeTurbo(): CarParams {
   return {
     ...p,
     name: 'Volpe 2.0 Turbo 16V Rally',
-    keyLaunchRpm: { stock: 3900, works: 3700 },
+    keyLaunchRpm: { stock: { gravel: 3900, asphalt: 4300, snow: 7400 }, works: { gravel: 3700, asphalt: 4300, snow: 7400 } },
     // The original's 0.41 × 1.92 m², the bluntest of the class, and a spoiler on the roof's rear edge.
     aero: { cdA: 0.79, rho: 1.2, rearClA: 0.1 },
     mass,
@@ -857,7 +859,7 @@ function brenner5t(): CarParams {
   return {
     ...p,
     name: 'Brenner 5T Coupé Rally',
-    keyLaunchRpm: { stock: 3700, works: 3800 },
+    keyLaunchRpm: { stock: { gravel: 3700, asphalt: 3700, snow: 6900 }, works: { gravel: 3800, asphalt: 3800, snow: 6700 } },
     aero: { cdA: 0.83, rho: 1.2 }, // the original's 0.43 × 1.93 m²; no wing
     mass,
     inertia: boxInertia(mass, 4.4, 1.8, 1.41, 0.85),
@@ -916,7 +918,7 @@ function soraTurbo(): CarParams {
   return {
     ...p,
     name: 'Sora 2.0 Turbo',
-    keyLaunchRpm: { stock: 4500 },
+    keyLaunchRpm: { stock: { gravel: 4500, asphalt: 4600, snow: 6600 } },
     // The original's two-door with a low spoiler is 0.35 × 1.97 m²; the tall wing on struts, 1.43 m wide, costs about
     // a quarter of what it presses down.
     aero: { cdA: 0.74, rho: 1.2, rearClA: 0.3 },
@@ -985,7 +987,7 @@ function soraRally(): CarParams {
   return {
     ...p,
     name: 'Sora II 2.0 Rally',
-    keyLaunchRpm: { stock: 3500, works: 3300 },
+    keyLaunchRpm: { stock: { gravel: 3500, asphalt: 3600, snow: 5900 }, works: { gravel: 3300, asphalt: 3700, snow: 5500 } },
     // shortcut: no figure was found for the original in rally trim: the road saloon's 0.35 x 2.05 m2, and a wing on
     // tall end plates that presses down as the other Sora's does.
     aero: { cdA: 0.72, rho: 1.2, rearClA: 0.3 },
@@ -1044,7 +1046,7 @@ function henryHatch(): CarParams {
   return {
     ...p,
     name: 'Henry Lens 2.0 Rally',
-    keyLaunchRpm: { stock: 3800, works: 3500 },
+    keyLaunchRpm: { stock: { gravel: 3800, asphalt: 3500, snow: 7000 }, works: { gravel: 3500, asphalt: 3500, snow: 6400 } },
     // The original's 0.36 x 2.1 m2, and a spoiler on the roof's rear edge that presses down less than a wing on end plates.
     aero: { cdA: 0.76, rho: 1.2, rearClA: 0.2 },
     mass,
@@ -1100,7 +1102,7 @@ function corbeauRally(): CarParams {
   return {
     ...p,
     name: 'Corbeau 6 2.0 Rally',
-    keyLaunchRpm: { stock: 3500, works: 3300 },
+    keyLaunchRpm: { stock: { gravel: 3500, asphalt: 3300, snow: 6600 }, works: { gravel: 3300, asphalt: 3400, snow: 6000 } },
     // shortcut: no figure was found for the original in rally trim: a small hatchback's 0.33 x 1.95 m2 plus its
     // arches, scoop and wing, which presses down as the Sora II's does.
     aero: { cdA: 0.7, rho: 1.2, rearClA: 0.3 },
@@ -1158,7 +1160,7 @@ export function arashiTurbo(): CarParams {
   return {
     ...p,
     name: 'Arashi III 2.0 Turbo',
-    keyLaunchRpm: { stock: 4900 },
+    keyLaunchRpm: { stock: { gravel: 4900, asphalt: 5100, snow: 5600 } },
     // shortcut: no figure is published for the original; 0.36 × 2.0 m² is what later cars of its line are quoted at.
     // A tall wing on struts, 1.35 m wide.
     aero: { cdA: 0.72, rho: 1.2, rearClA: 0.25 },
