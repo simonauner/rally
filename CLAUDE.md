@@ -1,5 +1,7 @@
 # Rallysim – notes for Claude Code
 
+@AGENTS.md
+
 Browser game: rally simulator with a Colin McRae 2005 feel (realistic physics, forgiving assists),
 a career with money/upgrades, fictional cars and brands. See README.md for architecture and controls.
 
@@ -33,7 +35,7 @@ npm run test:sync     # the real sync server under wrangler dev (needs npm ci in
 npm run build:single  # a single HTML file in dist-single/
 ```
 
-Run `typecheck`, `test:physics`, `test:account`, `test:career`, `test:garage`, `test:parts`, `test:custom` and `test:party` before committing (and the sync server's typecheck and `test:sync` if `sync/` or `src/account/protocol.ts` changed). If you change the physics, check that
+Run `typecheck`, `test:physics`, `test:account`, `test:career`, `test:garage`, `test:parts`, `test:custom` and `test:party` before committing (and the sync server's typecheck and `test:sync` if `sync/` or `src/account/protocol.ts` changed). A cosmetic change needs only `test:physics:core` of `test:physics` (AGENTS.md). If you change the physics, check that
 the tests' ranges (0–100, braking distance, lateral grip, crash) still hold, and only adjust
 them deliberately.
 
