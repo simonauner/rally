@@ -554,7 +554,9 @@ const BEAM = new THREE.Color(0xfff2d0);
 const tint = new THREE.Color();
 const tinted = new THREE.Color();
 
-/** How far the auxiliary lights reach, four times the headlights' 120 m. */
+/** How far the high beam reaches (m). */
+const HIGH_REACH = 120;
+/** How far the auxiliary lights reach, four times the high beam. */
 export const BAR_REACH = 480;
 /** Half the angle of the light bar's whole beam (rad). */
 const BAR_ANGLE = 0.75;
@@ -565,6 +567,11 @@ const BAR_CORE_SIZE = { side: 0.12, up: 0.09, down: 0.02 };
 
 /** How much of the bar's light is left on a winter stage: snow throws back so much that all of it burns the road ahead out to plain white. */
 const BAR_ON_SNOW = 0.27;
+
+/** How far the dipped beam reaches (m), and how much of its light still gets over its cut-off. */
+const DIPPED = { reach: 75, over: 0.05 };
+/** Half the angle of a headlight's whole beam (rad). */
+const LAMP_ANGLE = 0.8;
 
 /** Two headlights that follow the car; a damaged lamp shines dimmer and a broken one not at all. */
 export class Headlights {
@@ -577,15 +584,25 @@ export class Headlights {
    * ahead, drawn as one light since each costs in every pixel; off without a bar.
    */
   readonly bar = new THREE.SpotLight(0xf4f6ff, 0, BAR_REACH, BAR_ANGLE, 0.5, 0.6);
+  /** 1 with the dipped beam, 0 with the high one: a uniform, so changing beams compiles nothing. */
+  private cut = uniform(0).setGroup(renderGroup);
 
   constructor(private snow = false) {
     this.spots = LAMP_POS.map(([x, y, z]) => {
       // Soft all the way out, so the beam has no edge: full along the road, fading over the verges and up in the trees.
       // Fades slowly with distance, or the snow at the bonnet burns out before the road ahead is lit.
-      const s = new THREE.SpotLight(BEAM, 0, 120, 0.8, 1, 0.6);
+      const s = new THREE.SpotLight(BEAM, 0, HIGH_REACH, LAMP_ANGLE, 1, 0.6);
       s.position.set(x, y, z);
       // A little up and outward: the snow next to the car gets less of it, the trees and the road's edges in corners more.
       s.target.position.set(x * 5, y + 2, z + 30);
+      // The dipped beam is cut off just under level, so it lights the road but not the trees or far ahead. The beam's own axis points a little up.
+      const level = -2 / 30;
+      Object.assign(s, {
+        colorNode: Fn(([at]: [THREE.Node<'vec3'>]) => {
+          const up = at.y.sub(0.5).mul(2 * Math.tan(LAMP_ANGLE)).sub(level);
+          return vec3(mix(1, smoothstep(0.012, -0.03, up).mul(1 - DIPPED.over).add(DIPPED.over), this.cut));
+        }),
+      });
       this.group.add(s, s.target);
       return s;
     });
@@ -603,8 +620,9 @@ export class Headlights {
     this.group.add(this.bar, this.bar.target);
   }
 
-  /** `warmth` as in BodyShape.lampWarmth: the beam is as warm or cold as the lamps' glass. */
-  update(car: Car, warmth = 0, front?: { y: number; z: number }) {
+  /** `warmth` as in BodyShape.lampWarmth: the beam is as warm or cold as the lamps' glass. `dipped`: the dipped beam, not the high one. */
+  update(car: Car, warmth = 0, front?: { y: number; z: number }, dipped = false) {
+    this.cut.value = dipped ? 1 : 0;
     this.group.position.copy(car.pos);
     this.group.quaternion.copy(car.quat);
     // The beam's white through the lamps' tint, scaled so that its brightest channel stays where it was.
@@ -612,6 +630,7 @@ export class Headlights {
     tinted.multiplyScalar(1 / Math.max(tinted.r, tinted.g, tinted.b));
     this.spots.forEach((s, i) => {
       s.color.copy(tinted);
+      s.distance = dipped ? DIPPED.reach : HIGH_REACH;
       const dmg = car.lamps[i]!;
       s.intensity = dmg >= LAMP_BROKEN ? 0 : 5.5 * (1 - 0.6 * dmg);
     });

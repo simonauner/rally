@@ -1644,13 +1644,6 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, model: 
         if (optics) material.emissiveNode = (material.emissiveNode as THREE.Node<'vec3'>).mul(optics.glow);
         if (material.occlusion) material.occlusion = select(unlit, max(material.occlusion, 0.86), material.occlusion);
       }
-      if (b === bayern3 && name.startsWith('taillight')) {
-        // Keep the prism pattern visible under the daytime glow. Leave
-        // the reversing lamp and the full brake signal at their own gain.
-        const red = abs(attribute('mat', 'float').sub(data.materials.indexOf('tail'))).lessThan(0.5);
-        const running = red.and(tailGlow[side].lessThan(1));
-        material.emissiveNode = (material.emissiveNode as THREE.Node<'vec3'>).mul(select(running, 0.18, 1));
-      }
       if (b === arashiTurbo && name.startsWith('taillight')) arashiRearLens(data, material, point);
       const base = material.colorNode as THREE.Node<'color'>;
       let lens = base;
@@ -1664,11 +1657,7 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, model: 
         }
         if (b === soraTurbo) lens = turboRearLens(data, base, point);
         if (b === soraRally) lens = soraRearLens(data, base, point);
-        if (b === brenner5t) {
-          const optics = brennerTail(data, base, point, max(tailGlow[side], brakeGlow[side]));
-          lens = optics.color;
-          material.emissiveNode = (material.emissiveNode as THREE.Node<'vec3'>).mul(optics.gain);
-        }
+        if (b === brenner5t) lens = brennerTail(data, base, point);
         if (b === kaze18r) lens = kazeLens(data, base, point);
       }
       if (position) {
@@ -2071,9 +2060,6 @@ function flameMesh(): THREE.Group {
   return g;
 }
 
-/** Lower apparent brightness against daylight. */
-const DAY_TAIL = 0.19;
-
 /**
  * The attribute 'lens' on a lamp: where in its field of glass a vertex sits seen from straight ahead or behind, (0, 0) in
  * the middle and ±1 at the edges, and half the field's width and height (m), so a lit lamp can burn hotter in the middle of
@@ -2308,7 +2294,7 @@ export class CarMesh {
   private barChoice?: boolean;
   readonly headlampPositions: (THREE.Vector3 | undefined)[] = [];
   /** Running lights only. The brake signal is independent on each side. */
-  private tailGlow: LampGlow = [uniform(DAY_TAIL), uniform(DAY_TAIL)];
+  private tailGlow: LampGlow = [uniform(1), uniform(1)];
   /** The tail lights' red glow on the ground behind the car, one per lamp; aimed steeply down behind the bumper, so it is brightest closest to the car. */
   readonly tailLights = [0, 1].map(() => new THREE.SpotLight(0xb00800, 0, 8, 1.3, 1, 2));
   /** Narrow cone from behind towards the bumper under each lamp, so the area between the lamps stays dark. */
@@ -2777,6 +2763,11 @@ export class CarMesh {
     this.showLightBar(mode !== 'off');
   }
 
+  /** Whether auxiliary lights are mounted (they may be broken). */
+  get hasLightBar() {
+    return !!this.lightBar && this.barChoice !== false;
+  }
+
   get frontBeam() {
     return this.car.lightMount === 'front' ? FRONT_LIGHTS[this.model.body] : undefined;
   }
@@ -2797,11 +2788,11 @@ export class CarMesh {
     this.showLightBar(false);
   }
 
-  /** Full beams follow the stage lights. Daylight uses dipped lamps without spill or the ramp. */
+  /** The auxiliary lights have a switch of their own (Car.auxiliaryIntensity). */
   setLamps(mode: LampMode, lamps: number[], braking: boolean, reversing = false, fog = false) {
-    const on = mode === true;
+    const on = mode !== false;
     const fallen = (name: string) => this.details.some((d) => d.loose && d.mesh.name === name);
-    this.showLightBar(this.barChoice ?? on);
+    this.showLightBar(this.barChoice ?? true);
     this.barGlow.value = this.car.auxiliaryIntensity;
     this.stopGlow.value = braking ? 1 : 0;
     // Spill on the bumper, ground, smoke and dust is only needed with projected beams.
@@ -2816,7 +2807,7 @@ export class CarMesh {
       this.tailLights[i]!.color.setHex(white ? 0xfff0d8 : 0xb00800);
       this.tailLights[i]!.intensity = white ? 0.7 : tail;
       this.bumperLights[i]!.intensity = tail * 0.8;
-      this.tailGlow[i]!.value = loose ? 0 : on ? 1 : DAY_TAIL;
+      this.tailGlow[i]!.value = on && !loose ? 1 : 0;
       this.brakeGlow[i]!.value = braking && !loose ? 1 : 0;
     });
   }

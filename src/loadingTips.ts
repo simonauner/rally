@@ -33,7 +33,7 @@ const TIPS: ((keyTip: (action: Action) => string | null) => string | null)[] = [
   },
   (keyTip) => {
     const l = keyTip('lightBar');
-    return l && t(`Har bilen extraljusramp? Tänd och släck den med ${l}.`, `Got a light bar on the car? Switch it on and off with ${l}.`);
+    return l && t(`Slå på och av helljuset med ${l}. Har bilen extraljusramp tänds den med ett tryck till.`, `Switch the high beam on and off with ${l}. If the car has a light bar, another press lights it.`);
   },
   (keyTip) => {
     const b = keyTip('lookBehind');

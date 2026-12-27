@@ -40,14 +40,14 @@ to bright. A stop lamp lights only under braking. A dash means no lamp in that c
 [rearCircuits](../src/render/rearOptics.ts) selects two independent masks for each
 cluster. Material names describe the exported glass. A field named `reflector` can
 cover several chambers, so the masks also use positions in the assembled, undeformed
-body. [CarMesh](../src/render/carMesh.ts) supplies the two levels per side and a
+body. [CarMesh](../src/render/carMesh.ts) supplies the running and the brake signal per side and a
 separate brake feed for high stop lamps. All changes are immediate. Intensity is
 art-directed and does not model electrical power. The reversing lamp has its own feed.
 
 For comparison, use the same undamaged car in `crash.html?webgl&cam=0,1.05,-6.8,17&t=0`
 at 1280 × 720, with the camera aimed at (0, 0.73, -1.7). Freeze the clock before
 loading the scene. Call `mesh.setLamps(mode, car.lamps, braking, reversing)` before
-updating the mesh and drawing each frame. Check both pedal states in `'daylight'`
+updating the mesh and drawing each frame. Check both pedal states in `'dipped'`
 and `true`, reverse without braking in `true`, and the two rear corners from
 x = ±1.9 m. Compare the same state across revisions to exclude changes in reflected
 light from the bumper and ground when the pedal is pressed.

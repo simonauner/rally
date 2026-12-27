@@ -66,7 +66,7 @@ trees stand by the road, fallen leaves lie in drifts along its edges and whirl u
 | Space | Handbrake |
 | R | Back on the road where the car is, held there for 5 s (the clock keeps running; on the test track: to the start) |
 | G | Ghost on/off |
-| L | Light bar on/off until you leave the stage, if it is fitted |
+| L | High beam, high beam with the light bar (if it is fitted), low beam |
 | P | Freeze the picture as it is, without the pause menu, for screenshots; P again drives on (not in a party) |
 | Esc | Pause menu (continue, restart, controls, main menu) |
 | C | Change camera (chase near and far, bonnet, driver view, top-down, side view for damage); the choice is saved |
@@ -231,12 +231,13 @@ one, a click on the map beside it jumps there, and Enter saves the file and relo
 version; its records still apply.
 
 The winter stages are lined with snowbanks instead of a ditch: drive into them and the wheels dig in, the car
-is braked hard and takes mild damage. Stages at dusk, dawn and night (`light` on
-the stage) are driven with the car's headlights. A hard frontal hit breaks the lamp on that side,
+is braked hard and takes mild damage. Every car always has its low beam and tail lights on. High beam is on from the start at night, and at dusk and
+dawn in rain, with the light bar if it is fitted; L switches (`src/beams.ts`). The beams light the road at dusk, dawn and night (`light` on
+the stage), in rain and fog, and with a light bar fitted; on other days only the lenses are lit. A hard frontal hit breaks the lamp on that side,
 and a broken lamp gives no light (`Car.lamps`). A lamp's glass is drawn from where in its field each point sits
 (`addLens` in `src/render/carMesh.ts`): ribbed glass over a reflector when it is off, hot round the bulb when it is lit,
-the same in every light. The reversing lamps light up in reverse gear. The tail lights are always on and brighter when
-braking; with the headlights on they also cast a red glow on the ground behind the car (much stronger
+the same in every light. The reversing lamps light up in reverse gear. The tail lights brighten under
+braking; where the beams light the road they also cast a red glow on the ground behind the car (much stronger
 under braking), and the lit snow throws a faint light back onto the body. On a dry winter night grains of snow
 glitter in the beams and become streaks with speed (`glitter` in `src/render/weather.ts`). In the dark the lamps' lenses
 bloom (only emissive surfaces, through an MRT pass; `bloom` in `LIGHTS`, none by day). In Fri körning you first choose a championship and then a stage, on Enstaka lopp's screen (see Stage leaderboards).
@@ -769,7 +770,8 @@ player drags to look around from inside it. The road outside is a small stage of
 the real ones, in snow in a winter rally (`src/render/workshop.ts`), and the tent opens in the light of the stage just
 driven, so it is night after a night stage. A broken engine or front wheels put the front on jack stands, broken rear
 wheels the rear; once the parts holding an end up are repaired its stands are pulled out and the car's own physics drops
-it onto its springs (`showroom` in `src/carSelect.ts`).
+it onto its springs (`showroom` in `src/carSelect.ts`). In the garage and at the dealer it is always day and the car's lamps are off; the
+switch at the top right lights the low beam, the high beam or the light bar. At service the car shows the lamps it will start the next stage with.
 
 Championship wins bring sponsors, whose names on the car cut the price of parts, paint, service and repairs. They call after
 most wins, the small ones first, and can later offer to extend their deals. At 15 wins the driver chooses a main sponsor, which dresses the

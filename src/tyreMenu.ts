@@ -1,5 +1,6 @@
 import { decimal, t, tn } from './i18n';
 import { backItem, stepValue, showMenu } from './menu';
+import { startBeams } from './beams';
 import { settings } from './settings';
 import type { Light } from './physics/stage';
 import { gripOf, WEATHER_NAMES, type Weather } from './physics/weather';
@@ -45,16 +46,13 @@ export const frozenText = () => t('Bilen är låst som den anmäldes tills mäst
  * garage), and the auxiliary lights if the car has one (the choice kept per time of day, see stageLights). The grip
  * shown includes the car's own grip scale, e.g. from Rallydäck. In a championship (`rally`) the title says which `leg` it is,
  * and the stage's card stands to the left as on the loading screen. A `room` behind the menu shows the light bar going on
- * and off. `frozen`: the car as entered in a championship under way, whose settings can be seen but not changed. Returns the chosen tyre at start; null = Tillbaka.
+ * and off, and the lamps the car starts with. `frozen`: the car as entered in a championship under way, whose settings can be seen but not changed. Returns the chosen tyre at start; null = Tillbaka.
  */
 export async function pickTyre(...args: Parameters<typeof tyreMenu>): Promise<TyreType | null> {
-  // Hides the light picker of a room standing behind (index.html): these screens are about the stage, not the room.
-  document.body.classList.add('tyres');
-  try {
-    return await tyreMenu(...args);
-  } finally {
-    document.body.classList.remove('tyres');
-  }
+  const tyre = await tyreMenu(...args);
+  // Back: the room as it was before.
+  if (!tyre) args[6]?.lightBar();
+  return tyre;
 }
 
 async function tyreMenu(stage: StageDef, weather: Weather, model: CarModel, career = false, leg = 0, rally?: ChampionshipDef | null, room?: Showroom | null, frozen?: Levels, lostBar = false): Promise<TyreType | null> {
@@ -71,7 +69,9 @@ async function tyreMenu(stage: StageDef, weather: Weather, model: CarModel, care
   const modes: LightBarMode[] = ['off', 'roof', 'front'];
   const labels = { off: t('Av', 'Off'), roof: t('Tak', 'Roof'), front: t('Front', 'Front') };
   let bar: LightBarMode = lostBar ? 'off' : stageLights(stage);
-  if (params.lightBar) room?.lightBar(bar);
+  /** The car behind the menu with the lights it will start with. */
+  const showLights = () => room?.lightBar(bar, startBeams(light, weather, !!params.lightBar && bar !== 'off'));
+  showLights();
   const barNote = () =>
     lostBar ? t('Köp en ny ramp i service.', 'Buy a replacement at service.')
       : bar === 'front' ? t('Sitter fram och kan skadas vid en frontkrock.', 'Mounted at the front. Vulnerable to frontal impacts.')
@@ -114,7 +114,7 @@ async function tyreMenu(stage: StageDef, weather: Weather, model: CarModel, care
                 bar = modes[(modes.indexOf(bar) + direction + modes.length) % modes.length]!;
                 direction = 1;
                 settings.setLightBar(light, bar);
-                room?.lightBar(bar);
+                showLights();
                 select('lightBar');
                 const row = document.querySelector('#menu .items > button.selected')!;
                 row.querySelector('small')!.innerHTML = stepValue(labels[bar]);

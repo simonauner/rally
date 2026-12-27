@@ -18,6 +18,7 @@ import { stageBoardMenu } from "../boardMenu";
 import { rollWeather, type Weather } from "../physics/weather";
 import type { TyreType } from "../physics/surfaces";
 import { forcedWeather, stageLights, pickTyre } from "../tyreMenu";
+import { startBeams } from "../beams";
 import {
   awaitsFirstCar,
   carriesDeals,
@@ -2102,7 +2103,11 @@ async function beforeLeg(
   }
   for (;;) {
     // The tent keeps the light of the stage just driven, but the car is made ready for the next one.
-    if (nextStage) room?.lightBar(stageLights(nextStage));
+    if (nextStage) {
+      const mount = stageLights(nextStage);
+      const fitted = mount !== "off" && damage.lightBar !== 1;
+      room?.lightBar(mount, startBeams(nextStage.light, weather, fitted));
+    }
     // With the sponsors' discounts; 0 exactly when nothing is damaged.
     const replace = damage.lightBar === 1;
     const quotes = repairQuotes(loadCareer().career, damage, car);

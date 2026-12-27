@@ -112,14 +112,14 @@ export class FogBanks {
     this.bounds.set(x, z, step * w, step * h);
   }
 
-  update(dt: number, headlights: Headlights | null, car: Pick<CarMesh, 'headlampPositions' | 'tailLights'>) {
+  update(dt: number, headlights: Headlights | null, car: Pick<CarMesh, 'headlampPositions' | 'tailLights'>, dipped = false) {
     const s = this.settings;
     this.shadows?.strength.value.set(
       this.enabled ? s.sunShade : 0,
       this.enabled && s.beams && headlights ? s.beamShade : 0,
       this.enabled && s.tails && headlights ? s.tailShade : 0,
     );
-    this.shape.value.set(s.spread, s.halo, Math.tan(THREE.MathUtils.degToRad(s.pitch)), s.upward);
+    this.shape.value.set(s.spread, s.halo, Math.tan(THREE.MathUtils.degToRad(s.pitch - (dipped ? 2 : 0))), s.upward * (dipped ? 0.4 : 1));
     if (headlights) {
       headlights.group.updateMatrix();
       this.carSpace.value.copy(headlights.group.matrix).invert();

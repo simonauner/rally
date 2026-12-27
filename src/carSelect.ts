@@ -5,7 +5,7 @@ import { partCosts, repairPart, type CarDamage, type RepairPart } from './career
 import { lang, locale, t, tn } from './i18n';
 import { isShortcut } from './keybinds';
 import { backItem, LOCK_ICON, moveClick, showMenu, stepArrow, stepValue } from './menu';
-import { Car } from './physics/car';
+import { Car, LAMP_BROKEN } from './physics/car';
 import type { CarModel, CarParams, LightBarMode } from './physics/params';
 import { carSpecs, FlatWorld, HARD_STOPS_MAX, score, type CarSpecs } from './physics/specs';
 import { TYRE_NAMES } from './physics/surfaces';
@@ -17,16 +17,16 @@ import { nameplate } from './render/logos';
 import { applyWeather } from './render/weather';
 import { dealerRoom, garageRoom, jackStands, type Room, team } from './render/workshop';
 import type { Light } from './physics/stage';
+import type { Beams } from './beams';
 import { lite, SHADOW_SIZE } from './quality';
 import { slowLoading } from './slowLoading';
 
-/** The light picked where no stage decides, kept for the rest of the session. */
-let garageLight: Light = 'day';
-const LIGHT_CHOICES: [Light, string][] = [
-  ['dawn', t('Gryning', 'Dawn')],
-  ['day', t('Dag', 'Day')],
-  ['dusk', t('Skymning', 'Dusk')],
-  ['night', t('Natt', 'Night')],
+/** The lamps of the car shown. The last only on a car with auxiliary lights. */
+const LAMP_CHOICES: ['off' | Beams, string][] = [
+  ['off', t('Av', 'Off')],
+  ['low', t('Halvljus', 'Low beam')],
+  ['high', t('Helljus', 'High beam')],
+  ['bar', t('Helljus + ramp', 'High beam + light bar')],
 ];
 
 /** How strong a room's lamps are in the dark. */
@@ -190,8 +190,8 @@ export interface Showroom {
   show(m: CarModel, damage?: CarDamage | null): void;
   /** Repairs these parts of the car shown: the wheels are straightened, the dents smoothed out, the headlights refitted, and an end on jack stands with nothing left to mend there is dropped. */
   repair(parts: RepairPart[]): void;
-  /** Preview the chosen mount, also on cars shown later. Defaults to the roof in the dark. */
-  lightBar(on?: LightBarMode): void;
+  /** Preview the chosen mount, also on cars shown later, and light these `lamps` until the player picks others. Defaults to the roof and no lamps. */
+  lightBar(on?: LightBarMode, lamps?: 'off' | Beams): void;
   /** While on, a plain side menu (one without `hero`) leaves the camera as the page before it had it, e.g. under a purchase's receipt. */
   hold(on: boolean): void;
   /** Takes the camera down to the front corner of the car, tilted, until hold is turned off. */
@@ -565,7 +565,7 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
       if (damage) nextMesh.dentFrom(damage.body, damage.lost, damage.hits);
       nextMesh.update();
       // Lit as it will be shown: a lamp that shows or hides is a light, which changes the shaders.
-      nextMesh.setLamps(LIGHTS[light].headlights, c.lamps, false);
+      nextMesh.setLamps(false, c.lamps, false);
       // Compiled off-screen while the old car keeps turning: compiled at its first frame, the shaders froze the page for up to a second.
       await compile(staged);
       // Again: the first update leaves the dark holes behind the lamps showing, to be compiled with the rest.
@@ -609,71 +609,76 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
     lamps();
     setState('ready');
   };
-  /** The time of day: the stage's if known, else the player's last pick; the player can always pick another. */
-  let light: Light = stageLight ?? garageLight;
-  /** The light bar as chosen before a stage or while it is picked in the garage (lightBar); unset, on in the dark. */
+  const light: Light = stageLight ?? 'day';
+  /** The light bar as chosen before a stage (lightBar); unset, on the roof. */
   let bar: LightBarMode | undefined;
-  /** The car's lamps are on in the dark; in daylight only dark (Headlights.off), so picking a light compiles nothing. */
+  /** What the player or lightBar has lit. */
+  let lit: 'off' | Beams = 'off';
+  /** What lightBar last asked for: asked again (each page of the service does), the player's own pick stays. */
+  let asked: 'off' | Beams = 'off';
+  /** Lights the car's lamps. Off, they are only dark (Headlights.off), so switching them compiles nothing. */
   const lamps = () => {
-    const dark = LIGHTS[light].headlights;
-    if (!dark || away) headlights.off();
-    glow.strength.value = LIGHTS[light].bloom;
+    let barWorks = false;
+    let beams = lit;
     if (car && mesh) {
       mesh.fitLightBar(bar);
-      if (dark && !away) headlights.update(car, mesh.lampWarmth, mesh.frontBeam);
-      mesh.setLamps(dark, car.lamps, false);
+      barWorks = mesh.hasLightBar && car.lightBarDamage < LAMP_BROKEN;
+      if (beams === 'bar' && !barWorks) beams = 'high';
+      car.params.lightBar = beams === 'bar';
+      if (beams !== 'off' && !away) headlights.update(car, mesh.lampWarmth, mesh.frontBeam, beams === 'low');
+      mesh.setLamps(beams === 'off' ? false : beams === 'low' ? 'dipped' : true, car.lamps, false);
     }
+    if (beams === 'off' || away) headlights.off();
+    glow.strength.value = beams === 'off' ? LIGHTS[light].bloom : Math.max(LIGHTS[light].bloom, LIGHTS.dawn.bloom);
+    lights.querySelectorAll<HTMLElement>('[data-lamps]').forEach((b) => {
+      b.ariaChecked = String(b.dataset.lamps === beams);
+      if (b.dataset.lamps === 'bar') b.hidden = !barWorks;
+    });
   };
   const lights = document.createElement('div');
   lights.id = 'garage-lights';
   lights.role = 'radiogroup';
-  lights.ariaLabel = t('Ljus', 'Light');
-  lights.innerHTML = LIGHT_CHOICES.map(([l, label]) => `<button role="radio" data-light="${l}">${label}</button>`).join('');
-  const setLight = (l: Light) => {
-    light = l;
-    // A pick for a stage only previews it; the garage remembers its own.
-    if (!stageLight) garageLight = l;
-    // Also resets ambientLevel and the wetness, so the turntable is lit as picked and the car dry whatever stage was driven last.
-    applyLight(scene, hemi, sun, LIGHTS[l]);
-    applyWeather(scene, hemi, sun, 'clear');
-    // The picture is not graded here (pipeline above), and a lit lamp's glass must not make up for a grade that isn't there.
-    gradeTint.value.setRGB(1, 1, 1);
-    gradeSaturation.value = 1;
-    scene.fog = null;
-    // Faint moonlight as behind the main menu, or only the lamps would show.
-    if (l === 'night') {
-      hemi.intensity = 0.08;
-      sun.intensity = 0.12;
-    }
-    if (inside) {
-      // The cloth keeps the sun out (workshop.ts) and lets a third of it through, scattered and as warm as it is.
-      hemi.color.lerp(sun.color, 0.5);
-      hemi.intensity += sun.intensity / 3;
-      // White cloth all round throws the light back up.
-      hemi.groundColor.copy(hemi.color).multiplyScalar(1.6);
-    }
-    if (room.lit) {
-      // Strip lights, not the sky: a neutral fill, a soft key for the shadow, and the tubes' own light.
-      hemi.color.setHex(0xe8eef5);
-      hemi.groundColor.setHex(0xa8a8a4);
-      hemi.intensity = 0.6;
-      sun.color.setHex(0xf4f8ff);
-      sun.intensity = 0.7;
-    }
-    for (const lamp of roomLamps) {
-      lamp.color.setHex(room.lit ? 0xf0f6ff : 0xffe9c4);
-      lamp.intensity = room.lit ? ROOM_LAMP * 0.6 : LIGHTS[l].headlights ? ROOM_LAMP : 0;
-    }
-    lamps();
-    lights.querySelectorAll<HTMLElement>('[data-light]').forEach((b) => (b.ariaChecked = String(b.dataset.light === l)));
-  };
+  lights.ariaLabel = t('Bilens ljus', 'Car lights');
+  lights.innerHTML = LAMP_CHOICES.map(([l, label]) => `<button role="radio" data-lamps="${l}">${label}</button>`).join('');
+  // Also resets ambientLevel and the wetness, so the room is lit as it should and the car dry whatever stage was driven last.
+  applyLight(scene, hemi, sun, LIGHTS[light]);
+  applyWeather(scene, hemi, sun, 'clear');
+  // The picture is not graded here (pipeline above), and a lit lamp's glass must not make up for a grade that isn't there.
+  gradeTint.value.setRGB(1, 1, 1);
+  gradeSaturation.value = 1;
+  scene.fog = null;
+  // Faint moonlight as behind the main menu, or only the lamps would show.
+  if (light === 'night') {
+    hemi.intensity = 0.08;
+    sun.intensity = 0.12;
+  }
+  if (inside) {
+    // The cloth keeps the sun out (workshop.ts) and lets a third of it through, scattered and as warm as it is.
+    hemi.color.lerp(sun.color, 0.5);
+    hemi.intensity += sun.intensity / 3;
+    // White cloth all round throws the light back up.
+    hemi.groundColor.copy(hemi.color).multiplyScalar(1.6);
+  }
+  if (room.lit) {
+    // Strip lights, not the sky: a neutral fill, a soft key for the shadow, and the tubes' own light.
+    hemi.color.setHex(0xe8eef5);
+    hemi.groundColor.setHex(0xa8a8a4);
+    hemi.intensity = 0.6;
+    sun.color.setHex(0xf4f8ff);
+    sun.intensity = 0.7;
+  }
+  for (const lamp of roomLamps) {
+    lamp.color.setHex(room.lit ? 0xf0f6ff : 0xffe9c4);
+    lamp.intensity = room.lit ? ROOM_LAMP * 0.6 : LIGHTS[light].headlights ? ROOM_LAMP : 0;
+  }
+  lamps();
   lights.onclick = (e) => {
-    const l = (e.target as Element).closest<HTMLElement>('[data-light]')?.dataset.light;
-    if (l) setLight(l as Light);
+    const l = (e.target as Element).closest<HTMLElement>('[data-lamps]')?.dataset.lamps;
+    if (!l) return;
+    lit = l as 'off' | Beams;
+    lamps();
   };
-  setLight(light);
-  // A hall lit by its own tubes has no hour to pick.
-  document.body.append(...(room.lit ? [] : [lights]), status);
+  document.body.append(lights, status);
   const repair = (parts: RepairPart[]) => {
     if (!car || !mesh || !mending) return;
     if (parts.includes('lightBar')) {
@@ -819,7 +824,7 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
       live -= dt;
       for (let i = Math.round(dt * 240); i > 0; i--) step(car, stands);
       mesh.update();
-      if (LIGHTS[light].headlights) headlights.update(car, mesh.lampWarmth, mesh.frontBeam);
+      if (lit !== 'off') lamps();
     }
     if (healing > 0 && mesh) {
       healing -= dt;
@@ -942,7 +947,8 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
         project();
       };
     },
-    lightBar(on) {
+    lightBar(on, beams = 'off') {
+      if (beams !== asked || on !== bar) lit = asked = beams;
       bar = on;
       lamps();
     },

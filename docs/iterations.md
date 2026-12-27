@@ -276,6 +276,15 @@ snow, and darker than the road on gravel. It used to go straight back under the 
 gravel throws little. This 1280 × 720 WebGPU capture is a frame of the near chase camera on Åsjön, with the autopilot
 (`?autopilot&car=Sora&etapp=Åsjön&vader=mulet&dpr=1`) thrown into a slide by a script that pulled the handbrake.
 
+## 36. Low beam, 27 Dec
+
+![The Sora on low beam at dusk](iterations/36-low-beam.jpg)
+
+Every car always has its low beam and tail lights on. The low beam lights the road for some 50 m and is cut off just under level,
+so the trees and the road beyond stay dark; before, every lit lamp was a high beam. That one now comes on by itself only at night and
+in rain at dusk and dawn, or with L. By day the tail lights glow too. This 1600 × 900 `?webgl` picture uses the usual camera with
+`vader=soligt&ljus=dusk`.
+
 ## How the pictures were taken
 
 Pictures 1–25 each show a checkout of the commit named above, run on the dev server and photographed in headless Chrome with

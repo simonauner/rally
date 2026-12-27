@@ -109,7 +109,7 @@ let mesh: CarMesh | null = null;
 let braking = false;
 function showLamps() {
   const mode = lamps.value;
-  mesh?.setLamps(mode === 'position' || mode === 'daylight' ? mode : mode === 'high', car.lamps, braking, false, fog.checked);
+  mesh?.setLamps(mode === 'position' || mode === 'dipped' ? mode : mode === 'high', car.lamps, braking, false, fog.checked);
 }
 lamps.onchange = fog.onchange = () => {
   params.set('lamps', lamps.value);

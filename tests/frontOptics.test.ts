@@ -15,14 +15,14 @@ for (const { body } of CARS) {
     return [feeds.position, feeds.dipped, feeds.high, feeds.bumper].map((feed) => feed.value > 0);
   }
   assert.deepEqual(lit(true), [true, separate, true, drivingLights], body);
-  assert.deepEqual(lit('daylight'), [true, true, false, false], body);
+  assert.deepEqual(lit('dipped'), [true, true, false, false], body);
   assert.deepEqual(lit('position'), [true, false, false, false], body);
-  assert.deepEqual(lit('daylight', true), [true, true, false, fogLights], body);
+  assert.deepEqual(lit('dipped', true), [true, true, false, fogLights], body);
   assert.deepEqual(lit(false, true), [false, false, false, false], body);
   assert.deepEqual(lit(true, true, 0, 'foglight_L'), [true, separate, true, false], body);
   assert.deepEqual(lit(true, false, LAMP_BROKEN), [bumperPosition, false, false, false], body);
-  assert.deepEqual(lit('daylight', false, 0, 'headlight_L'), [bumperPosition, false, false, false], body);
+  assert.deepEqual(lit('dipped', false, 0, 'headlight_L'), [bumperPosition, false, false, false], body);
   assert.deepEqual(lit('position', false, 0, 'blinker_L'), [!bumperPosition, false, false, false], body);
-  assert.deepEqual(lit('daylight', false, 0, 'headlight_R'), [true, true, false, false], body);
+  assert.deepEqual(lit('dipped', false, 0, 'headlight_R'), [true, true, false, false], body);
 }
 console.log('Front lamp circuits checked for all ' + CARS.length + ' cars.');

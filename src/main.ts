@@ -25,7 +25,7 @@ import { account, boardLeads, resetAccount, restore, startSync, syncAvailable, s
 import { recoveryKey, secretFromKey } from './account/recoveryKey';
 import { ProfileDriver } from './physics/autopilot';
 import { Barriers } from './physics/barriers';
-import { BRAKE_AMBIENT, Car, keySpinLimit, LOOSE_CASTER } from './physics/car';
+import { BRAKE_AMBIENT, Car, keySpinLimit, LAMP_BROKEN, LOOSE_CASTER } from './physics/car';
 import { CARS, type CarModel } from './physics/params';
 import { prepareLaunch } from './prepareLaunch';
 import { loadGround } from './physics/loadGround';
@@ -45,6 +45,7 @@ import type { BoardGhost } from './account/protocol';
 import { ghostChoice, submitRun, takeLeads, weeklyLeadLost, type Submitted } from './board';
 import { boardKey } from './career/board';
 import { BOARD_RESULT_PENDING, showBoardResult, stageBoardMenu, toastLostLeads } from './boardMenu';
+import { nextBeams, startBeams, type Beams } from './beams';
 import { forcedFogKind, forcedLightning, forcedWeather, isTyre, stageLights, pickTyre } from './tyreMenu';
 import { SURFACES, type TyreType } from './physics/surfaces';
 import { aheadOnRoad, CHAMPIONSHIPS, championshipById, legWeather, tierUnlocked, type CarDamage, type ChampionshipProgress, type ChampionshipDef } from './career/championship';
@@ -657,8 +658,8 @@ async function main() {
   if (precipitation) scene.add(mirrorless(precipitation.mesh, camera));
   // One rainy stage in seven has a thunderstorm; after applyWeather so the flash starts from the dimmed light.
   const lightning = weather === 'rain' && (forcedLightning() || Math.random() < 1 / 7) ? new Lightning(stage.length, hemi) : null;
-  // Daytime rain and fog are dark enough that the headlights and tail lights are on and glow out into the picture as at dawn.
-  // ?lampor (photo mode) lights them in clear daylight too, for the pictures of the cars.
+  // The lamps are always lit. Daytime rain and fog are dark enough that they also light the road and glow out into the picture as at dawn.
+  // ?lampor (photo mode) does so in clear daylight too, with the high beam, for the pictures of the cars.
   const weatherLamps = (weather === 'rain' || weather === 'fog' || (photoAt !== null && query.has('lampor'))) && !light.headlights;
   const lampBloom = weatherLamps ? LIGHTS.dawn.bloom : light.bloom;
   // Bloom only on what glows by itself (the lamps' lenses), not on lit snow; none by day, where it would cost for nothing.
@@ -689,12 +690,20 @@ async function main() {
   const car = new Car(carParams, stage, await launchTune);
   car.params.lightBar = lightBar;
   car.lightMount = mount;
+  let beams: Beams = photoAt !== null && query.has('lampor') ? 'high' : startBeams(stage.def.light, weather, lightBar);
   // Neither assist is offered: the caster (set per frame from the steering source) is what makes keys drivable.
   car.assists.steerAssist = 0;
   car.assists.tc = false;
   const carMesh = new CarMesh(car, model);
   const reflectionExclusions = [...carMesh.wheels, carMesh.fallen];
   carMesh.addTo(scene);
+  // Until the stage is left: a restart keeps what the player has switched to.
+  const setBeams = (b: Beams) => {
+    beams = b;
+    // The mesh keeps the mounted lights, lit or not.
+    car.params.lightBar = b === 'bar';
+  };
+  setBeams(beams);
   // ?dirt=1.5 (dev server only) starts dirty, as after that much driving on the stage (CarMesh.soil).
   if (import.meta.env.DEV && query.has('dirt')) carMesh.soil(Number(query.get('dirt')), stage.def.winter ? 'snow' : 'gravel', wetRoad(weather));
   if (import.meta.env.DEV && query.has('perflogs')) {
@@ -705,7 +714,7 @@ async function main() {
   const gravelSteering = !autopilotOn && photoAt === null ? gravelKeyboardSteering(stage, car) : undefined;
   const keyboardPreset = winterKeys ? 'rwd-snow-v1' : gravelSteering?.preset;
   const log = driveLog({ slushVariant: car.slush ? 'K' : undefined, keyboardPreset, car: car.params.name, tyre: car.params.tyre, frontShare: car.params.frontShare, mass: car.params.mass, upgrades: entered?.parts ?? (stageDef === TEST_TRACK ? fittedLevels(loadCareer().career, car.params.name) : null), stage: stage.def.name, weather });
-  // Daylight needs lit lenses, but no projected beams, spill lights or bloom.
+  // Dry daylight needs lit lenses, but no projected beams, spill lights or bloom.
   const headlights = light.headlights || weatherLamps || lightBar ? new Headlights(stage.def.winter) : null;
   if (headlights) scene.add(headlights.group);
   if (!headlights) carMesh.dropTailGlow();
@@ -1466,8 +1475,7 @@ async function main() {
       if (sound.muted) codriver.stop();
     }
     if (controls.wasAction('ghost')) showGhost = !showGhost;
-    // Until the stage is left: the choice made before it stands.
-    if (controls.wasAction('lightBar') && lightBar) car.params.lightBar = !car.params.lightBar;
+    if (controls.wasAction('lightBar')) setBeams(nextBeams(beams, lightBar && car.lightBarDamage < LAMP_BROKEN));
     if (controls.wasAction('manual')) car.drivetrain.autoShift = !car.drivetrain.autoShift;
     const dtn = car.drivetrain;
     if (!dtn.autoShift) {
@@ -1635,10 +1643,10 @@ async function main() {
     trace?.lap();
     perf?.lap(t('scen', 'scene'));
     sun.position.set(car.pos.x + light.sunOffset[0], car.pos.y + light.sunOffset[1], car.pos.z + light.sunOffset[2]);
-    headlights?.update(car, carMesh.lampWarmth, carMesh.frontBeam);
+    headlights?.update(car, carMesh.lampWarmth, carMesh.frontBeam, beams === 'low');
     // In reverse the pedals swap: the brake key is the throttle (Car.step).
     const reversing = car.drivetrain.gear < 0;
-    carMesh.setLamps(headlights ? true : 'daylight', car.lamps, (reversing ? input.throttle : input.brake) > 0.05, reversing);
+    carMesh.setLamps(beams === 'low' ? 'dipped' : true, car.lamps, (reversing ? input.throttle : input.brake) > 0.05, reversing);
     sun.target.position.copy(car.pos);
     hud.update(car, input, CAMERAS[camMode]!, settings.compactGauges);
     hud.showDrivingHud(!finishShown);
@@ -1681,7 +1689,7 @@ async function main() {
     const logging = timer.state === 'running' && !paused && !finishShown;
     fogLog?.begin(now, logging);
     if (banks) {
-      banks.update(frameDt * slow, headlights, carMesh);
+      banks.update(frameDt * slow, headlights, carMesh, beams === 'low');
       if (!banks.enabled) followFog(layer, along);
     }
     if (input.throttle > 0 && !counting) rolling = true;

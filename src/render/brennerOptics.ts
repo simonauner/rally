@@ -51,7 +51,7 @@ export function brennerHeadlamp(data: ModelData, p: Node<'vec3'>) {
 
 // REC12759-1_32 and _40. An amber chamber above a clear reversing
 // window, both behind the same smoked, ribbed cover as the stop lamp.
-export function brennerTail(data: ModelData, base: Node<'color'>, p: Node<'vec3'>, tail: Node<'float'>) {
+export function brennerTail(data: ModelData, base: Node<'color'>, p: Node<'vec3'>) {
   const mat = attribute('mat', 'float');
   const field = (name: string) => abs(mat.sub(data.materials.indexOf(name))).lessThan(0.5);
   const x = abs(p.x);
@@ -69,11 +69,5 @@ export function brennerTail(data: ModelData, base: Node<'color'>, p: Node<'vec3'
   const divider = smoothstep(0.001, 0.003, abs(y.sub(0.25))).mul(0.63).add(0.37);
   const smoked = select(red, ruby, select(field('smoked_reverse'), vec3(0.085, 0.074, 0.067), backing));
   const glass = smoked.mul(ribs).mul(divider);
-  // Only attenuate the daytime running light. The stop and reverse
-  // signals retain the game's full intensity.
-  const day = red.and(tail.lessThan(1));
-  return {
-    color: select(field('black'), base, glass) as unknown as Node<'color'>,
-    gain: select(day, cup.mul(0.06).add(0.025), 1),
-  };
+  return select(field('black'), base, glass) as unknown as Node<'color'>;
 }

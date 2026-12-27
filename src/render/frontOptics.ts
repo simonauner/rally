@@ -61,7 +61,8 @@ export function positionPart(body: Body) {
   return layouts[body].positionInBumper ? 'blinker' : 'headlight';
 }
 
-export type LampMode = boolean | 'position' | 'daylight';
+/** Off, parking lights, dipped beam, or high beam (true). The tail lights are on with all but off. */
+export type LampMode = boolean | 'position' | 'dipped';
 
 export function hasFogLights(body: Body) {
   return body === 'henryTurbo4x4' || body === 'bayern3';
@@ -74,7 +75,7 @@ export function setFrontFeeds(feed: Feeds, body: Body, mode: LampMode, fog: bool
   const head = fallen('headlight' + tag) ? 0 : strength;
   const position = layouts[body].positionInBumper ? (fallen('blinker' + tag) ? 0 : 1) : head;
   feed.position.value = mode ? position : 0;
-  feed.dipped.value = mode === 'daylight' || (high && !layouts[body].h4) ? head * 0.72 : 0;
+  feed.dipped.value = mode === 'dipped' || (high && !layouts[body].h4) ? head * 0.72 : 0;
   feed.high.value = high ? head : 0;
   // The GTi's bumper pair is wired to high beam. Fog lamps have their own switch.
   const bumper = body === 'corbeauGt' ? high : hasFogLights(body) && fog && mode !== false;

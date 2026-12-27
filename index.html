@@ -178,9 +178,9 @@
       @media (prefers-reduced-motion: reduce) { .toast { animation: none; transition: none; } }
       /* Slanted segments, as the on/off switches of the settings. */
       #garage-lights { position: fixed; right: 12px; top: 12px; z-index: 2001; display: flex; gap: 2px; }
-      /* A stage's card and the tyres before it (tyreMenu.ts) are about the stage, not the room behind them. */
+      /* A stage's map covers the car. */
       /* Out of a full-screen page's title, at the top right. Only on those pages, where the car is what is looked at: not over a question or a receipt in the room. */
-      body:not(:has(#menu.hero)) #garage-lights, body:has(#menu.pair) #garage-lights, body:has(#menu .stagemap) #garage-lights, body.tyres #garage-lights { display: none; }
+      body:not(:has(#menu.hero)) #garage-lights, body:has(#menu.pair) #garage-lights, body:has(#menu .stagemap) #garage-lights { display: none; }
       /* Where the car will stand (carSelect.ts), left of its card, while it loads or when it couldn't be. */
       #car-status { position: fixed; left: 30%; top: 50%; z-index: 2001; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 14px; padding: 10px 16px; font-size: var(--fs-m); font-weight: 700; color: var(--text); background: var(--card); }
       #car-status button { padding: 6px 14px; font: inherit; color: var(--on-pick); border: none; background: var(--pick); transform: var(--skew); cursor: pointer; }
@@ -615,7 +615,7 @@
         #menu.side.hero .panel:not(.aside) > .body:has(.car-card) { grid-area: 1 / 2 / 4; position: static; width: 100%; max-width: none; max-height: 100%; box-sizing: border-box; }
         /* Specifikationer has no choices under it. */
         #menu.side.hero .panel:not(.aside) > .body:has(.car-card):not(:has(.bars)) { grid-row: 1 / 5; }
-        /* Under the garage's light picker. */
+        /* Under the car's light switch. */
         body:has(#garage-lights) #menu.side.hero .panel:not(.aside) > .body:has(.car-card) { margin-top: 28px; max-height: calc(100% - 28px); }
       }
       #menu.side.hero .hero-info .note { margin-top: 6px; font-size: var(--fs-s); font-weight: 700; line-height: 1.6; -webkit-text-stroke: 3px #000; paint-order: stroke fill; }
