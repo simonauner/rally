@@ -10,7 +10,7 @@
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "test:physics": "npm run test:physics:core && npm run test:stages",
-    "test:physics:core": "tsx tests/physics.test.ts && tsx tests/winterKeyboard.test.ts",
+    "test:physics:core": "tsx tests/physics.test.ts && tsx tests/winterKeyboard.test.ts && tsx tests/dryGravelKeyboard.test.ts",
     "test:stages": "tsx tests/stageDrive.test.ts",
     "preview": "vite preview",
     "build:single": "vite build --config vite.single.config.ts",

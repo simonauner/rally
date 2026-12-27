@@ -63,7 +63,7 @@ import { awardPrize, careerMenu, championshipLegDone, confirmAbort, holdNotices,
 import { ownedModels } from './career/menuParts';
 import { standings } from './career/rivals';
 import { loadCareer } from './career/store';
-import { applyWinterKeyboardDefaults } from './schoolSteering';
+import { applyWinterKeyboardDefaults, dryGravelKeyboardSteering } from './schoolSteering';
 import { driveLog } from './driveLog';
 import { DebugVectors } from './render/debug';
 import { Dust } from './render/dust';
@@ -699,7 +699,9 @@ async function main() {
   }
   const controls = new Controls();
   const winterKeys = !autopilotOn && photoAt === null && applyWinterKeyboardDefaults(stage.def, car, controls);
-  const log = driveLog({ slushVariant: car.slush ? 'K' : undefined, keyboardPreset: winterKeys ? 'rwd-snow-v1' : undefined, car: car.params.name, tyre: car.params.tyre, frontShare: car.params.frontShare, mass: car.params.mass, upgrades: entered?.parts ?? (stageDef === TEST_TRACK ? fittedLevels(loadCareer().career, car.params.name) : null), stage: stage.def.name, weather });
+  const gravelSteering = !autopilotOn && photoAt === null ? dryGravelKeyboardSteering(stage, car) : undefined;
+  const keyboardPreset = winterKeys ? 'rwd-snow-v1' : gravelSteering ? 'rwd-dry-gravel-light' : undefined;
+  const log = driveLog({ slushVariant: car.slush ? 'K' : undefined, keyboardPreset, car: car.params.name, tyre: car.params.tyre, frontShare: car.params.frontShare, mass: car.params.mass, upgrades: entered?.parts ?? (stageDef === TEST_TRACK ? fittedLevels(loadCareer().career, car.params.name) : null), stage: stage.def.name, weather });
   // Daylight needs lit lenses, but no projected beams, spill lights or bloom.
   const headlights = light.headlights || weatherLamps || lightBar ? new Headlights(stage.def.winter) : null;
   if (headlights) scene.add(headlights.group);
@@ -1478,6 +1480,7 @@ async function main() {
     // On a touch screen the countdown also waits for the touch question and, with the controls on, for landscape.
     if (goAt === null && intro === 1 && document.hasFocus() && touchAsked && !touch.waiting && !(touch.on && portrait())) goAt = now + COUNT_DELAY_MS + COUNTDOWN_MS;
     const left = goAt === null ? Infinity : goAt - now;
+    if (gravelSteering) controls.schoolSteering = gravelSteering();
     const driver = controls.sample(frameDt, car.speed);
     // A wheel held in the centre is held straight; only then is the caster off. Otherwise the F1 panel may tune it.
     if (settings.wheel) car.assists.caster = controls.steerSource === 'pad' ? 0 : LOOSE_CASTER;
@@ -1528,7 +1531,7 @@ async function main() {
       if (barriers.flattened.size > felled) sound.sapling(car.speed);
       const s = stage.def.loop ? 0 : stage.project(car.pos.x, car.pos.z).s;
       if (!stage.def.loop) timer.update(s, dt);
-      log?.record(dt, car, input, s, steering?.key, controls.usingSoftThrottle);
+      log?.record(dt, car, input, s, steering?.key, controls.usingSoftThrottle, steering?.profile);
       if (timer.state === 'running') recorder.record(timer.time, car.pos, car.quat);
     }
     trace?.lap();

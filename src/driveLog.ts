@@ -42,7 +42,7 @@ interface DriveLogHeader {
   upgrades: Record<string, number> | null;
   stage: string;
   weather: string;
-  keyboardPreset?: 'rwd-snow-v1';
+  keyboardPreset?: 'rwd-snow-v1' | 'rwd-dry-gravel-light';
   slushVariant?: 'K';
 }
 
@@ -63,7 +63,7 @@ class DriveLog {
   }
 
   /** After each physics step. */
-  record(dt: number, car: Car, input: Input, s: number, steerKey?: number, softThrottle = false) {
+  record(dt: number, car: Car, input: Input, s: number, steerKey?: number, softThrottle = false, profile = 'stock') {
     if (++this.step % STEPS_PER_ROW !== 0) return;
     const w = car.wheels;
     this.rows.push([
@@ -72,7 +72,7 @@ class DriveLog {
       car.drivetrain.rpm, car.pos.x, car.pos.z, s, car.assists.caster, car.assists.spinLimit,
       ...w.map((x) => x.tanAlpha), ...w.map((x) => x.kappa), ...w.map((x) => x.fz), ...w.map((x) => x.surface),
       car.assistedThrottle,
-      ...(this.logPreset ? [steerKey === undefined ? 'stock' : 'balance', steerKey ?? 0, Number(softThrottle),
+      ...(this.logPreset ? [profile, steerKey ?? 0, Number(softThrottle),
         car.assists.spinLimit > 0 && !car.assists.tc ? 'late-v2' : 'off'] : []),
       ...(car.slush ? [car.slush.active(car) ? 1.125 : 1, car.slush.cap, Math.min(input.throttle, car.slush.cap)] : []),
     ].map((v) => (typeof v === 'number' ? Math.round(v * 1e4) / 1e4 : v)));

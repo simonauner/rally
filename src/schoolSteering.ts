@@ -1,3 +1,4 @@
+import type { Stage } from './physics/stage';
 import { SlushK } from './physics/slushK';
 import type { Car, Input } from './physics/car';
 
@@ -7,6 +8,7 @@ export const stock: Tune = { soft: 0, release: 0, counter: 0 };
 
 export const profiles = {
   stock,
+  light: { soft: 10, release: 15, counter: 10 },
   balance: { soft: 15, release: 30, counter: 25 },
 } satisfies Record<string, Tune>;
 
@@ -59,4 +61,17 @@ export function applyWinterKeyboardDefaults(
   car.assists.schoolSpin = rwdSnowReference.spin;
   if (car.world.weather === 'thaw' && car.params.tyre === 'snow') car.slush = new SlushK();
   return true;
+}
+
+// Follow the road through mixed stages so clipping the verge doesn't change the steering.
+export function dryGravelKeyboardSteering(stage: Stage, car: Car) {
+  if (stage.def.winter || car.params.frontShare !== 0 ||
+      !['clear', 'overcast', 'fog'].includes(stage.weather)) return;
+  if (!stage.def.points.some(p => p.surface === 'gravel')) return;
+  const allGravel = stage.def.points.every(p => p.surface === 'gravel');
+  const steering = new SchoolSteering();
+  return () => {
+    steering.profile = allGravel || stage.project(car.pos.x, car.pos.z).surface === 'gravel' ? 'light' : 'stock';
+    return steering;
+  };
 }
