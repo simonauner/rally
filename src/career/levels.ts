@@ -7,6 +7,7 @@
 import type { CareerState, CarStats } from '../account/protocol';
 import { t } from '../i18n';
 import type { Cosmetic } from './garage';
+import { CAR_PAINTS } from './paints';
 
 /** The distance (km) each level starts at: level 1 from the start, level 6 after about 60 stages of 5 km. */
 export const LEVEL_KM = [0, 20, 60, 120, 200, 300, 500, 1000];
@@ -31,14 +32,20 @@ export function levelProgress(s: CarStats | undefined, works = false): { km: num
 }
 
 /**
- * Paints a car earns by its level instead of buying them: free once the level is reached. Works cars keep their
- * livery and get only the rims (LEVEL_RIMS) and the money. Their names are identifiers, with English in EN_NAMES.
+ * Paints every road car earns by its level, beside those of its own (CAR_PAINTS): free once the level is reached. Made up,
+ * so they come late. Works cars keep their livery and get only the rims (LEVEL_RIMS) and the money. The names are
+ * identifiers, with English in EN_NAMES.
  */
 export const LEVEL_PAINTS: { name: string; color: number; level: number }[] = [
-  { name: 'Grafit', color: 0x3a3d42, level: 3 },
-  { name: 'Silverpil', color: 0xb9bec5, level: 4 },
   { name: 'Mästarpurpur', color: 0x5a2172, level: 6 },
   { name: 'Veteranlack', color: 0x2b6a70, level: 6 },
+  { name: 'Guld', color: 0xc9a227, level: 8 },
+];
+
+/** Paints once earned by every car's level, now replaced by each car's own. A car that had reached the level keeps them (migrateCareer). */
+export const OLD_LEVEL_PAINTS: typeof LEVEL_PAINTS = [
+  { name: 'Grafit', color: 0x3a3d42, level: 3 },
+  { name: 'Silverpil', color: 0xb9bec5, level: 4 },
 ];
 
 /** Rim colours a car earns by its level, on every car, works cars too, except those with `metal`: they shine like bare metal, on road cars only. Names are identifiers, like the paints'. */
@@ -61,8 +68,25 @@ export const LEVEL_DECOR: (Pick<Cosmetic, 'id' | 'slot' | 'name'> & { level: num
   { id: 'windscreen-jubilee', slot: 'windscreen', name: 'Jubileumsdekal', level: 8 },
 ];
 
+/** What a level opens for sale rather than gives, by the ids of the cosmetics; `paint` stands for the paints every car can buy (PAINTS). */
+export const LEVEL_SALES: { name: string; level: number; ids: string[] }[] = [
+  { name: 'Bred rand', level: 3, ids: ['stripes-single'] },
+  { name: 'Dubbla ränder', level: 4, ids: ['stripes-double'] },
+  { name: 'Fria kulörer', level: 5, ids: ['paint'] },
+  { name: 'Matt lack', level: 5, ids: ['finish-matte'] },
+  { name: 'Metallic', level: 5, ids: ['finish-metallic'] },
+  { name: 'Tävlingsbilarnas fälgar', level: 6, ids: ['rim-volpe-turbo', 'rim-brenner5t', 'rim-henry-hatch', 'rim-corbeau-rally', 'rim-sora-rally'] },
+];
+/** The level a cosmetic is sold from: 1 for most. */
+export const saleLevel = (id: string) => LEVEL_SALES.find((s) => s.ids.includes(id))?.level ?? 1;
+
 /** The names of what a road car earns at a level, to be shown with tn(). */
-export const levelRewards = (level: number) => [...LEVEL_PAINTS, ...LEVEL_RIMS, ...LEVEL_DECOR].filter((r) => r.level === level).map((r) => r.name);
+export const levelRewards = (car: string, level: number) => [
+  ...[CAR_PAINTS[car]?.earned[level]].flatMap((p) => p?.name ?? []),
+  ...[...LEVEL_PAINTS, ...LEVEL_RIMS, ...LEVEL_DECOR].filter((r) => r.level === level).map((r) => r.name),
+];
+/** And of what it can buy from then on. */
+export const levelSales = (level: number) => LEVEL_SALES.filter((s) => s.level === level).map((s) => s.name);
 
 /** Why a road car can't have what it earns at `level` yet; undefined once it can. */
 export const levelLock = (career: CareerState, car: string, level: number) =>

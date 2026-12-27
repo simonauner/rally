@@ -116,7 +116,7 @@ import {
 } from "./achievements";
 import { DEAL_FINISHES, DEAL_WINS, declineOffer, endDeal, finishesLeft, mainOffers, partsGain, replacedBy, signDeal, sponsorOffers, winCount, withOffers } from "./deals";
 import { companyOf, mainSponsor, partners, rateOf, type Company } from "./sponsors";
-import { carLevel, LEVEL_RIMS, levelProgress, levelRewards, statsOf, topLevel } from "./levels";
+import { carLevel, LEVEL_RIMS, levelProgress, levelRewards, levelSales, statsOf, topLevel } from "./levels";
 import {
   isRacing,
   loadCareer,
@@ -138,8 +138,9 @@ import type { RaceSpec } from "./garage";
 /** What a car can now wear for the levels it climbed. A works car only gets the rims. */
 function earned({ car, from, level }: Extract<Award, { kind: "level" }>) {
   if (isWorks(car)) return LEVEL_RIMS.some((r) => !r.metal && r.level > from && r.level <= level) ? ` ${t("Nya fälgar i garaget.", "New rims in the garage.")}` : "";
-  const names = Array.from({ length: level - from }, (_, i) => levelRewards(from + 1 + i)).flat();
-  return names.length ? ` ${t("Nytt i garaget", "New in the garage")}: ${list(names)}.` : "";
+  const levels = Array.from({ length: level - from }, (_, i) => from + 1 + i);
+  const [names, sales] = [levels.flatMap((l) => levelRewards(car, l)), levels.flatMap(levelSales)];
+  return `${names.length ? ` ${t("Nytt i garaget", "New in the garage")}: ${list(names)}.` : ""}${sales.length ? ` ${t("Kan nu köpas", "Now for sale")}: ${list(sales)}.` : ""}`;
 }
 
 /** The notices for what a career earned: each car's new level, and the achievements, one by one or, when many come at once, together. */
@@ -1254,7 +1255,7 @@ async function garage(pick: Pick, show?: string) {
     initial: cars.find((m) => nameOf(m) === show),
     compare: cars,
     subtitle: () => cash(formatMoney(loadCareer().career.money)),
-    action: { label: t("Verkstad", "Workshop"), run: workshop },
+    action: { label: t("Verkstad", "Workshop"), run: (m, room) => workshop(m, room) },
     stock: (m) => CARS.find((c) => nameOf(c) === nameOf(m))!,
     detail: (m) => {
       const car = nameOf(m);
@@ -1355,7 +1356,7 @@ async function dealer(pick: Pick, show: string[] = []): Promise<AfterPurchase | 
         denied: (m) => buyCar(loadCareer().career, nameOf(m)) === "poor" && poor(priceOf(m)),
         confirm: (m) =>
           t(`Köpa ${nameOf(m)} för ${formatMoney(priceOf(m))}?`, `Buy the ${nameOf(m)} for ${formatMoney(priceOf(m))}?`),
-        run: async (m, _, present) => {
+        run: async (m, room, present) => {
           const name = nameOf(m);
           const before = loadCareer().career.money;
           const owned = loadCareer().career;
@@ -1369,28 +1370,39 @@ async function dealer(pick: Pick, show: string[] = []): Promise<AfterPurchase | 
           const raced = !!loadChampionship() || (now.history ?? []).some((e) => e.kind === "championship");
           const champ = raced ? undefined : CHAMPIONSHIPS.find((ch) => championshipUnlocked(now, ch, tierOf(name)));
           const toGarage: AfterPurchase = { garage: name };
-          const menu = showMenu<"champ" | "garage" | "back">({
-            title: typeof result === "object" ? t("Bil köpt!", "Car bought!") : t("Inget köp", "No purchase"),
-            subtitle: cash(formatMoney(before)),
-            side: true,
-            // What was bought stands over the car (present).
-            body: buyMessage(result, CAR_PRICES[name], ""),
-            items:
-              typeof result === "object"
+          const isBought = typeof result === "object";
+          // Its colour is free to choose now, unless it can't be repainted.
+          const paintable = isBought && !isWorks(name) && !mainOn(now, name);
+          let go: "champ" | "garage" | "paint" | "back";
+          for (let from = before, initial: "paint" | undefined; ; initial = "paint") {
+            const menu = showMenu<"champ" | "garage" | "paint" | "back">({
+              title: isBought ? t("Bil köpt!", "Car bought!") : t("Inget köp", "No purchase"),
+              subtitle: cash(formatMoney(from)),
+              side: true,
+              // What was bought stands over the car (present).
+              body: buyMessage(result, CAR_PRICES[name], ""),
+              items: isBought
                 ? [
                     ...(champ ? [{ label: t("Starta första mästerskapet", "Start your first championship"), detail: tn(champ.name), value: "champ" as const }] : []),
                     { label: t("Till garaget", "To the garage"), value: "garage" as const },
+                    ...(paintable ? [{ label: t("Välj kulör", "Choose the colour"), detail: t("en fabriksfärg ingår", "one factory colour included"), value: "paint" as const }] : []),
                     { label: first ? t("← Tillbaka", "← Back") : t("← Tillbaka till bilhandlaren", "← Back to the dealer"), value: "back" },
                   ]
                 : [{ label: "OK", value: "back" }],
-            cancel: "back",
-          });
-          // The saved career, which may also hold the prize of an achievement the purchase unlocked.
-          if (typeof result === "object") {
-            present();
-            countUp(before, loadCareer().career.money);
+              initial,
+              cancel: "back",
+            });
+            // The saved career, which may also hold the prize of an achievement the purchase unlocked.
+            if (isBought) {
+              present();
+              const money = loadCareer().career.money;
+              if (from !== money) countUp(from, money);
+              from = money;
+            }
+            go = await menu;
+            if (go !== "paint") break;
+            await workshop(m, room, "paint");
           }
-          const go = await menu;
           if (go === "champ" && champ) next = { champ, tier: tierOf(name) };
           else if (go === "garage") next = toGarage;
           return typeof result === "object";

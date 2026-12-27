@@ -1278,6 +1278,8 @@ export interface CarModel {
   blurb: Record<Lang, string>;
   /** Paint colour. */
   paint: number;
+  /** The paint is a factory metallic, unless the decor's finish says otherwise. */
+  metallic?: boolean;
   /** The car whose rims it wears, drawn in its own rims' size; absent = its own. */
   rim?: CarModel['body'];
   /** The rims' colour (0xRRGGBB) in place of the model's own; absent = factory rims. */
@@ -1389,37 +1391,39 @@ const UNRELEASED = env?.PROD !== true;
 
 /** The cars you can pick before a stage. */
 export const CARS: CarModel[] = [
-  // The two Kvarn 240s wear factory paints that were everyday sights on Swedish roads: red 211 and silver 130.
+  // The road cars wear a paint their real counterparts were sold in; the rest of them are in src/career/paints.ts.
   { make: kvarn240, body: 'kvarn240', paint: 0x761911, blurb: { sv: 'Tung och bakhjulsdriven 80-talssedan. Förlåtande, men vill sladda.', en: 'Heavy rear-wheel-drive saloon from the 80s. Forgiving, but likes to slide.' } },
   {
     make: kvarn240Turbo,
     body: 'kvarn240Turbo',
     paint: 0xc4cdd4,
+    metallic: true,
     blurb: { sv: 'Bakhjulsdriven 80-talssedan med turbo. Seg under 3 000 rpm, sedan kommer allt på en gång.', en: 'Rear-wheel-drive 80s saloon with a turbo. Sluggish below 3,000 rpm, then it all arrives at once.' },
   },
   {
     make: ljung1600,
     body: 'ljung1600',
-    paint: 0xd9b22e,
+    paint: 0xc02529,
     blurb: { sv: 'Liten och lätt framhjulsdriven halvkombi. Billig, kvick och understyr, men vrids runt med handbromsen.', en: 'Small, light front-wheel-drive hatchback. Cheap, nimble and understeers, but swings round with the handbrake.' },
   },
   {
     make: corbeauGt,
     body: 'corbeauGt',
-    paint: 0xb9bcc0,
+    paint: 0xa3abb4,
+    metallic: true,
     blurb: { sv: 'Fransk framhjulsdriven halvkombi med insprutad 1,6. Varvglad och lätt, och bakvagnen kliver ut när du släpper gasen i kurvan.', en: 'French front-wheel-drive hatchback with a fuel-injected 1.6. Rev-happy and light, and the tail steps out when you lift off in a corner.' },
   },
   {
     make: nami16,
     body: 'nami16',
-    paint: 0xc4161c,
+    paint: 0xb51a22,
     blurb: { sv: 'Liten japansk bakhjulsdriven roadster med hardtop. Lätt och svängvillig med jämn viktfördelning, men öppen diff och lite vrid.', en: 'Small Japanese rear-wheel-drive roadster with a hardtop. Light and eager to turn with even weight distribution, but an open diff and little torque.' },
   },
   // Class 2: unlocked when the first class 1 championships are won (tierUnlocked).
   {
     make: kaze18r,
     body: 'kaze18r',
-    paint: 0xf2f2ee,
+    paint: 0xf2f0e0,
     blurb: {
       sv: 'Lätt japansk coupé med två kamprofiler. Tam under 5 400 rpm, sedan slår den vilda kammen in; håll varvet uppe.',
       en: 'Light Japanese coupé with two cam profiles. Tame below 5,400 rpm, then the wild cam kicks in; keep the revs up.',
@@ -1428,32 +1432,35 @@ export const CARS: CarModel[] = [
   {
     make: bayern3,
     body: 'bayern3',
-    paint: 0x3a3d42,
+    paint: 0x34363a,
+    metallic: true,
     blurb: { sv: 'Bakhjulsdriven tvådörrars sportsedan i gatutförande, med breddade skärmar och en varvvillig sugfyra. Balanserad och lättplacerad, men lång utväxling och inget tryck i botten.', en: 'Rear-wheel-drive two-door sports saloon in road trim, with flared arches and a rev-happy naturally aspirated four. Balanced and easy to place, but long gearing and little shove low down.' },
   },
   {
     make: henryTurbo4x4,
     body: 'henryTurbo4x4',
-    paint: 0x9ca3b4, // blue-tinged silver grey, as the reference car in its usual factory colour
+    paint: 0x8f9cab, // blue-tinged silver grey
+    metallic: true,
     blurb: { sv: 'Fyrhjulsdriven turbosedan i gatutförande. Mest moment bak och lång utväxling; tung, men svarar bra på trimning.', en: 'Four-wheel-drive turbo saloon in road trim. Most of its torque to the rear and long gearing; heavy, but takes well to tuning.' },
   },
   {
     make: hoshi4wd,
     body: 'hoshi4wd',
     trim: 'road',
-    paint: 0xf2f2ee,
+    paint: 0xf1f2ee,
     blurb: { sv: 'Rundad japansk turbocoupé med fyrhjulsdrift, i gatutförande. Stabil i fart och snabbast på raksträckan, men tyngst och trög att vrida in.', en: 'Rounded Japanese turbo coupé with four-wheel drive, in road trim. Stable at speed and the fastest down a straight, but the heaviest and slow to turn in.' },
   },
   {
     make: soraTurbo,
     body: 'soraTurbo',
-    paint: 0x1f4fb4,
+    paint: 0x1f55a0,
+    metallic: true,
     blurb: { sv: 'Tvådörrars boxercoupé med hög vinge och låg tyngdpunkt. Mjuk fjädring, stabil över ojämnheter och drar jämnt ur kurvorna.', en: 'Two-door boxer coupé with a tall wing and a low centre of gravity. Soft suspension, stable over bumps and pulls evenly out of corners.' },
   },
   {
     make: arashiTurbo,
     body: 'arashiTurbo',
-    paint: 0xb81d24,
+    paint: 0xb01c22,
     blurb: { sv: 'Kantig fyrdörrars turbosedan med stor vinge och tvärställd motor. Tidigt laddtryck och snabb styrning, men tung nos som trycker utåt på gas.', en: 'Boxy four-door turbo saloon with a big wing and a transverse engine. Early boost and quick steering, but a heavy nose that pushes wide on the throttle.' },
   },
   {

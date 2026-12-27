@@ -6,7 +6,7 @@
 
 import { isCareerState, type CareerState, type Look, type OwnedCar } from '../account/protocol';
 import { CAR_PRICES, clash, currentCarName, fittedLevels, isWorks, logged, quote, tierOf, TIERS, upgradesFor, type BuyResult, type Levels, type Quote, type Tier } from './career';
-import { carLevel, LEVEL_DECOR } from './levels';
+import { carLevel, LEVEL_DECOR, saleLevel } from './levels';
 import type { Expense } from './sponsors';
 
 /** Something bought once per car that only changes how it looks. */
@@ -35,11 +35,12 @@ const ownsCosmetic = (career: CareerState, car: string, id: string) => !!career.
 export const cosmeticQuote = (career: CareerState, car: string, item: Cosmetic): Quote =>
   ownsCosmetic(career, car, item.id) ? { list: 0, price: 0 } : item.expense ? quote(career, car, item.expense, item.price) : { list: item.price, price: item.price };
 
-/** Buys a cosmetic and puts it on the car. 'maxed' when it is owned already (setLook puts it on). A works car keeps its look. */
+/** Buys a cosmetic and puts it on the car. 'maxed' when it is owned already (setLook puts it on), 'unknown' before the car's level opens it (LEVEL_SALES). A works car keeps its look. */
 export function buyCosmetic(career: CareerState, car: string, item: Cosmetic): BuyResult {
   const owned = career.garage[car];
   if (!owned || isWorks(car)) return 'unknown';
   if (ownsCosmetic(career, car, item.id)) return 'maxed';
+  if (carLevel(career.cars?.[car]) < saleLevel(item.id)) return 'unknown';
   const { price } = cosmeticQuote(career, car, item);
   if (career.money < price) return 'poor';
   const paid = logged({ ...career, money: career.money - price }, { kind: 'upgrade', name: item.name, car, amount: -price });

@@ -9,6 +9,7 @@ import type { CareerState } from '../account/protocol';
 import { CARS, type CarModel } from '../physics/params';
 import { isWorks, type BuyResult, type Quote } from './career';
 import { buyCosmetic, cosmeticQuote, setLook, type Cosmetic } from './garage';
+import { levelLock, saleLevel } from './levels';
 
 type Body = CarModel['body'];
 
@@ -66,6 +67,8 @@ export interface RimOffer {
   quote: Quote;
   owned: boolean;
   worn: boolean;
+  /** The works cars' rims, until the car's level opens them. */
+  locked?: ReturnType<typeof levelLock>;
 }
 
 /** The rim as a cosmetic; undefined while its car is not released. NORDGREPP's deal on tyres and wheels covers it. */
@@ -90,7 +93,10 @@ export function rimOffers(career: CareerState, car: string): RimOffer[] {
   const worn = wornRim(career, car);
   return [
     { id: null, rim: own, donor: car, quote: { list: 0, price: 0 }, owned: true, worn: worn === undefined },
-    ...others.map(({ rim, item }) => ({ id: item.id, rim, donor: item.donor, quote: cosmeticQuote(career, car, item), owned: !!owned.cosmetics?.includes(item.id), worn: worn === rim })),
+    ...others.map(({ rim, item }) => {
+      const bought = !!owned.cosmetics?.includes(item.id);
+      return { id: item.id, rim, donor: item.donor, quote: cosmeticQuote(career, car, item), owned: bought, worn: worn === rim, locked: bought ? undefined : levelLock(career, car, saleLevel(item.id)) };
+    }),
   ];
 }
 

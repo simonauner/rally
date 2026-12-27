@@ -22,10 +22,8 @@ import {
   levelOf,
   offeredParts,
   offerPart,
-  ownsPaint,
   ownsPart,
-  paintQuote,
-  PAINTS,
+  paintOffers,
   removePart,
   settingOf,
   upgradesFor,
@@ -38,7 +36,7 @@ import { wornDecor } from './decor';
 import { DRESSING, PAINTWORK, type TextField } from './decorChoices';
 import { buyCosmetic, cosmeticQuote, fitBuild, setLook } from './garage';
 import { slotName, STAT_NAMES } from './garageTexts';
-import { LEVEL_PAINTS, LEVEL_RIMS, levelLock } from './levels';
+import { LEVEL_RIMS, levelLock } from './levels';
 import { CARBON_PANELS, hasCarbon, isPainted, PANEL_PAINTS } from './panels';
 import { rimOffers, takeRim } from './rims';
 
@@ -161,14 +159,19 @@ const paint = (car: string): Place => ({
     const now = career.garage[car]?.paint ?? null;
     return [
       { ...ORIGINAL, color: CARS.find((m) => m.make().name === car)!.paint, worn: now === null, take: (c) => buyPaint(c, car, null) },
-      ...PAINTS.map((p): Choice => {
-        const owned = ownsPaint(career, car, p.color);
-        return { id: p.name, name: p.name, color: p.color, worn: now === p.color, owned, buy: owned ? [] : [{ name: p.name, quote: paintQuote(career, car, p) }], take: (c) => buyPaint(c, car, p.color) };
-      }),
-      ...LEVEL_PAINTS.map((p): Choice => {
-        const locked = levelLock(career, car, p.level);
-        return { id: p.name, name: p.name, color: p.color, worn: now === p.color, owned: !locked, buy: [], locked, look: { paint: p.color }, take: (c) => buyPaint(c, car, p.color) };
-      }),
+      ...paintOffers(career, car).map(({ name, color, metallic, owned, quote, locked }): Choice => ({
+        id: name,
+        name,
+        color,
+        effect: !owned && !locked && !quote.list ? t('En fabriksfärg ingår med bilen. Sedan kostar de andra.', 'One factory colour comes with the car. After that the others cost money.') : undefined,
+        worn: now === color,
+        owned,
+        // Without a price it is the car's free one, or earned.
+        buy: owned || !quote.list ? [] : [{ name, quote }],
+        locked,
+        look: { paint: color, metallic: !!metallic },
+        take: (c) => buyPaint(c, car, color),
+      })),
     ];
   },
 });
@@ -185,6 +188,8 @@ const rims = (car: string): Place => ({
       worn: o.worn,
       owned: o.owned,
       buy: o.owned ? [] : [{ name: `Fälgar: ${o.donor}`, quote: o.quote }],
+      locked: o.locked,
+      look: { rim: o.rim },
       take: (c) => takeRim(c, car, o.id),
     })),
 });

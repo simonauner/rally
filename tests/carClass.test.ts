@@ -4,9 +4,10 @@
  */
 
 import type { CareerState } from '../src/account/protocol';
+import { CAR_PAINTS } from '../src/career/paints';
 import { canEnter, carClass, classChange, CLASS_LIMITS, classPoints, competitionTier, HP_LIMITS, previousClass, CLASS_RULES } from '../src/career/carClass';
 import {
-  adjustUpgrade, applyUpgrades, buyPaint, buyUpgrade, CAR_PRICES, carWith, fittedLevels, fitPart, isWorks, newCareer, offerPart, PAINTS, removePart, restoreStock, salePrice, tierOf, TIERS, UPGRADES, upgradesFor,
+  adjustUpgrade, applyUpgrades, buyPaint, buyUpgrade, CAR_PRICES, carWith, fittedLevels, fitPart, isWorks, newCareer, offerPart, removePart, restoreStock, salePrice, tierOf, TIERS, UPGRADES, upgradesFor,
   type BuyResult, type Levels, type Tier, type Upgrade,
 } from '../src/career/career';
 import { carUnlocked, CHAMPIONSHIPS, championshipUnlocked, TIER_WINS, tierUnlocked, withWin } from '../src/career/championship';
@@ -106,7 +107,7 @@ for (const car of CARS.filter(name => !isWorks(name))) {
   const same = (d: CareerState) => JSON.stringify(classNow(d, GL)) === JSON.stringify(base);
   const carbon = (id: string) => ok(buyCosmetic(c, GL, { id, slot: 'bonnet', name: 'Huv', price: 3000 }));
   const far = { ...c, garage: { [GL]: { ...c.garage[GL]!, metres: 900_000 } } };
-  check('no points: distance, paint, painted or visible carbon fibre', same(far) && same(ok(buyPaint(c, GL, PAINTS[0]!.color))) && same(carbon('carbon-bonnet')) && same(carbon('carbon-bonnet-painted')), `${base.points} points`);
+  check('no points: distance, paint, painted or visible carbon fibre', same(far) && same(ok(buyPaint(c, GL, CAR_PAINTS[GL]!.own[1]!.color))) && same(carbon('carbon-bonnet')) && same(carbon('carbon-bonnet-painted')), `${base.points} points`);
   const off = ok(removePart(ok(buyUpgrade(c, GL, 'rallytyres')), GL, 'rallytyres'));
   check('no points: a part that is owned but off', same(off) && off.garage[GL]!.owned.includes('rallytyres'), `${base.points} points`);
   const none = ['pads', 'bov1', 'lightbar', 'strongrims', 'handbrake1'].filter((id) => carClass('Kvarn 240 Turbo', { [id]: 1 }).points !== carClass('Kvarn 240 Turbo', {}).points);

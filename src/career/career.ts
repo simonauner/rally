@@ -10,7 +10,8 @@ import { CARS, type CarParams, type ExhaustTip, type Sponsor } from '../physics/
 import { STAGE_LENGTHS } from '../physics/real/lengths';
 import { FULL_STAGES } from '../physics/stage';
 import { covers, mainSponsor, partners, rateOf, type Company, type Expense } from './sponsors';
-import { carLevel, LEVEL_PAINTS, LEVEL_RIMS, NO_STATS } from './levels';
+import { carLevel, LEVEL_PAINTS, LEVEL_RIMS, levelLock, NO_STATS, OLD_LEVEL_PAINTS, saleLevel } from './levels';
+import { CAR_PAINTS, type Paint } from './paints';
 
 /**
  * Starting money, without a car. Enough for one of the cheap cars at the dealer:
@@ -2180,6 +2181,20 @@ function without(car: OwnedCar, id: string): OwnedCar {
   return { ...off(car), owned: car.owned.filter((x) => x !== id), ...(car.builds && { builds: car.builds.map(off) }), ...(car.previous && { previous: off(car.previous) }) };
 }
 
+/** The Ljung's original before its paints were the factory's. */
+const OLD_LJUNG_YELLOW = 0xd9b22e;
+/**
+ * A road car from before the factory's paints (OwnedCar.factoryPaints), which had driven `m` metres: it keeps the colour it
+ * wears, also a Ljung in its old original yellow, and the level paints it had earned. Done once per car.
+ */
+function keepPaints(car: string, owned: OwnedCar, m: number): OwnedCar {
+  const paint = owned.paint ?? (car === 'Ljung 1600 S' ? OLD_LJUNG_YELLOW : undefined);
+  const level = carLevel({ ...NO_STATS, m });
+  const kept = [...(paint === undefined ? [] : [paint]), ...(car === 'Ljung 1600 S' ? [OLD_LJUNG_YELLOW] : []), ...OLD_LEVEL_PAINTS.filter((p) => p.level <= level).map((p) => p.color)];
+  const cosmetics = [...new Set([...(owned.cosmetics ?? []), ...kept.map(paintId)])];
+  return { ...owned, ...(paint !== undefined && { paint }), ...(cosmetics.length && { cosmetics }), factoryPaints: true };
+}
+
 /** Said once (menus.ts): the two handbrakes no longer add up, to 1.2 × 1.4 = 1.68 times the force. */
 export const HANDBRAKE_NOTICE = 'handbrake';
 
@@ -2222,8 +2237,10 @@ export function migrateCareer(career: CareerState | OldCareerState): CareerState
     }
     garage[car] = owned;
   }
+  const older = Object.keys(garage).filter((car) => !isWorks(car) && !garage[car]!.factoryPaints);
+  for (const car of older) garage[car] = keepPaints(car, garage[car]!, Object.entries(career.cars ?? {}).reduce((m, [name, s]) => m + (currentCarName(name) === car ? s.m : 0), 0));
   const renamedStats = Object.keys(career.cars ?? {}).some((car) => car in RENAMED_CARS);
-  if (!old && !refund && !renamed && !renamedStats) return career;
+  if (!old && !refund && !renamed && !renamedStats && !older.length) return career;
   const history = career.history?.map((e) => ({
     ...e,
     ...(e.car && { car: currentCarName(e.car) }),
@@ -2430,7 +2447,7 @@ export function buyCar(career: CareerState, car: string): BuyResult {
   const price = devUnlock ? 0 : CAR_PRICES[car];
   if (price === undefined || career.garage[car]) return 'unknown';
   if (career.money < price) return 'poor';
-  return logged({ ...career, money: career.money - price, garage: { ...career.garage, [car]: carWith(car, []) } }, { kind: 'car', name: car, amount: -price });
+  return logged({ ...career, money: career.money - price, garage: { ...career.garage, [car]: { ...carWith(car, []), factoryPaints: true } } }, { kind: 'car', name: car, amount: -price });
 }
 
 /** Whether the driver is still to buy their first car: buying and selling one are both in the history, so a garage emptied by a sale is not. */
@@ -2490,45 +2507,84 @@ export function sellCar(career: CareerState, car: string, activeCar?: string): C
   return logged({ ...career, money, garage }, { kind: 'car', name: car, amount });
 }
 
-/** Paint colours in the garage: cosmetic only. The price grows with the class (TIER_PRIZE). */
-export const PAINTS: { name: string; color: number; price: number }[] = [
-  { name: 'Polarvit', color: 0xf2f2ee, price: 2000 },
+/** What each of the factory's own colours costs beside the original (CAR_PAINTS), before the class's factor. The first is free. */
+export const FACTORY_PAINT_PRICE = 2000;
+/**
+ * Paints for every road car from level 5 (saleLevel): cosmetic only. The price grows with the class (TIER_PRIZE).
+ * `retired`: no longer sold, but kept by those who have it.
+ */
+export const PAINTS: (Paint & { price: number; retired?: true })[] = [
+  { name: 'Polarvit', color: 0xf2f2ee, price: 2000, retired: true }, // every car has a white of its own
   { name: 'Midnattsblå', color: 0x1c2a4a, price: 2500 },
   { name: 'Racinggrön', color: 0x1f5a3a, price: 3000 },
   { name: 'Signalgul', color: 0xf0c419, price: 3500 },
   { name: 'Tävlingsröd', color: 0xc8141c, price: 3500 },
   { name: 'Lavaorange', color: 0xe8661c, price: 4000 },
   { name: 'Mattsvart', color: 0x18181a, price: 5000 },
-  { name: 'Guld', color: 0xc9a227, price: 6000 },
+  { name: 'Guld', color: 0xc9a227, price: 6000, retired: true }, // earned at level 8 (LEVEL_PAINTS)
 ];
 
-export const paintPrice = (car: string, paint: (typeof PAINTS)[number]) => paint.price * TIER_PRIZE[tierOf(car)];
+export const paintPrice = (car: string, paint: { price: number }) => paint.price * TIER_PRIZE[tierOf(car)];
 
 /** A bought paint among the car's cosmetics. */
 const paintId = (color: number) => `paint-${color.toString(16).padStart(6, '0')}`;
 export const ownsPaint = (career: CareerState, car: string, color: number) => !!career.garage[car]?.cosmetics?.includes(paintId(color));
 
-/** What the paint costs now: nothing once it is bought for the car. */
-export const paintQuote = (career: CareerState, car: string, paint: (typeof PAINTS)[number]): Quote =>
-  ownsPaint(career, car, paint.color) ? { list: 0, price: 0 } : quote(career, car, { paint: true }, paintPrice(car, paint));
+/** A paint the garage shows for a car, besides its original. */
+export interface PaintOffer extends Paint {
+  /** Bought for the car, or earned by its level. */
+  owned: boolean;
+  /** What it costs now; nothing for one owned, earned or chosen as the car's free one. */
+  quote: Quote;
+  locked: ReturnType<typeof levelLock>;
+}
 
 /**
- * Paints the car; `color` null goes back to the factory paint for free, and so does a level paint (LEVEL_PAINTS) once
- * the car has reached its level. A colour bought for the car stays bought. A works car keeps its livery.
+ * The paints for a road car, those made up last: the factory's own, of which one is free, then by level what it earns and
+ * what it can buy. One no longer offered is there only for a car that has it.
+ */
+export function paintOffers(career: CareerState, car: string): PaintOffer[] {
+  const paints = CAR_PAINTS[car];
+  if (!paints) return [];
+  const own = paints.own.slice(1);
+  // The free one is chosen as the car is bought, or whenever: until then none of them is owned.
+  const free = !own.some((p) => ownsPaint(career, car, p.color));
+  const all: { paint: Paint; level: number; price: number; retired?: true }[] = [
+    ...own.map((paint) => ({ paint, level: 1, price: free ? 0 : FACTORY_PAINT_PRICE })),
+    ...[
+      ...Object.entries(paints.earned).map(([level, paint]) => ({ paint, level: Number(level), price: 0 })),
+      ...OLD_LEVEL_PAINTS.map((paint) => ({ paint, level: paint.level, price: 0, retired: true as const })),
+      ...PAINTS.filter((p) => !LEVEL_PAINTS.some((x) => x.color === p.color)).map((p) => ({ paint: p, level: saleLevel('paint'), price: p.price, retired: p.retired })),
+      ...LEVEL_PAINTS.map((paint) => ({ paint, level: paint.level, price: 0 })),
+    ].sort((a, b) => a.level - b.level),
+  ];
+  return all.flatMap(({ paint: { name, color, metallic }, level, price, retired }) => {
+    const bought = ownsPaint(career, car, color);
+    if (retired && !bought) return [];
+    const locked = bought ? undefined : levelLock(career, car, level);
+    const owned = bought || (!locked && level > 1 && !price);
+    return [{ name, color, ...(metallic && { metallic }), owned, locked, quote: bought || !price ? { list: 0, price: 0 } : quote(career, car, { paint: true }, paintPrice(car, { price })) }];
+  });
+}
+
+/**
+ * Paints the car; `color` null goes back to the original for free. A colour bought for the car, or chosen as its free one,
+ * stays its own. A works car keeps its livery.
  */
 export function buyPaint(career: CareerState, car: string, color: number | null): BuyResult {
   const owned = career.garage[car];
-  const paint = PAINTS.find((p) => p.color === color);
-  const earned = LEVEL_PAINTS.find((p) => p.color === color);
-  if (!owned || isWorks(car) || (color !== null && !paint && !earned)) return 'unknown';
-  if (earned && carLevel(career.cars?.[car]) < earned.level) return 'unknown';
+  if (!owned || isWorks(car)) return 'unknown';
   if ((owned.paint ?? null) === color) return 'maxed';
   const { paint: _, ...rest } = owned;
-  if (!paint || ownsPaint(career, car, paint.color)) return withCar(career, car, color === null ? rest : { ...rest, paint: color });
-  const { price } = paintQuote(career, car, paint);
+  if (color === null) return withCar(career, car, rest);
+  const offer = paintOffers(career, car).find((p) => p.color === color);
+  if (!offer || offer.locked) return 'unknown';
+  if (offer.owned) return withCar(career, car, { ...rest, paint: color });
+  const { price } = offer.quote;
   if (career.money < price) return 'poor';
-  // Logged as an upgrade so older clients, which only know the existing kinds, still accept the history.
-  return logged({ ...career, money: career.money - price, garage: { ...career.garage, [car]: { ...rest, paint: color!, cosmetics: [...(owned.cosmetics ?? []), paintId(color!)] } } }, { kind: 'upgrade', name: `Lack: ${paint.name}`, car, amount: -price });
+  const painted = { ...career, money: career.money - price, garage: { ...career.garage, [car]: { ...rest, paint: color, cosmetics: [...(owned.cosmetics ?? []), paintId(color)] } } };
+  // Logged as an upgrade so older clients, which only know the existing kinds, still accept the history. The free one is no expense.
+  return price ? logged(painted, { kind: 'upgrade', name: `Lack: ${offer.name}`, car, amount: -price }) : painted;
 }
 
 /** Fits the car with level rims (LEVEL_RIMS) once it has reached their level, free; `color` null goes back to the factory rims. */

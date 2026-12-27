@@ -1,5 +1,6 @@
 import { CAREER_KEY, isCareerState, isOldCareerState, MAX_BUILDS, MAX_CAREER_LENGTH, sanitize, type CareerState, type OldCareerState } from '../src/account/protocol';
-import { adjustUpgrade, applyUpgrades, buyPaint, buyUpgrade, CAR_PRICES, carWith, fitPart, fittedLevels, HANDBRAKE_NOTICE, isWorks, levelOf, migrateCareer, newCareer, offerPart, ownsPart, PAINTS, paintQuote, removePart, restoreStock, salePrice, tierOf, UPGRADES, upgradesFor, type Upgrade } from '../src/career/career';
+import { CAR_PAINTS } from '../src/career/paints';
+import { adjustUpgrade, applyUpgrades, buyPaint, buyUpgrade, CAR_PRICES, carWith, fitPart, fittedLevels, HANDBRAKE_NOTICE, isWorks, levelOf, migrateCareer, newCareer, offerPart, ownsPart, PAINTS, paintOffers, removePart, restoreStock, salePrice, tierOf, UPGRADES, upgradesFor, type Upgrade } from '../src/career/career';
 import { isProgress } from '../src/career/championship';
 import { buyCosmetic, cosmeticQuote, fitBuild, freezeRace, isRaceSpec, removeBuild, restoreLook, saveBuild, setLook } from '../src/career/garage';
 import { CARS } from '../src/physics/params';
@@ -65,7 +66,7 @@ const built = (c: CareerState, car: string) => applyUpgrades(factory(car), fitte
   const car = diffs.garage[GL]!;
   // As the old physics had it: every part applied, the welded diff last.
   check('migration: the welded diff is the one fitted', car.fitted.reardiff === 'welded' && same(built(diffs, GL).diff, applyUpgrades(factory(GL), SAVES.bothDiffs.garage[GL].upgrades).diff), 'and the car drives as before');
-  check('migration: distance, paint and rims', car.metres === 81_500 && car.paint === PAINTS[3]!.color && car.rims === 0xf2f2ee && paintQuote(diffs, GL, PAINTS[3]!).price === 0, 'the paint is owned');
+  check('migration: distance, paint and rims', car.metres === 81_500 && car.paint === PAINTS[3]!.color && car.rims === 0xf2f2ee && paintOffers(diffs, GL).find((p) => p.color === PAINTS[3]!.color)!.owned, 'the paint is owned');
 
   const brakes = migrateCareer(SAVES.bothHandbrakes);
   const force = built(brakes, GL).brake.handbrake / factory(GL).brake.handbrake;
@@ -109,7 +110,7 @@ const built = (c: CareerState, car: string) => applyUpgrades(factory(car), fitte
 
 // 3. Buying, fitting and taking off.
 {
-  const c: CareerState = { ...newCareer(), money: 10_000, garage: { [GL]: { metres: 500, ...carWith(GL, []) } } };
+  const c: CareerState = { ...newCareer(), money: 10_000, garage: { [GL]: { metres: 500, ...carWith(GL, []), factoryPaints: true } } };
   const lsd = ok(buyUpgrade(c, GL, 'lsd'));
   const offer = offerPart(lsd, GL, 'welded')!;
   check('offer: price, what it replaces and the car with it, nothing changed', offer.price === 1000 && offer.replaces.map((u) => u.id).join() === 'lsd' && offer.levels.welded === 1 && !offer.levels.lsd && lsd.garage[GL]!.fitted.reardiff === 'lsd', '1 000 kr, replaces lsd');
@@ -209,10 +210,10 @@ const built = (c: CareerState, car: string) => applyUpgrades(factory(car), fitte
 // 4. Look, saved builds and the frozen spec.
 {
   const c: CareerState = { ...newCareer(), money: 10_000, garage: { [GL]: carWith(GL, ['lsd', 'welded', 'dampers']) } };
-  const [white, blue] = PAINTS;
+  const [, white, blue] = CAR_PAINTS[GL]!.own;
   const twice = ok(buyPaint(ok(buyPaint(c, GL, white!.color)), GL, blue!.color));
   const back = ok(buyPaint(twice, GL, white!.color));
-  check('paint: a bought colour is free the next time', back.money === twice.money && back.garage[GL]!.paint === white!.color && back.history!.length === twice.history!.length, `${back.money} kr`);
+  check('paint: a bought colour is free the next time', back.money === twice.money && back.garage[GL]!.paint === white!.color && twice.money === c.money - 2000 && back.history!.length === twice.history!.length, `${back.money} kr`);
 
   const flaps = ok(buyCosmetic(c, GL, FLAPS));
   check('cosmetics: bought once, worn, worth nothing in a sale', flaps.money === 9300 && flaps.garage[GL]!.look!.items!.mudflaps === 'mudflaps' && buyCosmetic(flaps, GL, FLAPS) === 'maxed' && buyCosmetic({ ...c, money: 699 }, GL, FLAPS) === 'poor' && cosmeticQuote(flaps, GL, FLAPS).price === 0 && salePrice(flaps, GL) === salePrice(c, GL), '700 kr');

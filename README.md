@@ -734,8 +734,9 @@ Karriär in the main menu has a wallet that is synced with the account. Money co
     (`migrateCareer`), and a car need not be owned: the weekly challenge's and Party's cars gain experience as well.
   - *Levels:* a car's level follows from its distance (`LEVEL_KM`: 0, 20, 60, 120, 200, 300, 500 and 1 000 km for levels 1–8; a works car stops at 6) and
     is never saved. Each level pays 500 kr × the level, times the class's prize factor (`levelPrize`). The garage shows a plaque
-    with the level, a bar to the next one, the distance, stages, medals and clean stages. Levels 3, 4 and 6 earn a
-    paint each (`LEVEL_PAINTS`), free in the garage's Lack menu; a works car can't be repainted. Levels 2 and 5 earn
+    with the level, a bar to the next one, the distance, stages, medals and clean stages. Levels 2, 3, 4 and 7 earn
+    a paint of the car's own (`CAR_PAINTS`), 6 and 8 one for every car (`LEVEL_PAINTS`), free in the garage's Lack menu, and 3–6 open
+    things for sale (`LEVEL_SALES`, [docs/garage/13.md](docs/garage/13.md)); a works car can't be repainted. Levels 2 and 5 earn
     white and black rims on every car (`LEVEL_RIMS`, `fitRims`), free in the Fälgar menu: `CarModel.rims` recolours
     the wheel's commonest material besides the tyre's (`rimFace` in `src/render/carMesh.ts`). Every level also earns a road
     car something to wear that is not sold ([docs/garage/11.md](docs/garage/11.md)).
@@ -777,8 +778,9 @@ car in its livery and adds 15% to the prize money. The rules, rates and balance 
 
 The money buys upgrades in the garage (engine, drivetrain, brakes, suspension, body and tyres, once per car) and
 cars at the car dealer. A bought part stays owned when another takes its place, and is put back for free; how parts, looks and
-builds are saved is in [docs/garage/02.md](docs/garage/02.md), and how the garage's pages are built in [docs/garage/06.md](docs/garage/06.md). What the parts do, measured, is in [docs/garage/07.md](docs/garage/07.md), the carbon fibre panels in [docs/garage/09b.md](docs/garage/09b.md), start numbers, names, finishes, stripes and details in [docs/garage/10.md](docs/garage/10.md), and the class in competitions in [docs/garage/05.md](docs/garage/05.md). The garage also sells paint, a money sink for late in the career (Lack): eight colours per car
-from 2 000 to 6 000 kr (`PAINTS`); class 2 pays double. It is purely cosmetic and shown in the game and on the
+builds are saved is in [docs/garage/02.md](docs/garage/02.md), and how the garage's pages are built in [docs/garage/06.md](docs/garage/06.md). What the parts do, measured, is in [docs/garage/07.md](docs/garage/07.md), the carbon fibre panels in [docs/garage/09b.md](docs/garage/09b.md), start numbers, names, finishes, stripes and details in [docs/garage/10.md](docs/garage/10.md), and the class in competitions in [docs/garage/05.md](docs/garage/05.md). The garage also sells paint, a money sink for late in the career (Lack): the
+colours the car's real counterpart was sold in (`CAR_PAINTS` in `src/career/paints.ts`, [docs/garage/13.md](docs/garage/13.md)), of which one is free and the others 2 000 kr, and from level 5 six
+more from 2 500 to 5 000 kr (`PAINTS`), times the class's prize factor. It is purely cosmetic and shown in the game and on the
 turntable; the factory paint is free, and so is one already bought for the car. Liveries are not sold: only the works cars have one (bands and crescents
 along the sides, stripes over the top and a title sponsor, in the spirit of the car's era but with fictional
 sponsors), and one bought while they were sold is refunded when the career is loaded (`migrateCareer`). You start with the Kvarn 240 GL or the Ljung 1600 S; the Kvarn 240

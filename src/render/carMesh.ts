@@ -315,7 +315,7 @@ const rimOf = (model: CarModel) => model.rim ?? model.body;
 export const RIM_OUT: Partial<Record<CarModel['body'], number>> = { ljung1600: 0.008 };
 
 /** Everything used to build a car in the showroom or on a garage card. */
-export const carModelKey = (m: CarModel) => JSON.stringify([m.make(), m.body, m.rim, m.paint, m.rims, m.sponsors?.(), m.carbon?.(), m.livery?.(), m.decor?.()]);
+export const carModelKey = (m: CarModel) => JSON.stringify([m.make(), m.body, m.rim, m.paint, m.metallic, m.rims, m.sponsors?.(), m.carbon?.(), m.livery?.(), m.decor?.()]);
 
 /** True when the car's Blender model and its rim are fetched. */
 export function carModelReady(model: CarModel): boolean {
@@ -2383,7 +2383,7 @@ export class CarMesh {
     const data = MODELS.ready[model.body];
     const rimData = RIMS.ready[rimOf(model)];
     if (!data || !rimData) throw new Error(`Car model ${model.body} is not fetched (loadCarModel)`);
-    const decor = model.decor?.() ?? {};
+    const decor: Decor = { ...(model.metallic && { finish: 'metallic' }), ...model.decor?.() };
     const mounts = MOUNTS[model.body] ?? {};
     const number = decor.number ?? String(startNumber(car.params.name));
     const decals = (this.decals = decalTexture(b, wheelZ, c, number, model.sponsors?.() ?? [], model.livery?.(), decor.stripes, decor.plate));

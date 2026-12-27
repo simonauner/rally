@@ -54,7 +54,7 @@ export function buildProfile(p: Profile, now = Date.now()): CareerState {
   for (const [car, share] of Object.entries(p.cars)) {
     const parts = isWorks(car) ? [] : upgradesFor(car).filter((u) => !u.retired).sort((a, b) => a.price - b.price);
     const fitted = parts.slice(0, share === 'all' ? parts.length : share === 'half' ? Math.round(parts.length / 2) : 0);
-    c = { ...c, garage: { ...c.garage, [car]: carWith(car, fitted.map((u) => u.id)) } };
+    c = { ...c, garage: { ...c.garage, [car]: { ...carWith(car, fitted.map((u) => u.id)), factoryPaints: true } } };
   }
   const wins = (p.wins ?? []).flatMap(({ car, count, difficulty = 'easy' as const }) => CHAMPIONSHIPS.slice(0, count).map((def) => ({ car, def, difficulty })));
   wins.forEach(({ car, def, difficulty }, i) => {

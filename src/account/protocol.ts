@@ -155,6 +155,8 @@ export interface OwnedCar extends Build {
   /** The paint, and the rims' colour earned by the car's level (0xRRGGBB; missing = the factory's). */
   paint?: number;
   rims?: number;
+  /** Bought, or brought over (migrateCareer), since the road cars got the factory's paints (career/paints.ts). */
+  factoryPaints?: boolean;
   /** A works car in the main sponsor's livery instead of its own (career/career.ts, mainOn). */
   sponsorLivery?: boolean;
   look?: Look;
@@ -351,6 +353,7 @@ function isOwnedCar(car: OwnedCar): boolean {
     isBuild(car, car.owned) &&
     (car.cosmetics === undefined || isIdList(car.cosmetics, 200)) &&
     (car.look === undefined || isLook(car.look, car.cosmetics ?? [])) &&
+    (car.factoryPaints === undefined || typeof car.factoryPaints === 'boolean') &&
     isTier(car.stayIn) &&
     isTier(car.classSeen) &&
     (car.previous === undefined || (typeof car.previous === 'object' && car.previous !== null && isBuild(car.previous, car.owned) && (car.previous.gave === undefined || isRecord(car.previous.gave, 100, isId, isId)))) &&

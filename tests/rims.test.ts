@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { isCareerState, type CareerState } from '../src/account/protocol';
 import { applyUpgrades, buyUpgrade, CAR_PRICES, fittedLevels, isWorks, migrateCareer, newCareer, removePart, salePrice } from '../src/career/career';
 import { freezeRace, restoreLook } from '../src/career/garage';
+import { NO_STATS } from '../src/career/levels';
 import { rimOffers, takeRim, wornRim } from '../src/career/rims';
 import { tn } from '../src/i18n';
 import { CARS, type CarModel } from '../src/physics/params';
@@ -11,7 +12,7 @@ import { RIM_OUT } from '../src/render/carMesh';
 import { worn } from '../src/render/variants';
 
 const ok = (c: CareerState | string): CareerState => (typeof c === 'object' ? c : assert.fail(c));
-const owning = (car: string, money = 100_000): CareerState => ({ ...newCareer(), money, garage: { [car]: { metres: 1234, owned: [], fitted: {} } } });
+const owning = (car: string, money = 100_000): CareerState => ({ ...newCareer(), money, garage: { [car]: { metres: 1234, owned: [], fitted: {} } }, cars: { [car]: { ...NO_STATS, m: 300_000 } } });
 const reload = (c: CareerState) => {
   const read: unknown = JSON.parse(JSON.stringify(c));
   assert.ok(isCareerState(read));
@@ -53,6 +54,16 @@ console.log(`✓ ${roads.length} cars: bought once, back for free, kept after a 
   assert.equal(takeRim(owning(car, offer.quote.price - 1), car, offer.id), 'poor');
   assert.equal(takeRim(owning(car), car, 'rim-unheard-of'), 'unknown');
   assert.equal(takeRim({ ...newCareer(), money: 1e6 }, car, offer.id), 'unknown');
+  // The rally cars' rims wait for level 6, unless they were bought before that rule.
+  const fresh = { ...owning(car), cars: { [car]: { ...NO_STATS, m: 299_999 } } };
+  const shut = rimOffers(fresh, car).filter((o) => o.locked);
+  assert.deepEqual(shut.map((o) => isWorks(o.donor)), [true, true, true, true, true]);
+  assert.ok(rimOffers(fresh, car).every((o) => o.id === null || !!o.locked === isWorks(o.donor)));
+  for (const o of shut) {
+    assert.equal(takeRim(fresh, car, o.id), 'unknown');
+    const kept = { ...fresh, garage: { [car]: { ...fresh.garage[car]!, cosmetics: [o.id!] } } };
+    assert.equal(wornRim(ok(takeRim(kept, car, o.id)), car), o.rim);
+  }
   const colored = owning(car);
   colored.garage[car]!.rims = 0xf2f2ee;
   assert.equal(ok(takeRim(colored, car, offer.id)).garage[car]!.rims, 0xf2f2ee, 'the colour is chosen apart from the design');

@@ -15,6 +15,7 @@ import { DECOR, DECOR_COLORS, DECOR_DEFAULTS, isStartNumber, wornDecor } from '.
 import { DRESSING, mountsOf, PAINTWORK } from '../src/career/decorChoices';
 import { restoreLook, setLook } from '../src/career/garage';
 import { LOOKS, preview, priceOf } from '../src/career/garageChoices';
+import { LEVEL_DECOR, NO_STATS } from '../src/career/levels';
 import { EN_NAMES } from '../src/i18n';
 import { CARS } from '../src/physics/params';
 import { carSpecs } from '../src/physics/specs';
@@ -32,13 +33,14 @@ const ok = (r: CareerState | string | null): CareerState => {
   return r;
 };
 const model = (car: string) => CARS.find((m) => m.make().name === car)!;
-const start = (...cars: string[]): CareerState => ({ ...newCareer(), money: 100_000, garage: Object.fromEntries(cars.map((car) => [car, carWith(car, [])])) });
+const start = (...cars: string[]): CareerState => ({ ...newCareer(), money: 100_000, garage: Object.fromEntries(cars.map((car) => [car, carWith(car, [])])), cars: Object.fromEntries(cars.map((car) => [car, { ...NO_STATS, m: 200_000 }])) });
 const ROAD = Object.keys(CAR_PRICES).filter((car) => !isWorks(car));
 const places = (car: string) => [...PAINTWORK, ...DRESSING].map((l) => ({ ...l, p: l.place(car) }));
-/** Everything there is for the car: the last choice in every place that can be had, bought. */
+const sold = (id: string | null) => !LEVEL_DECOR.some((x) => x.id === id);
+/** Everything there is for the car: the last choice in every place that is sold, bought. */
 const dressed = (c: CareerState, car: string): CareerState => {
   for (const { p, text } of places(car)) {
-    const last = p.choices(c).filter((x) => !x.locked).at(-1)!;
+    const last = p.choices(c).filter((x) => sold(x.id)).at(-1)!;
     if (!text && !last.worn) c = ok(last.take(c));
   }
   return ok(setLook(c, car, { texts: { number: '007', driver: 'Åsa Öström', codriver: 'José Núñez' } }));
@@ -228,12 +230,12 @@ for (const model of CARS) {
   for (const car of ROAD) {
     const bare = start(car);
     const all = dressed(bare, car);
-    const spent = Object.values(DECOR).reduce((sum, items) => sum + items.at(-1)!.price, 0);
+    const spent = Object.values(DECOR).reduce((sum, items) => sum + items.filter((x) => x.id !== 'finish-metallic' || !model(car).metallic).at(-1)!.price, 0);
     assert.equal(bare.money - all.money, spent, car);
     assert.equal(salePrice(all, car), salePrice(bare, car));
     // Back to the original in each place, and on again, for free.
     let c = all;
-    for (const { p, text } of places(car)) if (!text) for (const pick of [0, -1]) { const x = p.choices(c).filter((y) => !y.locked).at(pick); if (x && !x.worn) { assert.equal(priceOf(x), 0, `${car} ${p.name}`); c = ok(x.take(c)); } }
+    for (const { p, text } of places(car)) if (!text) for (const pick of [0, -1]) { const x = p.choices(c).filter((y) => sold(y.id)).at(pick); if (x && !x.worn) { assert.equal(priceOf(x), 0, `${car} ${p.name}`); c = ok(x.take(c)); } }
     assert.deepEqual([c.money, wornDecor(c, car)], [all.money, wornDecor(all, car)]);
     const plain = ok(restoreLook(all, car));
     assert.deepEqual([wornDecor(plain, car), plain.garage[car]!.cosmetics], [{}, all.garage[car]!.cosmetics]);

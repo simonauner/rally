@@ -8,7 +8,8 @@ import { applyUpgrades, dealDecals, fittedLevels, formatMoney, isWorks, mainOn, 
 import { wornDecor } from "./decor";
 import type { RaceSpec } from "./garage";
 import type { BuildChange } from "./garageChoices";
-import { carLevel, levelProgress, levelRewards, statsOf } from "./levels";
+import { isMetallic } from "./paints";
+import { carLevel, levelProgress, levelRewards, levelSales, statsOf } from "./levels";
 import { visibleCarbon } from "./panels";
 import { wornRim } from "./rims";
 import { rateOf, type Company } from "./sponsors";
@@ -37,6 +38,10 @@ export function modelIn(m: CarModel, read: () => CareerState, parts = () => fitt
     // The main sponsor's colours go over the driver's own, which are kept for when the deal ends.
     get paint() {
       return main()?.livery!.paint ?? read().garage[car]?.paint ?? m.paint;
+    },
+    // So is whether it is a metallic. A main sponsor's is not.
+    get metallic() {
+      return !main() && !isWorks(car) && isMetallic(car, read().garage[car]?.paint);
     },
     get rims() {
       return main()?.rims ?? read().garage[car]?.rims;
@@ -110,7 +115,9 @@ export function nextReward(career: CareerState, car: string): string {
   if (!next) return "";
   // Rounded up, so it never says 0 before the level is there.
   const km = decimal(Math.ceil((next.to * 1000 - s.m) / 100) / 10);
-  return `<span>${t("Nästa belöning", "Next reward")}: ${list(levelRewards(carLevel(s) + 1))} · ${t(`${km} km kvar`, `${km} km to go`)}</span>`;
+  const level = carLevel(s) + 1;
+  const sales = levelSales(level);
+  return `<span>${t("Nästa belöning", "Next reward")}: ${list(levelRewards(car, level))}${sales.length ? ` · ${t("att köpa", "to buy")}: ${list(sales)}` : ""} · ${t(`${km} km kvar`, `${km} km to go`)}</span>`;
 }
 /** A card with what there is to say, or none. */
 export const cardOrNone = (html: string[]) => (html.some(Boolean) ? card(html.join('')) : undefined);

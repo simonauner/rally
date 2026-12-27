@@ -1,5 +1,5 @@
 import { CAREER_KEY, isCareerState, isOldCareerState, MAX_CAREER_LENGTH, MAX_HISTORY, replaces, sanitize, type Stamped } from '../src/account/protocol';
-import { awaitsFirstCar, carriesDeals, dressWorks, mainBonus, mainOn, salePrice, sellCar, dealDecals, quote, serviceBill, settleService, applyUpgrades, carWith, fittedLevels, buyCar, buyPaint, TIER_PACE, TIER_PRIZE, TIERS, type Tier, fitRims, isWorks, levelOf, PAINTS, logged, migrateCareer, buyUpgrade, claimDailyBonus, DAILY_BONUS, FINISH_PRIZE, MEDALS, newCareer, prizeFor, adjustUpgrade, START_MONEY, tierOf, upgradesFor, UPGRADES } from '../src/career/career';
+import { awaitsFirstCar, carriesDeals, dressWorks, mainBonus, mainOn, salePrice, sellCar, dealDecals, quote, serviceBill, settleService, applyUpgrades, carWith, fittedLevels, buyCar, buyPaint, FACTORY_PAINT_PRICE, TIER_PACE, TIER_PRIZE, TIERS, type Tier, fitRims, isWorks, levelOf, PAINTS, logged, migrateCareer, buyUpgrade, claimDailyBonus, DAILY_BONUS, FINISH_PRIZE, MEDALS, newCareer, prizeFor, adjustUpgrade, START_MONEY, tierOf, upgradesFor, UPGRADES } from '../src/career/career';
 import { EN_NAMES } from '../src/i18n';
 import { afterLeg, finishedCount, withFinish, bestPlace, hasWon, newUnlocks, wonDifficulties, carUnlocked, closestTier, CHAMPIONSHIPS, championshipPrize, championshipUnlocked, difficultyOf, openTiers, tierHint, tierUnlocked, tierWins, unlockHint, withWin, isProgress, startOrder, aheadOnRoad, legWeather, newProgress, raceRivals, repairCost, repairQuotes, partCosts, repairPart, type CarDamage } from '../src/career/championship';
 import { raceLeg, RIVAL_COUNT, standings } from '../src/career/rivals';
@@ -19,6 +19,7 @@ import { COMPANIES, mainSponsor, partners, MAX_EXTENDED } from '../src/career/sp
 import { buildProfile, PROFILES } from '../src/devProfiles';
 import { isDriverName, weekEnd, weekOf, type CareerState, type OwnedCar, type HistoryEntry } from '../src/account/protocol';
 import { ACHIEVEMENTS, addedDamage, catchUp, championshipEvent, drivetrainOf, guideStep, levelPrize, recordChampionship, recordRun, seeded, unlockAll, withCount } from '../src/career/achievements';
+import { CAR_PAINTS } from '../src/career/paints';
 import { carLevel, LEVEL_KM, LEVEL_PAINTS, LEVEL_RIMS, levelProgress, MAX_LEVEL, NO_STATS } from '../src/career/levels';
 import { STAGE_LENGTHS } from '../src/physics/real/lengths';
 import { hasLogo } from '../src/render/logos';
@@ -101,7 +102,7 @@ const OLD = { money: START_MONEY };
 {
   const old = { ...OLD, garage: { [CAR]: { upgrades: { engine: 2, tyres: 1, pads: 1 } } } };
   const m = migrateCareer(old);
-  check('old upgrades refunded', m.money === START_MONEY + 2000 + 4500 + 1500 && JSON.stringify(m.garage[CAR]) === '{"owned":["pads"],"fitted":{"pads":"pads"}}' && migrateCareer(m) === m, `${m.money} kr`);
+  check('old upgrades refunded', m.money === START_MONEY + 2000 + 4500 + 1500 && JSON.stringify(m.garage[CAR]) === '{"owned":["pads"],"fitted":{"pads":"pads"},"factoryPaints":true}' && migrateCareer(m) === m, `${m.money} kr`);
 }
 
 // 3c. Renamed cars move to their new names in the garage and the history.
@@ -290,8 +291,12 @@ const OLD = { money: START_MONEY };
 
 // Paint: cosmetic, bought per car, kept through upgrades and migration, validated.
 {
-  const c = { ...(buyCar(newCareer(), CAR) as ReturnType<typeof newCareer>), money: 100_000 };
-  const gold = PAINTS.at(-1)!;
+  const [, first, second] = CAR_PAINTS[CAR]!.own;
+  const gold = { ...second!, price: FACTORY_PAINT_PRICE };
+  // One of the factory's comes with the car.
+  const unpainted = { ...(buyCar(newCareer(), CAR) as ReturnType<typeof newCareer>), money: 100_000 };
+  const c = buyPaint(unpainted, CAR, first!.color) as typeof unpainted;
+  check('paint: the first of the factory\'s is free', c.money === 100_000 && c.garage[CAR]!.paint === first!.color && c.history!.length === unpainted.history!.length && isCareerState(c), first!.name);
   const painted = buyPaint(c, CAR, gold.color) as typeof c;
   check('paint: bought', painted.garage[CAR]!.paint === gold.color && painted.money === c.money - gold.price && painted.history!.at(-1)!.amount === -gold.price && isCareerState(painted), `${painted.money} kr`);
   check('paint: same colour and unknown rejected', buyPaint(painted, CAR, gold.color) === 'maxed' && buyPaint(c, CAR, 0x123456) === 'unknown' && buyPaint(c, 'Ingen bil', gold.color) === 'unknown' && buyPaint({ ...c, money: 0 }, CAR, gold.color) === 'poor', 'rejected');
@@ -299,8 +304,10 @@ const OLD = { money: START_MONEY };
   check('paint: kept through upgrades and migration', kept.garage[CAR]!.paint === gold.color && migrateCareer({ ...kept, garage: { 'Strand 2.0 GT': kept.garage[CAR]! } }).garage['Bayern 3 Sport']!.paint === gold.color, 'kept');
   const factory = buyPaint(painted, CAR, null) as typeof c;
   check('paint: factory paint is free', !('paint' in factory.garage[CAR]!) && factory.money === painted.money, `${factory.money} kr`);
-  const t2 = { ...c, garage: { ...c.garage, 'Sora 2.0 Turbo': STOCK } };
-  check('paint: class 2 costs double', (buyPaint(t2, 'Sora 2.0 Turbo', gold.color) as typeof c).money === c.money - 2 * gold.price, 'doubled');
+  const SORA = 'Sora 2.0 Turbo';
+  const [, white, yellow] = CAR_PAINTS[SORA]!.own;
+  const t2 = buyPaint({ ...c, garage: { ...c.garage, [SORA]: STOCK } }, SORA, white!.color) as typeof c;
+  check('paint: class 3 costs double', (buyPaint(t2, SORA, yellow!.color) as typeof c).money === c.money - 2 * gold.price, 'doubled');
   // Works cars: sold in their livery, with no paint, and their competition parts fitted for free; no engine parts.
   const works = CARS.filter((m) => m.livery).map((m) => m.make().name);
   const V = 'Volpe 2.0 Turbo 16V Rally';
@@ -333,9 +340,10 @@ const OLD = { money: START_MONEY };
     wears(['drilled', 'bigdiscs', 'calipers']),
   );
   // Liveries were once sold for any car, painted over or not; parts and paint once fitted a works car.
-  const sold = migrateCareer({ money: c.money, garage: { [CAR]: { upgrades: {}, livery: true, paint: gold.color }, 'Sora 2.0 Turbo': { upgrades: {}, livery: false }, [V]: { upgrades: { ecu: 2, bigturbo: 1, lightrear: 1 }, paint: gold.color, livery: true } } });
-  const back = c.money + [CAR, 'Sora 2.0 Turbo', V].reduce((sum, car) => sum + 40_000 * TIER_PRIZE[tierOf(car)], 0) + TIER_PRIZE[tierOf(V)] * gold.price + 6000 + 18_000 + 6000;
-  check('works: sold liveries, and paint and parts on a works car, are refunded', sold.money === back && JSON.stringify(sold.garage) === JSON.stringify({ [CAR]: { paint: gold.color, ...STOCK, cosmetics: ['paint-c9a227'] }, 'Sora 2.0 Turbo': STOCK, [V]: STOCK }) && migrateCareer(sold) === sold && isCareerState(sold), `${c.money} → ${sold.money} kr`);
+  const oldGold = PAINTS.at(-1)!;
+  const sold = migrateCareer({ money: c.money, garage: { [CAR]: { upgrades: {}, livery: true, paint: oldGold.color }, 'Sora 2.0 Turbo': { upgrades: {}, livery: false }, [V]: { upgrades: { ecu: 2, bigturbo: 1, lightrear: 1 }, paint: oldGold.color, livery: true } } });
+  const back = c.money + [CAR, 'Sora 2.0 Turbo', V].reduce((sum, car) => sum + 40_000 * TIER_PRIZE[tierOf(car)], 0) + TIER_PRIZE[tierOf(V)] * oldGold.price + 6000 + 18_000 + 6000;
+  check('works: sold liveries, and paint and parts on a works car, are refunded', sold.money === back && JSON.stringify(sold.garage) === JSON.stringify({ [CAR]: { paint: oldGold.color, ...STOCK, cosmetics: ['paint-c9a227'], factoryPaints: true }, 'Sora 2.0 Turbo': { ...STOCK, factoryPaints: true }, [V]: STOCK }) && migrateCareer(sold) === sold && isCareerState(sold), `${c.money} → ${sold.money} kr`);
   check('livery: sanitized', isOldCareerState({ ...OLD, garage: { [CAR]: { upgrades: {}, livery: true } } }) && !isOldCareerState({ ...OLD, garage: { [CAR]: { upgrades: {}, livery: 1 } } }), 'rejected');
   check('paint: sanitized', [-1, 0x1000000, 1.5, '#fff'].every((paint) => !isCareerState({ ...c, garage: { [CAR]: { ...STOCK, paint } } })), 'rejected');
 }
@@ -532,8 +540,8 @@ const OLD = { money: START_MONEY };
   const rearBar = migrateCareer({ ...OLD, garage: { 'Ljung 1600 S': { upgrades: { reararb: 1, arb: 3 } } } });
   check('the class 1 rear anti-roll bar is refunded', rearBar.money === START_MONEY + 1500 && JSON.stringify(fittedLevels(rearBar, 'Ljung 1600 S')) === '{"arb":3}', `${rearBar.money} kr`);
   const rearBar2 = migrateCareer({ ...OLD, garage: { 'Ljung 2000 16V': { upgrades: { reararb2: 1 } } } });
-  check('the class 2 rear anti-roll bar is refunded, and the Ljung 2000 is replaced by the Kaze', rearBar2.money === START_MONEY + 3000 && JSON.stringify(rearBar2.garage['Kaze 1.8 R']) === JSON.stringify(STOCK), `${rearBar2.money} kr`);
-  check('settings: the brief stable centre diff part is refunded', briefStable.money === START_MONEY + 8000 && JSON.stringify(briefStable.garage[B]) === JSON.stringify(STOCK), `${briefStable.money} kr`);
+  check('the class 2 rear anti-roll bar is refunded, and the Ljung 2000 is replaced by the Kaze', rearBar2.money === START_MONEY + 3000 && JSON.stringify(rearBar2.garage['Kaze 1.8 R']) === JSON.stringify({ ...STOCK, factoryPaints: true }), `${rearBar2.money} kr`);
+  check('settings: the brief stable centre diff part is refunded', briefStable.money === START_MONEY + 8000 && JSON.stringify(briefStable.garage[B]) === JSON.stringify({ ...STOCK, factoryPaints: true }), `${briefStable.money} kr`);
   check('parts by drivetrain and the remaining cars', newFit, upgradesFor(CAR).map((u) => u.id).join(', '));
   const k = kvarn240();
   const k1 = applyUpgrades(k, { welded: 1, quickrack: 1, stripped: 1, lightrims: 1, flywheel1: 1, handbrake1: 1 });
@@ -718,7 +726,7 @@ const OLD = { money: START_MONEY };
   const factoryRims = fitRims(fitted, CAR, null) as typeof c;
   check(
     'levels: level rims are free once reached, works cars too',
-    fitRims(high, CAR, black.color) === 'unknown' && fitRims(veteran, CAR, 0x123456) === 'unknown' && fitted.money === veteran.money && fitted.garage[CAR]!.rims === black.color && isCareerState(fitted) &&
+    fitRims(low, CAR, black.color) === 'unknown' && fitRims(veteran, CAR, 0x123456) === 'unknown' && fitted.money === veteran.money && fitted.garage[CAR]!.rims === black.color && isCareerState(fitted) &&
       fitRims(fitted, CAR, black.color) === 'maxed' && typeof worksRims === 'object' && worksRims.garage['Henry Mesa 2.0 4x4 Rally']!.rims === black.color && !('rims' in factoryRims.garage[CAR]!),
     black.name,
   );
@@ -854,7 +862,7 @@ const OLD = { money: START_MONEY };
 
 {
   // Names that stay Swedish in the data (saved in the history) need English in EN_NAMES, or tn() shows them in Swedish.
-  const saved = [...UPGRADES.flatMap((u) => [u.name, u.group]), ...PAINTS.map((p) => p.name), ...LEVEL_PAINTS.map((p) => p.name), ...ACHIEVEMENTS.map((a) => a.name), 'Prestationer', ...CHAMPIONSHIPS.map((c) => c.name), ...MEDALS.map((m) => m.name), 'Veckans utmaning', 'Du'];
+  const saved = [...UPGRADES.flatMap((u) => [u.name, u.group]), ...PAINTS.map((p) => p.name), ...Object.values(CAR_PAINTS).flatMap((p) => [...p.own, ...Object.values(p.earned)]).map((p) => p.name), ...LEVEL_PAINTS.map((p) => p.name), ...ACHIEVEMENTS.map((a) => a.name), 'Prestationer', ...CHAMPIONSHIPS.map((c) => c.name), ...MEDALS.map((m) => m.name), 'Veckans utmaning', 'Du'];
   const missing = saved.filter((n) => !(n in EN_NAMES));
   check('language: every saved name has an English one', missing.length === 0, missing.join(', ') || `${saved.length} names`);
 }
@@ -1073,8 +1081,9 @@ const OLD = { money: START_MONEY };
   const lamps: CareerState = { ...winner(8), sponsors: { deals: [{ name: 'Lyktglas', since: 0 }, { name: 'Plåtslagarn', since: 0 }] } };
   const q = repairQuotes(lamps, dented, CAR);
   check('deals: repairs, without touching the damage', q.lamps.price === 420 && q.body.price === 1275 && q.engine.price === 0 && partCosts(dented).lamps === 600, `${q.lamps.price} + ${q.body.price} kr`);
-  const painted = buyPaint({ ...lamps, sponsors: { deals: [{ name: 'Kulörverket', since: 0 }] } }, CAR, PAINTS[0]!.color);
-  check('deals: paint', typeof painted === 'object' && lamps.money - painted.money === PAINTS[0]!.price / 2, 'half price');
+  const [, included, bought] = CAR_PAINTS[CAR]!.own;
+  const painted = buyPaint(buyPaint({ ...lamps, sponsors: { deals: [{ name: 'Kulörverket', since: 0 }] } }, CAR, included!.color) as CareerState, CAR, bought!.color);
+  check('deals: paint', typeof painted === 'object' && lamps.money - painted.money === FACTORY_PAINT_PRICE / 2, 'half price');
 
   const works = 'Hoshi 2.0 4WD Rally';
   check('deals: none in a works car', serviceBill({ ...stoppa, garage: { [works]: STOCK } }, works, 80_000, 1e6).saved.length === 0 && !dealDecals(stoppa, works).length && names(dealDecals(stoppa, CAR).map((sponsor) => ({ sponsor }))) === 'STOPPA', 'full price, no decals');

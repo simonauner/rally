@@ -16,6 +16,12 @@ interface NewsItem {
 /** Newest first. */
 const NEWS: NewsItem[] = [
   {
+    date: '2026-12-27',
+    svTitle: 'Fabriksfärger och kulörer att köra ihop', enTitle: 'Factory colours, and more to earn',
+    sv: 'Varje gatbil säljs nu i de färger som en sådan bil verkligen fanns i. En av dem ingår när du köper bilen, eller nu om du redan äger den. Fler kulörer låses upp ju längre du kör just den bilen: ovanligare fabriksfärger på nivå 2, 3, 4 och 7, fria kulörer, matt lack och metallic att köpa från nivå 5 och guld gratis på nivå 8. Bred rand säljs från nivå 3, dubbla ränder från nivå 4 och tävlingsbilarnas fälgar från nivå 6. Ljungen säljs nu i rött, men den du redan har förblir gul. Allt du har köpt eller kört ihop har du kvar.',
+    en: 'Every road car now comes in the colours such a car really was sold in. One of them is included when you buy the car, or now if you already own it. More open the further you drive that very car: rarer factory colours at levels 2, 3, 4 and 7, free colours, matt and metallic paint to buy from level 5, and gold for free at level 8. The wide stripe is sold from level 3, twin stripes from level 4 and the rally cars\' rims from level 6. The Ljung is now sold in red, but one you already have stays yellow. Everything you have bought or earned is still yours.',
+  },
+  {
     date: '2026-12-23',
     svTitle: 'Sponsorer', enTitle: 'Sponsors',
     sv: 'Företag betalar nu för att synas på din bil. Dekalerna följer därför inte längre med delarna, utan med dina avtal, och avtalen sänker priset på delar, lack, service och reparationer. Den första sponsorn hör av sig efter din första mästerskapsseger, och fler kan komma när du vinner igen, också på en ny svårighetsgrad. Har du redan avtal kan sponsorn vilja utöka det. Vid 15 segrar väljer du en huvudsponsor som ger hela bilen sin livré och lägger på 15 % på prispengarna. Segrar du redan har räknas. Se Sponsorer i karriären.',

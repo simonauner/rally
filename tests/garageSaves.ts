@@ -4,6 +4,7 @@
  */
 
 import type { CareerState, OldCareerState } from '../src/account/protocol';
+import { CAR_PAINTS } from '../src/career/paints';
 import { buyUpgrade, carWith, newCareer, PAINTS, adjustUpgrade, buyPaint, fitPart } from '../src/career/career';
 import { buyCosmetic, saveBuild, setLook, type Cosmetic } from '../src/career/garage';
 import { CHAMPIONSHIPS, newProgress, type ChampionshipProgress } from '../src/career/championship';
@@ -30,7 +31,7 @@ export const FLAPS: Cosmetic = { id: 'mudflaps', slot: 'mudflaps', name: 'Stänk
 
 /** The 240 with parts on and off it, settings, cosmetics, texts, colours and two saved builds. */
 export function fullBuild(): CareerState {
-  let c: CareerState = { ...newCareer(), money: 100_000, garage: { [GL]: { metres: 123_456, ...carWith(GL, ['lsd', 'exhaust']) } } };
+  let c: CareerState = { ...newCareer(), money: 100_000, garage: { [GL]: { metres: 123_456, ...carWith(GL, ['lsd', 'exhaust']), factoryPaints: true } } };
   const then = (next: CareerState | string) => {
     if (typeof next === 'string') throw new Error(next);
     c = next;
@@ -42,7 +43,7 @@ export function fullBuild(): CareerState {
   then(adjustUpgrade(c, GL, 'dampers', 2));
   then(saveBuild(c, GL, 'Snö'));
   then(fitPart(c, GL, 'lsd'));
-  then(buyPaint(c, GL, PAINTS[0]!.color));
+  then(buyPaint(c, GL, CAR_PAINTS[GL]!.own[1]!.color));
   then(buyCosmetic(c, GL, FLAPS));
   then(setLook(c, GL, { colors: { mudflaps: 0xc8141c }, texts: { number: '007', driver: 'Åsa Öberg' } }));
   // The history's times would differ from run to run.

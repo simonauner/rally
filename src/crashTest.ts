@@ -20,7 +20,7 @@ const canvas = $<HTMLCanvasElement>('view');
 // hides the panel: for before/after pictures of a model, which headless Chrome takes with `?webgl` (--screenshot).
 // `&panel` keeps it, to switch cars at the fixed camera; the car picked goes into the address, so a reload keeps it.
 const params = new URLSearchParams(location.search);
-if (params.has('paint')) for (const m of CARS) m.paint = parseInt(params.get('paint')!, 16); // `&paint=c8141c` paints it
+if (params.has('paint')) for (const m of CARS) Object.assign(m, { paint: parseInt(params.get('paint')!, 16), metallic: params.has('metallic') }); // `&paint=c8141c` paints it, `&metallic` as a metallic
 const [camX = -4, camY = 1.6, camZ = -5, fov = 40] = params.get('cam')?.split(',').map(Number) ?? [];
 if (params.has('cam') && !params.has('panel')) $('panel').style.display = 'none';
 // `&rim=Kaze` puts that car's rims on it. `&pose=1,0` turns the front wheels to full left lock (-1 = right) and sets how far

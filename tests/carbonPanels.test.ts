@@ -7,11 +7,12 @@ import { readdirSync } from 'node:fs';
 import { isCareerState, type CareerState } from '../src/account/protocol';
 import { carClass } from '../src/career/carClass';
 import {
-  applyUpgrades, buyPaint, buyUpgrade, CAR_PRICES, carWith, fitPart, fittedLevels, isWorks, newCareer, offeredParts, offerPart, PAINTS, removePart, restoreStock, salePrice, UPGRADES, upgradesFor, type Levels,
+  applyUpgrades, buyPaint, buyUpgrade, CAR_PRICES, carWith, fitPart, fittedLevels, isWorks, newCareer, offeredParts, offerPart, removePart, restoreStock, salePrice, UPGRADES, upgradesFor, type Levels,
 } from '../src/career/career';
 import { sponsorOffers } from '../src/career/deals';
 import { fitBuild, restoreLook, saveBuild } from '../src/career/garage';
 import { hasChoice, LOOKS, partPlaces, preview, priceOf, type Choice } from '../src/career/garageChoices';
+import { CAR_PAINTS } from '../src/career/paints';
 import { CARBON_PANELS, hasCarbon, PANEL_PAINTS, visibleCarbon } from '../src/career/panels';
 import { EN_NAMES } from '../src/i18n';
 import { CARS, type CarbonPanel } from '../src/physics/params';
@@ -126,7 +127,7 @@ for (const car of Object.keys(CAR_PRICES).filter((x) => !isWorks(x)))
   assert.equal(priceOf(again), 0);
   assert.equal(ok(again.take(bare)).money, painted.money);
   // The panel has no colour of its own saved, so it is drawn in the car's.
-  const red = ok(buyPaint(painted, GL, PAINTS[4]!.color));
+  const red = ok(buyPaint(painted, GL, CAR_PAINTS[GL]!.own[2]!.color));
   assert.deepEqual([red.garage[GL]!.look, visibleCarbon(red, GL)], [{ items: { bonnet: PANEL_PAINTS.bonnet.id } }, []]);
   const off = ok(removePart(red, GL, 'carbon-bonnet'));
   assert.deepEqual([place.choices(off).length, visibleCarbon(off, GL)], [0, []]);

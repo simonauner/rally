@@ -10,7 +10,8 @@ import { isWorks, mainOn } from './career';
 import { DECOR_COLORS, DECOR_DEFAULTS, decorColor, soldIn, wornDecor, type ColorSlot, type DecorSlot } from './decor';
 import { buyCosmetic, cosmeticQuote, setLook, wearEarned } from './garage';
 import type { Choice, Look, Place } from './garageChoices';
-import { LEVEL_DECOR, LEVEL_KM, levelLock, statsOf } from './levels';
+import { LEVEL_DECOR, LEVEL_KM, levelLock, saleLevel, statsOf } from './levels';
+import { isMetallic } from './paints';
 
 /** Where the model takes the decor; undefined for a works car, which can share its model with a road car. */
 export const mountsOf = (car: string): Mounts | undefined => (isWorks(car) ? undefined : MOUNTS[CARS.find((m) => m.make().name === car)!.body]);
@@ -38,6 +39,9 @@ const EFFECTS: Record<string, string> = {
   headtape: t('Ett kryss av gul tejp, som mot stenskott. Ljuset är detsamma.', 'A cross of yellow tape, as against flying stones. The light is the same.'),
 };
 
+/** The career once the car has got to a level, to show what is locked. */
+const reached = (career: CareerState, car: string, level: number): CareerState => ({ ...career, cars: { ...career.cars, [car]: { ...statsOf(career, car), m: LEVEL_KM[level - 1]! * 1000 } } });
+
 /** One of the things bought or earned for a place, or none. `mount`: what the model must have. */
 const item = (slot: DecorSlot, name: string, original: string, view?: PartView, mount?: keyof Mounts) => (car: string): Place => ({
   name,
@@ -51,19 +55,27 @@ const item = (slot: DecorSlot, name: string, original: string, view?: PartView, 
     const owns = (c: CareerState, id: string) => !!c.garage[car]?.cosmetics?.includes(id);
     return [
       { id: null, name: original, ...free, worn: ![...soldIn(slot), ...earned].some((x) => x.id === now), take: (c) => setLook(c, car, { items: { [slot]: null } }) },
-      ...soldIn(slot).map((x): Choice => ({
-        id: x.id,
-        name: x.name,
-        effect: EFFECTS[x.id],
-        worn: x.id === now,
-        owned: owns(career, x.id),
-        buy: owns(career, x.id) ? [] : [{ name: x.name, quote: cosmeticQuote(career, car, x) }],
-        take: (c) => (owns(c, x.id) ? setLook(c, car, { items: { [slot]: x.id } }) : buyCosmetic(c, car, x)),
-      })),
+      // A factory metallic is one already.
+      ...soldIn(slot).filter((x) => x.id !== 'finish-metallic' || x.id === now || !isMetallic(car, career.garage[car]?.paint)).map((x): Choice => {
+        const owned = owns(career, x.id);
+        const locked = owned ? undefined : levelLock(career, car, saleLevel(x.id));
+        const there = () => buyCosmetic({ ...reached(career, car, saleLevel(x.id)), money: x.price * 10 }, car, x) as CareerState;
+        return {
+          id: x.id,
+          name: x.name,
+          effect: EFFECTS[x.id],
+          worn: x.id === now,
+          owned,
+          buy: owned ? [] : [{ name: x.name, quote: cosmeticQuote(career, car, x) }],
+          locked,
+          look: locked && { decor: () => wornDecor(there(), car, !!mainOn(career, car)) },
+          take: (c) => (owns(c, x.id) ? setLook(c, car, { items: { [slot]: x.id } }) : buyCosmetic(c, car, x)),
+        };
+      }),
       ...earned.map((x): Choice => {
         const locked = levelLock(career, car, x.level);
         // How it will look once the car has got there.
-        const there = () => wearEarned({ ...career, cars: { ...career.cars, [car]: { ...statsOf(career, car), m: LEVEL_KM[x.level - 1]! * 1000 } } }, car, x.id) as CareerState;
+        const there = () => wearEarned(reached(career, car, x.level), car, x.id) as CareerState;
         return { id: x.id, name: x.name, effect: EFFECTS[x.id], worn: x.id === now, owned: !locked, buy: [], locked, look: locked && { decor: () => wornDecor(there(), car, !!mainOn(career, car)) }, take: (c) => wearEarned(c, car, x.id) };
       }),
     ];
@@ -117,7 +129,7 @@ const look = (place: Look['place'], more: Partial<Look> = {}): Look => ({ place,
 
 /** After the paint, in the Appearance tab itself. */
 export const PAINTWORK: Look[] = [
-  look(item('finish', 'Lackfinish', 'Blank lack'), { sponsored: true }),
+  look(item('finish', 'Lackfinish', 'Original'), { sponsored: true }),
   look(item('stripes', 'Ränder', 'Inga ränder'), { sponsored: true }),
   look(colorOf('stripes', 'Randfärg'), { sponsored: true }),
 ];

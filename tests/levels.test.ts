@@ -12,6 +12,7 @@ import { DECOR, wornDecor } from '../src/career/decor';
 import { fitBuild, restoreLook, saveBuild, setLook, wearEarned } from '../src/career/garage';
 import { LOOKS, partPlaces, preview, priceOf } from '../src/career/garageChoices';
 import { carLevel, LEVEL_DECOR, LEVEL_KM, LEVEL_PAINTS, LEVEL_RIMS, levelProgress, levelRewards, MAX_LEVEL, NO_STATS, WORKS_MAX_LEVEL } from '../src/career/levels';
+import { CAR_PAINTS } from '../src/career/paints';
 import { EN_NAMES } from '../src/i18n';
 import { CARS } from '../src/physics/params';
 
@@ -26,8 +27,8 @@ const ok = (r: CareerState | string | null | undefined): CareerState => {
 const start = (car: string, m: number, parts: string[] = []): CareerState => ({ ...newCareer(), money: 2_000_000, garage: { [car]: carWith(car, parts) }, cars: { [car]: { ...NO_STATS, m } }, counts: {} });
 const at = (c: CareerState, car: string, m: number): CareerState => ({ ...c, cars: { ...c.cars, [car]: { ...NO_STATS, m } } });
 /** The names of what the car can wear for its level, as the garage offers it. */
-const open = (c: CareerState, car: string) => LOOKS.filter((l) => l.works || !isWorks(car)).flatMap((l) => l.place(car).choices(c)).filter((x) => [...LEVEL_PAINTS, ...LEVEL_RIMS, ...LEVEL_DECOR].some((r) => r.name === x.name) && !x.locked).map((x) => x.name).sort();
-const upTo = (level: number) => Array.from({ length: level }, (_, i) => levelRewards(i + 1)).flat().sort();
+const open = (c: CareerState, car: string) => LOOKS.filter((l) => l.works || !isWorks(car)).flatMap((l) => l.place(car).choices(c)).filter((x) => [...Object.values(CAR_PAINTS[car]?.earned ?? {}), ...LEVEL_PAINTS, ...LEVEL_RIMS, ...LEVEL_DECOR].some((r) => r.name === x.name) && !x.locked).map((x) => x.name).sort();
+const upTo = (level: number) => Array.from({ length: level }, (_, i) => levelRewards(LJUNG, i + 1)).flat().sort();
 const factory = (car: string) => CARS.find((m) => m.make().name === car)!.make();
 
 // 1. A metre short of each limit, on it, and a metre past it.
@@ -42,7 +43,7 @@ LEVEL_KM.slice(1).forEach((km, i) => {
     for (const p of LEVEL_PAINTS) assert.equal(typeof buyPaint(c, LJUNG, p.color) === 'object', p.level <= is, `${p.name} at ${m} m`);
     for (const r of LEVEL_RIMS) assert.equal(typeof fitRims(c, LJUNG, r.color) === 'object', r.level <= is, `${r.name} at ${m} m`);
   }
-  assert.ok(levelRewards(level).length, `level ${level} earns something`);
+  assert.ok(levelRewards(LJUNG, level).length, `level ${level} earns something`);
   const before = start(LJUNG, km * 1000 - 1);
   const { career, awards } = unlockAll(before, at(before, LJUNG, km * 1000));
   assert.deepEqual(awards.filter((a) => a.kind === 'level'), [{ kind: 'level', car: LJUNG, from: level - 1, level, prize: levelPrize(LJUNG, level) }]);
@@ -92,7 +93,7 @@ console.log(`OK   ${LEVEL_KM.slice(1).join(', ')} km: a metre short, on it and p
 
 // 5. Bought early is never wasted: an earned one stands beside what is sold, and each can take the other's place for free.
 {
-  let c = start(LJUNG, 0);
+  let c = start(LJUNG, 200_000); // where the last of it opens
   for (const { p } of LOOKS.map((l) => ({ p: l.place(LJUNG) }))) for (const x of p.choices(c)) if (x.id && Object.values(DECOR).flat().some((d) => d.id === x.id)) c = ok(x.take(c));
   const bought = c.garage[LJUNG]!.cosmetics!;
   assert.ok(!LEVEL_DECOR.some((x) => bought.includes(x.id)));
@@ -130,7 +131,7 @@ console.log(`OK   ${LEVEL_KM.slice(1).join(', ')} km: a metre short, on it and p
     const { career: there } = unlockAll(c, at(c, car, 1_000_000));
     assert.deepEqual(of(there), was, `${car}: unlocked`);
     let worn = there;
-    for (const l of LOOKS) for (const id of l.place(car).choices(worn).filter((x) => [...LEVEL_PAINTS, ...LEVEL_RIMS, ...LEVEL_DECOR].some((r) => r.name === x.name) && !x.worn).map((x) => x.id)) worn = ok(l.place(car).choices(worn).find((x) => x.id === id)!.take(worn));
+    for (const l of LOOKS) for (const id of l.place(car).choices(worn).filter((x) => [...Object.values(CAR_PAINTS[car]?.earned ?? {}), ...LEVEL_PAINTS, ...LEVEL_RIMS, ...LEVEL_DECOR].some((r) => r.name === x.name) && !x.worn).map((x) => x.id)) worn = ok(l.place(car).choices(worn).find((x) => x.id === id)!.take(worn));
     assert.deepEqual([of(worn), worn.money], [was, there.money], `${car}: worn`);
     if (car === ARASHI) assert.deepEqual(wornDecor(ok(fitBuild(worn, car, 'Lättkörd')), car), wornDecor(worn, car), 'a build leaves the looks');
     // The crew's names stay in the look: nothing about the race has them.
