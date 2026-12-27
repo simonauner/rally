@@ -278,6 +278,8 @@ export interface StageDef {
   legs?: string[];
   /** The real forest's crown cover along the road, in the format of real/forest.ts; patches of noise if absent. */
   forest?: string;
+  /** Map stage metres to the original forest strips for joined or reversed routes. */
+  forestParts?: { part: string; from: number; reverseEnd?: number }[];
   /** The parts whose real ground (real/ground.ts) lies beside the road, if loaded with loadGround(); else made-up banks and hills. */
   ground?: GroundPart[];
   /** A closed loop driven lap after lap: the last point meets the first, and there is no start, finish or timing. */
@@ -2360,6 +2362,7 @@ function reversed(def: StageDef): StageDef {
   return {
     ...def,
     name: `${def.name} baklänges`,
+    forestParts: [{ part: def.name, from: 0, reverseEnd: r }],
     points: (back ?? withRunout(road)).map(([x, z, y, width = 6], i) => ({ x, z, y, width, surface: surfaces[Math.min(i, surfaces.length - 1)]! })),
     straightRunout: !back,
     ...(ground.length ? { ground } : {}),
@@ -2462,6 +2465,7 @@ function fullStage(source: string, parts: RealStagePart[], winter: boolean, vers
     ...(forest ? { forest } : {}),
     ...(ground.length ? { ground } : {}),
     legs: parts.map((p) => p.name),
+    forestParts: parts.map((p, i) => ({ part: p.name, from: starts[i]! })),
   };
 }
 
