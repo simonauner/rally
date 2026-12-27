@@ -88,6 +88,7 @@ const WORDS = {
     chicane: 'chikan',
     crest: 'krön',
     jump: 'hopp',
+    hold: { left: 'håll vänster', middle: 'håll mitten', right: 'håll höger' },
     bridge: 'bro',
     junction: 'korsning',
     finish: 'mål',
@@ -107,6 +108,7 @@ const WORDS = {
     chicane: 'chicane',
     crest: 'crest',
     jump: 'jump',
+    hold: { left: 'keep left', middle: 'keep middle', right: 'keep right' },
     bridge: 'over bridge',
     junction: 'junction',
     finish: 'finish',
@@ -376,6 +378,63 @@ export function generateNotes(stage: Stage, startS: number, finishS: number, inc
   return combined;
 }
 
+type Line = 'left' | 'middle' | 'right';
+type Road = Pick<Stage, 'xs' | 'ys' | 'zs' | 'widths' | 'finish'>;
+
+/** Positive lateral displacement is left in the direction of travel. */
+function placement(road: Road, at: number, jump: boolean, speed2: number): Line | undefined {
+  const { xs, ys, zs, widths } = road;
+  const end = Math.min(Math.floor(road.finish), ys.length - 1);
+  if (at < 6 || at + 12 > end) return;
+  if (!jump) {
+    // From a driver's eye 45 m before the crest, is the road 30 m beyond it hidden?
+    const from = Math.max(0, at - 45);
+    const to = Math.min(end, at + 30);
+    const eye = ys[from]! + 1.2;
+    const slope = (ys[to]! - eye) / (to - from);
+    let blind = false;
+    for (let i = from + 1; i < to; i++) {
+      if (ys[i]! > eye + slope * (i - from) + 0.1) {
+        blind = true;
+        break;
+      }
+    }
+    if (!blind) return;
+  }
+
+  // At a jump continue the launch tangent until it meets the road again.
+  // At a blind crest inspect the first few car lengths beyond the summit.
+  let target = at + FLIGHT_DISTANCE;
+  if (jump) {
+    const slope = (ys[at]! - ys[at - 5]!) / 5;
+    while (target < Math.min(end, at + 80)) {
+      const d = target - at;
+      if (ys[at]! + slope * d - 4.905 * d * d / speed2 <= ys[target]!) break;
+      target++;
+    }
+  }
+  const dx = xs[at]! - xs[at - 6]!;
+  const dz = zs[at]! - zs[at - 6]!;
+  const length = Math.hypot(dx, dz);
+  if (!length) return;
+  const offset = (i: number) => ((xs[i]! - xs[at]!) * dz - (zs[i]! - zs[at]!) * dx) / length;
+  const width = Math.min(widths[at]!, widths[target]!);
+  if (width < 4) return 'middle';
+  // If the road moves under the car, favour that side at takeoff. This
+  // takes precedence over setting up on the outside of the next bend.
+  const shift = offset(target);
+  const tolerance = Math.max(0.5, width * 0.1);
+  if (Math.abs(shift) >= tolerance) return shift > 0 ? 'left' : 'right';
+  // If already turning immediately after landing, avoid an opposite cue.
+  const exit = offset(Math.min(end, target + 10));
+  if (Math.abs(exit) >= 2 * tolerance) return exit > 0 ? 'left' : 'right';
+  for (let i = target + 15; i <= Math.min(end, target + 40); i += 5) {
+    const turn = offset(i) - shift;
+    if (Math.abs(turn) > width / 2) return turn > 0 ? 'right' : 'left';
+  }
+  return 'middle';
+}
+
 /** Keeps track of which notes the co-driver has called. */
 export class NoteCaller {
   private next = 0;
@@ -387,6 +446,7 @@ export class NoteCaller {
   constructor(
     readonly notes: PaceNote[],
     private readonly gripAt?: (s: number) => number,
+    private readonly road?: Road,
   ) {}
 
   /** The next note becomes the first one after s, e.g. after a restart or teleport. */
@@ -420,12 +480,16 @@ export class NoteCaller {
     }
     const kind = predicted > speed2 ? 'jump' : 'crest';
     if (kind === 'crest' && note.jumpOnly) return null;
-    if (kind === note.kind) return note;
-    const wording = (text: Record<Lang, string>) => ({
-      sv: text.sv.replace(WORDS.sv[original], WORDS.sv[kind]),
-      en: text.en.replace(WORDS.en[original], WORDS.en[kind]),
-    });
-    return { ...note, kind, speech: wording(note.speech), label: wording(note.label) };
+    const line = this.road && placement(this.road, at, kind === 'jump', predicted);
+    if (kind === original && !line) return note;
+    const wording = (text: Record<Lang, string>, separator: string) => {
+      const phrase = (lang: Lang) => {
+        const w = WORDS[lang];
+        return text[lang].replace(w[original], w[kind] + (line ? separator + w.hold[line] : ''));
+      };
+      return { sv: phrase('sv'), en: phrase('en') };
+    };
+    return { ...note, kind, speech: wording(note.speech, ', '), label: wording(note.label, ' · ') };
   }
 
   /**

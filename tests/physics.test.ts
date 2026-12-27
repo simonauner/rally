@@ -1750,6 +1750,36 @@ for (const arrow of [0, 1] as const) {
     const stage = new Stage(STAGES.find((d) => d.name === n)!);
     return generateNotes(stage, START_S, stage.finish);
   };
+  // Placement is relative to the approach. A bend under the car takes
+  // priority over the setup for a later bend. Sighted crests stay short.
+  const callLine = (speed: number, blind: boolean, turn: number, start: number, width = 6) => {
+    const road = {
+      finish: 200,
+      xs: Float64Array.from({ length: 201 }, (_, i) => turn * Math.max(0, i - start) ** 2 / 160),
+      zs: Float64Array.from({ length: 201 }, (_, i) => i),
+      ys: Float64Array.from({ length: 201 }, (_, i) => blind ? -0.07 * Math.max(0, i - 100) : 0),
+      widths: new Float64Array(201).fill(width),
+    };
+    const summit: PaceNote = {
+      kind: 'crest', s: 95, end: 105, takeoff: { at: 100, speed2: 900 },
+      speech: { sv: 'krön, femtio', en: 'crest, fifty' }, label: { sv: 'krön · 50', en: 'crest · 50' },
+    };
+    const caller = new NoteCaller([summit], undefined, road);
+    const [called] = caller.update(50, speed);
+    if (!called || caller.active(55)[0] !== called) throw new Error('Placement differs between voice and HUD');
+    return called;
+  };
+  const landing = callLine(35, true, 1, 100);
+  check('pacenotes: position for the landing before reading the distance',
+    landing.speech.sv === 'hopp, håll vänster, femtio' && landing.label.en === 'jump · keep left · 50' &&
+    callLine(35, true, -1, 100).speech.en === 'jump, keep right, fifty', landing.speech.sv);
+  check('pacenotes: prepare for a later left bend on the right, stay central on narrow roads',
+    callLine(35, true, 1, 130).label.sv === 'hopp · håll höger · 50' &&
+    callLine(35, true, 1, 130, 3.5).label.sv === 'hopp · håll mitten · 50', 'after landing');
+  check('pacenotes: only a blind crest needs placement',
+    callLine(20, false, 1, 100).speech.sv === 'krön, femtio' &&
+    callLine(20, true, 1, 100).speech.sv === 'krön, håll vänster, femtio' &&
+    callLine(20, true, 0, 100).speech.sv === 'krön, håll mitten, femtio', 'sight line');
   // Åsjön: the first crest and the stronger lip 32 m later share one call.
   const asjon = new Stage(STAGE_ASJON);
   const live = generateNotes(asjon, START_S, asjon.finish, true);
