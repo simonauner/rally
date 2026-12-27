@@ -141,7 +141,7 @@ export class Drivetrain {
    * @param options A spin cut may reduce torque without reducing clutch launch rpm. During a handbrake
    * turn the automatic can also hold second and let the clutch slip as it would in first.
    */
-  update(dt: number, throttle: number, shaftOmega: number, pedal: number, declutch = false, groundOmega = shaftOmega, airborne = false, options: { launchThrottle?: number; holdSecond?: boolean; higherLaunch?: boolean; extraSecondRpm?: number } = {}): number {
+  update(dt: number, throttle: number, shaftOmega: number, pedal: number, declutch = false, groundOmega = shaftOmega, airborne = false, options: { launchThrottle?: number; holdSecond?: boolean; higherLaunch?: boolean; extraSecondRpm?: number; clutchFactor?: number } = {}): number {
     const { launchThrottle = throttle, holdSecond = false } = options;
     const { engine, gearbox } = this;
 
@@ -202,6 +202,7 @@ export class Drivetrain {
     const speedEngage = clamp01((shaftRpmIn - engine.idleRpm * 0.7) / (engine.clutchLockRpm - engine.idleRpm * 0.7));
     const slipEngage = 0.75 * Math.min(1, throttle * 4);
     this.engage = free ? 0 : speedEngage + (1 - speedEngage) * slipEngage;
+    this.engage *= options.clutchFactor ?? 1;
     if (this.shiftTimer > 0) this.engage *= 0.1;
 
     this.limiterCut = this.rpm >= engine.limiterRpm - (bouncing ? LIMITER_BOUNCE : 0);
