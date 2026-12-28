@@ -30,6 +30,7 @@ npm run test:farland  # the real land far beyond the road (Stor-Jangen, Grinsbol
 npm run test:sky      # the sky's light under the trees: little in dense forest, more on the road, all of it on open ground
 npm run test:road     # what a wheel stands on (packed, loose, a pool), in step with the ground's shader; run after a change to the road's relief
 npm run test:hints    # loading tips, the loading notice and the key help while driving
+npm run test:speed    # the automatic resolution, the measuring run (?matning), the GPU timer and the frame log
 (cd sync && npm run typecheck)  # the sync server; first generates its types from wrangler.jsonc (not committed)
 npm run test:sync     # the real sync server under wrangler dev (needs npm ci in sync/), about half a minute
 npm run build:single  # a single HTML file in dist-single/
@@ -72,6 +73,7 @@ them deliberately.
 - `http://localhost:5173/?nyheter=2` (dev server only, `src/dev.ts`) shows the two latest news as unread in the main menu, whatever has been read; nothing is saved.
 - To try something at a certain point of a career, don't play there: `?profil=8-segrar` (dev server only, `src/devProfiles.ts`; also Profiler in the career menu) starts a ready-made career, from no car to everything won. It restarts each time it is picked, is saved beside the browser's own career and never synced; `?profil` with no value goes back to the own one.
 - To see whether a build is driveable, and not only how fast it is, use `npx tsx tools/buildDrives.ts <set>`: whole stages with a driver who makes mistakes, on keys or a trigger. Without a set it prints the last measured tables (docs/garage/12.md).
+- To see how fast a phone draws the game, have the user open `?matning` on it (also on the published game) and paste the figures; the budget and the plan are in docs/mobile.md.
 - On slow computers the frame time is capped at 50 ms, so the simulation then runs in slow motion.
 
 ## Next steps (phase 1)

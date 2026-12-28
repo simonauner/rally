@@ -7,6 +7,13 @@ interface Backend {
   device?: { adapterInfo?: { vendor: string; architecture: string; description: string; isFallbackAdapter?: boolean } };
 }
 
+/** The graphics card the browser picked, as far as it says. */
+export function gpuName(renderer: THREE.WebGPURenderer) {
+  const backend = renderer.backend as unknown as Backend;
+  const info = backend.device?.adapterInfo;
+  return `${backend.isWebGPUBackend ? 'WebGPU' : 'WebGL2'} · ${info ? `${info.vendor} ${info.architecture} ${info.description}`.trim() : '?'}${info?.isFallbackAdapter ? ` · ${t('MJUKVARURENDERING', 'SOFTWARE RENDERING')}` : ''}`;
+}
+
 /**
  * `?perf` in the address, or F1 in the game: a panel with which GPU the browser picked and where each frame's time goes, to find the
  * bottleneck on a slow computer. Updated once a second while driving; a click copies its text.
@@ -20,13 +27,11 @@ export function perfPanel(renderer: THREE.WebGPURenderer) {
   el.onclick = () => void navigator.clipboard.writeText(el.textContent ?? '');
   document.body.append(el);
 
-  const backend = renderer.backend as unknown as Backend;
-  const info = backend.device?.adapterInfo;
   // WebGPU hides the card's model in most browsers; WebGL names it, and nearly always runs on the same card.
   const gl = document.createElement('canvas').getContext('webgl');
   const ext = gl?.getExtension('WEBGL_debug_renderer_info');
   const about = [
-    `${backend.isWebGPUBackend ? 'WebGPU' : 'WebGL2'} · ${info ? `${info.vendor} ${info.architecture} ${info.description}`.trim() : '?'}${info?.isFallbackAdapter ? ` · ${t('MJUKVARURENDERING', 'SOFTWARE RENDERING')}` : ''}`,
+    gpuName(renderer),
     `WebGL: ${gl ? gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER) : '?'}`,
     `${navigator.userAgent} · ${navigator.hardwareConcurrency} ${t('kärnor', 'cores')}`,
   ].join('\n');

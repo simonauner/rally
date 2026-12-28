@@ -108,4 +108,34 @@ stable(2, 11);
 assert.equal(recovering.scale, 0.33);
 stable(4, 16.8);
 assert.equal(recovering.scale, 0.33, 'stay conservative at higher scales');
+
+// Where the GPU's time says nothing, cuts that gain nothing are taken back. First a display held at 30 Hz with an idle GPU,
+// then the figures from a Pixel 8 Pro: 33 ms on the main thread, and a GPU time that includes waiting for it.
+for (const [gpu, frame, late] of [[null, 33.3, false], [39.3, 35.2, true]] as const) {
+  const idle: Parameters<typeof stepAuto>[0] = { scale: 1, ceiling: 1, calm: 0, tried: false };
+  const seen: number[] = [];
+  for (let i = 0; i < 200; i++) {
+    stepAuto(idle, true, false, gpu, frame, late);
+    seen.push(idle.scale);
+  }
+  assert.equal(Math.min(...seen), 0.512, 'fewer pixels are tried, down to a quarter of them');
+  assert.ok(seen.filter((s) => s === 1).length > 185, 'and full resolution is kept nearly all the time');
+}
+
+// A GPU that is short of time gets its cuts all the same, though the frame time moves in whole refreshes of the display.
+const blind: Parameters<typeof stepAuto>[0] = { scale: 1, ceiling: 1, calm: 0, tried: false };
+for (let i = 0; i < 3; i++) stepAuto(blind, true, false, null, blind.scale > 0.6 ? 33.3 : 25);
+assert.equal(blind.scale, 0.512);
+for (let i = 0; i < 30; i++) stepAuto(blind, blind.scale > 0.42, false, null, blind.scale > 0.42 ? 25 : 16.9);
+assert.equal(blind.scale, 0.41, 'keep cutting while it helps');
+
+// Phones and tablets stop at half.
+const phone: Parameters<typeof stepAuto>[0] = { scale: 1, ceiling: 1, calm: 0, tried: false, floor: 0.5 };
+for (let i = 0; i < 20; i++) stepAuto(phone, true, false, 30, 60 * phone.scale);
+assert.equal(phone.scale, 0.512, 'never under the floor');
+
+fixed.hold(0.5);
+tick!(now += 16.7);
+assert.equal(dpr, 1, 'the measuring run holds a share of full');
+assert.equal(fixed.reducedEffects(), false);
 console.log('Resolution monitoring tests passed');

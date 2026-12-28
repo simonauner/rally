@@ -10,6 +10,7 @@ import type { Light } from './physics/stage';
 import type { Lang } from './physics/pacenotes';
 import { autoScale, resolution, RESOLUTIONS, setResolution } from './resolution';
 import { requestTilt, touchCapable, type SteerMode } from './touch';
+import { canFullscreen } from './fullscreen';
 import { codriverVoices, previewVoice } from './codriver';
 
 const VOICE_KEY = 'rally.codriver';
@@ -20,6 +21,7 @@ const GAUGES_KEY = 'rally.gauges';
 const WHEEL_KEY = 'rally.wheel';
 const TOUCH_KEY = 'rally.touch';
 const TOUCH_STEER_KEY = 'rally.touchsteer';
+const FULLSCREEN_KEY = 'rally.fullscreen';
 const LIGHT_BAR_KEY = 'rally.lightbar.';
 const lightBars: Partial<Record<Light, LightBarMode>> = {};
 /** The low-light times of day. */
@@ -51,6 +53,7 @@ let wheel = read(WHEEL_KEY) === 'on';
 const savedTouch = read(TOUCH_KEY);
 let touch: boolean | null = savedTouch === 'on' ? true : savedTouch === 'off' ? false : null;
 let touchSteer: SteerMode = read(TOUCH_STEER_KEY) === 'tilt' ? 'tilt' : 'slider';
+let fullscreen = read(FULLSCREEN_KEY) !== 'off';
 const savedDifficulty = read(DIFFICULTY_KEY);
 let difficulty: Difficulty = savedDifficulty && savedDifficulty in DIFFICULTY_PACE ? (savedDifficulty as Difficulty) : 'easy';
 
@@ -128,6 +131,14 @@ export const settings = {
   set touchSteer(m: SteerMode) {
     touchSteer = m;
     write(TOUCH_STEER_KEY, m);
+  },
+  /** Full screen while driving, on phones and tablets (fullscreen.ts). */
+  get fullscreen() {
+    return fullscreen;
+  },
+  set fullscreen(on: boolean) {
+    fullscreen = on;
+    write(FULLSCREEN_KEY, on ? 'on' : 'off');
   },
   /** Older saves used 'on' for the roof bar. Keep the daylight default off. */
   lightBar(light: Light): LightBarMode {
@@ -257,7 +268,7 @@ async function showVolumes(show: ShowMenu) {
 
 /** The settings menu, from both the main and pause menus; `mainMenu` adds what would throw away a run in progress. `show` draws it on a page of its own (the pause menu's stage). */
 export async function showSettings(mainMenu: boolean, show: ShowMenu = showMenu) {
-  type Row = 'levels' | 'gauges' | 'sound' | 'menuSound' | 'voice' | 'difficulty' | 'wheel' | 'touch' | 'resolution' | 'language' | 'back';
+  type Row = 'levels' | 'gauges' | 'sound' | 'menuSound' | 'voice' | 'difficulty' | 'wheel' | 'touch' | 'fullscreen' | 'resolution' | 'language' | 'back';
   let c: Row | undefined;
   // Which way the chosen row steps: ← and its ‹ give -1, → and › 1, Enter and a click on the row 0 (on/off flips, the rest go forward).
   let dir: -1 | 0 | 1 = 0;
@@ -288,6 +299,9 @@ export async function showSettings(mainMenu: boolean, show: ShowMenu = showMenu)
         { label: t('Ratt', 'Steering wheel'), detail: onOff(settings.wheel), step, note: t('Styr du med ratt håller du själv framhjulen när du släpper den. Med tangenter och handkontroll vrider de in i sladden.', 'With a steering wheel you hold the front wheels yourself when you let go. With keys and a gamepad they turn into the slide.'), value: 'wheel' },
         ...(touchCapable()
           ? [{ label: t('Touchkontroller', 'Touch controls'), detail: stepValue(touchLabel()), step, note: t('Gasa och bromsa med höger tumme. Styr med vänster tumme eller genom att vrida telefonen som en ratt.', 'Throttle and brake with the right thumb. Steer with the left thumb or by turning the phone like a steering wheel.'), value: 'touch' as const }]
+          : []),
+        ...(canFullscreen()
+          ? [{ label: t('Helskärm', 'Full screen'), detail: onOff(settings.fullscreen), step, note: t('När du kör, med telefonen på sidan.', 'While you drive, with the phone on its side.'), value: 'fullscreen' as const }]
           : []),
         {
           label: t('Upplösning', 'Resolution'),
@@ -335,6 +349,7 @@ export async function showSettings(mainMenu: boolean, show: ShowMenu = showMenu)
       // The menu tap is the gesture iOS wants before the sensors may be read.
       if (mode === 'tilt') void requestTilt();
     }
+    else if (c === 'fullscreen') settings.fullscreen = flip(settings.fullscreen);
     else if (c === 'resolution') setResolution(next(RESOLUTIONS, resolution()));
     else if (c === 'sound') settings.sound = flip(settings.sound);
     else if (c === 'menuSound') settings.menuSound = flip(settings.menuSound);

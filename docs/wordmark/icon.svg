@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Rallysim">
+  <!-- The app icon: the wordmark's R (sketch-b-road.svg) with its leg running on as the road. All but the road stays in
+       the middle 80 %, which a phone may cut to a circle. public/icon-192.png and icon-512.png are drawn from it. -->
+  <path fill="#1b1b24" d="M0 0h512v512H0z"/>
+  <g transform="translate(176 126) scale(2.3) skewX(-10)" fill="none" stroke-miterlimit="4">
+    <path fill="#f2c230" d="M30 63.4L48 56.6L70 114H240V124H53.5Z"/>
+    <path stroke="#fff" stroke-width="20" d="M12 124L12 12L46 12L58 24L58 42L46 54L12 54"/>
+  </g>
+</svg>

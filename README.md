@@ -24,11 +24,19 @@ At 51.2% and below it also spreads distant shadows and reflections over more fra
 and a smaller ambient occlusion buffer. Manual and fixed resolutions keep full effects. A failed step up has a
 36-second cooldown. From 37% down, if a cut improves both GPU and frame time by less than 4% and frames remain
 slow, auto restores the previous resolution and waits before trying again.
+Where the GPU can't be timed, or the main thread is late (the GPU's time then includes waiting for it), auto tries down to a
+quarter of the pixels and goes back if that gained nothing, for a minute the first time and longer after that.
+On phones and tablets auto stops at half and lightens the effects from the first cut.
 On a slow Windows start screen a notice explains how to give the browser a laptop's discrete GPU (`src/gpuNotice.ts`).
 
 Phones and tablets get lighter graphics (`src/quality.ts`): two shadow cascades instead of three with half-size maps, no
 bloom around the lamps, half the dust and rain, and at most 1.5 rendered pixels per screen point. `?lite` turns it on
-on a computer and `?lite=0` off on a touch screen.
+on a computer and `?lite=0` off on a touch screen. The plan for phones, with what a Pixel 8 Pro measured, is in
+[docs/mobile.md](docs/mobile.md).
+
+To measure a device, open `?matning` (also on the published game): the autopilot drives the first kilometre of Grinsbol at full
+and then at half resolution, and the page shows the figures to copy (`src/benchmark.ts`). Much faster at half means the pixels set the
+pace; no faster, something that costs the same at every size: the lines about the main thread and the GPU queue say where it goes. Nothing is saved. `?matning=12` drives twelve laps, to see what heat does; `etapp`, `car`, `vader`, `noshadows` and `lite=0` work with it.
 
 Slow on some computer? `?perf` in the address shows a panel with the graphics card the browser picked, the frame time
 split into CPU steps and GPU time, and the draw calls. A click copies it. The GPU figure samples the interval between
@@ -90,7 +98,9 @@ slider, the phone can steer like a steering wheel: turned in the plane of the sc
 and full lock at 32°; the whole left of the screen is then the handbrake (iOS asks for the motion sensors with a tap).
 Buttons at
 the top open the menu, change the camera and put the car back on the road. Held upright, a prompt asks to turn the phone;
-the countdown waits for it, and turning it upright mid-run opens the pause menu. The tuning panel (F1) tunes the car while you drive; it is left out of the career, the weekly challenge and Party.
+the countdown waits for it, and turning it upright mid-run opens the pause menu.
+Driving goes to full screen in landscape where the browser has it (`src/fullscreen.ts`; not on iPhones), unless it is switched off in Settings; after a reload it
+waits for a tap on the loading screen. The game can be installed on the home screen (`public/manifest.webmanifest`). The tuning panel (F1) tunes the car while you drive; it is left out of the career, the weekly challenge and Party.
 
 ## Menus
 

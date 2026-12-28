@@ -31,6 +31,7 @@
     "test:sky": "tsx tests/skyLight.test.ts",
     "test:road": "tsx tests/roadUnder.test.ts",
     "test:hints": "tsx tests/loadingTips.test.ts && tsx tests/slowLoading.test.ts && tsx tests/drivingHelp.test.ts",
+    "test:speed": "tsx tests/resolution.test.ts && tsx tests/benchmark.test.ts && tsx tests/gpuTimer.test.ts && tsx tests/perfLog.test.ts",
     "test:sync": "tsx tests/syncServer.test.ts"
   },
   "dependencies": {

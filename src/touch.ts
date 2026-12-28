@@ -175,15 +175,6 @@ export class TouchControls {
     this.draw();
   }
 
-  /** Tries for full screen and landscape; needs the tap that switched the controls on, and fails quietly elsewhere (iOS). */
-  static goFullscreen() {
-    const el = document.documentElement;
-    if (document.fullscreenElement || !el.requestFullscreen) return;
-    el.requestFullscreen({ navigationUI: 'hide' })
-      .then(() => (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.('landscape'))
-      .catch(() => {});
-  }
-
   /** Hidden behind the menus and the finish screen, so a tap there can't brake or steer. */
   setVisible(v: boolean) {
     if (v === this.visible) return;

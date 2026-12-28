@@ -15,6 +15,8 @@ import { Controls } from './input';
 import { loadingTips } from './loadingTips';
 import { deviceInUse, rumble } from './gamepad';
 import { portrait, requestTilt, touchCapable, TouchControls, type SteerMode } from './touch';
+import { enterFullscreen, forgetFullscreen, leaveFullscreen } from './fullscreen';
+import { Benchmark } from './benchmark';
 import { applause, backItem, showLoading, showMenu, type MenuOptions, type ShowMenu } from './menu';
 import { gpuTimer } from './gpuTimer';
 import { perfPanel } from './perf';
@@ -165,10 +167,12 @@ async function main() {
   let perf = query.has('perf') ? perfPanel(renderer) : null;
 
   let trace: ReturnType<typeof import('./perfLog').perfLog> | undefined;
+  let bench: Benchmark | undefined;
   const measure = gpuTimer(renderer, (ms) => {
     resolutionMonitor.sample(ms);
     perf?.sampleGpu(ms);
     trace?.gpuSample(ms);
+    bench?.gpuSample(ms);
   });
 
   const scene = new THREE.Scene();
@@ -313,8 +317,10 @@ async function main() {
    * editor there (src/hazardEditor.ts).
    */
   const photoAt = import.meta.env.DEV && (query.has('at') || query.has('hinder')) ? Number(query.get('at')) || 0 : null;
+  /** ?matning: the autopilot drives a measured stretch and the page shows how fast the device draws it (benchmark.ts). */
+  const measuring = query.has('matning');
   /** ?autopilot (dev server only): the speed-profile driver drives from GO to the finish; ?car=<part of its name> picks the car. */
-  const autopilotOn = import.meta.env.DEV && query.has('autopilot');
+  const autopilotOn = (import.meta.env.DEV && query.has('autopilot')) || query.has('matning');
   /** ?party=<code>: a shared link to a party room, or back in one after a reload. */
   let choice: MainChoice = query.has('testbana') ? 'test' : query.has('karriar') ? 'career' : query.has('party') && syncAvailable ? 'party' : namedStage ? 'stage' : 'controls';
   /** ?karriar=<kr>: back from a championship; the cash counts up with the prize money. */
@@ -404,7 +410,25 @@ async function main() {
   /** Free drive: the weather chosen on the stage's page, and the stage whose page Back from the car selector opens again. */
   const freeChosen: { weather?: Weather } = {};
   let leftStage: StageDef | undefined;
-  while (!resumed) {
+  if (measuring) {
+    // The car the autopilot's profile was made for, unless another is asked for.
+    model = CARS.find((m) => m.make().name.includes(query.get('car') ?? 'Sora')) ?? model;
+    stageDef = namedStage ?? stageDef;
+    weather = forcedWeather() ?? 'clear';
+    tyre = bestTyre(stageDef, weather);
+    choice = 'stage';
+    // Its tap is also what the browser wants before full screen.
+    await showMenu({
+      title: t('Mätning', 'Measurement'),
+      solid: true,
+      body: t(
+        `Bilen kör själv samma bit av ${stageDef.name} två gånger, i full och halv upplösning. Det tar ett par minuter. Håll sidan öppen och rör inget. Efteråt får du siffrorna att kopiera.`,
+        `The car drives itself over the same part of ${stageDef.name} twice, at full and at half resolution. It takes a couple of minutes. Keep the page open and don't touch anything. Then you get the figures to copy.`,
+      ),
+      items: [{ label: t('Starta', 'Start'), value: true }],
+    });
+  }
+  while (!resumed && !measuring) {
     if (choice === 'controls') {
       scenery();
       if (settings.firstVisit) await showWelcome();
@@ -542,6 +566,8 @@ async function main() {
   const mount = model.make().lightBar && champ?.damage?.lightBar !== 1 ? stageLights(stageDef) : 'off';
   const lightBar = mount !== 'off';
   carRoom?.close();
+  // Right after the last tap before the stage, which the browser wants for it.
+  const tapForFullscreen = settings.fullscreen && enterFullscreen();
   // The slow-GPU tip (gpuNotice.ts) is for the menus only.
   document.body.classList.add('racing');
   // Removed after the first rendered frame, once the terrain is built and shaders compiled.
@@ -562,7 +588,7 @@ async function main() {
   const device = touchCapable() && settings.touch !== false ? 'touch'
     : deviceInUse() === 'pad' ? 'pad' : 'keyboard';
   const tips = loadingTips(device, firstDrive, !!best?.ghost && !party && rivalChoice === 'own');
-  const tip = tips[Math.floor(Math.random() * tips.length)]!;
+  const tip = tapForFullscreen ? t('Tryck på skärmen för helskärm.', 'Tap the screen for full screen.') : tips[Math.floor(Math.random() * tips.length)]!;
   // From the second stage on, how the championship stands before this one.
   const table = champ?.rivals && champ.leg > 0 ? standingsHtml(standings(champ.rivals, champ.times))
     : party?.championship && party.leg > 0 ? partyStandingsHtml(party.client, party.leg) : '';
@@ -733,7 +759,7 @@ async function main() {
   controls.touch = touch;
   touch.enable(touchCapable() && settings.touch === true, settings.touchSteer);
   /** Whether there is no question about touch controls left to ask; the countdown waits for the answer. */
-  let touchAsked = photoAt !== null || !touchCapable() || settings.touch !== null;
+  let touchAsked = photoAt !== null || measuring || !touchCapable() || settings.touch !== null;
   /** Asked once the stage is on screen, the first time on a touch screen; the answer is kept and can be changed in Settings. */
   const askTouch = async () => {
     const c = await showMenu<SteerMode | 'off'>({
@@ -754,7 +780,7 @@ async function main() {
     touch.enable(on, settings.touchSteer);
     // First, while still inside the tap where the browser allows it (iOS); otherwise a button on the screen asks.
     if (c === 'tilt') void requestTilt();
-    if (on) TouchControls.goFullscreen();
+    if (settings.fullscreen) enterFullscreen();
     touchAsked = true;
   };
   const hud = new Hud();
@@ -824,7 +850,7 @@ async function main() {
   /** What became of the latest run on the leaderboard, for the finish screen. */
   let submitted: Promise<Submitted> | null = null;
   // In a party the friends are the ghosts, and Ghost av hides it; the own record's ghost is still a G away.
-  let showGhost = !party && rivalChoice !== 'off';
+  let showGhost = !party && !measuring && rivalChoice !== 'off';
   const leadersEl = document.getElementById('leaders')!;
   // The stage line starts below the clock, which grows with a championship's or party's times at each split. Its top is in
   // the HUD's zoomed pixels, the clock's bottom in the window's.
@@ -941,7 +967,7 @@ async function main() {
     }, view);
   }
 
-  let camMode = Math.max(0, CAMERAS.indexOf(readCamera() as (typeof CAMERAS)[number]));
+  let camMode = measuring ? 0 : Math.max(0, CAMERAS.indexOf(readCamera() as (typeof CAMERAS)[number]));
   const camPos = new THREE.Vector3();
   const camLook = new THREE.Vector3();
   /** The car's position last frame, for the tight camera mode and the finish camera. */
@@ -1265,6 +1291,7 @@ async function main() {
     const c = await finishMenu;
     if (c === 'menu') return goToMainMenu();
     if (c === 'career') return goToCareer();
+    if (settings.fullscreen) enterFullscreen();
     restart();
   };
 
@@ -1349,6 +1376,7 @@ async function main() {
       if (c === 'settings') {
         await showSettings(false, onPage);
         touch.enable(touchCapable() && settings.touch === true, settings.touchSteer);
+        if (!settings.fullscreen) leaveFullscreen();
         continue;
       }
       if (c === 'controls') {
@@ -1373,9 +1401,35 @@ async function main() {
       }
       break;
     }
+    // Left with the phone's own back gesture, or just switched on.
+    if (settings.fullscreen) enterFullscreen();
     sound.setPaused(false);
     document.body.classList.remove('paused');
     paused = false;
+  };
+
+  /** The measuring run is over: its figures, to copy. */
+  const showBenchmark = async (report: string) => {
+    paused = true;
+    sound.setPaused(true);
+    document.body.classList.add('paused');
+    console.log(report);
+    for (let copied = false; ; ) {
+      const c = await showMenu<'copy' | 'again' | 'menu'>({
+        title: t('Mätning', 'Measurement'),
+        still: copied,
+        solid: true,
+        body: `<pre class="figures">${report.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</pre>`,
+        items: [
+          { label: copied ? t('Kopierad!', 'Copied!') : t('Kopiera siffrorna', 'Copy the figures'), value: 'copy' },
+          { label: t('Mät igen', 'Measure again'), value: 'again' },
+          { label: t('Huvudmeny', 'Main menu'), value: 'menu' },
+        ],
+      });
+      if (c === 'again') return location.reload();
+      if (c === 'menu') return goToMainMenu();
+      copied = await Promise.resolve(navigator.clipboard?.writeText(report).then(() => true)).then(Boolean, () => false);
+    }
   };
 
   /** Stops the game with the picture and the HUD as they are, for screenshots, or lets it go on. */
@@ -1398,6 +1452,14 @@ async function main() {
   // The first frame compiles shaders, which can take a while.
   await loading.status(t('Förbereder grafiken…', 'Preparing the graphics…'), 0.94);
   const graphicsStart = performance.now();
+  if (measuring) {
+    const seconds = (from: number, to: number) => `${((to - from) / 1000).toFixed(1)} s`;
+    bench = new Benchmark(renderer, query.get('matning'), START_S, stage.finish, resolutionMonitor.hold, [
+      `version ${import.meta.env.VITE_COMMIT}`,
+      `${stageDef.name} · ${car.params.name} · ${weather}${renderer.shadowMap.enabled ? '' : ' · noshadows'}`,
+      `${t('Laddning', 'Loading')}: ${seconds(started, graphicsStart)} (${t('landskap', 'landscape')} ${seconds(landscapeStart, landscapeEnd)}${cached ? `, ${t('sparad mark', 'stored ground')}` : ''})`,
+    ]);
+  }
   let acc = 0;
   let last = performance.now();
   /** The car's box for the speed blur is measured once its wheels stand where they belong, after its first update. */
@@ -1407,6 +1469,7 @@ async function main() {
     const frameDt = Math.max(0, Math.min(0.05, (now - last) / 1000));
     last = now;
     trace?.begin(now);
+    bench?.begin();
     perf?.begin();
     // A car from the service tent may still be compiling, which leaves its target set between steps (showroom's compile, carSelect.ts).
     renderer.setRenderTarget(null);
@@ -1528,6 +1591,7 @@ async function main() {
       if (countdownEl.innerHTML !== banner) countdownEl.innerHTML = banner;
     }
     trace?.lap();
+    bench?.phaseDone();
     perf?.lap(t('inmatning', 'input'));
     acc += frameDt;
     // In slow motion the steps keep their pace but each covers less time; nothing after the finish counts.
@@ -1547,6 +1611,7 @@ async function main() {
       if (timer.state === 'running') recorder.record(timer.time, car.pos, car.quat);
     }
     trace?.lap();
+    bench?.phaseDone();
     perf?.lap(t('fysik', 'physics'));
     if (timer.state === 'finished' && !resultSaved) {
       resultSaved = true;
@@ -1641,6 +1706,7 @@ async function main() {
     camHome.copy(camera.position);
     stepAside(frameDt);
     trace?.lap();
+    bench?.phaseDone();
     perf?.lap(t('scen', 'scene'));
     sun.position.set(car.pos.x + light.sunOffset[0], car.pos.y + light.sunOffset[1], car.pos.z + light.sunOffset[2]);
     headlights?.update(car, carMesh.lampWarmth, carMesh.frontBeam, beams === 'low');
@@ -1692,7 +1758,10 @@ async function main() {
       banks.update(frameDt * slow, headlights, carMesh, beams === 'low');
       if (!banks.enabled) followFog(layer, along);
     }
-    if (input.throttle > 0 && !counting) rolling = true;
+    if (input.throttle > 0 && !counting) {
+      if (!rolling) forgetFullscreen();
+      rolling = true;
+    }
     if (firstDrive && rolling && !photo && !autopilot && car.speed > 1) {
       firstDrive = false;
       try {
@@ -1707,8 +1776,9 @@ async function main() {
     const atStart = !stage.def.loop && !counting && timer.state === 'ready';
     hud.updateNotes(finished || retired ? [] : caller.active(along), settings.voice && codriver.missingVoice, atStart);
     trace?.lap();
+    bench?.phaseDone();
     perf?.lap('hud');
-    const finishSample = measure?.(perf?.visible() || resolutionMonitor.needsTiming());
+    const finishSample = measure?.(perf?.visible() || !!bench || resolutionMonitor.needsTiming());
     cullTiles(camera.position, (scene.fog as THREE.Fog).far);
     if (shadows && headlights) {
       const lens = carMesh.headlampPositions[0] ?? headlights.spots[0]!.position;
@@ -1719,10 +1789,14 @@ async function main() {
     const defer = fitShadows(reduced);
     aim();
     mirrorSurroundings(renderer, scene, sun, camera, tmpV.copy(car.pos).setY(car.pos.y + 0.6), carMesh.group, reflectionExclusions, defer);
+    bench?.phaseDone();
     pipeline.render();
     resolutionMonitor.drawn(now);
     finishSample?.();
     perf?.lap(t('rendering', 'render'));
+    const measured = bench?.end(now, along, logging);
+    if (measured === 'lap') restart();
+    if (measured === 'done') void showBenchmark(bench!.report());
     trace?.end(along, car.speed, camMode, logging, reduced, !!finishSample);
     perf?.end();
     fogLog?.end(logging, along, car.speed, CAMERAS[camMode]!);
