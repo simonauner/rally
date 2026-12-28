@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { closeUpCamera } from '../carSelect';
 import { Car } from '../physics/car';
 import type { CarModel } from '../physics/params';
 import { FlatWorld } from '../physics/specs';
@@ -14,11 +15,12 @@ async function photograph(renderer: THREE.WebGPURenderer, model: CarModel): Prom
   for (let i = 0; i < 240; i++) car.step(1 / 240, { throttle: 0, brake: 0, steer: 0, handbrake: 1 });
   const scene = new THREE.Scene();
   const light = new THREE.DirectionalLight(0xfff3dd, 3.25);
-  light.position.set(4, 7, 5);
+  light.position.set(-4, 7, 5);
   scene.add(light, new THREE.HemisphereLight(0xe4eeff, 0xaaa19b, 1.8));
-  const camera = new THREE.PerspectiveCamera(14, 2, 5, 20);
-  camera.position.copy(car.pos).add(new THREE.Vector3(8.7, 2.2, 6.7));
-  camera.lookAt(car.pos.x, 0.71, car.pos.z);
+  // Seen as when it was just bought. The frame is moved, not the camera, so the whole car fits with its name below it.
+  const camera = new THREE.PerspectiveCamera(30, 2, 0.5, 20);
+  closeUpCamera(camera, car.pos, car.params);
+  camera.setViewOffset(width, height, -0.08 * width, 0.17 * height, width, height);
   const mesh = new CarMesh(car, model, false);
   const shadow = contactShadowSheet();
   scene.add(shadow);
@@ -78,7 +80,7 @@ interface Photo { key: string; blob: Blob }
 // Missing or disabled storage only costs a redraw.
 function openCache(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open('rally-garage-photos', 3);
+    const request = indexedDB.open('rally-garage-photos', 4);
     request.onupgradeneeded = ({ oldVersion }) => {
       if (oldVersion) request.result.deleteObjectStore('photos');
       request.result.createObjectStore('photos');

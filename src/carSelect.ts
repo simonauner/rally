@@ -243,6 +243,15 @@ const PART_VIEWS = {
 } as const;
 export type PartView = keyof typeof PART_VIEWS;
 const POSE = { from: new THREE.Vector3(-1.6, 0.8, 6.2), look: new THREE.Vector3(-1.0, 0.9, 0.4), fov: 36 };
+/** What the view of a car just bought circles: a point at its right front corner. `center` is the car's middle. */
+const closeAim = (out: THREE.Vector3, center: THREE.Vector3, p: CarParams) => out.set(center.x - 0.35, center.y + 0.25, center.z + p.wheels.find((w) => w.front)!.mount[2]);
+/** Places a camera as in the view of a car just bought (CLOSE), for the pictures on the garage's cards (render/garagePhotos.ts). */
+export function closeUpCamera(camera: THREE.Camera, at: THREE.Vector3, p: CarParams) {
+  const look = closeAim(new THREE.Vector3(), at, p);
+  camera.position.setFromSphericalCoords(POSE.from.distanceTo(POSE.look) * CLOSE.near, Math.PI / 2 - CLOSE.pitch, CLOSE.yaw).add(look);
+  camera.lookAt(look.x, look.y + CLOSE.up, look.z);
+  camera.rotateZ(CLOSE.roll);
+}
 
 /**
  * The turntable behind the menu: the car spins slowly and can be turned with the mouse. The
@@ -853,7 +862,7 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
         const a = close ? CLOSE.yaw + poseYaw : pickerYaw();
         const p = (close ? CLOSE.pitch : part ? PART_VIEWS[part].pitch : PICKER_PITCH) + posePitch;
         aimAt(poseLook);
-        if (close && car) poseLook.set(center.x - 0.35, center.y + 0.25, center.z + car.params.wheels.find((w) => w.front)!.mount[2]);
+        if (close && car) closeAim(poseLook, center, car.params);
         poseDir.set(Math.sin(a) * Math.cos(p), Math.sin(p), Math.cos(a) * Math.cos(p));
       } else {
         poseLook.copy(POSE.look).add(center);
