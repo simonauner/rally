@@ -53,6 +53,16 @@ for (const model of CARS) {
     corner: [[x * 0.7, b.roof - 0.05, -0.5, -0.7, -0.7, 0]],
   };
   const report: string[] = [];
+  // Only what a hit moves is sent to the GPU again, and a repair leaves no trace of it.
+  const nose = panels.map((p) => ({ p, position: p.mesh.geometry.getAttribute('position') as THREE.BufferAttribute }));
+  const sent = nose.map(({ position }) => position.version);
+  const again = () => nose.filter(({ position }, i) => position.version !== sent[i]).length;
+  for (const p of panels) p.dent(new THREE.Vector3(0, 0.3, 40), new THREE.Vector3(0, 0, -1), 0.32, 0.75), p.commit();
+  assert.equal(again(), 0, `${name}: a hit nowhere near the car shades it anew`);
+  for (const p of panels) p.dent(new THREE.Vector3(0, 0.3, b.nose), new THREE.Vector3(0, 0, -1), 0.32, 0.75), p.commit();
+  assert.ok(again() > 0, `${name}: a hit on the nose moves nothing`);
+  for (const p of panels) p.reset();
+  assert.ok(nose.every(({ p, position }) => position.array.every((v, i) => v === p.orig[i])), `${name}: a repair leaves a dent`);
   for (const [kind, points] of Object.entries(hits)) {
     for (const p of panels) p.reset();
     let slowest = 0;

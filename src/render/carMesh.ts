@@ -80,6 +80,8 @@ function hash(i: number): number {
   return s - Math.floor(s);
 }
 
+const onPart = new THREE.Vector3();
+
 /** Smooth spatial noise (value noise on a grid with cell size `cell`), 0..1. */
 function valueNoise(x: number, y: number, z: number, cell: number): number {
   const fx = x / cell, fy = y / cell, fz = z / cell;
@@ -94,6 +96,8 @@ function valueNoise(x: number, y: number, z: number, cell: number): number {
 
 /** Deepest dent: the panel folds or dents coarsely, it doesn't crumple up like an accordion. */
 export const MAX_DENT = 0.15;
+/** A panel moved less than this (m) by a hit is left as it is drawn: too little to see, and well within its margin to the roll cage. */
+const UNSEEN = 0.001;
 /** Dent strength varies smoothly over the panel in cells of this size, so it gets uneven but coarse. */
 const DENT_CELL = 0.35;
 
@@ -110,6 +114,8 @@ export class DeformablePart implements Dented {
   private guarded?: Uint8Array;
   /** How far the guarded vertices have moved at most since `share` was worked out (m). */
   moved = 0;
+  /** Round the undamaged part. */
+  private bounds = new THREE.Box3();
   /** Dent strength per vertex, from smooth spatial noise: vertices at the same position (at a colour edge) get the same. */
   private noise: Float32Array;
 
@@ -126,6 +132,7 @@ export class DeformablePart implements Dented {
     this.mesh.frustumCulled = false;
     this.pos = geo.getAttribute('position') as THREE.BufferAttribute;
     this.orig = new Float32Array(this.pos.array as Float32Array);
+    this.bounds.setFromArray(this.orig);
     this.disp = new Float32Array(this.orig.length);
     this.share = new Float32Array(this.pos.count).fill(1);
     const o = this.orig;
@@ -143,6 +150,8 @@ export class DeformablePart implements Dented {
 
   dent(local: THREE.Vector3, dir: THREE.Vector3, amount: number, radius: number) {
     const r2 = radius * radius;
+    // The whole part is out of the hit's reach.
+    if (this.bounds.distanceToPoint(onPart.copy(local).sub(this.at)) ** 2 > r2 * 5) return;
     amount *= 1 + (this.side - 1) * Math.abs(dir.x);
     let most = 0;
     for (let i = 0; i < this.pos.count; i++) {
@@ -156,7 +165,7 @@ export class DeformablePart implements Dented {
       let x = this.disp[i * 3]! + dir.x * k;
       let y = this.disp[i * 3 + 1]! + dir.y * k;
       let z = this.disp[i * 3 + 2]! + dir.z * k;
-      const len = Math.hypot(x, y, z);
+      const len = Math.sqrt(x * x + y * y + z * z); // Math.hypot is several times as slow
       if (len > MAX_DENT) {
         const s = MAX_DENT / len;
         x *= s;
@@ -171,9 +180,14 @@ export class DeformablePart implements Dented {
     this.moved += most;
   }
 
-  commit() {
+  /** Moves the drawn part to its dents and shades it anew, unless no vertex has moved more than `least` m along an axis since it last was. */
+  commit(least = 0) {
     const a = this.pos.array as Float32Array;
-    for (let i = 0; i < a.length; i++) a[i] = this.orig[i]! + this.disp[i]! * this.share[(i / 3) | 0]!;
+    const { orig, disp, share } = this;
+    let i = 0;
+    while (i < a.length && Math.abs(orig[i]! + disp[i]! * share[(i / 3) | 0]! - a[i]!) <= least) i++;
+    if (i === a.length) return;
+    for (i = 0; i < a.length; i++) a[i] = orig[i]! + disp[i]! * share[(i / 3) | 0]!;
     this.pos.needsUpdate = true;
     shade(this.mesh.geometry);
   }
@@ -2646,8 +2660,8 @@ export class CarMesh {
       holdUp([...this.parts, ...this.details.filter((d) => !d.loose).map((d) => d.part)]);
       for (const p of this.parts) p.moved = 0;
     }
-    for (const part of this.parts) part.commit();
-    for (const d of this.details) d.part.commit();
+    for (const part of this.parts) part.commit(UNSEEN);
+    for (const d of this.details) d.part.commit(UNSEEN);
     this.followOutlet();
   }
 

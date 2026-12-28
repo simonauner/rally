@@ -105,6 +105,22 @@ const PINK = [
   [1, -2.494956002, 2.017265875, -0.5221894],
 ];
 
+/** `white` through PINK: worked out once, for sounds that start while driving, where making the filter's node took longer than a frame. */
+function pinked(ctx: BaseAudioContext, white: AudioBuffer): AudioBuffer {
+  const out = ctx.createBuffer(1, white.length, white.sampleRate);
+  const x = white.getChannelData(0);
+  const y = out.getChannelData(0);
+  const [[b0, b1, b2, b3], [, a1, a2, a3]] = PINK as [[number, number, number, number], [number, number, number, number]];
+  let x1 = 0, x2 = 0, x3 = 0, y1 = 0, y2 = 0, y3 = 0;
+  for (let i = 0; i < x.length; i++) {
+    const x0 = x[i]!;
+    const y0 = b0 * x0 + b1 * x1 + b2 * x2 + b3 * x3 - a1 * y1 - a2 * y2 - a3 * y3;
+    y[i] = y0;
+    [x3, x2, x1, y3, y2, y1] = [x2, x1, x0, y2, y1, y0];
+  }
+  return out;
+}
+
 /** The engine sound's timbre. Harmonic k sits at k × half the crankshaft speed, i.e. engine order k/2. */
 interface EngineSound {
   /** Amplitude of harmonic k. */
@@ -700,6 +716,8 @@ export class Sound {
   /** The size (0–1) of a flame the exhaust spat with a bang or pop since the car's model last took it; 0 for none. */
   flame = 0;
   private noise!: AudioBuffer;
+  /** The same noise, pink, for the crashes. */
+  private pinkNoise!: AudioBuffer;
   /** Sparse random clicks, the raw stuff of an exhaust pop. */
   private crackle!: AudioBuffer;
   /** The crowd's cheering, made the first time a crowd is near. */
@@ -784,6 +802,7 @@ export class Sound {
     this.noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const d = this.noise.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    this.pinkNoise = pinked(ctx, this.noise);
     // A pop on a dyno recording is a dense burst of separate clicks, under a millisecond apart, not a smooth hiss,
     // which sounds like rattling cardboard.
     this.crackle = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
@@ -1650,7 +1669,7 @@ export class Sound {
     const [rise, hold, settle, end, fade] = CRASH.envelope.map((s) => s * (0.2 + 0.8 * k)) as [number, number, number, number, number];
     const t = ctx.currentTime;
     const src = ctx.createBufferSource();
-    src.buffer = this.noise;
+    src.buffer = this.pinkNoise;
     const f = ctx.createBiquadFilter();
     f.type = 'lowpass';
     [f.frequency.value, f.Q.value] = CRASH.lowpass;
@@ -1662,7 +1681,7 @@ export class Sound {
     const side = placed(ctx, this.crash);
     // The car's x is to the left.
     side.pan.value = -0.5 * Math.max(-1, Math.min(1, worst.local.x));
-    src.connect(ctx.createIIRFilter(PINK[0], PINK[1])).connect(f).connect(g).connect(side);
+    src.connect(f).connect(g).connect(side);
     src.start(t, Math.random());
     src.stop(t + end + fade * 2);
   }

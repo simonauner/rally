@@ -76,17 +76,54 @@ export function picturedGeometry(d: PicturedData, mirrored = false): THREE.Buffe
  */
 export function shade(g: THREE.BufferGeometry) {
   // A body panel's windows are drawn as a mesh of their own on the same vertices (separateWindows), so its own index leaves them out.
-  const drawn = g.index;
-  g.index = (g.userData.whole as THREE.BufferAttribute | undefined) ?? drawn;
-  g.computeVertexNormals();
-  g.index = drawn;
-  const lean = g.getAttribute('lean');
-  if (!lean) return;
-  const normal = g.getAttribute('normal');
-  const v = new THREE.Vector3();
-  for (let i = 0; i < normal.count; i++) {
-    v.fromBufferAttribute(normal, i).add({ x: lean.getX(i), y: lean.getY(i), z: lean.getZ(i) }).normalize();
-    normal.setXYZ(i, v.x, v.y, v.z);
+  const index = (g.userData.whole as THREE.BufferAttribute | undefined) ?? g.index!;
+  const normal = g.getAttribute('normal') as THREE.BufferAttribute;
+  const n = normal.array as Float32Array;
+  addTriangles(g.getAttribute('position').array as Float32Array, index.array, n);
+  const lean = g.getAttribute('lean')?.array;
+  for (let i = 0; i < n.length; i += 3) {
+    let x = n[i]!, y = n[i + 1]!, z = n[i + 2]!;
+    let l = Math.sqrt(x * x + y * y + z * z) || 1;
+    x /= l;
+    y /= l;
+    z /= l;
+    if (lean) {
+      x += lean[i]!;
+      y += lean[i + 1]!;
+      z += lean[i + 2]!;
+      l = Math.sqrt(x * x + y * y + z * z) || 1;
+      x /= l;
+      y /= l;
+      z /= l;
+    }
+    n[i] = x;
+    n[i + 1] = y;
+    n[i + 2] = z;
+  }
+  normal.needsUpdate = true;
+}
+
+/**
+ * Sums up in `n` each vertex's triangles' normals, a large triangle counting for more: three's computeVertexNormals on
+ * the plain arrays, several times as fast. It runs in the middle of a crash.
+ */
+function addTriangles(p: Float32Array, index: ArrayLike<number>, n: Float32Array) {
+  n.fill(0);
+  for (let t = 0; t < index.length; t += 3) {
+    const a = index[t]! * 3, b = index[t + 1]! * 3, c = index[t + 2]! * 3;
+    const bx = p[b]!, by = p[b + 1]!, bz = p[b + 2]!;
+    const ux = p[c]! - bx, uy = p[c + 1]! - by, uz = p[c + 2]! - bz;
+    const vx = p[a]! - bx, vy = p[a + 1]! - by, vz = p[a + 2]! - bz;
+    const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
+    n[a]! += x;
+    n[a + 1]! += y;
+    n[a + 2]! += z;
+    n[b]! += x;
+    n[b + 1]! += y;
+    n[b + 2]! += z;
+    n[c]! += x;
+    n[c + 1]! += y;
+    n[c + 2]! += z;
   }
 }
 

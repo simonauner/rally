@@ -5,6 +5,7 @@ import type { Sponsor } from '../physics/params';
 import { FORMATS, TALL } from '../physics/signs';
 import type { Stage } from '../physics/stage';
 import { drawLogo } from './logos';
+import { pictureBox } from './pictureBox';
 
 /** The fictional sponsors on the boards; four of them are also the works liveries' title sponsors. */
 export const SPONSORS: Sponsor[] = [
@@ -26,21 +27,16 @@ const PX_PER_M = 160;
 /** The signs of `stage` that `keep` (by their line's place along the road) lets through; Barriers moves each by its `signId`. */
 export function buildSponsorSigns(stage: Stage, keep: (s: number) => boolean): THREE.Group {
   const group = new THREE.Group();
-  const faces = new Map<string, THREE.Material[]>();
+  const panels = new Map<string, { box: THREE.BufferGeometry; face: THREE.Material }>();
   const legMat = new THREE.MeshToonMaterial({ color: 0x2b2b2b });
   const legGeo = new THREE.BoxGeometry(1, 1, 1);
 
   /** A thin box with the sponsor's name on its front (+z); the other sides are in its background colour. */
   const panel = (sp: Sponsor, w: number, h: number) => {
     const key = `${sp.name} ${w}x${h}`;
-    let mats = faces.get(key);
-    if (!mats) {
-      const plain = new THREE.MeshToonMaterial({ color: sp.bg ?? '#ffffff' });
-      const front = new THREE.MeshToonMaterial({ map: logoTexture(sp, w, h) });
-      mats = [plain, plain, plain, plain, front, plain];
-      faces.set(key, mats);
-    }
-    return new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.06), mats);
+    let p = panels.get(key);
+    if (!p) panels.set(key, (p = { box: pictureBox(w, h, 0.06, 'front'), face: new THREE.MeshToonMaterial({ map: logoTexture(sp, w, h) }) }));
+    return new THREE.Mesh(p.box, p.face);
   };
 
   stage.signs.forEach((sign, i) => {

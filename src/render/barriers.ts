@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import type { Barriers } from '../physics/barriers';
 import type { Stage } from '../physics/stage';
+import { pictureBox } from './pictureBox';
 
 const COLORS = { post: 0x2b2b2b, red: 0xd32f2f, white: 0xf5f5f5 };
 
@@ -36,16 +37,30 @@ const HIDDEN = new THREE.Matrix4().makeScale(0, 0, 0);
  */
 export function buildBarriers(barriers: Barriers, stageGroup: THREE.Object3D) {
   const group = new THREE.Group();
-  const mats = Object.fromEntries(Object.entries(COLORS).map(([k, color]) => [k, new THREE.MeshToonMaterial({ color })])) as Record<keyof typeof COLORS, THREE.MeshToonMaterial>;
-  // The arrows on the side towards the stage (-z), the last of a box's faces.
-  const arrows = (dir: 'left' | 'right') => [...Array<THREE.Material>(5).fill(mats.white), new THREE.MeshToonMaterial({ map: arrowTexture(dir) })];
-  const partMats = { ...mats, left: arrows('left'), right: arrows('right') };
-  const meshes = barriers.parts.map((p) => {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(p.size.x, p.size.y, p.size.z), partMats[p.color]);
-    m.castShadow = true;
-    group.add(m);
-    return m;
-  });
+  const box = new THREE.BoxGeometry(1, 1, 1);
+  const post = new THREE.MeshToonMaterial({ color: COLORS.post });
+  // The barriers' parts in one mesh of boxes for the plain ones and one for each way the arrows point: a mesh a part
+  // was up to two thirds of the draw calls on Grinsbol, many of them for barriers hidden in the fog.
+  const boards: { mesh: THREE.InstancedMesh; parts: Barriers['parts'] }[] = [];
+  const addBoards = (geometry: THREE.BufferGeometry, material: THREE.Material, parts: Barriers['parts']) => {
+    if (!parts.length) return;
+    const mesh = new THREE.InstancedMesh(geometry, material, parts.length);
+    mesh.castShadow = true;
+    // They stand along the whole stage, and move when hit.
+    mesh.frustumCulled = false;
+    boards.push({ mesh, parts });
+    group.add(mesh);
+    return mesh;
+  };
+  const isArrow = (p: Barriers['parts'][number]) => p.color === 'left' || p.color === 'right';
+  const plain = barriers.parts.filter((p) => !isArrow(p));
+  const painted = addBoards(box, new THREE.MeshToonMaterial(), plain);
+  plain.forEach((p, i) => painted!.setColorAt(i, new THREE.Color(COLORS[p.color as keyof typeof COLORS])));
+  // The arrows on the side towards the stage (-z).
+  for (const dir of ['left', 'right'] as const) {
+    const parts = barriers.parts.filter((p) => p.color === dir);
+    if (parts.length) addBoards(pictureBox(1, 1, 1, 'back'), new THREE.MeshToonMaterial({ map: arrowTexture(dir) }), parts);
+  }
 
   // A tree may be in more than one mesh: a birch's trunk and its crown.
   const instances = new Map<string, { mesh: THREE.InstancedMesh; n: number; matrix: THREE.Matrix4 }[]>();
@@ -87,7 +102,6 @@ export function buildBarriers(barriers: Barriers, stageGroup: THREE.Object3D) {
     mesh.setMatrixAt(n, quat ? matrix : stood);
     mesh.instanceMatrix.needsUpdate = true;
   };
-  const box = new THREE.BoxGeometry(1, 1, 1);
   const fallen: THREE.Object3D[] = [];
   const setInstance = (key: string, matrix: THREE.Matrix4 | null) => {
     for (const inst of instances.get(key) ?? []) {
@@ -116,7 +130,7 @@ export function buildBarriers(barriers: Barriers, stageGroup: THREE.Object3D) {
     // The fence parts' boxes have their foot at the origin, the physics turns them about the middle; the poles' and
     // bales' meshes are centred already.
     const inst = all[0];
-    const m = new THREE.Mesh(!inst || kind === 'fencePost' || kind === 'fenceSlat' ? box : inst.mesh.geometry, inst?.mesh.material ?? mats.post);
+    const m = new THREE.Mesh(!inst || kind === 'fencePost' || kind === 'fenceSlat' ? box : inst.mesh.geometry, inst?.mesh.material ?? post);
     m.castShadow = true;
     return m;
   };
@@ -144,10 +158,16 @@ export function buildBarriers(barriers: Barriers, stageGroup: THREE.Object3D) {
   const update = () => {
     // Called once below and once before the first frame is drawn.
     if (++updates === 3) group.remove(warmed);
-    barriers.parts.forEach((p, i) => {
-      meshes[i]!.position.copy(p.pos);
-      meshes[i]!.quaternion.copy(p.quat);
-    });
+    for (const { mesh, parts } of boards) {
+      parts.forEach((p, i) => {
+        const m = matrix.compose(p.pos, p.quat, p.size).elements;
+        const drawn = mesh.instanceMatrix.array;
+        // Nearly always all of them stand still, and nothing is sent to the GPU.
+        if (m.every((v, k) => Math.fround(v) === drawn[i * 16 + k])) return;
+        mesh.setMatrixAt(i, matrix);
+        mesh.instanceMatrix.needsUpdate = true;
+      });
+    }
     for (const m of signs) {
       const p = barriers.signs[m.userData.signId as number]!;
       // Drawn from its foot, the physics turns it about its middle.
