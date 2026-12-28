@@ -602,6 +602,7 @@ What remains is to drive and feel.
 
 1. Drive, tune. The feel decides the parameters, not the other way round.
 2. More stages and championships (`STAGES` in `src/physics/stage.ts`, `CHAMPIONSHIPS` in `src/career/championship.ts`).
+3. What is left from earlier plans: [docs/backlog.md](docs/backlog.md).
 
 ## Career
 

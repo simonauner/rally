@@ -2,6 +2,9 @@
 
 **Source:** Barré-Brisebois, *Deformable Snow Rendering in Batman: Arkham Origins*, GDC 2014.
 
+**Status:** dropped by the user, 28 December 2026, before anything was built. [04](04-road-depth.md) showed that small relief in the road is
+not seen while driving, and the ruts would likely fare the same. What follows is the plan as it was.
+
 ## Problem
 
 A wheel leaves a flat, darker band (`src/render/tyreMarks.ts`). Snow and mud look untouched in relief, also where the car

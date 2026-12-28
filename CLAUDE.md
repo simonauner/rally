@@ -74,7 +74,6 @@ them deliberately.
 - To see whether a build is driveable, and not only how fast it is, use `npx tsx tools/buildDrives.ts <set>`: whole stages with a driver who makes mistakes, on keys or a trigger. Without a set it prints the last measured tables (docs/garage/12.md).
 - On slow computers the frame time is capped at 50 ms, so the simulation then runs in slow motion.
 
-## Next steps (phase 1)
+## Next steps
 
-Phase 1 is done: the spline stage (`src/physics/stage.ts`), timing (`src/physics/timing.ts`), the ghost (`src/physics/ghost.ts`), dust (`src/render/dust.ts`), pace notes (`src/physics/pacenotes.ts`) and the engine sound.
-Main and pause menus exist (`src/menu.ts`). Account and record sync exist (`src/account/`, `sync/`). Career with wallet, garage, car dealer and championships exists (`src/career/`). Tyres are chosen before the start (`src/tyreMenu.ts`). Four car classes by drive and power (see "Classes" in README); every championship can be driven in each, unlocked per class. All stages are real roads from Rally Sweden, Royal Rally of Scandinavia and Midnattssolsrallyt, split into parts per championship (see README). Next: see README.
+What is left to do, and what was decided against, is in [docs/backlog.md](docs/backlog.md).

@@ -1,7 +1,7 @@
 # The reward flow (KAR-11)
 
 What the career gives the player at each milestone, why, and what it offers next. Reviewed on `5d8a299`, 23 December 2026,
-in Swedish at 1280 × 720. Input to KAR-12, KAR-13 and D2-21 in [designplan-2.md](designplan-2.md).
+in Swedish at 1280 × 720. KAR-12, KAR-13 and D2-21 are the tasks it led to.
 
 ## Event by event
 
@@ -46,34 +46,9 @@ The camera moves while the choices are already up, so Enter stays instant.
 
 ### 2. The career page once the guide is gone (KAR-13)
 
-**Dropped (23 Dec 2026).** Tried as a plate beside the cash; it cluttered the career page, so it was removed. Do not build it again
-from the proposal below.
+The guide ends at the first finished stage. After that the page counts ("1/18 vunna") but never says what to aim for.
 
-The guide ends at the first finished stage. After that the page counts ("1/18 vunna") but never says what to aim for, and
-the rule that opens a class is a page away (Klasser, or a locked car or class). It matters most right after class 2 opens: the first five wins on Easy
-pay 91,500 kr in all, and the cheapest class 2 car costs 150,000 kr.
-
-**Already there:** the three-step guide; a championship in progress on the Mästerskap tab ("Pågår: Skogsrallyt, etapp 2 av 4")
-and in the main menu; class progress in `tierHint`, shown on locked classes and cars; the Sponsorer badge.
-
-**Missing, and the proposal:** one goal in the guide's place, the first of these that applies. A pure function beside
-`guideStep`, tested in `tests/career.test.ts`, never saved.
-
-| When | Goal | Numbers from |
-| --- | --- | --- |
-| Nothing finished yet | The guide, as today | `guideStep` |
-| A championship is in progress | "Fortsätt Skogsrallyt · etapp 2 av 4" | `ongoingLeg` |
-| No car in the highest open class | "Bil i klass 2 · 62 000 av 150 000 kr" | `tierUnlocked`, `CAR_PRICES`, `career.money` |
-| The next class is locked | "Nästa klass · 2 av 5 mästerskap vunna i klass 1" | `tierWins`, `TIER_WINS` |
-| Every class open | "Klass 4 · 7 av 18 mästerskap vunna" | `tierWins`, `CHAMPIONSHIPS.length` |
-| All of class 4 won, or an empty garage after a sale | None | |
-
-- The plan's example "2 av 3" does not match the rules: a class takes **5** wins (`TIER_WINS`).
-- Sponsor offers keep their badge and are not goals: in production there is no tab to lead to.
-- A goal is text, not a new control. The tabs stay as they are.
-- Give the toast "Klass 2 är nu upplåst" a Visa button to Klasser, as the other unlocks have one.
-- Room is tight: with class 2 open the trophy cabinet already reaches the tabs at 720p. Keep the goal to one line and check
-  the profiles `klass-2` and `allt`.
+**Dropped (23 Dec 2026).** One goal at a time was tried as a plate beside the cash. It cluttered the career page, so it was removed.
 
 ## The result page (D2-21)
 
