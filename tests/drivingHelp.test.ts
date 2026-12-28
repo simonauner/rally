@@ -47,8 +47,8 @@ assert.ok(count() > 5);
 assert.ok(JSON.parse(data.get('rally.help.used')!).includes('left'));
 
 // The help follows the controls in use: the gamepad's buttons, which also count as used, and not a drifting stick or a held trigger.
-const { deviceInUse, menuKeys, watchPad } = await import('../src/gamepad');
-const pad = { connected: true, mapping: 'standard', axes: [0.1], buttons: Array.from({ length: 16 }, () => ({ value: 0, pressed: false })) };
+const { deviceInUse, makeOf, menuKeys, padButtonsFor, watchPad } = await import('../src/gamepad');
+const pad = { id: 'Xbox 360 Controller (XInput STANDARD GAMEPAD)', connected: true, mapping: 'standard', axes: [0.1], buttons: Array.from({ length: 16 }, () => ({ value: 0, pressed: false })) };
 Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { getGamepads: () => [pad] } });
 const key = (isTrusted: boolean) => on.keydown!.forEach((f) => f({ code: 'KeyW', isTrusted, repeat: false, target: null, preventDefault() {} }));
 const watch = () => watchPad(pad as unknown as Gamepad);
@@ -63,6 +63,25 @@ assert.deepEqual(menuKeys(['Enter', 'Escape']), ['A', 'B']);
 assert.match(el.innerHTML, />RT</);
 assert.match(el.innerHTML, />Back</);
 assert.doesNotMatch(el.innerHTML, />W</);
+
+// A PlayStation controller's buttons have its own names, also when it takes over from another one mid-drive.
+pad.id = 'DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)';
+watch();
+assert.deepEqual(menuKeys(['Enter', 'Escape', 'KeyC', 'KeyR', 'KeyQ', 'ArrowUp']), ['✕', '○', '□', 'R2', 'R ←', 'D↑']);
+assert.deepEqual(padButtonsFor('shiftUp'), ['R1']);
+assert.deepEqual(padButtonsFor('menu'), ['○', 'Options']);
+assert.match(el.innerHTML, />R2</);
+assert.match(el.innerHTML, />Create</);
+assert.equal(makeOf('054c-0ce6-DualSense Wireless Controller'), 'dualsense', 'Firefox');
+assert.equal(makeOf('DualSense Wireless Controller Extended Gamepad'), 'dualsense', 'Safari');
+assert.equal(makeOf('Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 09cc)'), 'dualshock', 'Chrome');
+assert.equal(makeOf('054c-05c4-Wireless Controller'), 'dualshock', 'Firefox');
+assert.equal(makeOf('DUALSHOCK 4 Wireless Controller Extended Gamepad'), 'dualshock', 'Safari');
+assert.equal(makeOf('Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)'), 'xbox');
+assert.equal(makeOf('Some Gamepad (STANDARD GAMEPAD Vendor: 1234 Product: 054c)'), 'xbox', "another maker's product number");
+pad.id = 'Xbox 360 Controller (XInput STANDARD GAMEPAD)';
+watch();
+assert.match(el.innerHTML, />RT</);
 const { Controls } = await import('../src/input');
 const controls = new Controls();
 const input = controls.sample(0.01, 0);

@@ -1,7 +1,7 @@
 /**
  * Gamepad buttons as key presses, so the menus and the one-shot actions work with a controller without each
  * listening to it. Steering, throttle, brake and handbrake are read as analogue values in input.ts instead. Also
- * tells which of the keyboard and the gamepad is in use, for the help on screen.
+ * tells which of the keyboard and the gamepad is in use, and what the gamepad's buttons are called, for the help on screen.
  */
 
 import { keysFor, type Action } from './keybinds';
@@ -22,22 +22,55 @@ const BUTTONS: Record<number, string | { action: Action }> = {
   15: 'ArrowRight',
 };
 
-const NAMES = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'Back', 'Start', 'L3', 'R3', 'D↑', 'D↓', 'D←', 'D→'];
+const SHARED_NAMES = ['L3', 'R3', 'D↑', 'D↓', 'D←', 'D→'];
+const PLAYSTATION = ['✕', '○', '□', '△', 'L1', 'R1', 'L2', 'R2'];
+/** What is printed on each make's buttons, by standard-mapping index. */
+const NAMES = {
+  xbox: ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'Back', 'Start', ...SHARED_NAMES],
+  dualshock: [...PLAYSTATION, 'Share', 'Options', ...SHARED_NAMES],
+  dualsense: [...PLAYSTATION, 'Create', 'Options', ...SHARED_NAMES],
+};
+type Make = keyof typeof NAMES;
+
+/**
+ * The make by the browser's name for the gamepad, which has Sony's vendor number (054c) in Chrome and Firefox and only a
+ * name in Safari. One that is unknown, or that Steam or a driver passes off as an Xbox one, gets the Xbox names.
+ */
+export function makeOf(id: string): Make {
+  const sony = /(^|vendor: )054c/i.test(id);
+  // The DualShock 4's two versions and its USB adaptor.
+  if (/dualshock/i.test(id) || (sony && /05c4|09cc|0ba0/i.test(id))) return 'dualshock';
+  return sony || /dualsense|playstation/i.test(id) ? 'dualsense' : 'xbox';
+}
+
+/** Remembered over the reload between the menus and a stage, as DEVICE_KEY below. */
+const MAKE_KEY = 'rally.pad';
+let make: Make = 'xbox';
+try {
+  const saved = sessionStorage.getItem(MAKE_KEY);
+  if (saved && Object.hasOwn(NAMES, saved)) make = saved as Make;
+} catch {
+  // Without storage the names are right once the gamepad is touched.
+}
+/** A button by its index, or a stick by its name, which is the same on every make. */
+type Control = number | string;
+const nameOf = (c: Control) => (typeof c === 'number' ? NAMES[make][c]! : c);
+
 /** The analogue controls, read in Controls.sample. */
-const ANALOGUE: Partial<Record<Action, string[]>> = { throttle: ['RT'], brake: ['LT'], left: ['L ←'], right: ['L →'], handbrake: ['A'] };
+const ANALOGUE: Partial<Record<Action, Control[]>> = { throttle: [7], brake: [6], left: ['L ←'], right: ['L →'], handbrake: [0] };
 
 /** The gamepad controls of an action, for the controls menu, the loading tips and the driving help. The D-pad is left out: it follows the arrow keys' bindings. */
 export const padButtonsFor = (a: Action): string[] => [
-  ...(ANALOGUE[a] ?? []),
+  ...(ANALOGUE[a] ?? []).map(nameOf),
   ...Object.entries(BUTTONS)
     .filter(([, target]) => (typeof target === 'string' ? a === 'menu' && target === 'Escape' : target.action === a))
-    .map(([i]) => NAMES[Number(i)]!),
+    .map(([i]) => nameOf(Number(i))),
 ];
 
 /** The gamepad's buttons for the menus' keys, as BUTTONS presses them, and the showroom's stick and triggers (carSelect.ts). */
-const MENU_NAMES: Record<string, string> = { Enter: 'A', Escape: 'B', ArrowUp: 'D↑', ArrowDown: 'D↓', ArrowLeft: 'D←', ArrowRight: 'D→', KeyC: 'X', KeyQ: 'R ←', KeyE: 'R →', KeyR: 'RT', KeyF: 'LT' };
+const MENU_CONTROLS: Record<string, Control> = { Enter: 0, Escape: 1, ArrowUp: 12, ArrowDown: 13, ArrowLeft: 14, ArrowRight: 15, KeyC: 2, KeyQ: 'R ←', KeyE: 'R →', KeyR: 7, KeyF: 6 };
 /** What to show for keys in a menu: themselves, or the buttons that do the same when the gamepad is in use. */
-export const menuKeys = (codes: string[]) => (device === 'pad' ? codes.map((c) => MENU_NAMES[c] ?? c) : codes);
+export const menuKeys = (codes: string[]) => (device === 'pad' ? codes.map((c) => nameOf(MENU_CONTROLS[c] ?? c)) : codes);
 
 export type Device = 'keys' | 'pad';
 /** How far a stick or trigger goes before it counts as used on purpose rather than resting or drifting. */
@@ -51,11 +84,13 @@ try {
   // Without storage it starts at the keyboard.
 }
 let busy = false;
+/** The name of the gamepad last seen, so its make is worked out once. */
+let seen: string | null = null;
 const listeners = new Set<() => void>();
 
 /** What the player last took up: a key pressed, or a control on the gamepad moved from rest. */
 export const deviceInUse = () => device;
-/** Calls `f` when the player changes device; returns what stops it. */
+/** Calls `f` when the player changes device, or to a gamepad with other names on its buttons; returns what stops it. */
 export function onDeviceChanged(f: () => void) {
   listeners.add(f);
   return () => void listeners.delete(f);
@@ -72,8 +107,20 @@ function take(d: Device) {
   listeners.forEach((f) => f());
 }
 
+function name(m: Make) {
+  if (m === make) return;
+  make = m;
+  try {
+    sessionStorage.setItem(MAKE_KEY, m);
+  } catch {
+    // Only until the page is loaded again.
+  }
+  listeners.forEach((f) => f());
+}
+
 /** The gamepad is taken up when a control leaves its rest, not while it is held. Only a standard one: the others' buttons have unknown names. */
 export function watchPad(pad: Gamepad | null | undefined) {
+  if (pad?.mapping === 'standard' && pad.id !== seen) name(makeOf((seen = pad.id)));
   const now = pad?.mapping === 'standard' && (pad.buttons.some((b) => b.value > MEANT) || pad.axes.some((v) => Math.abs(v) > MEANT));
   if (now && !busy) take('pad');
   busy = now;

@@ -12,11 +12,11 @@ What is left from plans that are otherwise done, and what was decided against. N
 
 Checked against the code on 28 December 2026:
 
-- The gamepad's buttons have Xbox names on a PlayStation controller too (`NAMES` in `src/gamepad.ts`).
 - "Hämtar topplistan…" in `src/boardMenu.ts` can flash by when the answer comes fast. Use `slowLoading` (`src/slowLoading.ts`), as the car dealer does.
 - Whether a field is a meadow or has bales depends on the driving direction (`isMeadow` in `src/physics/stage.ts`). Putting it right
   moves bales, which the car can hit. See "Faults found" in [map-inventory.md](map-inventory.md).
-- The long stages made of several parts lack the real ridges their parts have (`FILES` in `src/render/farLand.ts`).
+- Three long stages lack the real land in the distance that one of their parts has (`FILES` in `src/render/farLand.ts` goes by the stage's own name):
+  Grinsbol–Åsterud, Larssäter–Stor-Jangen and Södra Hulteby–Lungsund.
 
 Noted 22–23 December 2026, not checked since:
 

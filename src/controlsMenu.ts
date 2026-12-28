@@ -2,7 +2,7 @@
 
 import { t } from './i18n';
 import { SHOWN_ACTIONS, escapeHtml, isShortcut, kbdHtml, keysFor, MAX_KEYS, RESERVED, resetKeys, setKeys, type Action } from './keybinds';
-import { padButtonsFor } from './gamepad';
+import { onDeviceChanged, padButtonsFor } from './gamepad';
 import { backItem, showMenu, type ShowMenu } from './menu';
 
 let opened = 0;
@@ -18,10 +18,12 @@ export async function showControls(show: ShowMenu = showMenu) {
     side: true,
   });
   const root = document.getElementById(id);
-  if (root) mount(root);
+  const stop = root && mount(root);
   await closed;
+  stop?.();
 }
 
+/** Draws the table and keeps it up to date; returns what stops that. */
 function mount(root: HTMLElement) {
   /** The row being edited and the keys recorded so far; `recording` once the field has been clicked. */
   let editing: { a: Action; keys: string[]; recording: boolean } | null = null;
@@ -125,4 +127,8 @@ function mount(root: HTMLElement) {
   });
 
   render();
+  // Only the gamepad's column, so what is focused or being recorded stays.
+  return onDeviceChanged(() => {
+    for (const cell of root.querySelectorAll('td.pad')) cell.outerHTML = pad(cell.closest<HTMLElement>('tr')!.dataset.a as Action);
+  });
 }
