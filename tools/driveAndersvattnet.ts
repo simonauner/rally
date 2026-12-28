@@ -5,7 +5,8 @@ import { Vector3 } from 'three';
 import { Car } from '../src/physics/car';
 import { arashiTurbo } from '../src/physics/params';
 import { loadGround } from '../src/physics/loadGround';
-import { bestTyre, FULL_STAGES, Stage, STAGE_HOSJOALVEN, START_S } from '../src/physics/stage';
+import { bestTyre, Stage, START_S } from '../src/physics/stage';
+import { FULL_STAGES, STAGE_HOSJOALVEN } from '../src/physics/stages';
 import { TYRE_GRIP, type SurfaceId } from '../src/physics/surfaces';
 import { DT, idle, makeCar } from '../tests/sim';
 

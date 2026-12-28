@@ -6,7 +6,8 @@ import { applyUpgrades } from '../src/career/career';
 import { Car } from '../src/physics/car';
 import { kvarn240 } from '../src/physics/params';
 import { driveAlongRoad } from '../src/physics/autopilot';
-import { Stage, TEST_TRACK } from '../src/physics/stage';
+import { Stage } from '../src/physics/stage';
+import { TEST_TRACK } from '../src/physics/stages';
 import { DT, idle, makeCar } from './sim';
 
 function drop(height: number, upgrades: Record<string, number> = {}) {

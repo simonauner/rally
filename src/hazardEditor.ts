@@ -4,7 +4,8 @@
 import * as THREE from 'three/webgpu';
 import { t } from './i18n';
 import { HAZARDS } from './physics/real/hazards';
-import { CORRIDOR_WALL, hazardSize, STAGES, type Hazard, type Stage } from './physics/stage';
+import { CORRIDOR_WALL, hazardSize, type Hazard, type Stage } from './physics/stage';
+import { STAGES } from './physics/stages';
 import { HAZARD_LOOK, hazardMatrix } from './render/landmarks';
 
 interface HazardEditor {

@@ -65,7 +65,8 @@ The same storage budget covers all four parts. Changing the cache format invalid
 For a paired comparison, load each stage once to populate the cache, then alternate
 `terrangcache=mark` (corridor only) with the default (all parts). In the console entry,
 check `cached` for the corridor and `sceneryCached` for the other three parts.
-`terrangcache=av` bypasses reads and writes. The ground timer includes the IndexedDB read.
+`terrangcache=av` bypasses reads and writes. The ground timer includes the IndexedDB read
+and the wait for the worker that builds these parts on a cold load; `worker` has the time each took there (ms).
 
 Median seconds from starting road construction to the first rendered frame in headless
 Chromium, 960 × 540, full detail and clear weather. Three loads per warm mode and stage,

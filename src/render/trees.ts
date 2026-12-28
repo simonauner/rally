@@ -563,9 +563,6 @@ export function leafyCrown(stretch: number): TreePart[] {
   return parts;
 }
 
-/** The conifers' tones, on their own colours: no two beside each other quite alike, some yellower and some bluer; the first three are greys, which snow can wear. */
-export const TONES = [0xffffff, 0xe8e8e8, 0xd4d4d4, 0xf6f0cc, 0xccdcd8];
-
 /**
  * What the trees beyond the corridor look like: a shape and a material per sort, in the tree's scale. The spruces and
  * pines are as the ones along the road but with a tenth of the triangles; the birches take their leaves' colour.

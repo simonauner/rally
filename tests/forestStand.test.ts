@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { FULL_STAGES, STAGES, START_S, Stage, stageByName } from '../src/physics/stage';
+import { START_S, Stage } from '../src/physics/stage';
+import { FULL_STAGES, STAGES, stageByName } from '../src/physics/stages';
 import { loadGround } from '../src/physics/loadGround';
 import { forestStand, hasStands } from '../src/render/forestStand';
 import { stands } from '../src/render/standData';

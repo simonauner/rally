@@ -5,13 +5,13 @@ import { afterLeg, finishedCount, withFinish, bestPlace, hasWon, newUnlocks, won
 import { raceLeg, RIVAL_COUNT, standings } from '../src/career/rivals';
 import { STAGE_TARGETS } from '../src/career/career';
 import { CARS, kvarn240, henryTurbo4x4, kaze18r } from '../src/physics/params';
-import { stageByName, STAGES } from '../src/physics/stage';
+import { stageByName, STAGES } from '../src/physics/stages';
 import { rollWeather, type Weather, WEATHER_NAMES, WEATHER_SLOWDOWN, weatherName } from '../src/physics/weather';
 import { carSpecs } from '../src/physics/specs';
 import { checkRun, JOINED, settleWeek, traceOf, TRACE_HZ, weeklyChallenge, weeklyPrize } from '../src/career/weekly';
 import { boardKey, boardStage, checkBoardRun } from '../src/career/board';
 import { recordKey } from '../src/account/protocol';
-import { FULL_STAGES } from '../src/physics/stage';
+import { FULL_STAGES } from '../src/physics/stages';
 import { Stage, START_S } from '../src/physics/stage';
 import { stageTargets } from '../src/career/career';
 import { mainOffers, partsGain, declineOffer, DEAL_FINISHES, endDeal, finishCount, finishesLeft, signDeal, sponsorOffers, winCount, withOffers } from '../src/career/deals';

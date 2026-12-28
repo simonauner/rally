@@ -6,7 +6,8 @@
 import type { CareerState } from '../account/protocol';
 import { CARS, type CarModel } from '../physics/params';
 import { hashText, mix, rng } from '../physics/rng';
-import { STAGE_CORRIDOR, STAGES, type StageDef } from '../physics/stage';
+import { STAGE_CORRIDOR, type StageDef } from '../physics/stage';
+import { STAGES } from '../physics/stages';
 import { rollWeather, type Weather } from '../physics/weather';
 import type { GhostData } from '../physics/ghost';
 import { currentCarName, logged, stageTargets, type Tier } from './career';

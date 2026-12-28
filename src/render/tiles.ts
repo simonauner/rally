@@ -1,12 +1,7 @@
 import * as THREE from 'three/webgpu';
+import { TILE } from './terrain';
 
-/**
- * The default tile size (m) for bushes and the edge forest (dense trees use smaller tiles), and the road in pieces this long, so the ones
- * out of sight are culled. A tile is drawn whole once any of it is within the fog's reach, so smaller tiles draw less in
- * fog and at night; a tile each costs its own draw calls, so smaller ones draw more. On Grinsbol 400 m drew 7.6 M triangles
- * in clear weather, 200 m 4.7 M for the same draw calls, 128 m 4.1 M for a fifth more, and 80 m 3.5 M for three quarters more.
- */
-export const TILE = 200;
+export { TILE };
 /** The name of every tiled mesh, which `tileCuller` hides beyond the fog. */
 export const TILE_NAME = 'tile';
 /** Extra room in metres for wind and for saplings that tip within a tile. */

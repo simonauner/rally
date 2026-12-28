@@ -10,7 +10,8 @@ import type { BoardResponse, BoardRun } from './account/protocol';
 import { boardKey, checkBoardRun } from './career/board';
 import type { Tier } from './career/career';
 import { loadCareer } from './career/store';
-import { stageByName, type StageDef } from './physics/stage';
+import type { StageDef } from './physics/stage';
+import { stageByName } from './physics/stages';
 import { loadRecord } from './records';
 
 /** Which ghost to race on a single stage: the own best, the run just faster than it on the leaderboard, the fastest, or none. */

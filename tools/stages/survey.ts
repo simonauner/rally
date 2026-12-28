@@ -1,7 +1,8 @@
 /** Export the original metre samples and the laser survey in the same frame.
  * Run through profiles.py. Keep the line, junction radii, surface changes and
  * the actual joins of the game, including reversed runs and full stages. */
-import { FULL_STAGES, STAGES, Stage, START_S } from '../../src/physics/stage';
+import { Stage, START_S } from '../../src/physics/stage';
+import { FULL_STAGES, STAGES } from '../../src/physics/stages';
 import { GROUND_FILES } from '../../src/physics/real/ground';
 import { loadGround } from '../../src/physics/loadGround';
 import { generateNotes } from '../../src/physics/pacenotes';

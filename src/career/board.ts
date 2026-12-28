@@ -6,7 +6,8 @@
 
 import { isDriverName, isRunTime, MAX_VALUE_LENGTH, recordKey, type BoardRun } from '../account/protocol';
 import { CARS } from '../physics/params';
-import { FULL_STAGES, STAGES, type StageDef } from '../physics/stage';
+import type { StageDef } from '../physics/stage';
+import { FULL_STAGES, STAGES } from '../physics/stages';
 import { carClass, previousClass } from './carClass';
 import { currentCarName, tierOf, TIERS, type Tier } from './career';
 import { isRaceSpec } from './garage';

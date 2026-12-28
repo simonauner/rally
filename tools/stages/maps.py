@@ -38,7 +38,7 @@ FAR = 9000
 
 def stage_defs():
     """Every stage of the game but the reversed ones (they share the map): name, season, parts and its line [[x, z]...]."""
-    js = """import { STAGES, FULL_STAGES } from './src/physics/stage.ts';
+    js = """import { STAGES, FULL_STAGES } from './src/physics/stages.ts';
       console.log(JSON.stringify([...STAGES, ...FULL_STAGES].filter((s) => s.credit && !s.name.endsWith(' baklänges')).map((s) =>
         ({ name: s.name, season: s.winter ? 'winter' : s.autumn ? 'autumn' : 'summer', parts: s.legs ?? [s.name], points: s.points.map((p) => [p.x, p.z]) }))));"""
     return json.loads(subprocess.run(['npx', 'tsx', '--input-type=module', '-e', js], cwd=ROOT, check=True, capture_output=True, text=True).stdout)

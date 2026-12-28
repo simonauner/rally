@@ -27,10 +27,12 @@ import { ProfileDriver } from './physics/autopilot';
 import { Barriers } from './physics/barriers';
 import { BRAKE_AMBIENT, Car, keySpinLimit, LAMP_BROKEN, LOOSE_CASTER } from './physics/car';
 import { CARS, type CarModel } from './physics/params';
+import { builtLandscape, landscapesFrom, prepareLandscape } from './prepareLandscape';
 import { prepareLaunch } from './prepareLaunch';
 import { loadGround } from './physics/loadGround';
 import { crowdNear, crowdSpots } from './physics/crowdSpots';
-import { bestTyre, FULL_STAGES, START_S, Stage, STAGE_GRINSBOL, STAGES, TEST_TRACK, type StageDef } from './physics/stage';
+import { bestTyre, START_S, Stage, type StageDef } from './physics/stage';
+import { FULL_STAGES, STAGE_GRINSBOL, STAGES, TEST_TRACK } from './physics/stages';
 import { pickStage, showStagePage, stagePreviewHtml, stageTitle, unlockedStageCount, WREATH } from './stageMenu';
 import { showToast } from './toast';
 import { carImage, stageBackdrop } from './images';
@@ -79,7 +81,7 @@ import { RoadStones } from './render/roadStones';
 import { SkyLight } from './render/skyLight';
 import { groundCache } from './render/groundCache';
 import { StageProfile } from './render/stageProfile';
-import { stageSteps } from './render/stage';
+import { GROUND, stageSteps } from './render/stage';
 import { tileCuller } from './render/tiles';
 import { buildTurbines, TURBINE_FAR, turbinesOf } from './render/turbines';
 import { applyLight, BAR_REACH, canopy, cascadedShadows, forestDay, graded, Headlights, LIGHTS, stageLight, mirrorless, mirrorSurroundings, shaftLight, SUN_OFF, sunwardSky } from './render/lighting';
@@ -196,6 +198,9 @@ async function main() {
 
   // ?terrangcache=av bypasses both reads and writes for comparison with ?byggtid.
   const terrain = query.get('terrangcache') === 'av' ? null : groundCache([...STAGES, ...FULL_STAGES, TEST_TRACK]);
+  // ?fjarrland=av draws the made-up hills beyond the real ground on a stage that has far land.
+  const withFarLand = query.get('fjarrland') !== 'av';
+  landscapesFrom(terrain, withFarLand);
 
   // Before anything reads a record: the menus, and the sync, which would otherwise send records without their ghosts.
   await loadGhosts();
@@ -508,6 +513,7 @@ async function main() {
         continue;
       }
       stageDef = picked;
+      prepareLandscape(stageDef);
       weather = forcedWeather() ?? freeChosen.weather ?? rollWeather(stageDef, Math.random());
     }
     // The car selector before every start and the tyres after it; Tillbaka goes to the stage's page (the main menu without one) and the car selector respectively.
@@ -577,16 +583,22 @@ async function main() {
   const carParams = model.make();
   if (tyre) carParams.tyre = tyre;
   const launchTune = prepareLaunch(carParams, stageDef, weather);
+  prepareLandscape(stageDef);
   await loadGround(stageDef.ground);
   const stage = new Stage(stageDef);
   stage.weather = weather;
-  // ?fjarrland=av draws the made-up hills beyond the real ground on a stage that has far land.
-  const far = query.get('fjarrland') === 'av' ? null : await loadFarLand(stageDef);
+  const far = withFarLand ? await loadFarLand(stageDef) : null;
   const landscapeStart = performance.now();
   let groundEnd = landscapeStart;
   const cached = await terrain?.read(stageDef, !!far, query.get('terrangcache') === 'mark');
   const sceneryCached = !!cached?.ring;
-  const landscape = cached ?? { ground: [] };
+  const building = (part: number) => {
+    const pct = Math.round(part * 100);
+    return loading.status(t(`Bygger landskapet… ${pct} %`, `Building the landscape… ${pct}%`), 0.05 + 0.75 * part);
+  };
+  // Most of it comes from the worker started when the stage was chosen; without one, stageSteps builds it all here.
+  const prepared = cached ? null : await builtLandscape(stageDef, (part) => void building(GROUND * part));
+  const landscape = cached ?? prepared?.landscape ?? { ground: [] };
   const profile = query.has('byggtid') ? new StageProfile() : undefined;
   const steps = stageSteps(stage, undefined, undefined, far, landscape, profile);
   let built: IteratorResult<number, THREE.Group>;
@@ -596,8 +608,7 @@ async function main() {
     // The final yield marks the boundary between the ground grid and the rest of the landscape.
     groundEnd = performance.now();
     if (groundEnd - drawn < 250) continue;
-    const pct = Math.round(built.value * 100);
-    await loading.status(t(`Bygger landskapet… ${pct} %`, `Building the landscape… ${pct}%`), 0.05 + 0.75 * built.value);
+    await building(built.value);
     drawn = performance.now();
   }
   const landscapeEnd = performance.now();
@@ -1734,7 +1745,7 @@ async function main() {
       console.log('byggtid', JSON.stringify({
         stage: stageDef.name, cached: !!cached, sceneryCached, road: landscapeStart - started, ground: groundEnd - landscapeStart,
         landscape: landscapeEnd - groundEnd, setup: graphicsStart - landscapeEnd,
-        graphics: now - graphicsStart, total: now - started, parts: profile.parts,
+        graphics: now - graphicsStart, total: now - started, parts: profile.parts, worker: prepared?.ms,
       }));
     }
     hideLoading?.();

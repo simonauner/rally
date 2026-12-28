@@ -3,7 +3,8 @@ import { generateNotes } from '../src/physics/pacenotes';
 import { loadGround } from '../src/physics/loadGround';
 import { GROUND_FILES } from '../src/physics/real/ground';
 import { ROAD_PROFILES } from '../src/physics/real/profiles';
-import { FULL_STAGES, Stage, STAGES, START_S } from '../src/physics/stage';
+import { Stage, START_S } from '../src/physics/stage';
+import { FULL_STAGES, STAGES } from '../src/physics/stages';
 
 const routes = [...STAGES, ...FULL_STAGES].filter((def) => !def.ground?.some((p) => GROUND_FILES[p.part] === 'andersvattnet'));
 assert.deepEqual(Object.keys(ROAD_PROFILES).sort(), routes.map((def) => def.name).sort());

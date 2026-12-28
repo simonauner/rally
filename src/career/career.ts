@@ -8,7 +8,7 @@ import { CAREER_VERSION, MAX_HISTORY, type Build, type CareerState, type History
 import { locale, t } from '../i18n';
 import { CARS, type CarParams, type ExhaustTip, type Sponsor } from '../physics/params';
 import { STAGE_LENGTHS } from '../physics/real/lengths';
-import { FULL_STAGES } from '../physics/stage';
+import { FULL_STAGES } from '../physics/stages';
 import { covers, mainSponsor, partners, rateOf, type Company, type Expense } from './sponsors';
 import { carLevel, LEVEL_PAINTS, LEVEL_RIMS, levelLock, NO_STATS, OLD_LEVEL_PAINTS, saleLevel } from './levels';
 import { CAR_PAINTS, type Paint } from './paints';

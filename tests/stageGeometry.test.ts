@@ -10,7 +10,7 @@ import { createServer } from 'vite';
 
 if (isMainThread) {
   const { STAGE_LENGTHS } = await import('../src/physics/real/lengths');
-  const { STAGES } = await import('../src/physics/stage');
+  const { STAGES } = await import('../src/physics/stages');
   const wanted = process.argv[2] ?? '1/1';
   const [part = 0, parts = 0] = wanted.split('/').map(Number);
   // A part that doesn't exist would check nothing and pass.
@@ -35,7 +35,8 @@ if (isMainThread) {
 
   // Vite, for the pictures the modules import and import.meta.glob.
   const vite = await createServer({ configFile: false, appType: 'custom', logLevel: 'error', optimizeDeps: { noDiscovery: true }, server: { middlewareMode: true, ws: false, watch: null } });
-  const { Stage, STAGES } = (await vite.ssrLoadModule('/src/physics/stage.ts')) as typeof import('../src/physics/stage');
+  const { Stage } = (await vite.ssrLoadModule('/src/physics/stage.ts')) as typeof import('../src/physics/stage');
+  const { STAGES } = (await vite.ssrLoadModule('/src/physics/stages.ts')) as typeof import('../src/physics/stages');
   const { loadGround } = (await vite.ssrLoadModule('/src/physics/loadGround.ts')) as typeof import('../src/physics/loadGround');
   const { buildStage } = (await vite.ssrLoadModule('/src/render/stage.ts')) as typeof import('../src/render/stage');
   const bad: string[] = [];

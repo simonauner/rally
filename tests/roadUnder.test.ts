@@ -2,7 +2,8 @@
 // pools here and there in the tracks, as the ground's shader draws them.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { Stage, STAGES } from '../src/physics/stage';
+import { Stage } from '../src/physics/stage';
+import { STAGES } from '../src/physics/stages';
 import { roadUnder, roadNoise, TRACK_DRIFT, TRACK_MID, unpavedLaneMiddle } from '../src/render/roadShape';
 
 const def = STAGES.find((s) => s.name.startsWith('Grinsbol'))!;

@@ -16,7 +16,8 @@ import { stageTargets, tierOf } from '../src/career/career';
 import { fullBuild, SAVES } from './garageSaves';
 import { CLASS_RULES } from '../src/career/carClass';
 import { traceOf, weeklyChallenge } from '../src/career/weekly';
-import { Stage, stageByName, START_S } from '../src/physics/stage';
+import { Stage, START_S } from '../src/physics/stage';
+import { stageByName } from '../src/physics/stages';
 
 let failures = 0;
 function check(name: string, ok: boolean, detail: string) {

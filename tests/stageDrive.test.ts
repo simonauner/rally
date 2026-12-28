@@ -7,7 +7,7 @@
 import { availableParallelism } from 'node:os';
 import { Worker } from 'node:worker_threads';
 import { STAGE_LENGTHS } from '../src/physics/real/lengths';
-import { FULL_STAGES, STAGES } from '../src/physics/stage';
+import { FULL_STAGES, STAGES } from '../src/physics/stages';
 import type { StageCheck } from './stageWorker';
 
 const wanted = process.argv[2] ?? '1/1';

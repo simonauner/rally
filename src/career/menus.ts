@@ -12,7 +12,8 @@ import { CHAMPIONSHIP_IMAGES, carImage, classImage, stageBackdrop } from "../ima
 import { flyMap } from "../mapFlight";
 import { CARS, type CarModel, type Sponsor } from "../physics/params";
 import { drawLogo } from "../render/logos";
-import { stageByName, type StageDef } from "../physics/stage";
+import type { StageDef } from "../physics/stage";
+import { stageByName } from "../physics/stages";
 import { browsedTitle, factTile, pickStage, showStagePage, stagePreviewHtml, warmStage, warmWhenIdle, stageTitle, unlockedStageCount } from "../stageMenu";
 import { stageBoardMenu } from "../boardMenu";
 import { rollWeather, type Weather } from "../physics/weather";

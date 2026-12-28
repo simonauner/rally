@@ -1,63 +1,17 @@
 import * as THREE from 'three/webgpu';
 import { bool, fwidth, materialColor, mx_noise_float, normalViewGeometry, positionWorld, smoothstep } from 'three/tsl';
-import { Grid, wellPacked } from '../physics/ground';
-import type { GroundPacked } from '../physics/real/ground';
 import { rng } from '../physics/rng';
-import type { Stage, StageDef } from '../physics/stage';
+import type { Stage } from '../physics/stage';
+import { FAR_FROM, SINK, type FarLand } from './farLandData';
 import { farHaze, throughHaze } from './lighting';
 import { TILE_NAME } from './tiles';
 
-/** A generated file in farland/ (tools/stages/farland.py): both grids `cell` m apart in the part's frame, the trees in metres, -1 on water. */
-export interface FarLandData {
-  cell: number;
-  /** The ground's packed steps per metre. */
-  perMetre: number;
-  ground: GroundPacked;
-  trees: GroundPacked;
-}
-
-/** The land beyond a stage's real ground, in the stage's frame, the ground under its lakes SINK m down. NaN outside it. */
-export interface FarLand {
-  cell: number;
-  ground(x: number, z: number): number;
-  trees(x: number, z: number): number;
-}
-
-/** The stages that have far land, by name: a file for the stage's first part, in whose frame it lies. */
-const storJangen = () => import('./farland/storJangen');
-const FILES: Record<string, () => Promise<{ FAR_LAND: FarLandData }>> = {
-  'Stor-Jangen': storJangen,
-  'Stor-Jangen baklänges': storJangen,
-  Grinsbol: () => import('./farland/grinsbol'),
-  'Önskanäs': () => import('./farland/onskanas'),
-  'Ämten': () => import('./farland/amten'),
-  'Västerbäck': () => import('./farland/vasterback'),
-  Ytterkolksele: () => import('./farland/ytterkolksele'),
-};
-
-/** The far land of a stage, or null where it has none or its file cannot be read: the hills beyond the real ground are then made up (render/stage.ts). */
-export async function loadFarLand(def: StageDef): Promise<FarLand | null> {
-  const [part] = def.ground ?? [];
-  const file = FILES[def.name];
-  if (!part || !file) return null;
-  try {
-    const { cell, perMetre, ground, trees } = (await file()).FAR_LAND;
-    if (!wellPacked(ground[2]) || !wellPacked(trees[2])) throw new Error('not a packed grid');
-    const [g, t] = [new Grid(part, ground, cell, perMetre), new Grid({ ...part, y: 0 }, trees, cell, 1)];
-    return { cell, ground: (x, z) => g.at(x, z) - SINK * Math.min(1, Math.max(0, -t.at(x, z))), trees: (x, z) => t.at(x, z) };
-  } catch (e) {
-    console.warn('No far land:', e);
-    return null;
-  }
-}
+export { loadFarLand, type FarLand, type FarLandData } from './farLandData';
 
 /** The camera's far plane where there is far land (m); its haze is complete there (farHaze). */
 export const FAR_PLANE = 6000;
-/** Where the far land takes over from the ring (m from the road), about the end of the real 20 m ground, and where its forest stands at full height. */
-export const FAR_FROM = 260;
+/** Where its forest stands at full height (m from the road). */
 const FOREST_FROM = 340;
-/** How far the far land lies under the ring where they overlap (m), and under its lakes' water. */
-const SINK = 3;
 const TILE = 1200;
 /** The far land is built this far past the road's extent (m), beyond the end of its files. */
 const FAR_EXTENT = 3300;

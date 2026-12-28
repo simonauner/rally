@@ -4,7 +4,7 @@
  * so the recovery key can be saved from the start. The design comes from season-o-meter.
  */
 
-import { FULL_STAGES, STAGES } from '../physics/stage';
+import { FULL_STAGES, STAGES } from '../physics/stages';
 import { clearGhosts, loadRecord, saveRecord } from '../records';
 import { loadCareer, saveCareer, saveOldCareer } from '../career/store';
 import { devProfile } from '../dev';

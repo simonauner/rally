@@ -3,7 +3,8 @@
  * every stage it stands by, whichever way it is driven. Run: npm run test:houses
  */
 import assert from 'node:assert';
-import { FULL_STAGES, STAGES, type Prop } from '../src/physics/stage';
+import type { Prop } from '../src/physics/stage';
+import { FULL_STAGES, STAGES } from '../src/physics/stages';
 import { HOUSE_IDS } from '../src/physics/real/houseIds';
 import { ROADSIDE } from '../src/physics/real/roadside';
 import { houseLook } from '../src/render/houses';

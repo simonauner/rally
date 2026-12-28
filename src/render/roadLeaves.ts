@@ -4,7 +4,8 @@ import type { Car } from '../physics/car';
 import { rng } from '../physics/rng';
 import type { Stage } from '../physics/stage';
 import { lite } from '../quality';
-import { AUTUMN_LEAVES, DECIDUOUS, WET_DARK } from './stage';
+import { AUTUMN_LEAVES, DECIDUOUS } from './landscape';
+import { WET_DARK } from './stage';
 import { wetness } from './weather';
 
 /** Leaves per metre of road and side where every tree is broadleaved: this year's in autumn, else what is left of last year's. */

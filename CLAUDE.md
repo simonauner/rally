@@ -26,6 +26,7 @@ npm run test:decals   # sponsors, start numbers and a main sponsor's name lie on
 npm run test:custom   # own stages (?bygg): routing, profile, forest encoding, TIFF readers
 npm run test:party    # party rooms: joining, start, finish window, DNFs, standings
 npm run test:houses   # the map's buildings: ids in step with the houses, the same look on every stage and both ways
+npm run test:landscape  # the landscape built by the worker is the one the page would build, from only what it is sent; run after a change to render/landscape.ts or lakes.ts
 npm run test:farland  # the real land far beyond the road (Stor-Jangen, Grinsbol, Önskanäs, Ämten, Västerbäck, Ytterkolksele): summits and skyline in their place, both ways; the wind turbines round Sälsjön and the mast at Granlundsberget
 npm run test:sky      # the sky's light under the trees: little in dense forest, more on the road, all of it on open ground
 npm run test:road     # what a wheel stands on (packed, loose, a pool), in step with the ground's shader; run after a change to the road's relief

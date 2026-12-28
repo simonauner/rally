@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { Car, keySpinLimit } from '../src/physics/car';
 import { CARS, kvarn240Turbo } from '../src/physics/params';
-import { STAGES, FULL_STAGES, STAGE_NAS, Stage } from '../src/physics/stage';
+import { Stage } from '../src/physics/stage';
+import { STAGES, FULL_STAGES, STAGE_NAS } from '../src/physics/stages';
 import { applyWinterKeyboardDefaults, SchoolSteering } from '../src/schoolSteering';
 import { InputRamp } from '../src/physics/inputRamp';
 import { DT } from './sim';

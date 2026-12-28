@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { Car } from '../src/physics/car';
 import { CARS, kvarn240 } from '../src/physics/params';
-import { Stage, STAGE_GRINSBOL, STAGE_NAS, stageByName } from '../src/physics/stage';
+import { Stage } from '../src/physics/stage';
+import { STAGE_GRINSBOL, STAGE_NAS, stageByName } from '../src/physics/stages';
 import { gravelKeyboardSteering } from '../src/schoolSteering';
 
 const road = new Stage(stageByName('Tollesrud')!);

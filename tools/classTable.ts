@@ -17,7 +17,8 @@ import { Car, keySpinLimit } from '../src/physics/car';
 import { loadGround } from '../src/physics/loadGround';
 import type { CarParams } from '../src/physics/params';
 import { FlatWorld } from '../src/physics/specs';
-import { bestTyre, Stage, stageByName, START_S } from '../src/physics/stage';
+import { bestTyre, Stage, START_S } from '../src/physics/stage';
+import { stageByName } from '../src/physics/stages';
 import { World } from '../src/physics/world';
 import { testBuilds } from '../tests/classBuilds';
 

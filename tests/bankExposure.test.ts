@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { bankExposure, exposure } from '../src/render/bankExposure';
 import { loadGround } from '../src/physics/loadGround';
-import { Stage, STAGES } from '../src/physics/stage';
+import { Stage } from '../src/physics/stage';
+import { STAGES } from '../src/physics/stages';
 
 assert.equal(exposure(3, 3, 3), 0);
 assert.equal(exposure(0, -0.2, 0), -1);

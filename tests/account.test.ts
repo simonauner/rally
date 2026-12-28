@@ -5,7 +5,8 @@ import { accountIdFor, batches, CAREER_KEY, careerOf, CAREER_VERSION, OLD_CAREER
 import { recoveryKey, secretFromKey } from '../src/account/recoveryKey';
 import { fullBuild, SAVES } from './garageSaves';
 import { stageTargets, TIERS } from '../src/career/career';
-import { FULL_STAGES, Stage, stageByName, STAGES, START_S, type StageDef } from '../src/physics/stage';
+import { Stage, START_S, type StageDef } from '../src/physics/stage';
+import { FULL_STAGES, stageByName, STAGES } from '../src/physics/stages';
 import { loadGhosts, loadRecord, saveRecord } from '../src/records';
 import { visibleNews } from '../src/news';
 

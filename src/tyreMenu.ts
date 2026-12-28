@@ -10,6 +10,7 @@ import type { CarModel, LightBarMode } from './physics/params';
 import { adjustUpgrade, fittedLevels, levelOf, settingOf, upgradesFor, type Levels, type Upgrade } from './career/career';
 import { loadCareer, saveCareer } from './career/store';
 import { syncNow } from './account/sync';
+import { prepareLandscape } from './prepareLandscape';
 import { showStagePage, stageLook, stagePreviewHtml, stageTitle } from './stageMenu';
 import type { ChampionshipDef } from './career/championship';
 import type { Showroom } from './carSelect';
@@ -49,6 +50,8 @@ export const frozenText = () => t('Bilen är låst som den anmäldes tills mäst
  * and off, and the lamps the car starts with. `frozen`: the car as entered in a championship under way, whose settings can be seen but not changed. Returns the chosen tyre at start; null = Tillbaka.
  */
 export async function pickTyre(...args: Parameters<typeof tyreMenu>): Promise<TyreType | null> {
+  // The stage is settled on every way here: its landscape is built behind the menu.
+  prepareLandscape(args[0]);
   const tyre = await tyreMenu(...args);
   // Back: the room as it was before.
   if (!tyre) args[6]?.lightBar();

@@ -1,7 +1,7 @@
 import { newSecret } from '../src/account/protocol';
 import { CHAMPIONSHIPS } from '../src/career/championship';
 import { CARS } from '../src/physics/params';
-import { FULL_STAGES, STAGES } from '../src/physics/stage';
+import { FULL_STAGES, STAGES } from '../src/physics/stages';
 import { COUNTDOWN_MS, DNF_PENALTY, FINISH_WINDOW_MS, LOAD_TIMEOUT_MS, MAX_PLAYERS, RESULTS_MS, isRoomCode, newRoomCode, parseClientMessage, isRoomConfig, type ClientMessage } from '../src/party/protocol';
 import { Room, newRoomState, standings } from '../src/party/room';
 

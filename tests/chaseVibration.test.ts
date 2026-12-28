@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { Car } from '../src/physics/car';
 import { CARS } from '../src/physics/params';
 import { FlatWorld } from '../src/physics/specs';
-import { TEST_OBSTACLES } from '../src/physics/stage';
+import { TEST_OBSTACLES } from '../src/physics/stages';
 import { ChaseVibration } from '../src/render/chaseVibration';
 import { DT, idle, run } from './sim';
 

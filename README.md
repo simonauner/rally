@@ -242,7 +242,7 @@ under braking), and the lit snow throws a faint light back onto the body. On a d
 glitter in the beams and become streaks with speed (`glitter` in `src/render/weather.ts`). In the dark the lamps' lenses
 bloom (only emissive surfaces, through an MRT pass; `bloom` in `LIGHTS`, none by day). In Fri körning you first choose a championship and then a stage, on Enstaka lopp's screen (see Stage leaderboards).
 The long championships' stages are whole special stages with all the parts in one run (`FULL_STAGES` in
-`src/physics/stage.ts`, named after the first and last part, e.g. Åsjön–Trollberget, 25.6 km); Fri körning and
+`src/physics/stages.ts`, named after the first and last part, e.g. Åsjön–Trollberget, 25.6 km); Fri körning and
 Enstaka lopp list them under their long championship, not under the ordinary ones that drive their parts. The parts overlap by 100 m, so they are joined where the next part's
 first points fit; the medal times are the parts' added up.
 
@@ -383,16 +383,28 @@ src/physics/   pure TypeScript, no browser code (also runs in Node)
   params.ts      the cars (fictional), in four classes
   world.ts       base world; its playground (washboard, jump, wall) is a physics-test fixture
   stage.ts       stage as a spline with elevation, width and surface per control point
+  stages.ts      every stage of the game, from the map data in real/
 src/account/   account: protocol (shared with sync/), recovery key, sync in the browser
 src/custom/    own stages: map page, building from OSM, laser and forest data (see "Own stages")
 sync/          the sync server (Cloudflare Worker, Durable Objects)
 src/render/    Three.js (WebGPU), clay look, deformable body, terrain, dust and tyre marks per surface, sparks, debug
   bodies/        each car's dimensions for decals, dents and tail lights
   models/        cars modelled in Blender (generated files, see below)
+  landscape.ts   the ground, far forest and lakes (lakes.ts) as numbers, computed in landscapeWorker.ts
 blender/       Blender sources: a build script and a .blend per modelled car
 src/main.ts    game loop: fixed physics step at 240 Hz, rendering decoupled
 tests/         physics tests with expected ranges
 ```
+
+### The landscape's worker
+
+The slowest parts of a stage's landscape (the ground by the road, the ground and forest beyond it, the lakes) are built by a
+worker from the moment the stage is chosen, while the player picks a car and tyres (`src/prepareLandscape.ts`). The
+loading screen waits for what is left of it, and `stageSteps` in `src/render/stage.ts` then builds the rest on the page.
+A landscape kept from an earlier visit (`src/render/groundCache.ts`) needs no worker, choosing another stage drops the one under
+way, and if the worker fails the page builds everything itself, in the same way. The worker's modules import only plain
+`three` and get the stage and its data in a message, so they must import neither `three/webgpu` nor `src/physics/stages.ts`
+(`npm run test:landscape` checks both).
 
 ### Cars from Blender
 
@@ -601,7 +613,7 @@ What remains is to drive and feel.
 ## Next steps
 
 1. Drive, tune. The feel decides the parameters, not the other way round.
-2. More stages and championships (`STAGES` in `src/physics/stage.ts`, `CHAMPIONSHIPS` in `src/career/championship.ts`).
+2. More stages and championships (`STAGES` in `src/physics/stages.ts`, `CHAMPIONSHIPS` in `src/career/championship.ts`).
 3. What is left from earlier plans: [docs/backlog.md](docs/backlog.md).
 
 ## Career

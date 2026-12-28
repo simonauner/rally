@@ -1,7 +1,8 @@
 import { driveAlongRoad } from './physics/autopilot';
 import { Car } from './physics/car';
 import { CARS } from './physics/params';
-import { Stage, STAGE_BOTTEN } from './physics/stage';
+import { Stage } from './physics/stage';
+import { STAGE_BOTTEN } from './physics/stages';
 
 const rate = 240;
 export const passSeconds = 10;

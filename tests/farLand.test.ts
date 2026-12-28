@@ -4,7 +4,8 @@
  */
 import assert from 'node:assert';
 import { loadGround } from '../src/physics/loadGround';
-import { Stage, stageByName } from '../src/physics/stage';
+import { Stage } from '../src/physics/stage';
+import { stageByName } from '../src/physics/stages';
 import { loadFarLand, type FarLand } from '../src/render/farLand';
 import { turbinesOf } from '../src/render/turbines';
 

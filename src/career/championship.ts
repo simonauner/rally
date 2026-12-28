@@ -13,7 +13,7 @@ import { isRaceSpec, type RaceSpec } from './garage';
 import { isRival, newRivals, raceLeg, standings, type Rival } from './rivals';
 import { mix, rng } from '../physics/rng';
 import { STAGE_LENGTHS } from '../physics/real/lengths';
-import { stageByName } from '../physics/stage';
+import { stageByName } from '../physics/stages';
 import { rollWeather, WEATHER_SLOWDOWN, type Weather } from '../physics/weather';
 
 export interface ChampionshipDef {

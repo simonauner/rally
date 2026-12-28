@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { BufferAttribute, BufferGeometry } from 'three/webgpu';
-import { evictions, groundCache, groundKey, packLandscape, restoreLandscape } from '../src/render/groundCache';
+import { evictions, groundCache, groundKey } from '../src/render/groundCache';
+import { packLandscape, restoreLandscape } from '../src/render/landscapeData';
 import type { StageDef } from '../src/physics/stage';
 
 const def: StageDef = { name: 'Grinsbol', version: '1.9.0', recordsSince: '1.8.0', points: [] };

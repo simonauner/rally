@@ -27,6 +27,7 @@
     "test:custom": "tsx tests/custom.test.ts",
     "test:party": "tsx tests/party.test.ts",
     "test:houses": "tsx tests/houses.test.ts",
+    "test:landscape": "tsx tests/landscapeWorker.test.ts",
     "test:farland": "tsx tests/farLand.test.ts",
     "test:sky": "tsx tests/skyLight.test.ts",
     "test:road": "tsx tests/roadUnder.test.ts",

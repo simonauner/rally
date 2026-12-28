@@ -2,7 +2,8 @@
 
 import * as THREE from 'three/webgpu';
 import { t } from '../i18n';
-import { TEST_STRAIGHT_ENDS, type Stage } from '../physics/stage';
+import type { Stage } from '../physics/stage';
+import { TEST_STRAIGHT_ENDS } from '../physics/stages';
 
 const PX_PER_M = 160;
 /** Where the direction sign stands: this far past the start and to the left of the start's line (m), between the two roads and before the trees. */
