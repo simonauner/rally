@@ -12,6 +12,7 @@ import { picturedGeometry } from './models/model';
 import { schlick, skyAt, sunDirection } from './lighting';
 import { buildHouses, houseLook, type HouseLook } from './houses';
 import { farLean, farMirror } from './realLook';
+import { buildRuins } from './ruins';
 import { sunColor, sunDisc } from './sunRays';
 import { COLORS } from './terrain';
 import { MOSS, stone, stoned } from './stones';
@@ -551,10 +552,12 @@ export function buildLandmarks(stage: Stage, keep: (s: number) => boolean, profi
   const tilt = (a: number) => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), a);
   const lying = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI / 2);
   const known: [Prop, HouseLook][] = [];
+  const ruins: Prop[] = [];
   stage.props.forEach((p, propIndex) => {
     if (!keep(stage.project(p.x, p.z).s)) return;
     const look = houseLook(p);
     if (look) known.push([p, look]);
+    else if (p.kind === 'pillar' || p.kind === 'kiln') ruins.push(p);
     else if (p.kind === 'house' || p.kind === 'barn' || p.kind === 'shed') {
       const made = p.kind === 'shed' ? null : HOUSE_SIZE[p.kind];
       const hx = p.hl ?? made![0];
@@ -608,6 +611,7 @@ export function buildLandmarks(stage: Stage, keep: (s: number) => boolean, profi
     }
   });
   if (known.length) group.add(buildHouses(stage, known));
+  if (ruins.length) group.add(buildRuins(stage, ruins));
   // The power lines: a row of pylons across the road and out over the forest, with three sagging wires
   // between them, so they read as wires and not as a straight deck floating above the trees.
   const wireSpans: THREE.Matrix4[] = [];

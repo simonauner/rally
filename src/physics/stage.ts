@@ -55,6 +55,7 @@ import { LANDMARKS } from './real/landmarks';
 import { GROUND_BAND, GROUND_FAR_BAND } from './real/ground';
 import { HOUSE_IDS } from './real/houseIds';
 import { ROADSIDE } from './real/roadside';
+import { COURSE, RUINS, type Ruin } from './real/ruins';
 import { HAZARDS } from './real/hazards';
 import { STAGE_LENGTHS } from './real/lengths';
 import { fineGroundOf, groundOf, hasGround, lakesOf, streamsOf, type FineGround, type GroundPart, type Lake, type StreamPoint } from './ground';
@@ -102,9 +103,9 @@ export function isMeadow(lm: Landmark): boolean {
 /** How far beyond the road's edge the fence along a field runs (m). */
 export const FENCE_OFFSET = 6;
 
-/** Houses, barns, sheds, posts, rails, bales, rocks and stumps along the stage. They collide; drawn by the renderer. */
+/** Houses, barns, sheds, ruins, posts, rails, bales, rocks and stumps along the stage. They collide; drawn by the renderer. */
 export interface Prop {
-  kind: 'house' | 'barn' | 'shed' | 'pylon' | 'rail' | 'bale' | 'fence' | 'rock' | 'stump';
+  kind: 'house' | 'barn' | 'shed' | 'pylon' | 'rail' | 'bale' | 'fence' | 'rock' | 'stump' | 'pillar' | 'kiln';
   x: number;
   z: number;
   y: number;
@@ -117,6 +118,8 @@ export interface Prop {
   /** A real building's half length (along its local x) and half depth; made-up ones have HOUSE_SIZE. */
   hl?: number;
   hd?: number;
+  /** A ruin's height (m) from y (real/ruins.ts). */
+  h?: number;
   /** A real building's way in OpenStreetMap, where it is known, which its look goes by (render/houses.ts). */
   id?: number;
 }
@@ -257,6 +260,8 @@ export interface StageDef {
   ways?: Way[];
   /** Real buildings from the map data; without them the farms get made-up houses. */
   houses?: House[];
+  /** Ruins (real/ruins.ts), in the stage's coordinates. */
+  ruins?: Ruin[];
   /** Rocks and stumps drawn by hand (real/hazards.ts), in the stage's coordinates. */
   hazards?: Hazard[];
   /** Turning places on the road from the map data: the road widens into a round pad of radius TURN_R around each. */
@@ -938,6 +943,7 @@ export class Stage extends World {
       });
     this.fineTilt = this.fineGround && this.tiltOf();
     for (const h of def.houses ?? []) this.addClearing(h.x, h.z, Math.hypot(h.hl, h.hd) + 6);
+    for (const { open } of def.ruins ?? []) for (const [x, z, r] of open) this.addClearing(x, z, r);
     this.lakes = def.ground ? lakesOf(def.ground) : null;
     // A lake's water lies LAKE_BELOW_ROAD under the road where it runs beside it (the map's shore and the laser
     // heights' road need not agree to the metre).
@@ -1415,6 +1421,14 @@ export class Stage extends World {
         const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z)));
         for (let i = 0; i < n; i++) hidden(a.x + ((b.x - a.x) * i) / n, a.z + ((b.z - a.z) * i) / n, 0.6);
       }
+    }
+    for (const { yaw, pillars, kiln } of this.def.ruins ?? []) {
+      const stand = (kind: 'pillar' | 'kiln', x: number, z: number, half: number, h: number) => {
+        this.props.push({ kind, x, z, y: this.sceneryHeightAt(x, z), yaw, hl: half, hd: half, h });
+        if (this.project(x, z).d - half < CORRIDOR_WALL + 1) hidden(x, z, half * 1.1);
+      };
+      for (const [x, z, width, courses] of pillars) stand('pillar', x, z, width / 2, courses * COURSE);
+      stand('kiln', ...kiln);
     }
   }
 
@@ -2172,6 +2186,7 @@ function realStages(
       ...(onward ? {} : { straightRunout: true }),
       ...(LANDMARKS[part.name] ? { landmarks: LANDMARKS[part.name] } : {}),
       ...(ROADSIDE[part.name]?.houses.length ? { houses: houses(ROADSIDE[part.name]!.houses, 0, 0, [], HOUSE_IDS[part.name]) } : {}),
+      ...(RUINS[part.name] ? { ruins: [RUINS[part.name]!] } : {}),
       ...(HAZARDS[part.name]?.length ? { hazards: HAZARDS[part.name] } : {}),
       ...(ROADSIDE[part.name]?.turns ? { turns: roads([ROADSIDE[part.name]!.turns!])[0] } : {}),
       ...(FOREST[part.name] ? { forest: FOREST[part.name] } : {}),
@@ -2410,6 +2425,7 @@ function fullStage(source: string, parts: RealStagePart[], winter: boolean, vers
   const ways: Way[][] = [];
   const landmarks: Landmark[] = [];
   const real: House[] = [];
+  const ruins: Ruin[] = [];
   const hazards: Hazard[] = [];
   const turns: { x: number; z: number }[] = [];
   const ground: GroundPart[] = [];
@@ -2427,6 +2443,11 @@ function fullStage(source: string, parts: RealStagePart[], winter: boolean, vers
     paved.push(...a.slice(0, k).map((_, j) => !winter && part.surfaces?.[j] === 'a'));
     ways.push(partWays(part, surface, ox, oz));
     real.push(...houses(ROADSIDE[part.name]?.houses, ox, oz, real, HOUSE_IDS[part.name]));
+    const ruin = RUINS[part.name];
+    if (ruin) {
+      const moved = <T extends [number, number, ...number[]]>([x, z, ...rest]: T) => [x + ox, z + oz, ...rest] as T;
+      ruins.push({ yaw: ruin.yaw, pillars: ruin.pillars.map(moved), kiln: moved(ruin.kiln), open: ruin.open.map(moved) });
+    }
     // The same obstacle can be drawn in both parts where they overlap.
     for (const [x, z, kind] of HAZARDS[part.name] ?? []) if (!hazards.some((h) => Math.hypot(h[0] - x - ox, h[1] - z - oz) < 1)) hazards.push([x + ox, z + oz, kind]);
     if (hasGround(part.name)) ground.push({ part: part.name, x: ox, y: oy, z: oz, ...(i ? { from: os } : {}), ...(next ? { to: os + along } : {}) });
@@ -2463,6 +2484,7 @@ function fullStage(source: string, parts: RealStagePart[], winter: boolean, vers
     straightRunout: true,
     landmarks,
     ...(real.length ? { houses: real } : {}),
+    ...(ruins.length ? { ruins } : {}),
     ...(hazards.length ? { hazards } : {}),
     ...(turns.length ? { turns } : {}),
     ...(forest ? { forest } : {}),
@@ -2604,8 +2626,9 @@ export const FULL_STAGES: StageDef[] = [
   // records still apply.
   fullStage('Bockhammar i Rally Bergslagen 2026', BOCKHAMMAR, false, '1.4.0', '1.2.0'),
   fullStage('Godkärra i Rally Bergslagen 2026', GODKARRA, false, '1.2.0', '1.1.0'),
-  // 1.1.0: a turning place from the map widens the road; older records still apply.
-  fullStage('Ormkärret i Rally Bergslagen 2026', ORMKARRET, false, '1.3.0', '1.2.0'),
+  // 1.1.0: a turning place from the map widens the road; older records still apply. 1.4.0: the ruins at Trummelsberg; older records
+  // still apply.
+  fullStage('Ormkärret i Rally Bergslagen 2026', ORMKARRET, false, '1.4.0', '1.2.0'),
   fullStage('Botvidstorp i Rally Bergslagen 2026', BOTVIDSTORP, false, '1.4.0', '1.3.0'),
   fullStage('Trugsbo i Rally Bergslagen 2026', TRUGSBO, false, '1.3.0', '1.2.0'),
   fullStage(`Grönlund ${ROYAL}`, GRONLUND, false, '1.4.0', '1.3.0'),

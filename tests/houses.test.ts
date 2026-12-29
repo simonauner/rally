@@ -62,4 +62,18 @@ for (let s = 950; s < 1250; s += 5) {
   const p = stage.poseAt(s);
   for (let off = 5; off < 45; off += 5) assert.equal(stage.waterAt(p.x + Math.cos(p.heading) * off, p.z - Math.sin(p.heading) * off), null, `dry ${off} m beside the road at ${s} m`);
 }
+
+// Trummelsberg's ruins: every pillar and the furnace, off the road, on the bank above it, with no tree in them; only the furnace can be hit.
+const ruined = FULL_STAGES.find((s) => s.ruins)!;
+await loadGround(ruined.ground);
+const works = new Stage(ruined);
+const [pillars, kilns] = (['pillar', 'kiln'] as const).map((kind) => works.props.filter((p) => p.kind === kind)) as [Prop[], Prop[]];
+assert.deepEqual([pillars.length, kilns.length], [51, 1]);
+const road = works.ys[Math.round(works.project(kilns[0]!.x, kilns[0]!.z).s)]!;
+for (const p of pillars) {
+  assert.ok(works.project(p.x, p.z).d > 45, 'a pillar is out of reach');
+  assert.ok(p.y > road + 5, 'a pillar stands up on the bank');
+}
+for (const p of [...pillars, ...kilns]) assert.ok(!works.trunks.some((t) => !t.hidden && Math.hypot(t.x - p.x, t.z - p.z) < p.hl! + 2), 'no tree in a ruin');
+assert.ok(works.trunks.some((t) => t.hidden && t.x === kilns[0]!.x && t.z === kilns[0]!.z), 'the furnace stops a car');
 console.log('houses ok');
