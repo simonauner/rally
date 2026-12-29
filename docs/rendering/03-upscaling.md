@@ -68,8 +68,26 @@ FSR 1 only sharpens what is there: the picture looks crisper, but is hardly near
 
 Left before it is kept:
 
-- **The time.** It was built on a computer without a graphics card. `?taau` must be compared with today at the same *frame
-  time*, not the same share: gathering, speed blur and bloom now run at the canvas's size.
+- **The time, again, with the speed blur at half size** (below). Compare at the same *frame time*, not the same share.
 - A drive at 50 and 75 %: shimmer in leaves, trails after rain, dust and sparks, the car's outline in the speed blur, `auto`'s steps.
 - A phone, and rain, night, fog, winter and `?lite` on a real graphics card.
 - Then `?taau` goes: either it is always on, or it and `gathered.ts` are thrown away.
+
+### Timed on an Apple M5 Pro, 29 Dec: no gain, for the speed blur
+
+Grinsbol with the autopilot, Hoshi, sun, a 4608 × 2290 window:
+
+| | Scene | Canvas | GPU | fps |
+| --- | --- | --- | --- | --- |
+| 50 %, today | 2304 × 1145 | same | 17 ms at most (the screen's 60 Hz) | 60 |
+| 75 %, today | 3456 × 1717 | same | 27–31 ms | 33–36 |
+| 50 %, `?taau` | 2304 × 1145 | 4608 × 2290 | 27–28 ms | 36–37 |
+| 50 %, `?taau`, the car standing still | 2304 × 1145 | 4608 × 2290 | 16 ms at most | 61 |
+
+At 50 % it cost as much as 75 % today and was no nearer the reference. The last row points at the speed blur, which is
+skipped while the car stands still: ten samples, each with the picture and its depth, for every pixel of the canvas.
+
+So the streaks are now worked out at half the canvas's size and laid over the sharp picture where they are longer than a pixel
+or two (`src/render/speedBlur.ts`). What stays sharp, the car and the rain, is decided at full size. In a still from the small
+scene at 25 m/s the road and the car's outline look as before. `?halvblur` gives today's scaling the same blur, so the two can be
+compared alike; it may be worth keeping even if `?taau` is thrown away. Not yet timed.

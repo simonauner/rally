@@ -16,5 +16,11 @@ export const lite = param === null ? touchCapable() : param !== '0';
  */
 export const upscale = query?.has('taau') ?? false;
 
+/**
+ * The speed blur worked out at half the picture's size: always with `?taau`, and with `?halvblur` on today's scaling too,
+ * so the two can be compared alike. Temporary, as `upscale`.
+ */
+export const halfBlur = upscale || (query?.has('halvblur') ?? false);
+
 /** The size of a shadow map's side, in texels. */
 export const SHADOW_SIZE = lite ? 1024 : 2048;
