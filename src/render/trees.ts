@@ -124,8 +124,9 @@ export class TintMaterial extends THREE.MeshToonNodeMaterial {
     const rim = normalWorld.dot(toCamera).abs().oneMinus().pow(2);
     const glow = behind.mul(rim.mul(0.64).add(0.14)).mul(sunlit).mul(attribute('card', 'vec2').y);
     // At low sun, use the shaded colour alone so the warm edge fades in
-    // shadow. Blend in the soft green fill between 8 and 11 degrees above the horizon.
-    const highSun = smoothstep(0.14, 0.19, sunDirection.y);
+    // shadow. Blend in the green fill above dawn (11.2°) and reach full
+    // strength by the lowest daytime sun (13° on winter stages).
+    const highSun = smoothstep(0.20, 0.22, sunDirection.y);
     const fill = diffuseColor.rgb.mul(vec3(0.58, 0.61, 0.42));
     const transmitted = outputNode.rgb.mul(vec3(1.82, 1.48, 0.58));
     const scatter = mix(transmitted, fill.add(transmitted.mul(forestDay)), highSun);
