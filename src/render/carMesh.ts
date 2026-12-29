@@ -17,7 +17,8 @@ import { holdUp, nearCage, type Dented } from './cageHold';
 import { cageBalls, rollCage, type Ball } from './rollCage';
 import { kvarn240 } from './bodies/kvarn240';
 import { kvarn240Turbo } from './bodies/kvarn240Turbo';
-import { henryTurbo4x4, mesaBeamTravel, mesaFrontDent, mesaFrontSupports } from './bodies/henryTurbo4x4';
+import { henryTurbo4x4 } from './bodies/henryTurbo4x4';
+import { FRONTS, type FrontDent } from './frontDent';
 import { soraTurbo } from './bodies/soraTurbo';
 import { ljung1600 } from './bodies/ljung1600';
 import { corbeauGt } from './bodies/corbeauGt';
@@ -150,7 +151,7 @@ export class DeformablePart implements Dented {
     for (const { v } of this.near) for (const i of v) this.guarded[i] = 1;
   }
 
-  dent(local: THREE.Vector3, dir: THREE.Vector3, amount: number, radius: number, frontDent?: ReturnType<typeof mesaFrontDent>) {
+  dent(local: THREE.Vector3, dir: THREE.Vector3, amount: number, radius: number, frontDent?: FrontDent) {
     const r2 = radius * radius;
     // The whole part is out of the hit's reach.
     if (this.bounds.distanceToPoint(onPart.copy(local).sub(this.at)) ** 2 > r2 * 5) return;
@@ -1549,8 +1550,8 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, model: 
       const woven = !!carbon?.parts.includes(part);
       if (woven) weave(data, g);
       const panel = new DeformablePart(g, panelMaterial, PANEL_SIDE);
-      if (name === REMOVABLE_AERIAL || body === 'henryTurbo4x4') panel.mesh.name = name;
-      if (body === 'henryTurbo4x4' && name === 'body_bumper_front') panel.travel = mesaBeamTravel;
+      panel.mesh.name = name;
+      if (name === 'body_bumper_front') panel.travel = FRONTS[body].beamTravel;
       if (name !== 'body') panel.mesh.add(shutLines(g, woven ? BLACK : paint, data.materials.indexOf('black')));
       separateWindows(panel.mesh, data.materials.indexOf('glass'), windows);
       panels.push(panel);
@@ -1729,7 +1730,7 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, model: 
     }
     const detail = new DeformablePart(g, material, PANEL_SIDE, new THREE.Vector3(...part.at));
     detail.mesh.name = name;
-    if (mesa && name === 'plate_front') detail.travel = mesaBeamTravel;
+    if (name === 'plate_front') detail.travel = FRONTS[body].beamTravel;
     if (name === 'wipers') wiperPart = detail;
     detail.mesh.position.set(...part.at);
     const glass = clearIndicator ? ['reverse'] : namiTail || brennerCorner || (b === soraRally && name.startsWith('blinker')) ? ['lens'] : indicator || castCorner ? ['amber'] : front || mesaCorner || (mesa && rear) ? [data.materials.includes('lens') ? 'lens' : 'lamp'] : rear ? REAR_GLASS : null;
@@ -2409,7 +2410,7 @@ export class CarMesh {
     this.reverseIn = ['taillight', 'reverse'].find((part) => built.bending.some(({ mesh }) => mesh.name === `${part}_L` && mesh.geometry.getAttribute('mat').array.some((m) => clear.includes(m))));
     this.parts = built.panels;
     const cage = cageBalls(rollCage(model.body, tier));
-    const supports = model.body === 'henryTurbo4x4' ? cage.concat(mesaFrontSupports()) : cage;
+    const supports = cage.concat(FRONTS[model.body].supports);
     // The wheel wells are part of the floor and surround the supports at rest.
     for (const p of this.parts) p.brace(p.mesh.name === 'body_floor' ? cage : supports);
     this.parts.push(cabinDeck(b));
@@ -2668,8 +2669,9 @@ export class CarMesh {
       if (e.kind === 'object') this.lastHit = e.local.clone();
       const amount = Math.min(MAX_HIT, e.impulse * DENT_PER_NS);
       const radius = e.kind === 'ground' ? 0.5 : 0.75;
-      const frontDent = this.model.body === 'henryTurbo4x4' && e.kind === 'object' && e.local.z > 1.45 && e.normal.z < -0.45
-        ? mesaFrontDent(e.local, e.normal) : undefined;
+      const front = FRONTS[this.model.body];
+      const frontDent = e.kind === 'object' && e.local.z > front.hitFrom && e.normal.z < -0.45
+        ? front.dent(e.local, e.normal) : undefined;
       for (const part of this.parts) part.dent(e.local, e.normal, amount, radius, frontDent);
       for (const d of this.details) {
         if (d.loose) continue;

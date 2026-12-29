@@ -1,0 +1,87 @@
+import assert from 'node:assert/strict';
+import * as THREE from 'three/webgpu';
+import { CARS } from '../src/physics/params';
+import { holdUp } from '../src/render/cageHold';
+import { BODIES, DeformablePart, MAX_DENT } from '../src/render/carMesh';
+import { FRONTS } from '../src/render/frontDent';
+import { partGeometry, type ModelData } from '../src/render/models/model';
+
+const tri = new THREE.Triangle(), centre = new THREE.Vector3(), nearest = new THREE.Vector3();
+for (const model of CARS) {
+  const { body } = model;
+  const name = model.make().name;
+  const shell = body === 'kvarn240Turbo' ? 'kvarn240' : body;
+  const data: ModelData = (await import('../src/render/models/' + shell + '.ts'))[shell];
+  const front = FRONTS[body];
+  const { nose, halfX } = BODIES[body];
+  const trim = model.trim ?? BODIES[body].trim;
+  const panels = data.parts.filter(p => {
+    if (!p.name.startsWith('body_') || p.name === 'body_floor') return false;
+    return p.name.includes('@') ? p.name.endsWith('@' + trim) : !data.parts.some(other => other.name === p.name + '@' + trim);
+  }).map(p => {
+    const part = new DeformablePart(partGeometry(p), new THREE.Material(), 0.35);
+    part.mesh.name = p.name.split('@')[0]!;
+    if (part.mesh.name === 'body_bumper_front') part.travel = front.beamTravel;
+    part.brace(front.supports);
+    return part;
+  });
+  const bonnet = panels.find(p => p.mesh.name === 'body_bonnet')!;
+  const bumper = panels.find(p => p.mesh.name === 'body_bumper_front')!;
+  const clearance = () => {
+    let gap = Infinity, panel = '';
+    for (const p of panels) {
+      const pos = p.mesh.geometry.getAttribute('position');
+      for (const { v } of p.near!) {
+        tri.setFromAttributeAndIndices(pos, ...v);
+        const x0 = Math.min(tri.a.x, tri.b.x, tri.c.x), x1 = Math.max(tri.a.x, tri.b.x, tri.c.x);
+        const z0 = Math.min(tri.a.z, tri.b.z, tri.c.z), z1 = Math.max(tri.a.z, tri.b.z, tri.c.z);
+        for (const b of front.supports) {
+          const reach = gap + b.r;
+          if (b.x < x0 - reach || b.x > x1 + reach || b.z < z0 - reach || b.z > z1 + reach) continue;
+          centre.set(b.x, b.y, b.z);
+          const d = tri.closestPointToPoint(centre, nearest).distanceTo(centre) - b.r;
+          if (d < gap) { gap = d; panel = p.mesh.name; }
+        }
+      }
+    }
+    assert.ok(Number.isFinite(gap) && gap > 0.003, `${name}: ${panel} only ${gap * 1000} mm from a rail`);
+    return Math.round(gap * 1000);
+  };
+  const report = [clearance()];
+  let stopped = false;
+  // A central hit, an oblique corner, a narrow offset hit, then the wing pushed into its rail.
+  for (const [x, z, dx, dy, dz] of [
+    [0, nose, 0, 0, -1],
+    [-0.7 * halfX, nose - 0.18, 0.2, 0.6, -0.8],
+    [0.38 * halfX, nose - 0.04, 0, 0, -1],
+    [-0.92 * halfX, front.hitFrom + 0.02, 1, 0, -0.55],
+  ]) {
+    const hit = new THREE.Vector3(x, 0.1, z), dir = new THREE.Vector3(dx, dy, dz).normalize();
+    assert.ok(z > front.hitFrom && dir.z < -0.45, `${name}: expected a front hit`);
+    const dent = front.dent(hit, dir);
+    for (const p of panels) p.reset();
+    for (let i = 0; i < 2; i++) {
+      for (const p of panels) p.dent(hit, dir, 0.21, 0.75, dent);
+      holdUp(panels);
+      for (const p of panels) p.commit();
+      stopped ||= panels.some(p => p.share.some(v => v < 0.99));
+      const gap = clearance();
+      if (i === 1) report.push(gap);
+    }
+    if (x === 0) {
+      // At least one bumper vertex must bottom out on the beam before the general dent limit.
+      const bottomed = bumper.orig.some((px, i) => {
+        if (i % 3) return false;
+        const limit = front.beamTravel(px, bumper.orig[i + 1]!, MAX_DENT);
+        return limit < MAX_DENT - 0.01 && Math.abs(bumper.disp[i + 2]! + limit) < 0.001;
+      });
+      assert.ok(bottomed, `${name}: a central hit missed the bumper beam`);
+      const shown = bonnet.mesh.geometry.getAttribute('position');
+      assert.ok(bonnet.orig.some((y, i) => i % 3 === 1 && shown.array[i]! - y > 0.06), `${name}: bonnet did not fold`);
+    }
+    for (const p of panels) p.scale(0.5);
+    clearance();
+  }
+  assert.ok(stopped, `${name}: none of the impacts reached a rail`);
+  console.log(`✓ ${name}: rail clearance in mm, intact then after each pair of hits: ${report.join(', ')}`);
+}
