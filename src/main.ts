@@ -1614,7 +1614,7 @@ async function main() {
       carMesh.flame(sound.flame);
       sound.flame = 0;
     }
-    carMesh.update();
+    carMesh.update(frameDt * slow);
     updatePlantMask(car, BODIES[model.body]);
     if (!blurBoxed) speedBlurBox(carMesh.group, carMesh.wheels);
     blurBoxed = true;
