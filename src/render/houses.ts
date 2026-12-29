@@ -48,7 +48,7 @@ const DOOR = 0x5a4636;
 /** The look of a building from the map, or null for one without a known id, which is drawn as a plain red house. */
 export function houseLook(p: Prop): HouseLook | null {
   if (!p.id || !p.hl || !p.hd || (p.kind !== 'house' && p.kind !== 'barn' && p.kind !== 'shed')) return null;
-  const { use, levels } = HOUSE_TAGS[p.id] ?? {};
+  const { use, levels, facade: seenFacade, roof: seenRoof } = HOUSE_TAGS[p.id] ?? {};
   if (use === 'greenhouse') return null;
   const pick = (id: number, purpose: string) => rng(hashText(`way/${id}:${purpose}`));
   const area = 4 * p.hl * p.hd;
@@ -59,6 +59,7 @@ export function houseLook(p: Prop): HouseLook | null {
   const dwelling = p.kind === 'house' && (home || area >= DWELLING);
   let facade: HouseLook['facade'] = 'falu';
   if (p.id === LUSTHUS) facade = 'lusthus';
+  else if (seenFacade) facade = p.kind === 'barn' ? 'timber' : seenFacade;
   else if (p.kind === 'barn') {
     const hall = !use && area >= HALL_AREA && p.hd >= HALL_DEPTH;
     facade = hall && pick(p.id, 'barn-look')() < 0.7 ? 'hall' : 'timber';
@@ -68,7 +69,7 @@ export function houseLook(p: Prop): HouseLook | null {
   return {
     facade,
     yaw: front < 0 ? p.yaw + Math.PI : p.yaw,
-    roof,
+    roof: seenRoof ?? roof,
     floors: p.kind === 'house' ? Math.min(2, levels ?? 1) : 1,
     chimney: dwelling ? pick(p.id, 'chimney')() * 1.1 - 0.55 : null,
     door: pick(p.id, 'door')(),

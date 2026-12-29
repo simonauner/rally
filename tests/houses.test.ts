@@ -56,7 +56,14 @@ await loadGround(bockhammar.ground);
 const stage = new Stage(bockhammar);
 const pavilion = stage.props.find((p) => p.id === LUSTHUS)!;
 assert.equal(houseLook(pavilion)?.facade, 'lusthus');
-for (const [x, z] of [[0, 0], [15, 0], [-10, 0], [0, 4], [0, -4]] as const) assert.notEqual(stage.waterAt(pavilion.x + x, pavilion.z + z), null, `water ${x}, ${z} m from the pavilion`);
+for (const [x, z] of [[0, 0], [15, 0], [-10, 0], [-30, 0], [-25, 7], [0, 4], [0, -4]] as const) assert.notEqual(stage.waterAt(pavilion.x + x, pavilion.z + z), null, `water ${x}, ${z} m from the pavilion`);
+// The farm above it, put in by hand: every building there, falu red and off the road.
+const farm = stage.props.filter((p) => p.id! >= 900000000001);
+assert.equal(farm.length, 14, 'the buildings the map lacks');
+for (const p of farm) {
+  assert.ok(['falu', 'timber'].includes(houseLook(p)!.facade), `building ${p.id} is red`);
+  assert.ok(stage.project(p.x, p.z).d > 10, `building ${p.id} is off the road`);
+}
 for (const z of [8.4, -7.5]) assert.equal(stage.waterAt(pavilion.x, pavilion.z + z), null, `its footbridge reaches land ${z} m off`);
 for (let s = 950; s < 1250; s += 5) {
   const p = stage.poseAt(s);

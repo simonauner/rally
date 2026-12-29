@@ -211,8 +211,10 @@ Along the road stands what the map shows: fields with fences and bales, farms, l
 ponds, power lines and bridges over streams (`src/physics/real/landmarks.ts`). The buildings stand where the map has them, as large
 and turned as there, but it hardly ever says what they look like: `src/render/houses.ts` makes that up from a building's size
 and its id in OpenStreetMap (`src/physics/real/houseIds.ts`, made by `tools/stages/house_ids.py` after `roadside.py`), so it looks
-the same on every stage and in both directions, and a farm's buildings match. One without an id is a plain red house. Ebba
-Brahe's pavilion at Bockhammar is drawn as it really looks (`src/render/lusthus.ts`), from photos on Wikimedia Commons, and the
+the same on every stage and in both directions, and a farm's buildings match. One without an id is a plain red house. Buildings the
+map lacks can be put in by hand, with the walls and roof photos show (`tools/stages/<stage>/houses.json`): Bockhammar's are, with
+footprints from Microsoft's Global ML Building Footprints (CDLA Permissive 2.0). Ebba
+Brahe's pavilion there is drawn as it really looks (`src/render/lusthus.ts`), from photos on Wikimedia Commons, and the
 ironworks' ruins at Trummelsberg stand as a museum has measured them (`src/physics/real/ruins.ts`, `src/render/ruins.ts`). Spectators stand behind tape at Colin's
 Crest, where boards show how far a car jumps (`src/render/testSigns.ts`), at starts and finishes and on the inside of the approach to some corners, wherever a driver can see them past the
 trees, and cheer as you pass (`src/physics/crowdSpots.ts`, `src/render/crowd.ts`). They are graphics only.
@@ -844,4 +846,5 @@ npm run test:sync                                  # tests against the real serv
 
 ## License
 
-The code is MIT-licensed (`LICENSE`). The map data derived from OpenStreetMap in `src/physics/real/` stays under ODbL 1.0 (see above).
+The code is MIT-licensed (`LICENSE`). The map data derived from OpenStreetMap in `src/physics/real/` stays under ODbL 1.0 (see above); the building
+footprints from Microsoft there are under [CDLA Permissive 2.0](https://cdla.dev/permissive-2-0/).

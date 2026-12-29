@@ -70,7 +70,19 @@ def parse_osm(files):
     return [({'@id': w.get('id'), **{x.get('k'): x.get('v') for x in w.iter('tag')}}, [nodes[r.get('ref')] for r in w.iter('nd') if r.get('ref') in nodes]) for w in ways.values()] + list(turns.values())
 
 
+def drawn_houses(name):
+    """The buildings the map lacks, given by hand in <stage>/houses.json, as osm() gives the map's."""
+    path = os.path.join(HERE, name, 'houses.json')
+    if not os.path.exists(path): return []
+    return [({'@id': str(h['id']), 'building': h['building'], '@facade': 'falu', '@roof': h['roof']}, [tuple(p) for p in h['footprint']]) for h in json.load(open(path))['houses']]
+
+
 def osm(name, route):
+    """The stage's map data with the buildings it lacks (drawn_houses)."""
+    return map_data(name, route) + drawn_houses(name)
+
+
+def map_data(name, route):
     """The stage's map data: the pipeline's map.osm, else what was saved before (roadside.json from Overpass or the
     extract, or tiles from the OSM API), else the buildings and roads around the route from the extract of Sweden."""
     D = os.path.join(GEO, name); os.makedirs(D, exist_ok=True)
@@ -375,6 +387,9 @@ if __name__ == '__main__':
  * (a asphalt, g gravel), rank (the road's class: the higher runs through a junction) and x, z, ... along it.
  *
  * Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright).
+ *
+ * The buildings by hand (tools/stages/<stage>/houses.json) are from Microsoft's Global ML Building Footprints, CDLA
+ * Permissive 2.0 (https://cdla.dev/permissive-2-0/).
  */
 
 export const ROADSIDE: Record<string, { houses: number[]; turns?: number[]; ways: { width: number; surface: string; rank: number; points: number[] }[] }> = {''')

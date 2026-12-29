@@ -1,0 +1,19 @@
+{
+ "why": "Buildings at Bockhammar that OpenStreetMap lacks: footprints from Microsoft's Global ML Building Footprints (CDLA Permissive 2.0, https://cdla.dev/permissive-2-0/), squared up, the two nearest the road moved 4.4 m and 1.8 m from it as the game's road is wider, use and roof off photos of Ebba Brahe's pavilion on Wikimedia Commons. Ids from 900000000001 on are no ways in OpenStreetMap. roof: which of ROOFS (render/houses.ts).",
+ "houses": [
+  {"id": 900000000001, "what": "the main house, clay tiles, its gable to the pond", "building": "house", "roof": 0, "footprint": [[59.857999, 15.822875], [59.857999, 15.823062], [59.858165, 15.823062], [59.858165, 15.822875], [59.857999, 15.822875]]},
+  {"id": 900000000002, "what": "the outbuilding by the road, clay tiles, on a stone wall", "building": "farm_auxiliary", "roof": 0, "footprint": [[59.857992, 15.822214], [59.857992, 15.822402], [59.85806, 15.822402], [59.85806, 15.822214], [59.857992, 15.822214]]},
+  {"id": 900000000003, "what": "the long outbuilding east of the yard", "building": "farm_auxiliary", "roof": 2, "footprint": [[59.858183, 15.823538], [59.858183, 15.823702], [59.858255, 15.823702], [59.858255, 15.823538], [59.858183, 15.823538]]},
+  {"id": 900000000004, "what": "its lower wing", "building": "farm_auxiliary", "roof": 2, "footprint": [[59.858183, 15.823199], [59.858183, 15.82353], [59.858221, 15.82353], [59.858221, 15.823199], [59.858183, 15.823199]]},
+  {"id": 900000000005, "what": "the shed below the yard", "building": "farm_auxiliary", "roof": 2, "footprint": [[59.857855, 15.823393], [59.857855, 15.82367], [59.85794, 15.82367], [59.85794, 15.823393], [59.857855, 15.823393]]},
+  {"id": 900000000007, "what": "the shed at the wood's edge", "building": "shed", "roof": 1, "footprint": [[59.858112, 15.824072], [59.858112, 15.824155], [59.858161, 15.824155], [59.858161, 15.824072], [59.858112, 15.824072]]},
+  {"id": 900000000008, "what": "the house west of the pavilion, clay tiles", "building": "house", "roof": 0, "footprint": [[59.857864, 15.821327], [59.857864, 15.821632], [59.857958, 15.821632], [59.857958, 15.821327], [59.857864, 15.821327]]},
+  {"id": 900000000009, "what": "its shed", "building": "farm_auxiliary", "roof": 1, "footprint": [[59.857967, 15.821118], [59.857967, 15.821242], [59.858042, 15.821242], [59.858042, 15.821118], [59.857967, 15.821118]]},
+  {"id": 900000000010, "what": "the boathouse", "building": "shed", "roof": 1, "footprint": [[59.857606, 15.821616], [59.857606, 15.821668], [59.857631, 15.821668], [59.857631, 15.821616], [59.857606, 15.821616]]},
+  {"id": 900000000011, "what": "the barn north of the road", "building": "barn", "roof": 0, "footprint": [[59.858447, 15.822308], [59.858447, 15.822664], [59.858539, 15.822664], [59.858539, 15.822308], [59.858447, 15.822308]]},
+  {"id": 900000000012, "what": "the outbuilding north of the road, clay tiles", "building": "farm_auxiliary", "roof": 0, "footprint": [[59.858222, 15.821412], [59.858222, 15.82158], [59.858297, 15.82158], [59.858297, 15.821412], [59.858222, 15.821412]]},
+  {"id": 900000000013, "what": "the farm on the hill", "building": "farm_auxiliary", "roof": 0, "footprint": [[59.858566, 15.821417], [59.858566, 15.821745], [59.858643, 15.821745], [59.858643, 15.821417], [59.858566, 15.821417]]},
+  {"id": 900000000014, "what": "the farm on the hill", "building": "house", "roof": 0, "footprint": [[59.85863, 15.821285], [59.85863, 15.82139], [59.85881, 15.82139], [59.85881, 15.821285], [59.85863, 15.821285]]},
+  {"id": 900000000015, "what": "the farm on the hill", "building": "farm_auxiliary", "roof": 0, "footprint": [[59.858466, 15.820781], [59.858466, 15.82108], [59.858524, 15.82108], [59.858524, 15.820781], [59.858466, 15.820781]]}
+ ]
+}

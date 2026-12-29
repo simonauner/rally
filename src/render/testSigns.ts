@@ -13,8 +13,11 @@ const FORK = { ahead: 32, left: 3.3 };
 /** Clear space from the road edge to a distance sign (m). */
 const CLEAR = 0.5;
 
-/** The jump boards at a crest: how far (m) past its top, and clear space from the road's edge, just in front of the crowd's tape. */
-const JUMPS = [30, 40, 50];
+/**
+ * The jump boards at a crest: how far (m) past its top, and clear space from the road's edge, just in front of the crowd's
+ * tape. The rally's start at 30 m; a first car lands after about 6 m here and a fast one after 28 m, so they start sooner.
+ */
+const JUMPS = [10, 20, 30, 40, 50];
 const JUMP_CLEAR = 2.6;
 
 /** Puts signs into `group`. */
@@ -48,7 +51,7 @@ function signs(stage: Stage, group: THREE.Group) {
   };
 }
 
-/** Boards at each crest with a crowd that show how far a car flies: 30, 40 and 50 m from the top, on both sides. */
+/** Boards at each crest with a crowd that show how far a car flies: every 10 m from the top, on both sides. */
 export function buildCrestSigns(stage: Stage, keep: (s: number) => boolean): THREE.Group {
   const group = new THREE.Group();
   const sign = signs(stage, group);
