@@ -1,9 +1,12 @@
 import * as THREE from 'three/webgpu';
-import { attribute, float, fract, fwidth, mx_noise_float, smoothstep, uv, vec2, vec3 } from 'three/tsl';
+import { attribute, color, float, fract, fwidth, mix, normalViewGeometry, smoothstep, uv, vec2, vec3 } from 'three/tsl';
 import { FARMS, HOUSE_TAGS } from '../physics/real/houseIds';
 import { hashText, rng } from '../physics/rng';
 import { HOUSE_SIZE, type Prop, type Stage } from '../physics/stage';
+import { groundNoise } from './groundNoise';
+import { bumped } from './lighting';
 import { buildLusthus, LUSTHUS } from './lusthus';
+import { roadNoise } from './roadShape';
 
 /**
  * How the map's buildings look. The map gives a building's place and size but almost never its material, colour or roof,
@@ -44,6 +47,12 @@ const STONE = 0x85827b;
 const GLASS = 0x33404a;
 const LAMP = 0xffc77a;
 const DOOR = 0x5a4636;
+const WOOD = 0x8b8078;
+/** How deep the snow lies on a roof (m), and how far in from its edge it has rounded off to that. */
+const SNOW_DEPTH = 0.36;
+const SNOW_ROUND = 0.32;
+/** The rounding's steps, as angles round it: from under its bulge over the roof's edge (-40°) up to the top (90°). */
+const SNOW_LIP = [-40, 5, 45, 90].map((a) => (a * Math.PI) / 180);
 
 /** The look of a building from the map, or null for one without a known id, which is drawn as a plain red house. */
 export function houseLook(p: Prop): HouseLook | null {
@@ -73,13 +82,14 @@ export function houseLook(p: Prop): HouseLook | null {
     floors: p.kind === 'house' ? Math.min(2, levels ?? 1) : 1,
     chimney: dwelling ? pick(p.id, 'chimney')() * 1.1 - 0.55 : null,
     door: pick(p.id, 'door')(),
-    wear: 0.25 + wear() * 0.75,
+    // The pavilion is well kept, as in the photos of it.
+    wear: 0.25 + wear() * (facade === 'lusthus' ? 0 : 0.75),
     seed: wear() * 100,
   };
 }
 
-/** What a face is made of, for the lines on it: smooth, upright boards, ribbed sheet, roof tiles or wooden shingles. */
-export enum Surface { smooth, boards, sheet, tiles, shingles }
+/** What a face is made of, for the lines on it: smooth, upright boards, ribbed sheet, roof tiles, wooden shingles or snow. */
+export enum Surface { smooth, boards, sheet, tiles, shingles, snow }
 
 /** A point in a building's own frame: x along it, y up from its place's height, z across it, its front at -z. */
 export type P3 = readonly [number, number, number];
@@ -99,6 +109,7 @@ export function buildHouses(stage: Stage, list: [Prop, HouseLook][]): THREE.Mesh
   const colors: number[] = [];
   const uvs: number[] = [];
   const kinds: number[] = [];
+  const index: number[] = [];
   const c = new THREE.Color();
   const [ab, ac, n] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
 
@@ -107,6 +118,8 @@ export function buildHouses(stage: Stage, list: [Prop, HouseLook][]): THREE.Mesh
     const [cos, sin] = [Math.cos(look.yaw), Math.sin(look.yaw)];
     const world = (x: number, z: number) => [p.x + x * cos + z * sin, p.z - x * sin + z * cos] as const;
     const ground = (x: number, z: number) => stage.sceneryHeightAt(...world(x, z)) - p.y;
+    /** Where the walls begin (m), which their dirt goes by. */
+    let sill = 0;
     /** A flat face, counter-clockwise from outside, its lines running up from its first edge. */
     const face: Face = (points, hex, surface = Surface.smooth, glow = 0) => {
       const [a, b, d] = [points[0]!, points[1]!, points[points.length - 1]!];
@@ -115,16 +128,64 @@ export function buildHouses(stage: Stage, list: [Prop, HouseLook][]): THREE.Mesh
       ab.normalize();
       ac.crossVectors(n, ab);
       c.setHex(hex);
-      const corner = (q: P3) => {
+      const first = at.length / 3;
+      for (const q of points) {
         const [x, z] = world(q[0], q[2]);
         at.push(x, p.y + q[1], z);
         normals.push(n.x * cos + n.z * sin, n.y, -n.x * sin + n.z * cos);
         colors.push(c.r, c.g, c.b);
         // Metres along and up the face, from the building's own middle.
-        uvs.push(q[0] * ab.x + q[1] * ab.y + q[2] * ab.z, q[0] * ac.x + q[1] * ac.y + q[2] * ac.z);
+        uvs.push(q[0] * ab.x + q[1] * ab.y + q[2] * ab.z, q[0] * ac.x + (q[1] - sill) * ac.y + q[2] * ac.z);
         kinds.push(surface, look.wear, look.seed, glow);
-      };
-      for (let i = 1; i + 1 < points.length; i++) [points[0]!, points[i]!, points[i + 1]!].forEach(corner);
+      }
+      for (let i = 1; i + 1 < points.length; i++) index.push(first, first + i, first + i + 1);
+    };
+    /** Snow lying `depth` m deep on what is `under` m high at z, rounded off and bulging out a little at its edges. */
+    const snow = (x0: number, x1: number, z0: number, z1: number, depth: number, under: (z: number) => number) => {
+      const round = (depth / SNOW_DEPTH) * SNOW_ROUND;
+      const low = Math.sin(SNOW_LIP[0]!);
+      const lip = SNOW_LIP.map((a) => ({ inset: round * (Math.cos(SNOW_LIP[0]!) - Math.cos(a)), up: (Math.sin(a) - low) / (1 - low) }));
+      const top = lip.length - 1;
+      /** How many rows across it from a to b: both roundings, and about every 1.5 m between them. */
+      const rows = (a: number, b: number) => 2 * lip.length - 1 + Math.max(2, 2 * Math.round((b - a) / 3));
+      const [nx, nz] = [rows(x0, x1), rows(z0, z1)];
+      const points: THREE.Vector3[] = [];
+      for (let i = 0; i < nx; i++) for (let k = 0; k < nz; k++) {
+        const [ii, kk] = [Math.min(i, nx - 1 - i), Math.min(k, nz - 1 - k)];
+        // Which step of the rounding it is on, all the way round the roof, and how much that step cuts its corners.
+        const step = Math.min(ii, kk, top);
+        const { inset, up } = lip[step]!;
+        const cut = step ? inset + round * 0.35 : 0;
+        const place = (row: number, other: number, n: number, a: number, b: number) => {
+          const near = Math.min(row, n - 1 - row);
+          const inner = lip[top]!.inset + round * 0.35;
+          const d = near > step ? cut + ((inner - cut) * (near - step)) / (top - step) : other > step ? inset : cut;
+          if (near <= top) return row === near ? a + d : b - d;
+          return a + inner + ((b - a - 2 * inner) * (row - top)) / (n - 1 - 2 * top);
+        };
+        const [x, z] = [place(i, kk, nx, x0, x1), place(k, ii, nz, z0, z1)];
+        const lumps = 1 + 0.3 * roadNoise(x * 0.35 + look.seed, z * 0.5) + 0.2 * roadNoise(x * 1.1, z * 1.1 + look.seed);
+        points.push(new THREE.Vector3(x, under(z) + depth * up * lumps, z));
+      }
+      const first = at.length / 3;
+      const smooth = points.map(() => new THREE.Vector3());
+      for (let i = 1; i < nx; i++) for (let k = 1; k < nz; k++) {
+        const d = i * nz + k;
+        const quad = [d - nz - 1, d - nz, d, d - 1] as const;
+        n.crossVectors(ab.subVectors(points[quad[1]]!, points[quad[3]]!), ac.subVectors(points[quad[2]]!, points[quad[0]]!));
+        for (const q of quad) smooth[q]!.add(n);
+        index.push(...[quad[0], quad[1], quad[2], quad[0], quad[2], quad[3]].map((q) => first + q));
+      }
+      c.setHex(SNOW);
+      points.forEach((q, i) => {
+        const [x, z] = world(q.x, q.z);
+        n.copy(smooth[i]!).normalize();
+        at.push(x, p.y + q.y, z);
+        normals.push(n.x * cos + n.z * sin, n.y, -n.x * sin + n.z * cos);
+        colors.push(c.r, c.g, c.b);
+        uvs.push(q.x, q.z);
+        kinds.push(Surface.snow, look.wear, look.seed, 0);
+      });
     };
     /** A box without its bottom. */
     const box = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, hex: number, surface: Surface = Surface.smooth, top = hex) => {
@@ -155,7 +216,8 @@ export function buildHouses(stage: Stage, list: [Prop, HouseLook][]): THREE.Mesh
     };
 
     if (look.facade === 'lusthus') {
-      buildLusthus(face, (stage.waterAt(p.x, p.z) ?? p.y) - p.y, ground, winter);
+      sill = (stage.waterAt(p.x, p.z) ?? p.y) - p.y;
+      buildLusthus(face, sill, ground, winter);
       continue;
     }
     const farm = p.kind === 'barn';
@@ -169,13 +231,14 @@ export function buildHouses(stage: Stage, list: [Prop, HouseLook][]): THREE.Mesh
     const paint = hall ? SHEETS[Math.floor(look.seed) % SHEETS.length]! : PAINT[look.facade];
     const skin = hall ? Surface.sheet : look.facade === 'plaster' ? Surface.smooth : Surface.boards;
     const foot = lowest - 1;
+    const plinth = floor + (farm ? 0.3 : 0);
+    sill = plinth;
 
     // Walls, the gables up to the ridge, and the plinth.
     face([[hx, foot, -hz], [-hx, foot, -hz], [-hx, wall, -hz], [hx, wall, -hz]], paint, skin);
     face([[-hx, foot, hz], [hx, foot, hz], [hx, wall, hz], [-hx, wall, hz]], paint, skin);
     face([[-hx, foot, -hz], [-hx, foot, hz], [-hx, wall, hz], [-hx, wall + ridge, 0], [-hx, wall, -hz]], paint, skin);
     face([[hx, foot, hz], [hx, foot, -hz], [hx, wall, -hz], [hx, wall + ridge, 0], [hx, wall, hz]], paint, skin);
-    const plinth = floor + (farm ? 0.3 : 0);
     for (const [side, w] of [[0, hx], [1, hx], [2, hz], [3, hz]] as const) panel(side, 0, foot, w * 2 + 0.08, plinth - foot, 0.05, STONE);
     // White corners, but on plaster and sheet.
     if (skin === Surface.boards) for (const x of [-1, 1]) for (const z of [-1, 1]) {
@@ -187,16 +250,23 @@ export function buildHouses(stage: Stage, list: [Prop, HouseLook][]): THREE.Mesh
     const eave = 0.3;
     const thick = 0.12;
     const [rx, rz, low] = [hx + eave, hz + eave, wall - (ridge * eave) / hz];
-    const cover = winter ? SNOW : hall ? 0x777d7f : ROOFS[look.roof]!;
-    const tiled = winter ? Surface.smooth : hall || look.roof === 2 ? Surface.sheet : Surface.tiles;
+    const cover = hall ? 0x777d7f : ROOFS[look.roof]!;
+    const tiled = hall || look.roof === 2 ? Surface.sheet : Surface.tiles;
     const edge = skin === Surface.boards ? WHITE : cover;
     for (const s of [-1, 1]) {
       const top = (x: number, z: 0 | 1, y = thick): P3 => [x * s, (z ? low : wall + ridge) + y, z * rz * s];
-      face([top(-rx, 1), top(rx, 1), top(rx, 0), top(-rx, 0)], cover, tiled);
+      if (!winter) face([top(-rx, 1), top(rx, 1), top(rx, 0), top(-rx, 0)], cover, tiled);
       face([top(rx, 1, 0), top(-rx, 1, 0), top(-rx, 0, 0), top(rx, 0, 0)], 0x4a4038);
       face([top(-rx, 1, -0.06), top(rx, 1, -0.06), top(rx, 1), top(-rx, 1)], edge);
       face([top(rx, 1, -0.12), top(rx, 0, -0.12), top(rx, 0), top(rx, 1)], edge);
       face([top(-rx, 0, -0.12), top(-rx, 1, -0.12), top(-rx, 1), top(-rx, 0)], edge);
+    }
+
+    if (winter) {
+      // Rounded over the ridge too, by less than the snow is deep there.
+      const slope = ridge / hz;
+      const bend = Math.min(0.3, (0.45 * SNOW_DEPTH) / slope);
+      snow(-rx, rx, -rz, rz, SNOW_DEPTH, (z) => wall + ridge + thick - slope * Math.min(rz, Math.hypot(z, bend * (1 - Math.abs(z) / rz))));
     }
 
     const level = Math.min(floor, Math.max(0, front));
@@ -242,7 +312,8 @@ export function buildHouses(stage: Stage, list: [Prop, HouseLook][]): THREE.Mesh
       const u = place(door, front);
       panel(0, u, floor, 1.16, 2.13, 0.06, WHITE);
       panel(0, u, floor, 0.94, 2.02, 0.1, DOOR, Surface.boards);
-      box(-u - 0.8, -u + 0.8, foot, floor - 0.04, -hz - 0.9, -hz, STONE, Surface.smooth, winter ? SNOW : STONE);
+      box(-u - 0.8, -u + 0.8, foot, floor - 0.04, -hz - 0.9, -hz, STONE);
+      if (winter) snow(-u - 0.8, -u + 0.8, -hz - 0.9, -hz, 0.12, () => floor - 0.04);
       if (look.chimney !== null) {
         if (hz > 2.8) for (const side of [2, 3]) pane(side, 0, wall + ridge * 0.12, 0.9, Math.min(1, ridge * 0.4));
         const x = look.chimney * hx;
@@ -257,33 +328,65 @@ export function buildHouses(stage: Stage, list: [Prop, HouseLook][]): THREE.Mesh
   geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geo.setAttribute('house', new THREE.Float32BufferAttribute(kinds, 4));
+  geo.setIndex(index);
   const mesh = new THREE.Mesh(geo, houseMaterial(dark));
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   return mesh;
 }
 
-/** The faces' colours with boards, ribs or tiles drawn on, fading out before they are too fine to show, and weathering. */
+/** How wide a wall's boards are (m), how much of that the batten over each joint takes, and how far it stands out (m). */
+const BOARD = 0.24;
+const BATTEN = 0.24;
+const PROUD = 0.022;
+
+/**
+ * The faces' colours with boards, ribs or tiles drawn on, fading out before they are too fine to show, and weathering. The
+ * boards' battens stand out and catch the light, and each board has its own tone and grain.
+ */
 function houseMaterial(dark: boolean): THREE.MeshToonNodeMaterial {
   const house = attribute('house', 'vec4');
   const [surface, wear, seed, glow] = [house.x, house.y, house.z, house.w];
   const on = (s: Surface) => surface.sub(s).abs().lessThan(0.5).toFloat();
+  /** How well what comes back every `k` whole numbers shows, 0–1: not at all where a pixel covers half of it. */
+  const shown = (k: THREE.Node<'float'>) => smoothstep(0.2, 0.55, fwidth(k)).oneMinus();
   /** A line `w` of the way across every `step` m of `v`, 0–1. */
   const lines = (v: THREE.Node<'float'>, step: number, w: number) => {
     const k = v.div(step);
-    const px = fwidth(k);
     const d = fract(k).sub(0.5).abs().mul(2);
-    return smoothstep(float(1 - w).sub(px), float(1).sub(w / 2), d).mul(smoothstep(0.2, 0.55, px).oneMinus());
+    return smoothstep(float(1 - w).sub(fwidth(k)), float(1).sub(w / 2), d).mul(shown(k));
   };
   const p = uv();
-  const drawn = lines(p.x, 0.24, 0.16).mul(on(Surface.boards)).mul(0.3)
+  const boards = on(Surface.boards);
+  const snowy = on(Surface.snow);
+  const k = p.x.div(BOARD).toVar();
+  const fine = shown(k).mul(boards).toVar();
+  // From 0 in the middle of a board to 1 in the middle of the batten beside it, which is a board of its own to the noise.
+  const across = fract(k).sub(0.5).abs().mul(2).toVar();
+  const batten = smoothstep(1 - BATTEN - 0.1, 1 - BATTEN + 0.04, across);
+  const crease = smoothstep(1 - BATTEN - 0.2, 1 - BATTEN - 0.04, across).mul(batten.oneMinus());
+  const plank = k.floor().add(across.greaterThan(1 - BATTEN).select(k.fract().round().add(0.5), 0));
+  const tone = fract(plank.mul(12.9898).add(seed).sin().mul(43758.5453)).sub(0.5);
+  // The relief fades out sooner than the lines: its edges are narrower, and flicker once a pixel is as wide.
+  const relief = batten.mul(PROUD).mul(smoothstep(0.05, 0.14, fwidth(k)).oneMinus()).mul(boards);
+  const grain = groundNoise(vec2(p.x.mul(34), p.y.mul(1.1).add(plank.mul(7.3)))).mul(shown(p.x.mul(34)));
+  // Splashed and faded just above the plinth, higher in some places than in others.
+  const patches = groundNoise(p.mul(0.25).add(seed)).toVar();
+  const splashed = smoothstep(0, 1.1, p.y.add(patches.mul(0.6))).oneMinus().mul(boards).mul(wear);
+  const drawn = crease.mul(fine).mul(0.42)
     .add(lines(p.x, 0.45, 0.5).mul(on(Surface.sheet)).mul(0.16))
     .add(lines(p.y, 0.36, 0.3).mul(0.26).add(lines(p.x, 0.3, 0.3).mul(0.12)).mul(on(Surface.tiles)))
-    .add(lines(p.y, 0.13, 0.35).mul(0.34).add(lines(p.x, 0.12, 0.25).mul(0.1)).mul(on(Surface.shingles)));
-  // Stains longer up and down than across, on what has weathered.
-  const stains = mx_noise_float(vec2(p.x.mul(0.9), p.y.mul(0.3)).add(seed)).mul(0.16).add(mx_noise_float(p.mul(0.25).add(seed)).mul(0.14)).mul(wear);
+    .add(lines(p.y, 0.13, 0.35).mul(0.34).add(lines(p.x, 0.12, 0.25).mul(0.1)).mul(on(Surface.shingles)))
+    .add(splashed.mul(0.6));
+  // Stains longer up and down than across, on what has weathered; snow has none.
+  const stains = groundNoise(vec2(p.x.mul(0.9), p.y.mul(0.3)).add(seed)).mul(0.16).add(patches.mul(0.14)).sub(0.06).mul(wear).mul(snowy.oneMinus());
+  const planks = tone.mul(0.42).add(grain.mul(0.3)).mul(fine).mul(wear.mul(0.6).add(0.4));
   const material = new THREE.MeshToonNodeMaterial();
-  material.colorNode = attribute('color', 'vec3').mul(drawn.oneMinus()).mul(stains.add(1).sub(wear.mul(0.06)));
+  // Where the paint has worn thin along the grain, grey wood shows.
+  const bare = smoothstep(0, 0.6, grain.add(patches.mul(0.5))).mul(wear).mul(fine).mul(0.3);
+  material.colorNode = mix(attribute('color', 'vec3'), color(WOOD), bare).mul(drawn.oneMinus()).mul(stains.add(planks).add(1));
+  const lumps = groundNoise(p.mul(2.3).add(seed)).mul(0.02).add(groundNoise(p.mul(9)).mul(0.004)).mul(snowy);
+  material.normalNode = bumped(normalViewGeometry, relief.add(lumps));
   if (dark) material.emissiveNode = vec3(1, 0.456, 0.102).mul(1.6).mul(glow);
   return material;
 }

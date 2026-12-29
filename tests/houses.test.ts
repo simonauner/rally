@@ -7,7 +7,7 @@ import { FULL_STAGES, STAGES, Stage, type Prop } from '../src/physics/stage';
 import { HOUSE_IDS } from '../src/physics/real/houseIds';
 import { ROADSIDE } from '../src/physics/real/roadside';
 import { loadGround } from '../src/physics/loadGround';
-import { houseLook } from '../src/render/houses';
+import { buildHouses, houseLook, Surface } from '../src/render/houses';
 import { LUSTHUS } from '../src/render/lusthus';
 
 const parts = Object.entries(ROADSIDE).filter(([, r]) => r.houses.length);
@@ -78,8 +78,21 @@ for (const def of [...STAGES, ...FULL_STAGES]) {
 for (const name of ['Grinsbol–Åsterud', 'Näs–Valsfäboda']) {
   const def = FULL_STAGES.find((s) => s.name === name)!;
   await loadGround(def.ground);
-  const { props } = new Stage(def);
+  const stage = new Stage(def);
+  const { props } = stage;
   const houses = props.filter((p) => p.id);
+  // As drawn: no broken numbers, which would blacken the picture round them, and snow only in winter, its underside never up.
+  const { geometry } = buildHouses(stage, houses.flatMap((p) => { const look = houseLook(p); return look ? [[p, look]] : []; }));
+  const [normal, kind] = [geometry.getAttribute('normal'), geometry.getAttribute('house')];
+  for (const a of ['position', 'normal', 'uv']) assert.ok((geometry.getAttribute(a).array as Float32Array).every(Number.isFinite), `${name}: finite ${a}s`);
+  let snow = 0;
+  for (let i = 0; i < normal.count; i++) {
+    assert.ok(Math.abs(Math.hypot(normal.getX(i), normal.getY(i), normal.getZ(i)) - 1) < 1e-3, `${name}: a normal is 1 long`);
+    if (kind.getX(i) !== Surface.snow) continue;
+    snow++;
+    assert.ok(normal.getY(i) > -0.75, `${name}: snow faces out`);
+  }
+  assert.equal(snow > 0, !!def.winter, `${name}: snow on the roofs in winter`);
   assert.ok(houses.filter((p) => p.id! >= 1e12).length > 30, `${name} has them`);
   for (const f of props.filter((p) => p.kind === 'fence' || p.kind === 'bale'))
     for (const h of houses) {
