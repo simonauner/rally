@@ -716,7 +716,8 @@ export class Sound {
   private snowGain!: GainNode;
   private bodyNoise = new BodyNoise();
   private landings = new LandingDetector();
-  private suspensionBuffers = new Map<'landing' | 'knock', AudioBuffer[]>();
+  /** Three of each, so the same one isn't heard over and over. */
+  private suspensionBuffers!: Record<'landing' | 'knock', AudioBuffer[]>;
   private suspensionVoices = new Set<AudioBufferSourceNode>();
   suspensionEnabled = true;
   private stoneGain!: GainNode;
@@ -996,6 +997,12 @@ export class Sound {
     [spin.frequency.value, spin.Q.value] = GRAVEL.spin as [number, number];
     this.spinGain = spinGain;
     this.stones = new GravelSound(ctx, this.stoneGain);
+    const hits = (render: typeof renderKnock) => [0, 1, 2].map(() => {
+      const buffer = ctx.createBuffer(1, Math.ceil(sr * SUSPENSION_SECONDS), sr);
+      render(buffer.getChannelData(0), sr);
+      return buffer;
+    });
+    this.suspensionBuffers = { landing: hits(renderLanding), knock: hits(renderKnock) };
   }
 
   private async loadFiring(ctx: AudioContext) {
@@ -1093,21 +1100,9 @@ export class Sound {
     const ctx = this.ctx;
     // The knocks leave room for a landing.
     if (!ctx || !this.suspensionEnabled || this.muted || this.suspensionVoices.size >= (kind === 'knock' ? 3 : 5)) return;
-    let buffers = this.suspensionBuffers.get(kind);
-    if (!buffers) {
-      buffers = [];
-      this.suspensionBuffers.set(kind, buffers);
-    }
-    // Build at most one variant per hit, then reuse the three buffers.
-    const variant = buffers.length < 3 ? buffers.length : Math.floor(Math.random() * 3);
-    if (!buffers[variant]) {
-      const buffer = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * SUSPENSION_SECONDS), ctx.sampleRate);
-      if (kind === 'knock') renderKnock(buffer.getChannelData(0), ctx.sampleRate);
-      else renderLanding(buffer.getChannelData(0), ctx.sampleRate);
-      buffers.push(buffer);
-    }
+    const buffers = this.suspensionBuffers[kind];
     const source = ctx.createBufferSource();
-    source.buffer = buffers[variant]!;
+    source.buffer = buffers[Math.floor(Math.random() * buffers.length)]!;
     source.playbackRate.value = 0.94 + Math.random() * 0.12;
     const gain = ctx.createGain();
     gain.gain.value = strength * this.knockLevel;
