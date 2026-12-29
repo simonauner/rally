@@ -138,3 +138,23 @@ The row that changes nothing came first in each round and swung more than the ot
 effects is large any more, and all of them off together would save about 4.5 of 22 ms: the blur and the glare stay as they are.
 The timing now throws its first round away, compares with ordinary frames on both sides, shuffles the order, and also leaves out
 the shadow maps, the reflection, the trees and the grass.
+
+With that timing, an ordinary frame 21.8 ms:
+
+| | Saved | Range |
+| --- | --- | --- |
+| no change (noise) | 0.0 ms | -0.2 … 0.3 |
+| the scene, half the side | 3.5 ms | 1.3 … 4.6 |
+| trees and bushes off | 2.9 ms | -1.5 … 3.1 |
+| occlusion off | 1.2 ms | 0.5 … 1.8 |
+| shadow maps not redrawn | 1.2 ms | 0.2 … 3.2 |
+| reflection not redrawn | 0.7 ms | 0.3 … 1.5 |
+| glare off | 0.6 ms | 0.1 … 1.8 |
+| speed blur off | 0.5 ms | 0.5 … 1.9 |
+| shafts off | 0.4 ms | 0.4 … 1.1 |
+| grass and ground plants off | 0.3 ms | 0.0 … 0.7 |
+| sun rays off | 0.1 ms | 0.0 … 0.2 |
+
+About half the frame is in none of the rows. Left are the gathering, the last pass and the processor's own time between the first
+submit and the last. The last pass draws one full-screen quad to a canvas with four samples a pixel and a depth buffer
+(`antialias` in `src/main.ts`), which no longer smooths anything: the scene itself is drawn unsampled. `?nomsaa` leaves that out.
