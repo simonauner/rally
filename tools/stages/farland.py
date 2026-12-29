@@ -1,7 +1,7 @@
 """The land beyond a stage's real ground (ground.py), as far as its skyline: a coarse grid of the ground's height and the
 height of the forest on it, for looks only (src/render/farLand.ts).
 Usage, from the repo root: python3 -I tools/stages/farland.py    (reads only the geodata folder, no network)
-                           python3 -I tools/stages/farland.py --fetch    (with LM_USER and LM_PASS: fetches what is missing first)
+                           python3 -I tools/stages/farland.py --fetch    (with LM_USER and LM_PASS: fetches the 32 m copies that are missing)
 -> src/render/farland/<file>.ts for the parts in FAR, or only those named, about a minute each.
 
 The cells lie CELL m apart in the part's own frame (roadside.py's fit_parts, as in ground.py), out to REACH m from its road:
@@ -25,7 +25,10 @@ from roadside import fit_parts, game_parts
 # Part: its stage folder and the file it gets.
 FAR = {'Stor-Jangen': ('colins', 'storJangen'), 'Grinsbol': ('varmskog', 'grinsbol'), 'Önskanäs': ('sarsjoliden', 'onskanas'),
        'Ämten': ('royalforest', 'amten'), 'Västerbäck': ('sarsjoliden', 'vasterback'),
-       'Ytterkolksele': ('kolksele', 'ytterkolksele')}
+       'Ytterkolksele': ('kolksele', 'ytterkolksele'),
+       # The other parts of the long stages through Grinsbol, Stor-Jangen and Ämten, for those stages' whole horizon.
+       'Tollesrud': ('varmskog', 'tollesrud'), 'Åsterud': ('varmskog', 'asterud'), 'Larssäter': ('colins', 'larssater'),
+       'Södra Hulteby': ('royalforest', 'sodraHulteby'), 'Lindås': ('royalforest', 'lindas'), 'Lungsund': ('royalforest', 'lungsund')}
 CELL = 40
 # The skyline seen over Stor-Jangen (the lake) is a ridge 2.8 km from the camera, which hides everything beyond it. Grinsbol's
 # is the far shore's own wooded slope, nearer still.
@@ -37,6 +40,16 @@ TREES = 17
 COARSE = 313
 # Only what can be seen from the road is kept (seen), from this high over it: the chase camera, with some to spare for an embankment.
 EYE = 8
+# Lantmäteriet's login, only for the 32 m copies: with it in the environment lidar.py would fetch the 1 m grid for every cell.
+LOGIN = {k: os.environ.pop(k) for k in ('LM_USER', 'LM_PASS') if k in os.environ}
+
+
+def fetch(path, a, b):
+    """Bytes a..b of one of the model's files."""
+    os.environ.update(LOGIN)
+    try: return lidar._get(path, a, b)
+    finally:
+        for k in LOGIN: del os.environ[k]
 
 
 def coarse_tile(tn, te):
@@ -44,7 +57,7 @@ def coarse_tile(tn, te):
     f = os.path.join(lidar.GEO, 'dtm32', f'{tn}_{te}.f32')
     if not os.path.exists(f):
         if '--fetch' not in sys.argv: return None
-        path = f'{tn // 10}_{te // 10}/m{tn}_{te}.tif'; h = lidar._get(path, 0, 65535)
+        path = f'{tn // 10}_{te // 10}/m{tn}_{te}.tif'; h = fetch(path, 0, 65535)
         u = lambda fmt, o: struct.unpack_from(fmt, h, o)[0]; ifd = u('<I', 4)
         while True:  # the full image's directory, then each reduced copy's
             assert ifd, f'{path} has no {COARSE} px copy'
@@ -55,7 +68,7 @@ def coarse_tile(tn, te):
             if v(256) == COARSE: break
             ifd = u('<I', ifd + 2 + 12 * len(tags))
         assert v(317) in (1, 3) and v(322) == 512 and v(257) == COARSE, 'one 512 px block, with the floating point predictor or none, as in lidar.py'
-        raw = zlib.decompress(lidar._get(path, v(324), v(324) + v(325) - 1)); W = 512; out = b''
+        raw = zlib.decompress(fetch(path, v(324), v(324) + v(325) - 1)); W = 512; out = b''
         for r in range(COARSE):
             row = bytearray(raw[r * W * 4:(r + 1) * W * 4]); acc = 0
             if v(317) == 1:
