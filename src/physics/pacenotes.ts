@@ -386,10 +386,11 @@ function placement(road: Road, at: number, jump: boolean, speed2: number): Line 
   const { xs, ys, zs, widths } = road;
   const end = Math.min(Math.floor(road.finish), ys.length - 1);
   if (at < 6 || at + 12 > end) return;
+  const sightTarget = Math.min(end, at + 30);
   if (!jump) {
     // From a driver's eye 45 m before the crest, is the road 30 m beyond it hidden?
     const from = Math.max(0, at - 45);
-    const to = Math.min(end, at + 30);
+    const to = sightTarget;
     const eye = ys[from]! + 1.2;
     const slope = (ys[to]! - eye) / (to - from);
     let blind = false;
@@ -403,7 +404,7 @@ function placement(road: Road, at: number, jump: boolean, speed2: number): Line 
   }
 
   // At a jump continue the launch tangent until it meets the road again.
-  // At a blind crest inspect the first few car lengths beyond the summit.
+  // A crest uses the same initial lookahead, then checks the hidden road below.
   let target = at + FLIGHT_DISTANCE;
   if (jump) {
     const slope = (ys[at]! - ys[at - 5]!) / 5;
@@ -425,10 +426,22 @@ function placement(road: Road, at: number, jump: boolean, speed2: number): Line 
   const shift = offset(target);
   const tolerance = Math.max(0.5, width * 0.1);
   if (Math.abs(shift) >= tolerance) return shift > 0 ? 'left' : 'right';
-  // If already turning immediately after landing, avoid an opposite cue.
-  const exit = offset(Math.min(end, target + 10));
-  if (Math.abs(exit) >= 2 * tolerance) return exit > 0 ? 'left' : 'right';
-  for (let i = target + 15; i <= Math.min(end, target + 40); i += 5) {
+  // Check the exit after landing, or the whole blind section for a crest.
+  const limit = Math.min(end, target + 40);
+  const exit = Math.min(end, target + 10);
+  let through = exit;
+  if (!jump) {
+    // The lip can be well before the summit. Follow the first significant
+    // bend through the blind section before considering an outside setup.
+    let summit = at;
+    while (summit < limit && ys[summit + 1]! > ys[summit]!) summit++;
+    through = Math.min(limit, Math.max(sightTarget, summit + FLIGHT_DISTANCE));
+  }
+  for (let i = exit; i <= through; i++) {
+    const drift = offset(i);
+    if (Math.abs(drift) >= 2 * tolerance) return drift > 0 ? 'left' : 'right';
+  }
+  for (let i = target + 15; i <= limit; i += 5) {
     const turn = offset(i) - shift;
     if (Math.abs(turn) > width / 2) return turn > 0 ? 'right' : 'left';
   }

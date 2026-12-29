@@ -1780,12 +1780,16 @@ for (const arrow of [0, 1] as const) {
   };
   // Placement is relative to the approach. A bend under the car takes
   // priority over the setup for a later bend. Sighted crests stay short.
-  const callLine = (speed: number, blind: boolean, turn: number, start: number, width = 6) => {
+  const callLine = (speed: number, blind: boolean, turn: number, start: number, width = 6, topAt = 100) => {
     const road = {
       finish: 200,
       xs: Float64Array.from({ length: 201 }, (_, i) => turn * Math.max(0, i - start) ** 2 / 160),
       zs: Float64Array.from({ length: 201 }, (_, i) => i),
-      ys: Float64Array.from({ length: 201 }, (_, i) => blind ? -0.07 * Math.max(0, i - 100) : 0),
+      ys: Float64Array.from({ length: 201 }, (_, i) => {
+        if (!blind) return 0;
+        const climb = topAt > 100 ? 0.10 * Math.min(i - 100, topAt - 100) : 0;
+        return climb - 0.07 * Math.max(0, i - 100);
+      }),
       widths: new Float64Array(201).fill(width),
     };
     const summit: PaceNote = {
@@ -1808,6 +1812,15 @@ for (const arrow of [0, 1] as const) {
     callLine(20, false, 1, 100).speech.sv === 'krön, femtio' &&
     callLine(20, true, 1, 100).speech.sv === 'krön, håll vänster, femtio' &&
     callLine(20, true, 0, 100).speech.sv === 'krön, håll mitten, femtio', 'sight line');
+  check('pacenotes: follow a bend over a rising crest, set up outside only for a later bend',
+    callLine(20, true, 1, 125, 6, 145).label.en === 'crest · keep left · 50' &&
+    callLine(20, true, -1, 125, 6, 145).label.en === 'crest · keep right · 50' &&
+    callLine(20, true, 1, 125).label.en === 'crest · keep right · 50', 'summit position');
+  const lindas = new Stage(STAGES.find((d) => d.name === 'Lindås')!);
+  const caller = new NoteCaller(generateNotes(lindas, START_S, lindas.finish, true), undefined, lindas);
+  caller.seek(1150);
+  const overCrest = caller.update(1165, 22).map(n => n.speech.sv).join(', ');
+  check('pacenotes: Lindås turns left before the summit', overCrest === 'krön, håll vänster, lätt vänster', overCrest);
   // Åsjön: the first crest and the stronger lip 32 m later share one call.
   const asjon = new Stage(STAGE_ASJON);
   const live = generateNotes(asjon, START_S, asjon.finish, true);
