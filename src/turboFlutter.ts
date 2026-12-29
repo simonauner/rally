@@ -44,7 +44,8 @@ export const FLUTTER: Record<string, FlutterProfile> = {
   'Sora 2.0 Turbo': sora,
   'Sora II 2.0 Rally': { ...sora, bar: 2 },
   'Arashi III 2.0 Turbo':    profile(0.9, 0.84, 1.07, 3, 0.54, 0.32, 0.34),
-  'Corbeau 6 2.0 Rally':     profile(2, 1.2, 0.88, 5, 0.42, 0.64, 0.34),
+  // A short descending chirp around 3 kHz at 1:19, successive pulses about 110 ms apart.
+  'Corbeau 6 2.0 Rally':     { ...profile(2, 1.03, 1.2, 4, 0.62, 0.32, 0.125), whistle: 0.1 },
 };
 
 // Only evaluate on release. The boxer already blends its valve with bar in turboSound.

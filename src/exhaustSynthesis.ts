@@ -63,6 +63,10 @@ export function noiseSource(seed: number) {
   return () => ((seed = Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
 }
 
+// Three shift sounds followed by five overrun sounds. Each slot ends in silence.
+export const SHIFT_HITS = 3;
+export const TOTAL_HITS = 8;
+
 // Negative modulation of the running engine's gain. Recover at each measured
 // firing, then cut progressively until the next one, including across the seam.
 export function limiterCuts(length: number, hits: readonly [number, ...unknown[]][], depth: number) {

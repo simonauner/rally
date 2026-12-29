@@ -49,6 +49,7 @@ export interface ExhaustBurst {
 /** When the exhaust bangs (anti-lag) or pops (a freer system), and which of those spit a flame. */
 export class ExhaustPops {
   private nextBang = 0;
+  private offSince?: number;
   private nextPop = 0;
   /** Whether the fuel was off at the last update, and the pops left of this cut. */
   private cut = false;
@@ -58,6 +59,8 @@ export class ExhaustPops {
   /** `thr` is the fuel (0 while the limiter or a shift cuts it), `boost` the physics' (0–1), `t` in seconds. */
   update(car: CarParams, rpm: number, thr: number, boost: number, shifted: boolean, t: number): ExhaustBurst | undefined {
     const off = thr < 0.2;
+    if (!off) this.offSince = undefined;
+    else if (shifted || this.offSince === undefined) this.offSince = t;
     // A works car's anti-lag is sound and flames only, so its bangs follow the boost the career part would hold.
     const pressure = car.exhaust?.antilag ? Math.max(boost, 0.8 * Math.min(1, Math.max(0, (rpm - 2000) / 1000))) : boost;
     // The spacing holds across the limiter's cuts (wheelspin in first, where the auto box waits for speed), so it crackles
@@ -74,6 +77,9 @@ export class ExhaustPops {
         return;
       }
       if (t < this.nextBang) return;
+      // The works Corbeau's sharp initial report gives way to much quieter
+      // sputtering on a sustained lift. A new shift starts a fresh burst.
+      const tail = car.name === 'Corbeau 6 2.0 Rally' ? Math.exp(-Math.max(0, t - (this.offSince ?? t) - 0.1) / 0.42) : 1;
       const size = pressure * (0.4 + Math.random() * 0.6);
       const at = Math.max(t, this.nextBang);
       // A recording of a car with anti-lag has its strong bangs ~150 ms apart; the game plays 30% fewer (~215 ms), as
@@ -81,7 +87,7 @@ export class ExhaustPops {
       this.nextBang = at + (0.1 - Math.log(1 - Math.random()) * 0.05) / 0.7;
       // The fuel burns in the manifold and turbo and only sometimes reaches the outlet: a flame on about every third lift
       // or shift, the big bangs most.
-      return { kind: 'bang', size, at, flame: Math.random() < 0.28 * size ? 0.2 + 0.5 * size : 0 };
+      return { kind: 'bang', size: size * tail, at, flame: Math.random() < 0.28 * size ? 0.2 + 0.5 * size : 0 };
     }
     if (off && (!this.cut || shifted)) {
       const { pops, flame } = popsPerCut(car);

@@ -8,7 +8,8 @@ import { GravelSound, gravelMix, gravelSlip } from './gravelSound';
 import { KNOCK_DUCK, knockOverEngine, outputCeiling } from './soundMix';
 import { balance, placed, type SoundPart, type SoundView, ViewBus } from './soundView';
 import { renderBrennerFlutter } from './brennerFlutter';
-import { EXHAUST_RATE } from './exhaustSynthesis';
+import { EXHAUST_RATE, SHIFT_HITS, TOTAL_HITS } from './exhaustSynthesis';
+import { corbeauBangGain, renderCorbeauBangs } from './corbeauExhaust';
 import { renderLimiter, type Limiter } from './limiterSound';
 import { renderHoshiExhaust } from './hoshiExhaust';
 import { ExhaustPops } from './exhaustPops';
@@ -145,6 +146,8 @@ interface EngineSound {
   variation?: number;
   /** A separate exhaust note at idle, fading into the running note over the first 800 rpm. */
   idle?: (k: number) => number;
+  /** Keep that note when rolling slowly, then blend over the usual 800 rpm. */
+  idleUntilRpm?: number;
   /** How hard the tone saturates in the distortion, off and at full throttle. */
   drive: [number, number];
   /** Exhaust filter cutoff: base + half the rpm × (off throttle, extra on throttle). */
@@ -169,7 +172,7 @@ interface EngineSound {
   /** A bigger turbo's sound, blended in as the boost is raised from `bar[0]` (factory) to `bar[1]`. */
   bigTurbo?: TurboSound & { bar: [number, number] };
   /** Model-specific synthesis for the start line, rev limiter or turbo release. */
-  effect?: Limiter | 'hoshi' | 'brenner';
+  effect?: Limiter | 'hoshi' | 'brenner' | 'corbeau';
   /** Strength of the exhaust bangs when anti-lag is fitted (0.8 if absent). */
   crackle?: number;
   /** A second cam profile that takes over at `rpm` under throttle: intake and rasp times these, and this much more drive. */
@@ -308,6 +311,12 @@ const FIVE: EngineSound = {
 
 /** Group A engine: big turbo inline four, built for anti-lag. */
 const RALLY_FOUR: EngineSound = { ...BIG_FOUR, crackle: 0.8 };
+
+// The works Corbeau rolling to the start (0:29–0:31) has a prominent second
+// and third harmonic. Across the pulls at 1:21, 2:08 and 3:28 the second
+// settles around −6 dB, with uneven firings audible between the main orders.
+const CORBEAU_RALLY_IDLE = [0, 0.01, 0.012, 0.016, 0.32, 0.03, 0.05, 0.04, 1, 0.03, 0.03, 0.06, 0.87, 0, 0.04, 0, 0.09, 0, 0, 0, 0.12, 0, 0, 0, 0.11];
+const CORBEAU_RALLY = [0, 0.004, 0.01, 0.02, 1, 0.038, -0.058, 0.041, 0.535, 0.071, 0.091, -0.053, 0.29, 0.027, -0.029, 0.049, -0.22, 0, 0.02, 0, 0.09, 0, 0, 0, 0.085];
 
 /**
  * The Henrys' fours are harder-edged: the firing frequency's second to fourth harmonics come out of the distortion
@@ -614,8 +623,18 @@ export const ENGINE_SOUND: Record<string, EngineSound> = {
   'Sora 2.0 Turbo': { ...BOXER, effect: 'sora' },
   // The stage take has a stronger low note but less high rasp than the road car on rollers.
   'Sora II 2.0 Rally': { ...BOXER, effect: 'sora', rumble: 0.95, variation: 0.14, roar: [950, 0.52], rasp: [0.16, 0.09, 0.19], turbo: { level: 0.05, hz: [1000, 7500], hiss: 0.16, blowoff: [0.76, 0.45] }, crackle: 5 },
-  // shortcut: the rally Corbeau has the plain rally four with a works car's turbo and crackle; tune it by ear on sound.html.
-  'Corbeau 6 2.0 Rally': { ...RALLY_FOUR, gain: [0.064, 0.144, 0.24], turbo: { level: 0.045, hz: [1000, 7000], hiss: 0.15, blowoff: [0.8, 0.4] }, crackle: 5, pulses: { share: 0.5, level: 0.2, scatter: 1.2 } },
+  'Corbeau 6 2.0 Rally': {
+    ...RALLY_FOUR, effect: 'corbeau',
+    idle: (k) => CORBEAU_RALLY_IDLE[k] ?? 0, idleUntilRpm: 1820,
+    harmonic: (k) => CORBEAU_RALLY[k] ?? RALLY_FOUR.harmonic(k),
+    rumble: 0.4, variation: 0.33, roar: [1170, 0.57],
+    // As the revs rise, the intake emphasises the fourth harmonic, then the third.
+    intakeHz: [730, -250, 0], intake: [0.32, 0.42, 0.09],
+    drive: [0.34, 0.53], gain: [0.094, 0.15, 0.188],
+    filter: [570, 14, 9], rasp: [0.18, 0.14, 0.19],
+    pulses: { share: 0.58, level: 0.2, scatter: 1.32 },
+    turbo: { level: 0.012, hz: [1100, 4650], hiss: 0.082, blowoff: [0.62, 0.29] },
+  },
   // The Arashi's four is smooth and round. The firing frequency stands well ahead
   // of everything. Keep some of the stronger third harmonic in the lower part of the pull.
   // The turbo is tuned by ear on sound.html: a softer, lower whistle than the Hoshi's it started as, which shrieked.
@@ -1238,11 +1257,12 @@ export class Sound {
     this.knockLevel = knockOverEngine(rev, loud);
     const strain = Math.max(0, (dtn.rpm - 4500) / (limiterRpm - 4500));
     // Small random rpm variation so the tone isn't perfectly steady.
-    const wobble = half * (1 + (Math.random() - 0.5) * 0.012);
+    const jitter = es.effect === 'corbeau' ? 0.012 + 0.018 * thr : 0.012;
+    const wobble = half * (1 + (Math.random() - 0.5) * jitter);
     const revTime = cutting ? (box.hard ? 0.012 : 0.075) : tau;
     this.engOsc.frequency.setTargetAtTime(wobble, t, revTime);
     if (this.idleNote) {
-      const idle = Math.min(1, Math.max(0, 1 - (dtn.rpm - idleRpm) / 800));
+      const idle = Math.min(1, Math.max(0, 1 - (dtn.rpm - (es.idleUntilRpm ?? idleRpm)) / 800));
       this.idleNote.osc.frequency.setTargetAtTime(wobble, t, revTime);
       this.idleNote.level.gain.setTargetAtTime(idle, t, tau);
       this.runningGain.gain.setTargetAtTime(1 - idle, t, tau);
@@ -1388,8 +1408,9 @@ export class Sound {
       if (burst.kind === 'pop') {
         // Square root: twice the exhaust is not twice the bang, and the output would clip.
         this.pop(POP_LEVEL * Math.sqrt(loud) * burst.size, burst.at);
-      } else if (this.bangBuffer && (shifting || shifted || pedal < 0.2)) {
-        this.hoshiBang(this.bangBuffer, shifting || shifted, burst.size, burst.at);
+      } else if (this.bangBuffer && (shifting || shifted || pedal < 0.2 || es.effect === 'corbeau')) {
+        const limiter = !shifting && !shifted && pedal >= 0.2;
+        this.exhaustBang(this.bangBuffer, shifting || shifted, limiter ? 0.22 * burst.size : burst.size, burst.at);
       } else {
         this.bang((es.crackle ?? 0.8) * burst.size * 1.2, burst.at);
       }
@@ -1529,6 +1550,8 @@ export class Sound {
       const { launch, bangs, cuts } = renderHoshiExhaust();
       this.launchBuffer = { launch: buffer(launch), cuts: buffer(cuts) };
       this.bangBuffer = buffer(bangs);
+    } else if (effect === 'corbeau') {
+      this.bangBuffer = buffer(renderCorbeauBangs());
     } else if (effect === 'brenner') {
       this.brenner = { shift: buffer(renderBrennerFlutter(true)), lift: buffer(renderBrennerFlutter(false)) };
     } else if (effect) {
@@ -1538,9 +1561,9 @@ export class Sound {
   }
 
   /** ExhaustPops supplies the timing. Pick a different acoustic profile on successive hits. */
-  private hoshiBang(buffer: AudioBuffer, shift: boolean, size: number, at: number) {
-    const first = shift ? 0 : 3;
-    const count = shift ? 3 : 5;
+  private exhaustBang(buffer: AudioBuffer, shift: boolean, size: number, at: number) {
+    const first = shift ? 0 : SHIFT_HITS;
+    const count = shift ? SHIFT_HITS : TOTAL_HITS - SHIFT_HITS;
     let index = first + Math.floor(Math.random() * count);
     if (index === this.lastBang) index = first + (index - first + 1) % count;
     this.lastBang = index;
@@ -1548,9 +1571,11 @@ export class Sound {
     const source = ctx.createBufferSource();
     source.buffer = buffer;
     const gain = ctx.createGain();
-    gain.gain.value = (shift ? 2.55 : 2.1) * size;
+    gain.gain.value = this.preparedEffect === 'corbeau'
+      ? corbeauBangGain(shift, size)
+      : (shift ? 2.55 : 2.1) * size;
     source.connect(gain).connect(this.exhaust);
-    const duration = buffer.duration / 8;
+    const duration = buffer.duration / TOTAL_HITS;
     source.start(at, index * duration, duration);
   }
 

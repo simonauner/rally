@@ -51,6 +51,20 @@ assert.ok(popsPerCut(build('Ljung 1600 S', 'raceexhaust')).pops > popsPerCut(bui
 const part = perLift(build(SORA, 'antilag'));
 assert.ok(part.bang > 3 && part.pop === 0);
 const works = cars.filter((c) => c.exhaust);
+// The works hatchback winds down on a long lift. The following shift
+// must still have a full attack even if the driver stayed off the pedal.
+const corbeau = works.find(c => c.name === 'Corbeau 6 2.0 Rally')!;
+const lift = new ExhaustPops();
+lift.update(corbeau, 5600, 1, 1, false, 0);
+const reports = [];
+for (let i = 1; i <= 120; i++) {
+  const hit = lift.update(corbeau, 5500, 0, 0.8, false, i / 60);
+  if (hit) reports.push(hit);
+}
+assert.ok(reports[0]!.size >= 0.32);
+assert.ok(reports.filter(hit => hit.at > 1).every(hit => hit.size < 0.1));
+lift.update(corbeau, 5000, 0, 0.8, true, 2.1);
+assert.ok(lift.update(corbeau, 4900, 0, 0.8, false, 2.14)!.size >= 0.32);
 assert.equal(works.length, 7);
 for (const car of works) {
   assert.equal(car.engine.turbo!.antilag, 0);

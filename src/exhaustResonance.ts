@@ -32,9 +32,9 @@ export const EXHAUST_RESPONSES: Partial<Record<string, ExhaustResponse>> = {
   'Brenner 5T Coupé Rally':   { body: [655, 1, 2], edge: [1420, 3, 1.5], depth: 0.75 },
   'Henry Mesa 2.0 Turbo 4x4': { body: [315, 3, 2], edge: [760, 1, 3], depth: 0.98 },
   'Henry Mesa 2.0 4x4 Rally': { body: [515, 3, 4], edge: [1280, -1, -3], depth: 1 },
-  // No dedicated recordings for the two development cars. Use mild four-cylinder settings.
+  'Corbeau 6 2.0 Rally':      { body: [349, 3.4, 1.4], edge: [688, 4, 4.8], depth: 0.84, spread: 0.007 },
+  // No dedicated recording for the Lens. Use mild four-cylinder settings.
   'Henry Lens 2.0 Rally':     { body: [515, 2, 2], edge: [1280, -1, -2], depth: 0.9 },
-  'Corbeau 6 2.0 Rally':      { body: [410, 1, 2], edge: [1010, 1, -1], depth: 0.9 },
 };
 
 /** Preserve the idle note. At closed throttle the exhaust still rings on overrun. */

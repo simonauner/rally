@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { renderLimiter } from '../src/limiterSound';
 import { renderBrennerFlutter } from '../src/brennerFlutter';
 import { EXHAUST_RATE } from '../src/exhaustSynthesis';
+import { corbeauBangGain, renderCorbeauBangs } from '../src/corbeauExhaust';
 
 const ms = EXHAUST_RATE / 1000;
 const rms = (x: Float32Array) => Math.sqrt(x.reduce((s, v) => s + v * v, 0) / x.length);
@@ -9,6 +10,32 @@ function check(x: Float32Array) {
   assert.ok(x.every(v => Number.isFinite(v) && Math.abs(v) < 1));
   assert.equal(Math.abs(x[0]!), 0);
   assert.equal(Math.abs(x.at(-1)!), 0);
+}
+
+const bangs = renderCorbeauBangs();
+assert.deepEqual(bangs, renderCorbeauBangs());
+const slot = 240 * ms;
+assert.equal(bangs.length, 8 * slot);
+for (let i = 0; i < 8; i++) {
+  const hit = bangs.subarray(i * slot, (i + 1) * slot);
+  check(hit);
+  // A sharp front and a noisy wash still audible after 40 ms, fading within the slot.
+  const attack = rms(hit.subarray(0, 30 * ms));
+  const edge = hit.map((v, k) => v - (hit[k - 1] ?? 0));
+  assert.ok(attack > 0.23 && attack < 0.5);
+  assert.ok(rms(edge.subarray(40 * ms, 75 * ms)) > 0.045);
+  assert.ok(rms(hit.subarray(180 * ms)) < attack / 4);
+  assert.ok(rms(hit.subarray(235 * ms)) < 0.012);
+  if (i) assert.notDeepEqual(hit, bangs.subarray((i - 1) * slot, i * slot));
+}
+
+// At the scripted shift pressure, keep the first 75 ms close to the quieter lift reports.
+const reportLevel = (i: number, size: number) =>
+  rms(bangs.subarray(i * slot, i * slot + 75 * ms)) * corbeauBangGain(i < 3, size);
+const target = (reportLevel(7, 0.34) + reportLevel(6, 0.275)) / 2;
+for (let i = 0; i < 3; i++) {
+  const deltaDb = 20 * Math.log10(reportLevel(i, 0.5) / target);
+  assert.ok(Math.abs(deltaDb) < 2, `shift ${i} differs from overrun by ${deltaDb} dB`);
 }
 
 const { launch: sora, cuts: boxerCuts } = renderLimiter('sora');
