@@ -1,7 +1,8 @@
 import * as THREE from 'three/webgpu';
-import { mix, mx_noise_float, smoothstep, uniform, vec2, vec3 } from 'three/tsl';
+import { mix, smoothstep, uniform, vec2, vec3 } from 'three/tsl';
 import { lite } from '../quality';
 import { detailTexture } from './detailTexture';
+import { groundNoise } from './groundNoise';
 
 /**
  * The gravel road's and the asphalt's fine grain come from photographs: Poly Haven's `ground_grey`, `rock_ground_02` and
@@ -56,7 +57,7 @@ function surface(name: string): Surface {
 }
 
 /** Which of a photographed surface's two layings shows at `p`, 0 to 1. */
-export const takingTurns = (p: THREE.Node<'vec2'>) => smoothstep(-0.12, 0.12, mx_noise_float(p.mul(0.23).add(17.3)));
+export const takingTurns = (p: THREE.Node<'vec2'>) => smoothstep(-0.12, 0.12, groundNoise(p.mul(0.23).add(17.3)));
 
 /**
  * The photographed surface `name` at `p` (world x, z), repeating every `size` m: `tone` to multiply a ground's own

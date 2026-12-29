@@ -41,10 +41,10 @@ for (let i = 0; i < 2000; i++) {
 // The shader adds up the same relief: where these lines change, roadUnder must change with them.
 const shader = readFileSync(new URL('../src/render/stage.ts', import.meta.url), 'utf8');
 for (const line of [
-  'const packed = smoothstep(PACKED_HALF[0], PACKED_HALF[1], this.fromTrack().add(mx_noise_float(p.mul(1.1).add(2.7)).mul(0.1))).oneMinus();',
-  'const swells = mx_noise_float(p.mul(1.1).add(5.3)).mul(SWELLS);',
-  'const lumps = swells.add(mx_noise_float(p.mul(3.7).add(1.9)).mul(LUMPS));',
-  'const shoulder = smoothstep(-1.5, -0.5, edge.add(mx_noise_float(p.mul(0.9).add(7.3)).mul(0.4)));',
+  'const packed = smoothstep(PACKED_HALF[0], PACKED_HALF[1], this.fromTrack().add(groundNoise(p.mul(1.1).add(2.7)).mul(0.1))).oneMinus();',
+  'const swells = groundNoise(p.mul(1.1).add(5.3)).mul(SWELLS);',
+  'const lumps = swells.add(groundNoise(p.mul(3.7).add(1.9)).mul(LUMPS));',
+  'const shoulder = smoothstep(-1.5, -0.5, edge.add(groundNoise(p.mul(0.9).add(7.3)).mul(0.4)));',
   'const loose = mix(max(shoulder, max(ridge.mul(LOOSE_RIDGE), LOOSE_BODY)), 0, packed).mul(gravel);',
   'const ruts = packed.mul(GRAVEL_RUT).add(ridge.mul(GRAVEL_RIDGE));',
 ])

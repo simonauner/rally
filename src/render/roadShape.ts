@@ -36,7 +36,10 @@ export const POND_LEVEL = -0.15;
 /** The same on asphalt, in its shallow ruts. */
 export const ASPHALT_POND_LEVEL = -0.018;
 
-/** The shader's mx_noise_float (three.js's MaterialX Perlin noise) at one point. */
+/** The noise repeats after this many whole numbers, a power of two: the shader reads its slopes from a picture (groundNoise.ts). */
+export const NOISE_REPEAT = 256;
+
+/** The shader's groundNoise, which is three.js's MaterialX Perlin noise, at one point. */
 export function roadNoise(x: number, y: number): number {
   const X = Math.floor(x);
   const Y = Math.floor(y);
@@ -51,12 +54,21 @@ export function roadNoise(x: number, y: number): number {
 }
 
 const rotl = (x: number, k: number) => (x << k) | (x >>> (32 - k));
+const HALF = NOISE_REPEAT / 2;
+/** The whole number from -HALF to HALF - 1 that stands for `n`, so that the noise round the stage's origin is MaterialX's own. */
+const wrap = (n: number) => ((n + HALF) & (NOISE_REPEAT - 1)) - HALF;
 
-/** One lattice corner's slope at (x, y) from it: Bob Jenkins' hash picks one of eight. */
+/** One lattice corner's slope at (x, y) from it. */
 function corner(X: number, Y: number, x: number, y: number): number {
+  const [a, b] = noiseSlope(X, Y);
+  return a * x + b * y;
+}
+
+/** The noise's slope along x and y at a whole number, one of them 1 steep and the other 2: Bob Jenkins' hash picks one of eight. */
+export function noiseSlope(X: number, Y: number): [number, number] {
   let c = (0xdeadbeef + 8 + 13) | 0;
-  let a = (c + X) | 0;
-  let b = (c + Y) | 0;
+  let a = (c + wrap(X)) | 0;
+  let b = (c + wrap(Y)) | 0;
   c = ((c ^ b) - rotl(b, 14)) | 0;
   a = ((a ^ c) - rotl(c, 11)) | 0;
   b = ((b ^ a) - rotl(a, 25)) | 0;
@@ -64,8 +76,9 @@ function corner(X: number, Y: number, x: number, y: number): number {
   a = ((a ^ c) - rotl(c, 4)) | 0;
   b = ((b ^ a) - rotl(a, 14)) | 0;
   c = ((c ^ b) - rotl(b, 24)) | 0;
-  const [p, q] = c & 4 ? [y, x] : [x, y];
-  return (c & 1 ? -p : p) + 2 * (c & 2 ? -q : q);
+  const one = c & 1 ? -1 : 1;
+  const two = c & 2 ? -2 : 2;
+  return c & 4 ? [two, one] : [one, two];
 }
 
 /** What a wheel stands on: how loose the gravel or snow is (0 = packed, 1 = all loose), and whether water stands there on a wet road. */
