@@ -323,6 +323,12 @@ const TURN_R = 8;
 export const START_S = 20;
 export const FINISH_MARGIN = 80;
 const CELL = 20;
+/** The road samples (null far from the road) and map road segments that can matter in a square. */
+interface Square { samples: Int32Array | null; segs: Int32Array }
+/** The side (m) of the squares that remember which road samples and map roads can be nearest in them (Stage.squareAt). CELL is a multiple of it. */
+const SQUARE = 4;
+/** Half a square's diagonal (m), with room for rounding. */
+const SQUARE_REACH = SQUARE * Math.SQRT1_2 + 1e-6;
 /**
  * Metres between candidate trees, each kept as often as the forest data's crown cover says: a spruce's crown covers
  * about this square (1.6 m radius at an average scale), so the crowns cover about as much ground as in the data.
@@ -593,6 +599,9 @@ export class Stage extends World {
   private readonly wayYs: Float32Array[] = [];
   private profiling = false;
   private readonly segGrid = new Map<number, number[]>();
+  /** What project and roadsAt need to look at in each square, filled in as they ask (squareAt). */
+  private readonly squares = new Map<number, Square>();
+  private built = false;
   /** The widest half width of a way that takes junctions over, so withWays knows how far to look. */
   private readonly overReach: number;
   /** Open ground around each real building (x, z, radius): no forest. In cells of CLEAR_CELL m. */
@@ -1144,6 +1153,7 @@ export class Stage extends World {
     // Worked out again when next needed, with all of the ground known (the lakes are set partway through).
     this.wayYs.length = 0;
     this.signs = def.loop ? [] : [...placeSigns(this, START_S, START_BOARDS, false), ...placeSigns(this, this.finish, FINISH_BOARDS, true)];
+    this.built = true;
   }
 
   /**
@@ -1453,6 +1463,45 @@ export class Stage extends World {
   }
 
   /**
+   * The road samples and map road segments that can matter somewhere in the square (x, z) lies in, in the order the rings
+   * of cells round it give them. A stage and a car ask about the same few metres over and over, and going through the
+   * cells each time was most of the physics' time.
+   */
+  private squareAt(x: number, z: number): Square {
+    const qx = Math.floor(x / SQUARE);
+    const qz = Math.floor(z / SQUARE);
+    const key = this.key(qx, qz);
+    const known = this.squares.get(key);
+    if (known) return known;
+    const mx = (qx + 0.5) * SQUARE;
+    const mz = (qz + 0.5) * SQUARE;
+    const cx = Math.floor(mx / CELL);
+    const cz = Math.floor(mz / CELL);
+
+    let near: number[] = [];
+    for (let i = cx - 1; i <= cx + 1; i++) for (let j = cz - 1; j <= cz + 1; j++) near.push(...(this.grid.get(this.key(i, j)) ?? []));
+    const off = near.map((k) => Math.hypot(this.xs[k]! - mx, this.zs[k]! - mz));
+    const most = off.reduce((a, d) => Math.min(a, d), Infinity) + 2 * SQUARE_REACH;
+    // Farther from the road the nearest sample may lie outside these cells.
+    const samples = most <= CELL ? Int32Array.from(near.filter((_, n) => off[n]! <= most)) : null;
+
+    const { ax, az, ex, ez, way } = this.segs;
+    near = [];
+    for (let r = 0; r <= 1; r++)
+      for (let i = cx - r; i <= cx + r; i++)
+        for (let j = cz - r; j <= cz + r; j += i === cx - r || i === cx + r ? 1 : 2 * r || 1) near.push(...(this.segGrid.get(this.key(i, j)) ?? []));
+    near = [...new Set(near)];
+    const edges = near.map((k) => {
+      const t = Math.min(1, Math.max(0, ((mx - ax[k]!) * ex[k]! + (mz - az[k]!) * ez[k]!) / (ex[k]! * ex[k]! + ez[k]! * ez[k]! || 1)));
+      return Math.hypot(ax[k]! + ex[k]! * t - mx, az[k]! + ez[k]! * t - mz) - this.ways[way[k]!]!.width / 2;
+    });
+    const reach = Math.max(WAY_BED_EDGE + SQUARE_REACH, edges.reduce((a, d) => Math.min(a, d), Infinity) + 2 * SQUARE_REACH);
+    const square = { samples, segs: Int32Array.from(near.filter((_, n) => edges[n]! <= reach)) };
+    this.squares.set(key, square);
+    return square;
+  }
+
+  /**
    * Nearest point on the centre line, as a new object for every call: a shared one was kept and written over.
    * With maxD, points further away than that give d = Infinity (the other fields don't apply then), without
    * searching the whole stage; that makes building the terrain many times faster.
@@ -1462,8 +1511,21 @@ export class Stage extends World {
     const cz = Math.floor(z / CELL);
     let best = -1;
     let bestD2 = Infinity;
-    // Search in growing rings until the hit is guaranteed to be the nearest.
-    for (let r = 1; r < 64; r++) {
+    // Not while the stage is being built: it asks once about each place, so a square costs more than it saves.
+    const samples = this.built ? this.squareAt(x, z).samples : null;
+    if (samples)
+      for (let n = 0; n < samples.length; n++) {
+        const k = samples[n]!;
+        const dx = this.xs[k]! - x;
+        const dz = this.zs[k]! - z;
+        const d2 = dx * dx + dz * dz;
+        if (d2 < bestD2) {
+          bestD2 = d2;
+          best = k;
+        }
+      }
+    // Else search in growing rings until the hit is guaranteed to be the nearest.
+    for (let r = 1; !samples && r < 64; r++) {
       for (let i = cx - r; i <= cx + r; i++) {
         for (let j = cz - r; j <= cz + r; j++) {
           if (r > 1 && Math.abs(i - cx) < r && Math.abs(j - cz) < r) continue;
@@ -1768,35 +1830,41 @@ export class Stage extends World {
    * stage's own road it lies: past that the road doesn't matter.
    */
   private roadsAt(x: number, z: number, stageOut: number): { out: number; near: NearWay[] } {
-    const { ax, az, ex, ez, way, at } = this.segs;
     const near: NearWay[] = [];
+    // The cell round (x, z) and those next to it, by the square.
+    let out = this.built ? this.roadsIn(this.squareAt(x, z).segs, x, z, Infinity, near) : Infinity;
     const cx = Math.floor(x / CELL);
     const cz = Math.floor(z / CELL);
-    let out = Infinity;
-    // Ring by ring of cells, as withWays. A segment lies in every cell its road's width covers, so one r rings out has
+    // Then ring by ring of cells, as withWays. A segment lies in every cell its road's width covers, so one r rings out has
     // its edge at least (r - 1) cells away.
-    for (let r = 0; (r - 1) * CELL <= Math.min(STAGE_CORRIDOR + 20, Math.max(WAY_BED_EDGE, Math.min(stageOut + FINE_EDGE, out))); r++) {
+    for (let r = this.built ? 2 : 0; (r - 1) * CELL <= Math.min(STAGE_CORRIDOR + 20, Math.max(WAY_BED_EDGE, Math.min(stageOut + FINE_EDGE, out))); r++) {
       for (let i = cx - r; i <= cx + r; i++) {
         for (let j = cz - r; j <= cz + r; j += i === cx - r || i === cx + r ? 1 : 2 * r) {
           const list = this.segGrid.get(this.key(i, j));
-          if (!list) continue;
-          for (let n = 0; n < list.length; n++) {
-            const k = list[n]!;
-            const w = way[k]!;
-            const t = Math.min(1, Math.max(0, ((x - ax[k]!) * ex[k]! + (z - az[k]!) * ez[k]!) / (ex[k]! * ex[k]! + ez[k]! * ez[k]! || 1)));
-            const d = Math.hypot(ax[k]! + ex[k]! * t - x, az[k]! + ez[k]! * t - z);
-            const edge = d - this.ways[w]!.width / 2;
-            out = Math.min(out, edge);
-            if (edge >= WAY_BED_EDGE) continue;
-            // A road that loops back on itself counts once per stretch.
-            const same = near.find((o) => o.way === w && Math.abs(o.at - at[k]! - t) * WAY_STEP < WAY_LOOP);
-            if (!same) near.push({ way: w, d, at: at[k]! + t });
-            else if (d < same.d) [same.d, same.at] = [d, at[k]! + t];
-          }
+          if (list) out = this.roadsIn(list, x, z, out, near);
         }
       }
     }
     return { out, near };
+  }
+
+  /** Adds the roads among map road segments `list` whose bed reaches (x, z) to `near`, and gives the least of `out` and how far outside their edges it lies. */
+  private roadsIn(list: ArrayLike<number>, x: number, z: number, out: number, near: NearWay[]): number {
+    const { ax, az, ex, ez, way, at } = this.segs;
+    for (let n = 0; n < list.length; n++) {
+      const k = list[n]!;
+      const w = way[k]!;
+      const t = Math.min(1, Math.max(0, ((x - ax[k]!) * ex[k]! + (z - az[k]!) * ez[k]!) / (ex[k]! * ex[k]! + ez[k]! * ez[k]! || 1)));
+      const d = Math.hypot(ax[k]! + ex[k]! * t - x, az[k]! + ez[k]! * t - z);
+      const edge = d - this.ways[w]!.width / 2;
+      out = Math.min(out, edge);
+      if (edge >= WAY_BED_EDGE) continue;
+      // A road that loops back on itself counts once per stretch.
+      const same = near.find((o) => o.way === w && Math.abs(o.at - at[k]! - t) * WAY_STEP < WAY_LOOP);
+      if (!same) near.push({ way: w, d, at: at[k]! + t });
+      else if (d < same.d) [same.d, same.at] = [d, at[k]! + t];
+    }
+    return out;
   }
 
   /**
