@@ -61,10 +61,10 @@ function patched<T>(from: Record<string, T> | undefined, to: Record<string, T | 
   return next.length ? Object.fromEntries(next) : undefined;
 }
 
-/** Changes the look for free: owned cosmetics by place, colours and texts. Null goes back to the original; what isn't named stays. */
+/** Changes the look for free: owned cosmetics by place, colours and texts. Null goes back to the original; what isn't named stays. A works car takes only texts. */
 export function setLook(career: CareerState, car: string, change: { [K in keyof Look]: Record<string, NonNullable<Look[K]>[string] | null> }): CareerState | 'unknown' {
   const owned = career.garage[car];
-  if (!owned || isWorks(car)) return 'unknown';
+  if (!owned || (isWorks(car) && (change.items || change.colors))) return 'unknown';
   const { look, ...rest } = owned;
   const items = patched(look?.items, change.items);
   const colors = patched(look?.colors, change.colors);

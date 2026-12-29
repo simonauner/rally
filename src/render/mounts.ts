@@ -22,7 +22,7 @@ export interface Mounts {
   headTape?: boolean | 'largest';
 }
 
-/** Works cars use their factory mounts only. The garage limits customisation to road cars. */
+/** A works car takes only the crew's names, and keeps the flaps it has. The garage limits the rest to road cars. */
 export const MOUNTS: Partial<Record<CarModel['body'], Mounts>> = {
   kvarn240: { crew: { z: [-1.12, -0.64], y: [0.435, 0.555] }, windscreen: [0.735, 0.824], towHooks: { front: [0.4, -0.2], rear: [-0.5, -0.1] }, bonnetPin: [0.6, 1.8], mudflaps: FLAP_MOUNTS.kvarn240, headTape: true },
   kvarn240Turbo: { crew: { z: [-1.12, -0.64], y: [0.435, 0.555] }, windscreen: [0.735, 0.824], towHooks: { front: [0.4, -0.2], rear: [-0.5, -0.1] }, bonnetPin: [0.6, 1.8], mudflaps: FLAP_MOUNTS.kvarn240Turbo, headTape: true },
@@ -35,7 +35,9 @@ export const MOUNTS: Partial<Record<CarModel['body'], Mounts>> = {
   hoshi4wd: { crew: { z: [-1.16, -0.7], y: [0.485, 0.595] }, windscreen: [0.675, 0.761], towHooks: { front: [0.42, -0.05], rear: [-0.5, -0.1] }, bonnetPin: [0.5, 1.62], mudflaps: FLAP_MOUNTS.hoshi4wd, headTape: true },
   soraTurbo: { crew: { z: [-1.28, -0.82], y: [0.45, 0.555] }, windscreen: [0.725, 0.81], towHooks: { front: [0.42, -0.17], rear: [-0.5, -0.13] }, bonnetPin: [0.55, 1.72], mudflaps: FLAP_MOUNTS.soraTurbo, headTape: 'largest' },
   arashiTurbo: { crew: { z: [-1.14, -0.66], y: [0.435, 0.555] }, windscreen: [0.705, 0.791], towHooks: { front: [0.4, -0.15], rear: [-0.5, -0.1] }, bonnetPin: [0.55, 1.5], mudflaps: FLAP_MOUNTS.arashiTurbo, headTape: true },
-  volpeTurbo: { mudflaps: FLAP_MOUNTS.volpeTurbo },
-  soraRally: { mudflaps: FLAP_MOUNTS.soraRally },
-  henryHatch: { mudflaps: FLAP_MOUNTS.henryHatch },
+  volpeTurbo: { crew: { z: [-1.02, -0.54], y: [0.42, 0.54] }, mudflaps: FLAP_MOUNTS.volpeTurbo },
+  brenner5t: { crew: { z: [-1.24, -0.76], y: [0.49, 0.61] } },
+  soraRally: { crew: { z: [-1.06, -0.58], y: [0.555, 0.675] }, mudflaps: FLAP_MOUNTS.soraRally },
+  henryHatch: { crew: { z: [-1.2, -0.72], y: [0.61, 0.73] }, mudflaps: FLAP_MOUNTS.henryHatch },
+  corbeauRally: { crew: { z: [-1.15, -0.7], y: [0.635, 0.755] } },
 };

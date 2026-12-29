@@ -13,8 +13,11 @@ import type { Choice, Look, Place } from './garageChoices';
 import { LEVEL_DECOR, LEVEL_KM, levelLock, saleLevel, statsOf } from './levels';
 import { isMetallic } from './paints';
 
+const modelMounts = (car: string): Mounts | undefined => MOUNTS[CARS.find((m) => m.make().name === car)!.body];
 /** Where the model takes the decor; undefined for a works car, which can share its model with a road car. */
-export const mountsOf = (car: string): Mounts | undefined => (isWorks(car) ? undefined : MOUNTS[CARS.find((m) => m.make().name === car)!.body]);
+export const mountsOf = (car: string) => (isWorks(car) ? undefined : modelMounts(car));
+/** Where the crew's names and flags go, on a works car too. */
+export const crewOf = (car: string) => modelMounts(car)?.crew;
 
 /** A text the player writes on the car (Look.texts), empty from the start. identityMenu.ts lets it be written. */
 export type TextField = 'number' | 'driver' | 'codriver';
@@ -105,7 +108,7 @@ const text = (field: TextField, name: string, view?: PartView) => (car: string):
   name,
   drives: false,
   view,
-  choices: (career) => (mountsOf(car)?.crew ? [{ id: null, name: career.garage[car]?.look?.texts?.[field] ?? '', ...free, worn: true, take: () => 'maxed' }] : []),
+  choices: (career) => (crewOf(car) ? [{ id: null, name: career.garage[car]?.look?.texts?.[field] ?? '', ...free, worn: true, take: () => 'maxed' }] : []),
 });
 
 const flag = (who: 'driver' | 'codriver', name: string) => (car: string): Place => ({
@@ -113,7 +116,7 @@ const flag = (who: 'driver' | 'codriver', name: string) => (car: string): Place 
   drives: false,
   view: 'window',
   choices: (career) => {
-    if (!mountsOf(car)?.crew) return [];
+    if (!crewOf(car)) return [];
     const now = career.garage[car]?.look?.texts?.[`${who}-flag`];
     const take = (code: string | null) => (c: CareerState) => setLook(c, car, { texts: { [`${who}-flag`]: code } });
     return [
@@ -136,12 +139,12 @@ export const PAINTWORK: Look[] = [
 
 /** Under a row each at the end of the tab. */
 export const DRESSING: Look[] = [
-  look(text('number', 'Startnummer'), { group: IDENTITY, text: 'number' }),
+  look(text('number', 'Startnummer'), { group: IDENTITY, text: 'number', works: true }),
   look(item('plate', 'Dörrskylt', 'Original'), { group: IDENTITY }),
-  look(text('driver', 'Förare', 'window'), { group: IDENTITY, text: 'driver' }),
-  look(flag('driver', 'Förarens flagga'), { group: IDENTITY }),
-  look(text('codriver', 'Kartläsare', 'window'), { group: IDENTITY, text: 'codriver' }),
-  look(flag('codriver', 'Kartläsarens flagga'), { group: IDENTITY }),
+  look(text('driver', 'Förare', 'window'), { group: IDENTITY, text: 'driver', works: true }),
+  look(flag('driver', 'Förarens flagga'), { group: IDENTITY, works: true }),
+  look(text('codriver', 'Kartläsare', 'window'), { group: IDENTITY, text: 'codriver', works: true }),
+  look(flag('codriver', 'Kartläsarens flagga'), { group: IDENTITY, works: true }),
   look(item('mudflaps', 'Stänklappar', 'Original', undefined, 'mudflaps'), { group: DETAILS }),
   look(colorOf('mudflaps', 'Stänklapparnas färg'), { group: DETAILS }),
   look(item('towhooks', 'Bogseröglor', 'Original', 'front', 'towHooks'), { group: DETAILS }),

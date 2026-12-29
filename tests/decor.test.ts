@@ -47,7 +47,7 @@ const dressed = (c: CareerState, car: string): CareerState => {
 };
 
 // 1. The mounts against the models: the names wholly on the side windows, hooks on a bumper, pins on the bonnet.
-for (const car of ROAD) {
+for (const car of Object.keys(CAR_PRICES)) {
   const m = model(car);
   const mounts = MOUNTS[m.body]!;
   assert.ok(mounts, `${car} has no mounts`);
@@ -68,6 +68,10 @@ for (const car of ROAD) {
         if (!first(at, new THREE.Vector3(-side, 0, 0))?.glass) bad.push(`${side} ${at.y.toFixed(3)} ${at.z.toFixed(3)}`);
       }
   assert.deepEqual(bad, [], `${car}: the names leave the glass (side, y, z)`);
+  if (isWorks(car)) {
+    console.log(`OK   ${car}: names ${(z[1] - z[0]).toFixed(2)} m wide on glass both sides`);
+    continue; // It takes nothing else.
+  }
   // The strip's foot is on glass across the middle of the screen, and its top is where the glass ends.
   const [low, high] = mounts.windscreen!;
   const ahead = (h: number) => first(new THREE.Vector3(0, h, 5), new THREE.Vector3(0, 0, -1));
@@ -266,18 +270,23 @@ for (const model of CARS) {
   console.log('OK   sponsors: their discounts, and their livery over the player\'s finish and stripes');
 }
 
-// 5. Each car its own, and none for the works cars, not even from a tampered save.
+// 5. Each car its own, and only the number, names and flags for the works cars, even from a tampered save.
 {
   const two = dressed(start(GL, KAZE), GL);
   assert.deepEqual(wornDecor(two, KAZE), {});
   assert.equal(wornDecor(two, GL).number, '007');
   for (const car of Object.keys(CAR_PRICES).filter(isWorks)) {
     const c = start(car);
-    assert.ok(!mountsOf(car) && places(car).every(({ p }) => !p.choices(c).length), car);
-    assert.equal(setLook(c, car, { texts: { number: '1' } }), 'unknown');
-    assert.deepEqual(wornDecor({ ...c, garage: { [car]: { ...c.garage[car]!, look: { texts: { number: '1', driver: 'X' } } } } }, car), {});
+    const open = places(car).filter(({ p }) => p.choices(c).length);
+    assert.ok(!mountsOf(car) && open.every((l) => l.works), car);
+    assert.deepEqual(open.map(({ p }) => p.name), ['Startnummer', 'Förare', 'Förarens flagga', 'Kartläsare', 'Kartläsarens flagga']);
+    for (const change of [{ items: { finish: 'finish-matte' } }, { colors: { stripes: 0 } }]) assert.equal(setLook(c, car, change), 'unknown');
+    const texts = { number: '1', driver: 'X', 'driver-flag': 'SE' };
+    const worn = { number: '1', crew: { driver: { name: 'X', flag: 'SE' }, codriver: {} } };
+    assert.deepEqual(wornDecor(ok(setLook(c, car, { texts })), car), worn);
+    assert.deepEqual(wornDecor({ ...c, garage: { [car]: { ...c.garage[car]!, look: { texts, items: { finish: 'finish-matte', towhooks: 'towhooks' } } } } }, car), worn);
   }
-  console.log('OK   one car at a time, and the works cars as they left the factory');
+  console.log('OK   one car at a time, and the works cars with only number, names and flags');
 }
 
 // 6. Every name has an English one.

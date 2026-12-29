@@ -83,7 +83,7 @@ const built = (c: CareerState, car: string) => applyUpgrades(factory(car), fitte
   const w = works.garage[WORKS]!;
   check('works car: its own parts are not purchases', !w.owned.length && same(w.fitted, {}) && w.sponsorLivery === true && w.metres === 4000 && salePrice(works, WORKS) === Math.round(0.65 * CAR_PRICES[WORKS]!), `sells for ${salePrice(works, WORKS)} kr`);
   check('works car: drives as before', same(built(works, WORKS), applyUpgrades(factory(WORKS), SAVES.works.garage[WORKS].upgrades)), 'same parameters');
-  check('works car: nothing comes off or is bought', removePart(works, WORKS, 'dogbox') === 'unknown' && restoreStock(works, WORKS) === 'unknown' && buyUpgrade(works, WORKS, 'dogbox') === 'maxed' && fitPart(works, WORKS, 'dogbox') === 'maxed' && setLook(works, WORKS, { texts: { number: '1' } }) === 'unknown', 'only its settings');
+  check('works car: nothing comes off or is bought', removePart(works, WORKS, 'dogbox') === 'unknown' && restoreStock(works, WORKS) === 'unknown' && buyUpgrade(works, WORKS, 'dogbox') === 'maxed' && fitPart(works, WORKS, 'dogbox') === 'maxed' && setLook(works, WORKS, { items: { finish: null } }) === 'unknown', 'only its settings');
 
   const p = ongoing();
   check('championship in progress: goes on in the migrated car', isProgress(JSON.parse(JSON.stringify(p))) && !!diffs.garage[p.car] && isRaceSpec(freezeRace(diffs, p.car)), `leg ${p.leg + 1}, ${p.car}`);

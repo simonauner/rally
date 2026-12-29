@@ -115,13 +115,13 @@ const placesOf = (car: string): Place[] => [...groups.flatMap((g) => partPlaces(
   check('places: all have names', !nameless.length, nameless.join(', ') || `${new Set(UPGRADES.map((u) => u.slot)).size} places`);
 }
 
-// 7. A works car: only settings, and no look but the rims' colour.
+// 7. A works car: only settings, and no look but the rims' colour and who drives it.
 {
   const car = Object.keys(CAR_PRICES).find(isWorks)!;
   const career = done(buyCar({ ...newCareer(), money: 10_000_000 }, car));
   const open = groups.flatMap((g) => partPlaces(car, g)).filter((p) => !p.locked?.(career));
   const looks = LOOKS.filter((l) => l.works);
-  check('works car: what can be changed', open.length > 0 && open.every((p) => p.parts.some((u) => u.settings)) && looks.length === 1 && !LOOKS[1]!.place(car).choices(career).length, `${car}: ${open.map((p) => p.name).join(', ')}`);
+  check('works car: what can be changed', open.length > 0 && open.every((p) => p.parts.some((u) => u.settings)) && looks.map((l) => l.place(car).name).join() === 'Fälgfärg,Startnummer,Förare,Förarens flagga,Kartläsare,Kartläsarens flagga' && !LOOKS[1]!.place(car).choices(career).length, `${car}: ${open.map((p) => p.name).join(', ')}`);
 }
 
 // 8. The car as text: what is on it with its setting, apart from what is only owned, and no gaps on any car.

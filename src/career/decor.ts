@@ -57,18 +57,18 @@ const GOLD = 0xc9a227;
 /** The colour now on the stripes, the flaps or the strip. */
 export const decorColor = (career: CareerState, car: string, slot: ColorSlot) => career.garage[car]?.look?.colors?.[slot] ?? DECOR_DEFAULTS[slot];
 
-/** What the car wears (CarModel.decor). In a main sponsor's livery (`sponsored`) the sponsor decides the paint, so the player's finish and stripes wait until the deal ends. */
+/** What the car wears (CarModel.decor). In a main sponsor's livery (`sponsored`) the sponsor decides the paint, so the player's finish and stripes wait until the deal ends. A works car wears only its number and its crew. */
 export function wornDecor(career: CareerState, car: string, sponsored = false): Decor {
   const { look = {}, rims } = career.garage[car] ?? {};
-  if (isWorks(car)) return {};
   const on = (slot: DecorSlot) => [...soldIn(slot), ...LEVEL_DECOR.filter((x) => x.slot === slot)].find((item) => item.id === look.items?.[slot])?.id;
   const decor: Decor = {};
-  if (!sponsored && LEVEL_RIMS.some((r) => r.metal && r.color === rims)) decor.rimMetal = true;
   const { number, driver, codriver, 'driver-flag': flag, 'codriver-flag': coflag } = look.texts ?? {};
   // Not isText's to say: a save can hold any text there.
   if (number && isStartNumber(number)) decor.number = number;
   const member = (name?: string, code?: string): CrewMember => ({ ...(name && { name }), ...(code && { flag: code }) });
   if (driver || codriver || flag || coflag) decor.crew = { driver: member(driver, flag), codriver: member(codriver, coflag) };
+  if (isWorks(car)) return decor;
+  if (!sponsored && LEVEL_RIMS.some((r) => r.metal && r.color === rims)) decor.rimMetal = true;
   const finish = on('finish');
   if (finish && !sponsored) decor.finish = finish === 'finish-matte' ? 'matte' : 'metallic';
   const stripes = on('stripes');

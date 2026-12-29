@@ -5,7 +5,7 @@ import { t, tn } from '../i18n';
 import { backItem, showMenu, type MenuOptions } from '../menu';
 import { measureName, nameSize } from '../render/glassDecals';
 import { isStartNumber } from './decor';
-import { mountsOf, type TextField } from './decorChoices';
+import { crewOf, type TextField } from './decorChoices';
 import { setLook } from './garage';
 import { commit } from './menuParts';
 import { loadCareer } from './store';
@@ -21,7 +21,7 @@ function wrong(field: TextField, text: string, car: string): string | undefined 
   if (!text) return;
   if (field === 'number') return isStartNumber(text) ? undefined : t('Skriv ett nummer från 0 till 999.', 'Write a number from 0 to 999.');
   if (!isText(text)) return t('Skriv ett namn med bokstäver, siffror och mellanslag, högst 24 tecken.', 'Write a name with letters, digits and spaces, at most 24 characters.');
-  const [from, to] = mountsOf(car)!.crew!.z;
+  const [from, to] = crewOf(car)!.z;
   return nameSize(text, to - from, measureName) ? undefined : t('Namnet får inte plats på rutan så att det går att läsa. Korta det.', "The name doesn't fit on the window so that it can be read. Shorten it.");
 }
 
