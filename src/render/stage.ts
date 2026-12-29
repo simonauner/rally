@@ -2373,10 +2373,16 @@ class WetMaterial extends THREE.MeshToonNodeMaterial {
     return this.glossNode ? max(film, this.glossNode.mul(mix(0.06, 1, schlick(WATER_F0, normalViewGeometry)))) : film;
   }
 
+  /** Whether the ground shines dry too, as the ice in a winter road's wheel tracks does. */
+  protected get icy(): boolean {
+    return false;
+  }
+
   override setupOutput(builder: THREE.NodeBuilder, outputNode: THREE.Node<'vec4'>) {
-    // A dry road mirrors nothing, and what the water does costs as much to work out as the rest of the road.
+    // Dry gravel and asphalt mirror nothing, and what the water does costs as much to work out as the rest of the road.
     const shown = outputNode.rgb.toVar();
-    If(wetness.greaterThan(0), () => {
+    if (this.icy) shown.assign(this.underWater(shown));
+    else If(wetness.greaterThan(0), () => {
       shown.assign(this.underWater(shown));
     });
     return super.setupOutput(builder, vec4(shown, outputNode.a));
@@ -2815,6 +2821,10 @@ class FineEdgeMaterial extends WetMaterial {
   /** The verge's colour (and with it the season), the reach and the paving are baked into the shader, and three.js would otherwise reuse another's. */
   override customProgramCacheKey(): string {
     return `${super.customProgramCacheKey()}${this.verge}${this.frayed}${this.reach}${this.paved}`;
+  }
+
+  protected override get icy(): boolean {
+    return this.winter;
   }
 
   private snowShine?: SnowShine;
