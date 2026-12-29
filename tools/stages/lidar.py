@@ -2,8 +2,8 @@
 road surface's height along a route, and pictures to check the route against the road the scan shows and to redraw it.
 
 Needs a Geotorget login with the product ordered (free): LM_USER and LM_PASS in the environment. The model is read
-in 512 x 512 m blocks from its 10 x 10 km Cloud Optimized GeoTIFFs and kept in the geodata folder ($RALLY_GEO/dtm,
-~/Documents/rally/geo/dtm by default); without the login only the blocks kept there are read.
+in 512 x 512 m blocks from its 10 x 10 km Cloud Optimized GeoTIFFs and kept in the geodata folder ($RALLY_GEO/dtm);
+without the login only the blocks kept there are read.
 
 Usage, from the repo root:
   python3 -I tools/stages/lidar.py <config.json> sheet out.png

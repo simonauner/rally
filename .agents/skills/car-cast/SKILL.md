@@ -95,8 +95,8 @@ the order is the one that found mistakes early on the Ljung.
 
 ### 1. Prepare the source (references/measuring.md, "The source")
 
-Before fixing the frame or cutting seams, inspect the supplied photos, then project references and
-`~/Documents/rally/`. Confirm the exact variant, wheel centres, overhangs, roofline, glass, wing,
+Before fixing the frame or cutting seams, inspect the supplied photos, then the project's
+references and the user's local reference material (ask where it is). Confirm the exact variant, wheel centres, overhangs, roofline, glass, wing,
 arches, grille and lamp layout. Compare matched profiles and three-quarter views. Resolve perspective
 before changing proportions. Record which contours to keep and which to reconstruct. If a region is
 wrong, use verified sections or a matching second source (references/measuring.md). Check for separate

@@ -17,8 +17,8 @@ from the model. The game draws their water and digs their bed from these instead
 Each value is the mean of the model's 1 m pixels over the cell. The heights are relative to the part's road: the game's road heights
 are the model's road surface smoothed, so the median difference along the road is taken off.
 
-The model is read from the blocks lidar.py keeps, in the geodata folder ($RALLY_GEO/dtm, ~/Documents/rally/geo/dtm by
-default); missing blocks are fetched with lidar.py's Geotorget login (LM_USER and LM_PASS) when it is set, else a
+The model is read from the blocks lidar.py keeps, in the geodata folder ($RALLY_GEO/dtm);
+missing blocks are fetched with lidar.py's Geotorget login (LM_USER and LM_PASS) when it is set, else a
 part with more than MISSING of its cells outside the cached blocks is left out (and the game makes up its ground).
 """
 import json, math, os, sys

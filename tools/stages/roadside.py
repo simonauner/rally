@@ -1,7 +1,7 @@
 """The houses beside the stages and the roads on the map around them, from OpenStreetMap -> src/physics/real/roadside.ts.
 Usage, from the repo root: python3 -I tools/stages/roadside.py [stages...] > src/physics/real/roadside.ts  (all if none given)
 
-The map data is read from the geodata folder ($RALLY_GEO, ~/Documents/rally/geo by default): <stage>/map.osm from the
+The map data is read from the geodata folder ($RALLY_GEO): <stage>/map.osm from the
 pipeline's 'osm' step, or else <stage>/roadside.json (or tile_*.osm from the OSM API), taken from the extract of
 Sweden (osm.py) once and kept there. Each part's objects are placed in the part's own frame by fitting route.json onto
 the part's road in src/physics/real/*.ts, so they line up with the road the game drives even where the pipeline's

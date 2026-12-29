@@ -1,13 +1,13 @@
 """OpenStreetMap data for the stage tools, cut out of a local extract of Sweden with osmium instead of fetched from
 Overpass or the OSM API (overpass-api.de has banned us, and the API refuses large areas).
 
-The extract is the newest sweden-*.osm.pbf in the geodata folder ($RALLY_GEO, ~/Documents/rally/geo by default), or
-$RALLY_OSM. Fetch it from https://download.geofabrik.de/europe/sweden.html (about 1.1 GB) and install osmium-tool
-(brew install osmium-tool). Boxes are (south, west, north, east) in degrees, as in Overpass."""
-import glob, os, subprocess, tempfile
+The extract is the newest sweden-*.osm.pbf in the geodata folder ($RALLY_GEO, which must be set), or $RALLY_OSM.
+Fetch it from https://download.geofabrik.de/europe/sweden.html (about 1.1 GB) and install osmium-tool (brew install
+osmium-tool). Boxes are (south, west, north, east) in degrees, as in Overpass."""
+import glob, os, subprocess, sys, tempfile
 import xml.etree.ElementTree as ET
 
-GEO = os.environ.get('RALLY_GEO', os.path.expanduser('~/Documents/rally/geo'))
+GEO = os.environ.get('RALLY_GEO') or sys.exit('Set RALLY_GEO to the geodata folder (tools/stages/README.md)')
 
 
 def extract_path():

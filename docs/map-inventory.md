@@ -188,6 +188,6 @@ candidates are the tank and silo at Stubbetorp (`way/1373368063`, 35 m from the 
 
 ## Sources
 
-Map data © OpenStreetMap contributors, ODbL 1.0. Buildings and their tags: the saved data in `~/Documents/rally/geo` that `roadside.py`
+Map data © OpenStreetMap contributors, ODbL 1.0. Buildings and their tags: the saved data in the geodata folder (`$RALLY_GEO`) that `roadside.py`
 reads. Fields, forest and landmarks: the extract `sweden-261209.osm.pbf` there. Distances are to the object's
 nearest edge for landmarks and to the centre for buildings.

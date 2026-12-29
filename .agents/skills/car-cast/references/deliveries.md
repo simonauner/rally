@@ -1,7 +1,7 @@
 # Parts delivered finished
 
 The user has parts of the game's own models worked over in another tool, usually by the Meshy agent, one part at a
-time, and hands over a folder: `~/Documents/Meshy/Projects/project_*/<carId>-<part>-v<n>/` with one .blend per part, a
+time, and hands over a folder `<carId>-<part>-v<n>/` with one .blend per part, a
 note (`LEVERANS.md`) and before/after pictures. The first was the Sora 2.0 Turbo's front bumper and bonnet.
 
 Such a part is finished: it is not measured, fitted or cast. It is kept as `blender/<carId>/parts/<part>.blend`, and
@@ -68,9 +68,9 @@ TASK: go over <the part in words> of <car> (car id <carId>, object <part>)
 
 START FROM
 Fetch the car from main into your own project folder. Write nothing in the game's repository.
-  git -C ~/code/rally-sim fetch origin
-  git -C ~/code/rally-sim show origin/main:blender/<carId>/<carId>.blend > baseline.blend
-Note the commit: git -C ~/code/rally-sim rev-parse origin/main
+  git -C <the game's repository> fetch origin
+  git -C <the game's repository> show origin/main:blender/<carId>/<carId>.blend > baseline.blend
+Note the commit: git -C <the game's repository> rev-parse origin/main
 Photographs: <the car's reference folder and file names>
 
 WHAT SHOULD GET BETTER (compare with the photographs)

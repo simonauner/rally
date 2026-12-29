@@ -6,7 +6,7 @@ Python 3 without extra packages; `sips` (macOS) reads the map images.
 
 The OpenStreetMap data comes from a local extract of Sweden, not from Overpass (overpass-api.de has banned us) or the
 OSM API: download `sweden-latest.osm.pbf` (about 1.1 GB) from https://download.geofabrik.de/europe/sweden.html into the
-geodata folder (`$RALLY_GEO`, `~/Documents/rally/geo` by default; `$RALLY_OSM` names another file) and install
+geodata folder (`$RALLY_GEO`, which must be set; `$RALLY_OSM` names another file) and install
 osmium-tool (`brew install osmium-tool`). `osm.py` cuts each area out of the newest `sweden-*.osm.pbf` there, about
 half a minute a time; `python3 -I tools/stages/osm.py <stage>` checks it against the stage's saved `features.json`.
 `src/custom/build.ts` ports the route, `widths.py`, `cap_grade.py`, `lidar.py`, `forest.py` and `landmarks.py` steps, and
@@ -202,7 +202,7 @@ are placed by fitting `route.json` onto the part's road in `src/physics/real/`.
 python3 -I tools/stages/roadside.py > src/physics/real/roadside.ts
 ```
 
-It reads the map data from the geodata folder (`$RALLY_GEO`, `~/Documents/rally/geo` by default), not from the stage
+It reads the map data from the geodata folder (`$RALLY_GEO`), not from the stage
 folders: `<stage>/map.osm` where the `osm` step left one, else what was saved there before (`roadside.json`, or
 `tile_*.osm` from the OSM API), else the buildings and roads around the route from the extract, saved as
 `roadside.json`. Keep the saved files, so the houses keep coming from the same data.
@@ -231,7 +231,7 @@ python3 -I tools/stages/ground.py --streams [stages...]   # only the streams, in
 It writes `src/physics/real/ground/<stage>.ts`, one per stage folder, which the game fetches when it builds a stage
 with those parts, and `src/physics/real/ground.ts`, which says which file holds each part.
 
-The model's blocks are kept in `$RALLY_GEO/dtm` (`~/Documents/rally/geo/dtm`), about 1 MB each; without the login it
+The model's blocks are kept in `$RALLY_GEO/dtm`, about 1 MB each; without the login it
 uses only the blocks already there, and leaves out a grid that lacks more than 5 % of its cells.
 
 ### Far land
@@ -279,7 +279,7 @@ individual strips at the same offsets as the road joins. This strip never places
 `src/render/groundCache.ts` when regenerating it.
 
 ```sh
-RALLY_GEO="${RALLY_GEO:-$HOME/Documents/rally/geo}" python3 -I tools/stages/forest.py --stands > src/render/standData.ts
+python3 -I tools/stages/forest.py --stands > src/render/standData.ts
 ```
 
 With the current `route.json`, `elev.json` and the OSM extracts from November 2026 the scripts produce exactly the

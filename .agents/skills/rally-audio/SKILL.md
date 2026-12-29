@@ -12,7 +12,7 @@ Respect the requested scope. For an analysis or listening request, leave game co
 
 ## Work from the recording
 
-1. Inventory the requested sources. Start with the supplied paths or `~/Documents/rally`. Exclude earlier game
+1. Inventory the requested sources. Start with the supplied paths, or ask where the recordings are. Exclude earlier game
    exports and duplicates (compare decoded PCM when names differ). For a batch, keep a local row per source
    with the build, time range, event, quality, match and outcome. Account for every clip, including exclusions.
 2. Identify the game model in `src/physics/params.ts` and the sound profile in `src/audio.ts`. Check engine,

@@ -64,11 +64,11 @@ preserve the position within the run. Keep reference recordings and blind tests 
 
 ## Match a real passage
 
-The upgraded Hoshi example below uses an existing local recording. Replace the source, time, duration,
+The example below is from an upgraded Hoshi. Replace the source, time, duration,
 firing frequencies and car for the current case. Use fresh output names for each window.
 
 ```sh
-src="$HOME/Documents/rally/celica-hoshi/exhaust-stock-vs-comparison.wav"
+src=path/to/recording.wav
 "$py" "$lab" inspect "$src" "$work/ref.wav" --start 161.8 --duration 2.30
 "$py" "$lab" trace "$work/rpm.json" --duration 2.30 --cylinders 4 --hz 88 100 122 134
 node tools/acceleration.mjs --out "$work/match-before" --trace "$work/rpm.json" --loud 0.3 "$car"

@@ -19,7 +19,7 @@
 With the variables from [Listening and measurement](listening.md), try an existing shift event.
 
 ```sh
-group="$HOME/Documents/rally/celica-hoshi/grp-a.wav"
+group=path/to/recording.wav
 "$py" "$lab" inspect "$group" "$work/shift.wav" --start 143 --duration 0.80
 "$py" "$lab" hit "$group" --start 143.368
 ```
