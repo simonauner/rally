@@ -14,6 +14,20 @@ Each has a plan of its own. A plan is a proposal until its status says otherwise
 
 05 was dropped on 04's result: the speed blur streaks the road nearest the car, which hides small relief there while driving.
 
+## Tried and thrown away
+
+Measured on 25 December 2026. Don't try these again without a new reason.
+
+| What | Result |
+| --- | --- |
+| Depth pass for the trees before they are lit | The same picture, 0.8 of 13 ms slower on Grinsbol at 1500 m, no gain in dense forest |
+| Visibility bitmask occlusion (three's `SSGINode`) | Looked as today's occlusion at equal strength, and drew an edge across the road |
+| Hashed alpha on far trees | The treetops sparkled in motion; a lower fixed cut was kept |
+| Render bundles (three's `BundleGroup`, one per 200 m tile) | No gain alone: three r187 refreshes every object while the velocity output is on. Skipping that refresh as well gave 10.9 of 13.3 ms, but a washed-out picture |
+
+Drawing the car's mirror cube every other frame saved 1.4 of 12.5 ms, but the reflections jumped in the side view. Lower its rate only
+as the follow-up in [01](01-corrected-mirror.md) describes, and have the user drive it.
+
 ## Rules for all
 
 - Build behind a temporary switch, compare, then keep or throw away. No switch is left in the code.

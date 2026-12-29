@@ -13,6 +13,9 @@ half a minute a time; `python3 -I tools/stages/osm.py <stage>` checks it against
 `src/custom/roadside.ts` ports `roadside.py` and `src/custom/ground.ts` ports `ground.py`, for players' own stages (see
 "Own stages" in the main README): change them with these scripts.
 
+A long championship follows one real rally of one year: never fill it up with stages from another. Each road is driven once,
+with no repeat passes, but a stretch the rally also drives the other way is driven that way too.
+
 Each special stage has a folder with:
 
 - `config.json`: map image (relative to the folder), anchor points `[px, py, lat, lon]`, start, finish,
@@ -151,6 +154,10 @@ python3 -I tools/stages/lidar.py tools/stages/bygdsiljum/config.json sheet sheet
 python3 -I tools/stages/lidar.py tools/stages/bygdsiljum/config.json box S W N E box.png  # 1 m hillshade to draw on
 python3 -I tools/stages/lidar.py tools/stages/bygdsiljum/config.json trace box.png S W N E # the drawn line into route.json
 ```
+
+The user marks the roads they can see, not the route: they need not know the rally's map. The one who redraws picks which of
+the marked roads the stage takes, keeps its shape and length as close as they allow, and never takes a shortcut that cuts out
+part of it. Show the result, and ask only about a real choice between roads.
 
 Draw the new road on the box picture in bright green, from where it leaves the route to where it joins it again
 (a box that holds both). `trace` follows the shortest green path between those two places and replaces the route

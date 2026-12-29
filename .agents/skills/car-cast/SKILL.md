@@ -80,6 +80,12 @@ something to send there, go to references/deliveries.md: the steps below are for
   panel had a flap hanging off its middle. Render after every round and actually look (references/method.md).
 - **Report the check as it is.** `blender/cast_check.py` will fail lines on a good car (a flat grille over slats,
   a swept bumper). Say which lines fail and why; never present a filtered result as a pass.
+- **One panel, one cast.** A panel that is one part on the car is one cast surface, also where it turns from the top onto
+  the side. Pick a view that sees all of it (a tilted and turned one, `('tilt', 35, 40)`, did it for a rear wing) before
+  reaching for a second piece: two that meet along a placed line read as a patch.
+- **Add nothing the source lacks** (spot lamps, mud flaps) without asking.
+- **A change must show** in the ordinary review pictures. A lower remark count is no reason by itself. Fair seams on all
+  sheet metal were tried on seven cars and thrown away: next to no visible change, and more remarks.
 - Spend triangles where they affect the silhouette, reflections, gaps or function. Keep subtle
   details simple at driving distance. Use step 6 for visible fittings and working lamps.
 

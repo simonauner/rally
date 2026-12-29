@@ -7,6 +7,9 @@ What is left from plans that are otherwise done, and what was decided against. N
 - **Upscaling over time:** [rendering/03](rendering/03-upscaling.md).
 - **Own stages as ways:** phase 3 in [road-network.md](road-network.md). Own stages are still saved as spurs and turned into ways as they load.
 - **Garage:** the proposals in [garage/12.md](garage/12.md#proposals-not-built).
+- **Garage camera on parts that need new models:** wheel off with the suspension showing for springs and dampers, the car lifted for the
+  skid plate, and an open bonnet with the new parts for air filter, throttle and anti-roll bars. Ask before ordering models. The
+  camera turns to a chosen part on desktop only, by choice.
 
 ## Small things
 
