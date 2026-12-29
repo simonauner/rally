@@ -102,7 +102,8 @@ the order is the one that found mistakes early on the Ljung.
 ### 1. Prepare the source (references/measuring.md, "The source")
 
 Before fixing the frame or cutting seams, inspect the supplied photos, then the project's
-references and the user's local reference material (ask where it is). Confirm the exact variant, wheel centres, overhangs, roofline, glass, wing,
+references and any local sources identified in the user's instructions. Ask where to find missing
+material only if its location is unknown. Confirm the exact variant, wheel centres, overhangs, roofline, glass, wing,
 arches, grille and lamp layout. Compare matched profiles and three-quarter views. Resolve perspective
 before changing proportions. Record which contours to keep and which to reconstruct. If a region is
 wrong, use verified sections or a matching second source (references/measuring.md). Check for separate
@@ -135,6 +136,10 @@ name them in `FAIR` (references/measuring.md, "Lines that are straight on the ca
 and limb with `banded()` and hold its widths against the photographs ("Bands", same page).
 
 ### 4. Cast three panels that meet, and close their corners
+
+Derive both panel edges from the same seam curve. Preserve the real gap and rolled edges. If one
+edge has more vertices, sample the same curve at the extra points. Check both ends, especially
+where the A-pillar, front wing and door frame meet behind the mirror.
 
 Bonnet, front wing, door: the first three panels prove the frame, the seams and the corners before thirty more
 are built on them. Build with `blender/cast_subset.py` (seconds), check, render, look. Fix what the corner
@@ -201,9 +206,10 @@ Distinguish a stationary camera match from actual driving.
 
 Rebuild from the saved recipe. Run the review skill's `scripts/check_mesh.py` separately on the body
 and each rim, comparing with the saved baseline. Check the Blender geometry too. Re-export from
-the saved game file in a separate directory and compare bytes. Run typecheck, build and relevant
-garage, window, parts and integration tests. Investigate failures without changing test expectations
-to conceal them.
+the saved game file in a separate directory and compare bytes. For model-only changes, run
+`npm run typecheck`, `blender/cast_check.py` and the in-game checks above. If game logic also changed,
+run the additional suites AGENTS.md specifies for that code. Investigate failures without changing
+test expectations to conceal them.
 
 ### 9. Hand over
 

@@ -36,7 +36,9 @@ The note and the pictures are the other tool's own account: check the files them
    the bumper's old lip and showed as a black strip under the new, higher one, until `lower_edge()` hung it on that.
    The Sora's boot lid ended on the wing's old front edge the same way, and showed as a line in front of the new one.
 6. **Build, check, export, look in the game** (SKILL.md, steps 7 and 8). Compare the exported model with main's part by
-   part: only the delivered parts and what hangs on them may differ. Then the crash page, with a hit on the part.
+   part: only the delivered parts and what hangs on them may differ. Before applying a hit on
+   the crash page, inspect the assembled car from both ends of each joint. Check the surrounding panels
+   and mounts for gaps, overlaps and exposed edges in normal and lined leak views. Then hit the part.
 
 ## A surface study
 

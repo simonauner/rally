@@ -13,12 +13,13 @@ Läs instruktioner och kör skripten från `.agents/skills/rally-car-review/` i 
 - Vid ”fixa”, ”förbättra” eller en konkret korrigering i en pågående redigering genomför du arbetet. Respektera tidigare godkända detaljer och undantag. Om en fråga bara gäller varför något ser ut på ett visst sätt, undersök och svara först.
 - En del i taget. Vid en lista, behåll en gemensam ursprungsversion och spara även mellanresultat. Vid en ny finjustering blir det senaste godkända resultatet den nya baslinjen.
 - Återanvänd rätt separat worktree för pågående arbete. För en ny bil, kontrollera git-status och skapa normalt en egen worktree från aktuell avsedd bas. Skydda andras ändringar. Begränsa diffen till rätt variant och dess källor och export. Lämna gemensam rendering, fysik, dekor och andra bilar orörda om användaren inte anger annat. Publicera bara på uttrycklig begäran.
+- När samma kosmetiska ändring gäller flera bilar, prova först på en representativ bil. Gå vidare först när förbättringen syns i vanliga granskningsbilder. Bedöm sedan varje bil för sig.
 
 ## Före- och efterbilder vid varje ändring
 
 Visa alltid före- och efterbilder från spelet i leveransen, även vid små korrigeringar och om användaren inte uttryckligen ber om bilder. Spara baslinjen innan du ändrar något. Lås kamera, synfält, ljus, dekor, hjul, skick, upplösning och beskärning. Märk bilderna **Före** och **Efter** och ange vilken version som är baslinje. Visa minst ett relevant par direkt i svaret och länka resterande bildpar per del om de är många. Vid helhetsarbete behövs också samma helbilsvyer från början och slutet.
 
-Vid flera bilar, börja med en översikt med ett bildpar per modell eller variant. Välj den vinkel och beskärning där just den bilens viktigaste ändring syns tydligast. Skriv kort vad man ska titta på. Om ändringen knappt syns, visa mätvärdet före och efter. Lägg övriga vinklar, referenser och mellanversioner bakom länkar per bil.
+Vid flera bilar, börja med en översikt med ett bildpar per modell eller variant. Välj den vinkel och beskärning där just den bilens viktigaste ändring syns tydligast. Skriv kort vad man ska titta på. Om en teknisk korrigering knappt syns, visa mätvärdet före och efter. Lägg övriga vinklar, referenser och mellanversioner bakom länkar per bil.
 
 Saknas en förebild, återskapa den från rätt sparad version i en separat katalog utan att skriva över lokalt arbete. Ett referensfoto är aldrig en förebild från spelet. Om en jämförelse inte går att återskapa, redovisa exakt vad som saknas. Vid ren granskning utan ändringar visas nuläget och referensen.
 
@@ -35,8 +36,8 @@ Saknas en förebild, återskapa den från rätt sparad version i en separat kata
 ## Identifiera och dokumentera
 
 1. Slå upp exakt visningsnamn i src/physics/params.ts och följ kopplingen till modell, eventuell separat fälg och Blender-mapp. Skilj t.ex. Corbeau GT från Rally. Kontrollera vilken bil, vilka tillval och vilken worktree som faktiskt visas i webbläsaren.
-2. Börja med användarens utpekade foton. Leta sedan i projektets referenser och användarens lokala referensmaterial (fråga var det ligger) efter rätt bil, årsmodell och utrustning. Läs byggskriptet och leta efter högupplöst källa. Bekräfta varianten visuellt. Använd högupplöst geometri som mätstöd. Den kan själv ha fel. Redovisa saknade bilder eller tvetydiga varianter.
-3. Starta projektets spelserver från rätt worktree på en egen ledig port. Läs aktuell kamerakod. I crash.html?webgl&car=<URL-kodat exakt namn>&cam=x,y,z,fov är t.ex. 0,0.94,6,23 en startpunkt framifrån och 3.45,1.43,5.25,21 snett framifrån. Anpassa innan du låser kameran. Spara baslinjens export och riktiga spelbilder utanför repot innan du ändrar något.
+2. Börja med användarens utpekade foton. Leta sedan i projektets referenser och de lokala källor som användaren angett i sina instruktioner efter rätt bil, årsmodell och utrustning. Fråga efter platsen bara om den är okänd. Läs byggskriptet och leta efter högupplöst källa. Bekräfta varianten visuellt. Använd högupplöst geometri som mätstöd. Den kan själv ha fel. Redovisa saknade bilder eller tvetydiga varianter.
+3. Starta projektets spelserver från rätt worktree på en egen ledig port. Läs aktuell kamerakod. I crash.html?webgl&car=<URL-kodat exakt namn>&cam=x,y,z,fov är t.ex. 0,0.94,6,23 en startpunkt framifrån och 3.45,1.43,5.25,21 snett framifrån. Anpassa vinkeln innan du låser kameran. Använd WebGL för snabb felsökning av geometrin. Ta jämförbara före- och efterbilder för slutbedömning av lack, reflexer, glas, krom och belysning i WebGPU utan `webgl` i adressen. Kontrollera vilken renderare som faktiskt används och ange om WebGPU inte kunde verifieras. Spara baslinjens export och riktiga spelbilder utanför repot innan du ändrar något.
 4. Spara vyernas URL, bildstorlek, ljus, bilens skick och beskärningsrektanglar. Använd samma inställningar före och efter, gärna 2048 × 1280 för närbilder. Kontrollera att bilen är färdigladdad. Vid helbil, ta front, bak, båda profiler, alla fyra hörn, ovanifrån och normal körvy när tillgänglig. Vid del, välj fotots vinkel, en avslöjande motvinkel och motsatt sida för par. Kontrollera lampor släckta och tända när möjligt. Separera körvy från studiovy.
 5. Kör medföljande Python-skript på kopian av exporten. Kör samma kontroll på separat fälg om den finns. Spara resultatet per del även när det är noll.
 
@@ -137,6 +138,10 @@ Vid helbilsgranskning, följ bilen runt och notera vad som stämmer, saknas elle
 Skilj en pålagd kontur från en verklig fördjupning eller öppning. Kontrollera avsiktlig asymmetri mot fotot och jämför symmetrin utanför undantaget. Lägg bara till detaljer som stöds av referenser och uppdraget.
 
 ## Kritisk slutgranskning
+
+Behåll en kosmetisk ändring bara om förbättringen syns i de vanliga granskningsbilderna för uppdraget. Färre varningar eller en skillnad som kräver extrem förstoring räcker inte. Återställ i så fall det egna försöket. Verifiera tekniska korrigeringar och uttryckligen efterfrågade detaljer mot det konkreta kravet.
+
+Kontrollera passformen med och utan berörda tillval på rätt variant. Titta exempelvis efter kollisioner mellan antenn och ljusramp på taket eller mellan avgasrör och stötfångare. Kontrollera rörliga delar även i ytterlägena.
 
 Efter en serie ändringar, bygg om från den beständiga källan och granska hela slutversionen på nytt mot fotona, gemensamt utgångsläge och relevanta mellanresultat. Kontrollera varje ny detalj i närbild, motvinkel och spelstorlek. Granska särskilt proportioner, nya skuggor, dubbelkonturer, reflexer och hur delarna möts. Ange när en äldre förebild visar fler ändringar än den aktuella.
 
