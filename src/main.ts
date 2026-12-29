@@ -758,7 +758,7 @@ async function main() {
     touchAsked = true;
   };
   const hud = new Hud();
-  const sound = new Sound();
+  const sound = new Sound(stage.def.winter || stage.surfaces.includes('snow'));
   sound.prepareExhaust(car.params.name);
 
   type Spawn = { x: number; z: number; heading: number; speed: number };

@@ -317,6 +317,8 @@ and left, right, nose and tail are heard where they are in the picture. Everythi
 `sound.html` (dev server only) plays each view. At the output a ceiling bends what would clip, and the rest
 steps back for a hard knock from the suspension (`src/soundMix.ts`). Snow against the underbody and the
 knocks of a wheel kicked in by a bump (`src/bodySound.ts`) are fitted to a film's sound.
+The whole sound is built behind the loading screen and waits, suspended, for the first key press or click, as browsers demand:
+building it takes tenths of a second, which is not to happen as the driver presses the throttle.
 
 The co-driver reads pace notes with the browser's speech synthesis in the UI language (Swedish or English), about three seconds before each note, except on the test track, where the driver picks the way.
 The notes are computed from the spline: corners 1–6 (1 tightest) and "lätt"/"slight" (gentle bends that matter at speed) with direction and "lång", "chikan"/"chicane" (two tight corners in opposite directions within 70 m, called by the first), crests, surface changes,

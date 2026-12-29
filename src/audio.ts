@@ -105,18 +105,30 @@ const PINK = [
   [1, -2.494956002, 2.017265875, -0.5221894],
 ];
 
-/** `white` through PINK: worked out once, for sounds that start while driving, where making the filter's node took longer than a frame. */
+/** How far before the start `pinked` begins (samples): long after the filter has forgotten what came first. */
+const PINK_MEMORY = 5000;
+
+/** `white` through PINK, to be looped too: a filter node of its own takes the browser longer than a frame to make. */
 function pinked(ctx: BaseAudioContext, white: AudioBuffer): AudioBuffer {
-  const out = ctx.createBuffer(1, white.length, white.sampleRate);
-  const x = white.getChannelData(0);
-  const y = out.getChannelData(0);
+  const out = ctx.createBuffer(white.numberOfChannels, white.length, white.sampleRate);
   const [[b0, b1, b2, b3], [, a1, a2, a3]] = PINK as [[number, number, number, number], [number, number, number, number]];
-  let x1 = 0, x2 = 0, x3 = 0, y1 = 0, y2 = 0, y3 = 0;
-  for (let i = 0; i < x.length; i++) {
-    const x0 = x[i]!;
-    const y0 = b0 * x0 + b1 * x1 + b2 * x2 + b3 * x3 - a1 * y1 - a2 * y2 - a3 * y3;
-    y[i] = y0;
-    [x3, x2, x1, y3, y2, y1] = [x2, x1, x0, y2, y1, y0];
+  for (let c = 0; c < white.numberOfChannels; c++) {
+    const x = white.getChannelData(c);
+    const y = out.getChannelData(c);
+    let x1 = 0, x2 = 0, x3 = 0, y1 = 0, y2 = 0, y3 = 0;
+    const next = (x0: number) => {
+      const y0 = b0 * x0 + b1 * x1 + b2 * x2 + b3 * x3 - a1 * y1 - a2 * y2 - a3 * y3;
+      x3 = x2;
+      x2 = x1;
+      x1 = x0;
+      y3 = y2;
+      y2 = y1;
+      y1 = y0;
+      return y0;
+    };
+    // As if the end had just been played, so the loop has no seam.
+    for (let i = x.length - PINK_MEMORY; i < x.length; i++) next(x[i]!);
+    for (let i = 0; i < x.length; i++) y[i] = next(x[i]!);
   }
   return out;
 }
@@ -625,7 +637,10 @@ const POP_LEVEL = 9;
 
 /** Synthesised sound with Web Audio: engine, tyres/surface and crashes. */
 export class Sound {
+  /** Null until the first key press or click: until then nothing is to sound, and no time passes in it. */
   private ctx: AudioContext | null = null;
+  /** The sound as built, waiting for that; null once closed. */
+  private built: AudioContext | null = null;
   private master!: GainNode;
   private background!: GainNode;
   /** All but the body's own sounds, which steps back for a hard knock. */
@@ -686,7 +701,7 @@ export class Sound {
   private suspensionVoices = new Set<AudioBufferSourceNode>();
   suspensionEnabled = true;
   private stoneGain!: GainNode;
-  private stones?: GravelSound;
+  private stones!: GravelSound;
   private asphalt!: AsphaltSound;
   stonesEnabled = true;
   private gravelGain!: GainNode;
@@ -738,10 +753,19 @@ export class Sound {
   // Browsers require a user gesture before audio may start. Capture: the menus stop the key presses.
   private start = () => {
     this.stopListening();
-    this.init();
+    this.ctx = this.built!;
+    void this.ctx.resume();
+    // What has changed since it was built.
+    this.setVolume(this.volume);
+    for (const bus of this.views) bus.set(...this.seen, this.ctx.currentTime);
   };
 
-  constructor(private monitor?: (ctx: AudioContext, output: AudioNode) => void) {
+  /**
+   * Builds the whole sound at once, tenths of a second of work: behind the loading screen, not at the first key press,
+   * which is often the throttle at the start. `snow`: whether the car can drive on any.
+   */
+  constructor(private snow = true, private monitor?: (ctx: AudioContext, output: AudioNode) => void) {
+    this.build();
     addEventListener('keydown', this.start, true);
     addEventListener('pointerdown', this.start);
   }
@@ -755,8 +779,8 @@ export class Sound {
   close() {
     this.stopListening();
     this.unsubscribe?.();
-    void this.ctx?.close();
-    this.ctx = null;
+    void this.built?.close();
+    this.built = this.ctx = null;
   }
 
   /** pan: -1 = left, 1 = right. */
@@ -766,8 +790,10 @@ export class Sound {
     if (this.ctx) this.master.gain.setTargetAtTime(this.muted ? 0 : 0.5 * v, this.ctx.currentTime, 0.05);
   }
 
-  private init() {
-    const ctx = (this.ctx = new AudioContext());
+  private build() {
+    const ctx = (this.built = new AudioContext());
+    // Where the browser would let it start already, it still waits for the gesture.
+    void ctx.suspend();
     this.master = ctx.createGain();
     this.background = ctx.createGain();
     this.rest = ctx.createGain();
@@ -907,16 +933,19 @@ export class Sound {
     tyres.start();
     [this.rollFilter, this.rollGain] = this.noiseBranch(tyres, 'lowpass', this.otherSide);
     [this.slipFilter, this.slipGain] = this.noiseBranch(tyres, 'bandpass', this.otherSide);
-    const snow = ctx.createBufferSource();
-    snow.buffer = ctx.createBuffer(2, ctx.sampleRate * SNOW_SECONDS, ctx.sampleRate);
-    for (const c of [0, 1]) renderSnow(snow.buffer.getChannelData(c), ctx.sampleRate);
-    snow.loop = true;
-    snow.start();
     this.snowGain = ctx.createGain();
     this.snowGain.gain.value = 0;
     // Against the underbody, but stepping back for the pace notes and the knocks.
     this.snowSide = ctx.createStereoPanner();
-    snow.connect(this.snowGain).connect(this.snowSide).connect(this.view('body', this.noteMix));
+    this.snowGain.connect(this.snowSide).connect(this.view('body', this.noteMix));
+    if (this.snow) {
+      const snow = ctx.createBufferSource();
+      snow.buffer = ctx.createBuffer(2, ctx.sampleRate * SNOW_SECONDS, ctx.sampleRate);
+      for (const c of [0, 1]) renderSnow(snow.buffer.getChannelData(c), ctx.sampleRate);
+      snow.loop = true;
+      snow.start();
+      snow.connect(this.snowGain);
+    }
 
     // Gravel: pink hiss and stones clicking against the underbody, and pink noise through a band-pass for wheelspin.
     const sr = ctx.sampleRate;
@@ -936,7 +965,10 @@ export class Sound {
     const tick = ctx.createBiquadFilter();
     tick.type = 'bandpass';
     [tick.frequency.value, tick.Q.value] = GRAVEL.tick as [number, number];
-    const pink = tyres.connect(ctx.createIIRFilter(PINK[0], PINK[1]));
+    const pink = ctx.createBufferSource();
+    pink.buffer = pinked(ctx, tyres.buffer);
+    pink.loop = true;
+    pink.start();
     const [hiss, gravelGain] = this.noiseBranch(pink, 'lowpass', this.gravelSide);
     [hiss.frequency.value, hiss.Q.value] = GRAVEL.hiss as [number, number];
     this.gravelGain = gravelGain;
@@ -944,6 +976,7 @@ export class Sound {
     const [spin, spinGain] = this.noiseBranch(pink, 'bandpass', this.spinSide);
     [spin.frequency.value, spin.Q.value] = GRAVEL.spin as [number, number];
     this.spinGain = spinGain;
+    this.stones = new GravelSound(ctx, this.stoneGain);
   }
 
   private async loadFiring(ctx: AudioContext) {
@@ -958,7 +991,7 @@ export class Sound {
       } finally {
         URL.revokeObjectURL(url);
       }
-      if (this.ctx !== ctx) return;
+      if (this.built !== ctx) return;
       const node = new AudioWorkletNode(ctx, 'firing', { numberOfInputs: 1, numberOfOutputs: 2, outputChannelCount: [1, 1] });
       this.firingOsc.connect(node).connect(this.pulseBand);
       node.connect(this.pressureGain.gain, 1);
@@ -980,17 +1013,17 @@ export class Sound {
   }
 
   private noiseBranch(src: AudioNode, type: BiquadFilterType, output: AudioNode): [BiquadFilterNode, GainNode] {
-    const f = this.ctx!.createBiquadFilter();
+    const f = this.built!.createBiquadFilter();
     f.type = type;
-    const g = this.ctx!.createGain();
+    const g = this.built!.createGain();
     g.gain.value = 0;
     src.connect(f).connect(g).connect(output);
     return [f, g];
   }
 
   private view(part: SoundPart, output: AudioNode) {
-    const bus = new ViewBus(this.ctx!, part, output);
-    bus.set(...this.seen, this.ctx!.currentTime);
+    const bus = new ViewBus(this.built!, part, output);
+    bus.set(...this.seen, this.built!.currentTime);
     this.views.push(bus);
     return bus.input;
   }
@@ -1074,7 +1107,6 @@ export class Sound {
 
   stepGravel(car: Car, dt: number) {
     if (!this.ctx || !this.stonesEnabled || this.muted) return;
-    this.stones ??= new GravelSound(this.ctx, this.stoneGain);
     this.stones.step(car, dt);
   }
 
@@ -1083,7 +1115,7 @@ export class Sound {
     this.bodyNoise.reset();
     for (const voice of this.suspensionVoices) voice.stop();
     this.suspensionVoices.clear();
-    this.stones?.reset();
+    this.stones.reset();
     this.release.reset();
     this.stopLaunch();
     this.blowoffUntil = 0;
@@ -1258,7 +1290,7 @@ export class Sound {
     this.turbo(es, car.params, dtn.rpm, dtn.shiftTimer > 0 ? 0 : thr, throttle, dtn.boost, dtn.gear, t, loud, dtn.shiftTimer > 0);
 
     this.asphalt.update(car);
-    this.stones?.update(car, this.stonesEnabled);
+    this.stones.update(car, this.stonesEnabled);
 
     // Tyres on the rest: rolling noise by speed, slip sound by how much the wheels slide.
     let slip = 0;

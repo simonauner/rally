@@ -102,13 +102,19 @@ async function render({ name, loud, trace }) {
   const d = car.drivetrain;
   const { idleRpm: idle, limiterRpm: max, launchRpm, turbo } = d.engine;
   const { ratios, shiftTime } = d.gearbox;
-  const sound = new Sound();
   // Only this isolated page uses the offline context. Wait for the game's firing worklet.
-  const load = sound.loadFiring.bind(sound);
+  const { loadFiring } = Sound.prototype;
   let ready;
-  sound.loadFiring = c => (ready = load(c));
+  Sound.prototype.loadFiring = function (c) { return (ready = loadFiring.call(this, c)); };
+  // The game's sound waits, suspended, for a key press; an offline context can't before it renders.
+  ctx.suspend = ctx.resume = async () => {};
+  const sound = new Sound();
   sound.prepareExhaust?.(name);
-  sound.init();
+  // Older builds make the whole sound at the key press.
+  if (sound.init) sound.init();
+  else sound.start();
+  delete ctx.suspend;
+  delete ctx.resume;
   await ready;
   if (!sound.firing) throw Error('Engine firing worklet unavailable');
   if (sound.muted) sound.toggleMute();

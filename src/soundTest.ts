@@ -16,7 +16,7 @@ import { settings } from './settings';
 
 settings.sound = true;
 const meter = new SoundMeter();
-const sound = new Sound((ctx, output) => meter.connect(ctx, output));
+const sound = new Sound(true, (ctx, output) => meter.connect(ctx, output));
 const $ = (id: string) => document.getElementById(id)!;
 const viewSelect = $('view') as HTMLSelectElement;
 viewSelect.innerHTML = Object.keys(SOUND_VIEWS).map((v) => `<option>${v}</option>`).join('');
