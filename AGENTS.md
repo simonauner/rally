@@ -37,6 +37,9 @@ Before committing a change to the physics, stages, career, garage, account or pa
 `test:career`, `test:garage`, `test:parts`, `test:custom` and `test:party` (and the sync server's typecheck and `test:sync` if `sync/` or
 `src/account/protocol.ts` changed).
 
+A cosmetic change in career or garage code (names, flags, paint, decor: nothing that changes how a car drives, its class or
+the money) needs only `typecheck`, `test:career` and `test:garage`, never the physics or stage tests.
+
 For purely visual changes (menus, texts, materials, shaders, rendering or car models), run
 `npm run typecheck` and inspect the result in game. For car models also run `blender/cast_check.py`.
 CI runs `test:cages` and `test:decals` before deployment. Skip the full suites unless the user
