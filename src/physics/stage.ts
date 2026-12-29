@@ -1293,6 +1293,14 @@ export class Stage extends World {
     else this.clearings.set(key, [{ x, z, r }]);
   }
 
+  /** Whether (x, z) lies in one of the map's houses, or within `margin` m of its walls. */
+  inHouse(x: number, z: number, margin: number): boolean {
+    return !!this.def.houses?.some((h) => {
+      const [dx, dz, c, s] = [x - h.x, z - h.z, Math.cos(h.yaw), Math.sin(h.yaw)];
+      return Math.abs(dx * c - dz * s) < h.hl + margin && Math.abs(dx * s + dz * c) < h.hd + margin;
+    });
+  }
+
   /** How far into the open ground around a building (x, z) lies: 0 outside, 1 well inside, soft over the last 4 m. */
   clearAt(x: number, z: number): number {
     const cx = Math.floor(x / CLEAR_CELL);
@@ -1373,7 +1381,7 @@ export class Stage extends World {
       } else if (lm.kind === 'field') {
         for (let s = lm.from + 4; s < lm.to - 4; s += 2.5) {
           const p = this.beside(s, lm.side * (hw(s) + FENCE_OFFSET));
-          if (!free(p.x, p.z, 5) || this.inStream(p.x, p.z)) continue;
+          if (!free(p.x, p.z, 5) || this.inStream(p.x, p.z) || this.inHouse(p.x, p.z, 1.5)) continue;
           this.props.push({ kind: 'fence', x: p.x, z: p.z, y: this.heightAt(p.x, p.z), yaw: p.heading, trunk: hidden(p.x, p.z, 0.12, p.heading) });
         }
         for (let s = lm.from + 15; s < lm.to - 15; s += 30) {
@@ -1382,7 +1390,7 @@ export class Stage extends World {
           const off = lm.side * (hw(s) + 11 + r() * 22);
           for (let k = 0; k < n; k++) {
             const p = this.beside(s + k * 1.7, off + (r() - 0.5) * 1.5);
-            if (!free(p.x, p.z, 9)) continue;
+            if (!free(p.x, p.z, 9) || this.inHouse(p.x, p.z, 1)) continue;
             // No collision post: Barriers pushes the bales around.
             this.props.push({ kind: 'bale', x: p.x, z: p.z, y: this.heightAt(p.x, p.z), yaw: r() * Math.PI });
           }
@@ -2249,8 +2257,9 @@ const ROYAL = 'i Royal Rally of Scandinavia';
 /** Värmskog in three parts (see real/varmskog.ts). The last part is run at dusk. */
 // 1.4.0: heights from Lantmäteriet's laser scan, so older records don't apply. 1.5.0: hand-drawn obstacles (real/hazards.ts) on Grinsbol.
 // Grinsbol 1.7.0: its start on S 668 is asphalt, so older records don't apply. 1.9.0: the hand-drawn obstacles are gone; records still apply.
-export const [STAGE_GRINSBOL, STAGE_TOLLESRUD, STAGE_ASTERUD] = realStages(`Värmskog ${ROYAL}`, VARMSKOG, 'summer', [undefined, undefined, 'dusk'], '1.8.0', '1.7.0').map((def) =>
-  def.name === 'Grinsbol' ? { ...def, version: '1.10.0', recordsSince: '1.8.0' } : def,
+// 1.9.0 (Grinsbol 1.11.0): the buildings OpenStreetMap lacks (tools/stages/footprints.py); records still apply.
+export const [STAGE_GRINSBOL, STAGE_TOLLESRUD, STAGE_ASTERUD] = realStages(`Värmskog ${ROYAL}`, VARMSKOG, 'summer', [undefined, undefined, 'dusk'], '1.9.0', '1.7.0').map((def) =>
+  def.name === 'Grinsbol' ? { ...def, version: '1.11.0', recordsSince: '1.8.0' } : def,
 ) as [
   StageDef,
   StageDef,
@@ -2586,7 +2595,7 @@ export const TEST_TRACK: StageDef = (() => {
 export const FULL_STAGES: StageDef[] = [
   // 1.2.0: heights from Lantmäteriet's laser scan, as its parts. 1.3.0: Grinsbol's hand-drawn obstacles. 1.5.0: Grinsbol's
   // start on S 668 is asphalt.
-  fullStage(`Värmskog ${ROYAL}`, VARMSKOG, false, '1.7.0', '1.6.0'),
+  fullStage(`Värmskog ${ROYAL}`, VARMSKOG, false, '1.8.0', '1.6.0'),
   // 1.2.0: heights from Lantmäteriet's laser scan, as its parts.
   fullStage(`Gårdsjö ${ROYAL}`, GARDSJO, false, '1.5.0', '1.4.0'),
   // 1.2.0: heights from Lantmäteriet's laser scan, as its parts.

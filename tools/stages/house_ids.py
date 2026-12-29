@@ -59,7 +59,7 @@ if __name__ == '__main__':
  *
  * Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright).
  *
- * The buildings by hand (tools/stages/<stage>/houses.json) are from Microsoft's Global ML Building Footprints, CDLA
+ * The buildings from tools/stages/<stage>/houses.json are from Microsoft's Global ML Building Footprints, CDLA
  * Permissive 2.0 (https://cdla.dev/permissive-2-0/).
  */
 

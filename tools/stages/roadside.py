@@ -53,6 +53,8 @@ REAL = os.path.join(HERE, '../../src/physics/real')
 # Buildings out to this far from the stage (m), a little short of where the fog closes in.
 FAR = 220
 ROAD_FAR = 300
+# A building's walls stand at least this far from the middle of the road (m): off the road and its verge.
+WALL = 6.5
 TURNS = ('turning_circle', 'turning_loop')
 
 
@@ -71,10 +73,10 @@ def parse_osm(files):
 
 
 def drawn_houses(name):
-    """The buildings the map lacks, given by hand in <stage>/houses.json, as osm() gives the map's."""
+    """The buildings the map lacks, from <stage>/houses.json (by hand or by footprints.py), as osm() gives the map's."""
     path = os.path.join(HERE, name, 'houses.json')
     if not os.path.exists(path): return []
-    return [({'@id': str(h['id']), 'building': h['building'], '@facade': 'falu', '@roof': h['roof']}, [tuple(p) for p in h['footprint']]) for h in json.load(open(path))['houses']]
+    return [({'@id': str(h['id']), 'building': h.get('building', 'yes'), **({'@facade': 'falu', '@roof': h['roof']} if 'roof' in h else {})}, [tuple(p) for p in h['footprint']]) for h in json.load(open(path))['houses']]
 
 
 def osm(name, route):
@@ -247,7 +249,7 @@ def rectangle(pts):
 
 def fit_parts(name, parts_by_name):
     """Each part of a stage with the map in its frame: a dict with the part's name and road, G (lat, lon) -> (x, z),
-    back (x, z) -> (lat, lon), the road and the whole route in the frame as Near sets, the route, the fit's error, and
+    A the same without the local correction, back (x, z) -> (lat, lon), the road and the whole route in the frame as Near sets, the route, the fit's error, and
     `report`, which prints it."""
     D = os.path.join(HERE, name); cfg = json.load(open(D + '/config.json')); route = json.load(open(D + '/route.json'))
     # The pipeline's frame (pipeline.py): metres east and north of the anchors' or bounding box's mean.
@@ -307,7 +309,7 @@ def fit_parts(name, parts_by_name):
         def report(what, name=name, pn=pn, G=G, roadN=roadN, err=err, scale=scale, src=src):
             after = max(roadN(*G((LAT0 + q[1] / KY, LON0 + q[0] / KX)), 40)[0] for q in src)
             print(name, pn, f'fit {err:.1f} m, {after:.1f} m locally, scale {scale:.4f}', what, file=sys.stderr)
-        yield dict(pn=pn, road=road, G=G, back=back, roadN=roadN, stageN=stageN, route=route, report=report)
+        yield dict(pn=pn, road=road, G=G, A=lambda ll, T=T: apply(T, m(ll)), back=back, roadN=roadN, stageN=stageN, route=route, report=report)
 
 
 def near_box(road):
@@ -317,22 +319,31 @@ def near_box(road):
     return lambda g: any(box[0] <= x <= box[2] and box[1] <= z <= box[3] for x, z in g)
 
 
+def in_one_piece(g, f):
+    """A footprint's corners in a part's frame, moved as its middle is: G moves each corner with the road beside it, which
+    stretches a building where the road strays from the map's, at a junction or a part's end."""
+    mid = [sum(p[k] for p in g[:-1]) / (len(g) - 1) for k in (0, 1)]
+    (x, z), (x0, z0) = f['G'](mid), f['A'](mid)
+    return [(a + x - x0, b + z - z0) for a, b in map(f['A'], g[:-1])]
+
+
 def buildings(ways, f):
     """The buildings drawn beside a part (fit_parts), in the order roadside.ts and houseIds.ts have them: the rectangle and
     kind of each, its tags and its footprint."""
     G, roadN, stageN, inbox = f['G'], f['roadN'], f['stageN'], near_box(f['road'])
     for t, g in ways:
         if 'building' not in t or len(g) < 4 or t.get('building') in ('roof', 'construction', 'ruins'): continue
-        pts = [G(ll) for ll in g[:-1]]
+        # shortcut: those from the map keep the corners G gives them until all are made anew with the map data at hand.
+        pts = in_one_piece(g, f) if int(t['@id']) >= 9e11 else [G(ll) for ll in g[:-1]]
         if not inbox(pts): continue
         cx, cz, d, hl, hd = rectangle(pts)
         if hl < 1.2 or hd < 1 or roadN(cx, cz, FAR)[0] > FAR: continue
-        # The walls at least 6.5 m from the centre of the game's road and of the map's: off the road and its verge.
+        # The walls at least WALL m from the centre of the game's road and of the map's.
         # The walls drawn, that is: the rectangle, which sticks out past an L-shaped footprint.
         c, sn = math.cos(d), math.sin(d)
         box4 = [(cx + u * hl * c - v * hd * sn, cz + u * hl * sn + v * hd * c) for u, v in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
         rim = densify(box4 + box4[:1], 2)
-        if min(min(roadN(x, z, 20)[0], stageN(x, z, 20)[0]) for x, z in rim) < 6.5: continue  # off the map's edge, or in the road where the game's road strays from the map's
+        if min(min(roadN(x, z, 20)[0], stageN(x, z, 20)[0]) for x, z in rim) < WALL: continue  # off the map's edge, or in the road where the game's road strays from the map's
         area = 4 * hl * hd; bt = t.get('building')
         kind = 2 if area < 28 else 1 if bt in ('barn', 'farm_auxiliary', 'cowshed', 'stable', 'industrial', 'warehouse', 'shed', 'garage', 'garages') or area > 260 or hl > 2.3 * hd else 0
         if kind == 1 and area < 40: kind = 2
@@ -388,7 +399,7 @@ if __name__ == '__main__':
  *
  * Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright).
  *
- * The buildings by hand (tools/stages/<stage>/houses.json) are from Microsoft's Global ML Building Footprints, CDLA
+ * The buildings from tools/stages/<stage>/houses.json are from Microsoft's Global ML Building Footprints, CDLA
  * Permissive 2.0 (https://cdla.dev/permissive-2-0/).
  */
 

@@ -55,7 +55,7 @@ export function groundAlong(stage: Stage, from: number, to: number): Ground {
   return {
     free(x, z) {
       const road = stage.roadAt(x, z);
-      if (road.d < road.width / 2 + 4 || stage.waterAt(x, z) !== null || stage.inStream(x, z)) return false;
+      if (road.d < road.width / 2 + 4 || stage.waterAt(x, z) !== null || stage.inStream(x, z) || stage.inHouse(x, z, 0.8)) return false;
       const y = stage.heightAt(x, z);
       if (y < road.roadY - 1.5 || y > road.roadY + 4) return false;
       if (Math.hypot(stage.heightAt(x + 0.5, z) - y, stage.heightAt(x, z + 0.5) - y) > 0.35) return false;

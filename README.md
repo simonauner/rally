@@ -212,8 +212,9 @@ ponds, power lines and bridges over streams (`src/physics/real/landmarks.ts`). T
 and turned as there, but it hardly ever says what they look like: `src/render/houses.ts` makes that up from a building's size
 and its id in OpenStreetMap (`src/physics/real/houseIds.ts`, made by `tools/stages/house_ids.py` after `roadside.py`), so it looks
 the same on every stage and in both directions, and a farm's buildings match. One without an id is a plain red house. Buildings the
-map lacks can be put in by hand, with the walls and roof photos show (`tools/stages/<stage>/houses.json`): Bockhammar's are, with
-footprints from Microsoft's Global ML Building Footprints (CDLA Permissive 2.0). Ebba
+map lacks come from Microsoft's Global ML Building Footprints (CDLA Permissive 2.0), through `tools/stages/<stage>/houses.json`:
+`tools/stages/footprints.py` writes it, so far for Grinsbol, Tollesrud and Åsterud, and Bockhammar's is made by hand, with the walls and
+roofs photos show. Ebba
 Brahe's pavilion there is drawn as it really looks (`src/render/lusthus.ts`), from photos on Wikimedia Commons, and the
 ironworks' ruins at Trummelsberg stand as a museum has measured them (`src/physics/real/ruins.ts`, `src/render/ruins.ts`). Spectators stand behind tape at Colin's
 Crest, where boards show how far a car jumps (`src/render/testSigns.ts`), at starts and finishes and on the inside of the approach to some corners, wherever a driver can see them past the
