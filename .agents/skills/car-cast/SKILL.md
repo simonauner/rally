@@ -19,18 +19,10 @@ reference matching, refinement and verification. For a build, iterate on mismatc
 For an inspection request, only report findings. For an existing car, follow its current recipe,
 including `delivered()` and `parts/`, before deciding which file owns a detail.
 
-Resolve visual disagreements in this order:
-
-1. The user's explicit choices and approved exceptions.
-2. Photos of the correct year, market, trim and equipment from several angles.
-3. Verified dimensions, wheelbase and track. Use these to calibrate scale and perspective.
-4. Dense source geometry as measurement support. Record where it distorts the actual car.
-5. Construction techniques from other cars. Derive this car's dimensions and materials separately.
-
-Preserve a baseline before changing an existing car. For a new car, save the first playable export,
-its rim and matching game views before refinement. Label them **Första spelversion**. Keep photos
-and source renders separately labelled. Until a playable build exists, compare Blender views to
-the photos and document any uncertainty. Never substitute a different car as the baseline.
+Follow [AGENTS.md](../../../AGENTS.md) for shared project rules. Use the review skill's
+[scope and evidence](../rally-car-review/SKILL.md#scope-and-evidence) and
+[baseline procedure](../rally-car-review/SKILL.md#baseline-and-matched-views) before changing an
+existing car. For a new car, compare Blender views to photos until the first playable baseline.
 
 ## Casting method
 
@@ -50,9 +42,10 @@ wing and mirrors skinned over cuts through the source ("the Sora"). `blender/sor
 car the game did not have, with half more triangles spent on its front and its wheels, a headlamp taken from a model of the
 unit alone, and held back from players until released ("the rally Sora").
 
-Identify the body id and source path from the request and workspace. Ask only if still ambiguous. Blender is `/Applications/Blender.app/Contents/MacOS/Blender`, always run with `-b`. The shell is zsh,
-which does not split a variable into words: put a long command in a small script in the scratchpad, not in a
-variable. The system's `python3` has no numpy: do array work in Blender's Python.
+Identify the body id and source path from the request and workspace. Ask only if still ambiguous.
+Set `BLENDER` to the executable if Blender is outside PATH. Use `B=${BLENDER:-blender}` and always run it with `-b`. In zsh, put long commands in a
+scratch script because unquoted variables do not split into words. Use Blender's Python for array
+work if system Python lacks NumPy.
 
 **A finished part from another tool, or an instruction to one?** If the user hands over a part of a cast car that has
 been worked over elsewhere (a delivery from Meshy: a folder with one .blend per part and a `LEVERANS.md`), or wants
@@ -68,9 +61,8 @@ something to send there, go to references/deliveries.md: the steps below are for
 
 ## Ground rules, and why
 
-- **Preserve the original source.** Work on a copy in the scratchpad. Its file name carries
-  the real car's name: keep that name, the real brand and the model out of the repo, the code, comments, commit
-  messages and picture captions. The game's cars are fictional.
+- **Preserve the original source.** Work on a copy in the scratchpad. Keep source filenames
+  and real names out of picture captions as well as the public repo.
 - Measure the seam where visible. For hidden seams, use adjacent sections, photos and any approved
   drawing. If evidence still leaves a consequential choice, offer a drawing sheet (references/measuring.md).
   Check both ends of a placed seam and its neighbours. A source-distance check can miss a panel
@@ -83,16 +75,15 @@ something to send there, go to references/deliveries.md: the steps below are for
 - **One panel, one cast.** A panel that is one part on the car is one cast surface, also where it turns from the top onto
   the side. Pick a view that sees all of it (a tilted and turned one, `('tilt', 35, 40)`, did it for a rear wing) before
   reaching for a second piece: two that meet along a placed line read as a patch.
-- **Add nothing the source lacks** (spot lamps, mud flaps) without asking.
-- **A change must show** in the ordinary review pictures. A lower remark count is no reason by itself. Fair seams on all
-  sheet metal were tried on seven cars and thrown away: next to no visible change, and more remarks.
+- If equipment is missing from the source, check approval before adding it. Apply the review
+  skill’s visibility test to cosmetic changes. Fairing every
+  sheet-metal seam on seven cars was discarded because it barely showed and added warnings.
 - Spend triangles where they affect the silhouette, reflections, gaps or function. Keep subtle
   details simple at driving distance. Use step 6 for visible fittings and working lamps.
 
 - **Change the car in the recipe.** For a cast car the recipe is the source of truth and the .blend is its
   product. (The repo's older rule, that a .blend is the source and scripts are one-off records, holds for cars not
   yet cast.)
-- Code, comments, docs and commit messages are in English. Commit or push only when the user asks.
 
 ## The work, in order
 
@@ -101,16 +92,15 @@ the order is the one that found mistakes early on the Ljung.
 
 ### 1. Prepare the source (references/measuring.md, "The source")
 
-Before fixing the frame or cutting seams, inspect the supplied photos, then the project's
-references and any local sources identified in the user's instructions. Ask where to find missing
-material only if its location is unknown. Confirm the exact variant, wheel centres, overhangs, roofline, glass, wing,
+Before fixing the frame or cutting seams, use the review skill's reference order.
+Confirm the exact variant, wheel centres, overhangs, roofline, glass, wing,
 arches, grille and lamp layout. Compare matched profiles and three-quarter views. Resolve perspective
 before changing proportions. Record which contours to keep and which to reconstruct. If a region is
 wrong, use verified sections or a matching second source (references/measuring.md). Check for separate
 models of the wheels, lamps or mirrors. Ask for missing evidence only where it changes the build.
 
 Copy the source to the scratchpad, smooth it with `blender/smooth_panels.py` (twice: fine, then coarse) and move it
-into the game's frame with `blender/align_source.py`. Write the exact commands and numbers into the recipe's
+into the game's frame with `blender/align_source.py`. Record the commands with path placeholders and exact measurements in the recipe's
 docstring as you run them. Keep the prepared copy outside the repo with the reference material.
 
 ### 2. Start the recipe from the template
@@ -129,7 +119,7 @@ Seams first, panels second. Measure each seam once, averaging only genuinely sym
 panels on either side of it, so two neighbours can never disagree about where they meet. Draw maps
 (`blender/cast_map.py`), follow grooves (`blender/seams.py`, and `blender/cast_follow.py` for faint ones, brinks and
 views seams.py does not take), read sections (`blender/cast_sections.py`). Where the
-source has no groove, read the edge off sections, or ask the user to draw it. A source with a texture also
+source has no groove, read sections and check photos before offering a drawing sheet. A source with a texture also
 shows where glass, lenses and black plastic end: draw its colours with `blender/cast_colours.py`.
 The windows' edges, the belt line and every line a moulding follows are straight or evenly curved on the car:
 name them in `FAIR` (references/measuring.md, "Lines that are straight on the car"). Measure every pillar, post
@@ -174,7 +164,7 @@ Check these details against photos and the corresponding sections of rally-car-r
 ### 7. Check and review, every round (references/method.md, "Checking")
 
 ```bash
-B=/Applications/Blender.app/Contents/MacOS/Blender
+B=${BLENDER:-blender}
 $B -b --factory-startup --disable-autoexec --python-exit-code 1 -P blender/<carId>/cast_body.py -- <source.blend> <out.blend> --game
 $B -b --disable-autoexec <out.blend> --python-exit-code 1 -P blender/cast_check.py -- --selftest
 $B -b --disable-autoexec <out.blend> -P blender/cast_review.py -- <folder> front34:40:22:4.6:0.2:0.2:0.0
@@ -189,9 +179,7 @@ game file in place. Compare reports by part and failure type. For inward-face wa
 rally-car-review's `scripts/check_orientation.py` on the same revision of the full cast and export.
 Keep the original warnings and explain the evidence.
 
-From the first playable build, work one part at a time. Export with AO, save the intermediate result
-and inspect matched in-game close-ups, the opposite angle and the whole car beside the previous
-version and photos. Correct regressions or restore the best verified version before moving on.
+From the first playable build, follow [the review loop](../rally-car-review/SKILL.md#work-one-part-at-a-time).
 
 ### 8. Put it in the game and try it (references/game.md)
 
@@ -199,24 +187,14 @@ Follow references/game.md for registration, separate rims and AO export. For a n
 body shape, wheel positions and mounts against the measured frame. Keep unrelated physics and shared
 rendering unchanged. Scope any required material handling to the intended model and variants.
 
-Run rally-car-review's autonomous whole-car review on the playable build. Check all sides, corners,
-overhead, low front, chase view, normal and lined leak views. Test lamps off/on, brake and reverse
-separately where supported. Inspect decals, steering and suspension clearance. Repeat after fixes.
-Distinguish a stationary camera match from actual driving.
-
-Rebuild from the saved recipe. Run the review skill's `scripts/check_mesh.py` separately on the body
-and each rim, comparing with the saved baseline. Check the Blender geometry too. Re-export from
-the saved game file in a separate directory and compare bytes. For model-only changes, run
-`npm run typecheck`, `blender/cast_check.py` and the in-game checks above. If game logic also changed,
-run the additional suites AGENTS.md specifies for that code. Investigate failures without changing
-test expectations to conceal them.
+Run the whole-car review, including [final checks and delivery](../rally-car-review/SKILL.md#final-checks-and-delivery).
+Include low front and chase views, decals, steering and suspension clearance. Distinguish a stationary
+camera match from actual driving. Follow AGENTS.md for test selection.
 
 ### 9. Hand over
 
-Show matched **Före** and **Efter** game images in Swedish, using **Första spelversion** for a new
-car's baseline. Include whole-car views, close-ups, photo references and at least one pair inline.
-Report unresolved mismatches, tests and missing views. For a new model omit the unavailable old
-game model from source comparisons.
+Present the review skill’s matched game views in Swedish. For a new model,
+omit the unavailable old game model from source comparisons.
 
 Include the recipe, game .blend, body and rim exports, unfiltered check reports and the locations
 of prepared sources and full builds. Use `blender/cast_compare.py` for additional source comparisons.
@@ -230,7 +208,6 @@ The user steers part by part, in Swedish, and looks closely at pictures. What ha
 - When a part looks wrong, compare the photos, measured source and actual game export before changing it.
 - When you chose something they did not ask for (a colour, a lamp 7 mm smaller so its hole fits, a seam placed
   where the source has none), say so in the report, in one line each.
-- Offer the drawing sheet as soon as a seam is uncertain. "Jag ritar först" is the usual answer.
 - When you ask whether a part should be swapped or built another way, build the other way first and show both
   in one picture with the question. Asked without one, the answer was "då får du ju visa hur den ser ut".
 - Verify panel boundaries and finishes for the actual variant. Keep real ducts open with a recessed

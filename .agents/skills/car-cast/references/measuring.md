@@ -1,7 +1,7 @@
 # Measuring the source
 
 Everything in a recipe is a number read off the source. This page is the tools, with the commands that were used
-on the Ljung. `B` is `/Applications/Blender.app/Contents/MacOS/Blender`, `S` your scratchpad, and coordinates are
+on the Ljung. `B` is the Blender executable, `S` your scratchpad, and coordinates are
 the car's: x left, y up, z forward, in metres.
 
 Contents: The source · A part from a second source · Maps · Following a groove · Sections · Edges that are not
@@ -147,7 +147,7 @@ $B -b $S/source/source.blend -P blender/seams.py -- side z 0.40 0.52 y -0.25 0.3
 ```
 
 looks for a seam's z between 0.40 and 0.52 on the lines y = -0.25, -0.21 ... 0.37, following it within 1 cm from
-line to line. Take the range from a map. It prints the place and the depth on each side: use the mean of the two
+line to line. Take the range from a map. It prints the place and the depth on each side: average only genuinely symmetric
 sides. A depth under 0.3 mm is noise; where the sides differ by a centimetre the source is lopsided there, and the
 seam is a candidate for the user to draw. Pointed at the wrong place it returns the silhouette or a wiper, tens of
 millimetres "deep". It knows only the views `top` and `side`: a seam on the front or rear face, or round a corner,
@@ -223,7 +223,7 @@ In an unrolled view, sections are also the test of the view itself (references/m
   seam is where the paint ends on the photographs. Rubber, frame and moulding are on the glass's side of it and
   are laid on as a moulding. Round a windscreen or a rear screen that is the outer line, the rubber's outer
   edge; round a door's window it is the outer line if the frame is black or chrome on the photographs and the
-  inner one if the frame is painted. Ask only if the photographs do not show it. (The Brenner's windscreen was
+  inner one if the frame is painted. Check sections if the photographs are unclear. (The Brenner's windscreen was
   taken on the inner line, which left the rubber's width, 13 to 30 mm, painted as A-pillar.)
 - **An edge that turns or fades beside something mounted on it** (a mirror's foot, a hinge, a wiper's spindle):
   a pillar's or a post's edge runs its whole length without turning. Follow the stretch that is clear and carry
@@ -308,7 +308,8 @@ how a lamp is divided: the lens of an AI source is one field. Ask for a photo (r
 
 ## Sheets for the user to draw on
 
-When a seam cannot be measured, or the user says a part ends in the wrong place, give them the source to draw on.
+Check adjacent sections, photos and approved drawings first, including when a user flags an incorrect
+endpoint. Offer a drawing sheet if a design choice remains or the user wants to draw the line.
 
 1. Draw a map of the area with the seams that are there now, half a millimetre a pixel, wide enough to show
    what surrounds the seam (the user asked for the whole side when given one door):

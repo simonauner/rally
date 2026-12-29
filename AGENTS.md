@@ -37,10 +37,11 @@ Before committing a change to the physics, stages, career, garage, account or pa
 `test:career`, `test:garage`, `test:parts`, `test:custom` and `test:party` (and the sync server's typecheck and `test:sync` if `sync/` or
 `src/account/protocol.ts` changed).
 
-A purely visual change (menus, texts, materials, shaders, `src/render/`, a car's model) needs only `typecheck` and a look in the game,
-also when a task's brief asks for the full suites; a car's model also needs `blender/cast_check.py`, and
-CI runs `test:cages` and `test:decals` before a deploy. Run `test:geometry` at most once for a
-change, not for every tweak: it takes minutes and all the processor's cores.
+For purely visual changes (menus, texts, materials, shaders, rendering or car models), run
+`npm run typecheck` and inspect the result in game. For car models also run `blender/cast_check.py`.
+CI runs `test:cages` and `test:decals` before deployment. Skip the full suites unless the user
+explicitly requests them. When `test:geometry` applies, run it once per change. Avoid repeating it
+after every tweak. It takes minutes and uses all processor cores.
 
 If you change the physics, check that the tests' ranges (0–100, braking distance, lateral grip, crash) still hold, and only
 adjust them deliberately.
@@ -48,7 +49,7 @@ adjust them deliberately.
 ## Working with the user
 
 - Commit finished work freely, but never push without asking first, every time. On a yes: fetch, rebase onto `origin/main` and push straight
-  to `main` with no pull request and no merge commit. A push deploys the game.
+  to `main` with `git push origin HEAD:main`, without a pull request or merge commit. A push deploys the game. Confirm that deployment succeeds.
 - After checking a change in the browser, leave the dev server running and give its address, so the user can look too.
 - When asking for a review, say in plain words what changed, where to look and what to judge, also in a reminder. A ticket number goes last,
   if anywhere.
@@ -58,6 +59,7 @@ adjust them deliberately.
 
 ## Rules
 
+- Use supplied locations and local instructions to find reference material. Ask only if a needed location is unknown.
 - The repository is public. Never write a path on the user's computer, or anything else about it, in code, docs, skills or commit messages.
 - `src/physics/` is pure TypeScript. Import only `three` (math), never `three/webgpu`, the DOM or `window`.
 - Fixed physics step at 240 Hz, decoupled from rendering.
@@ -74,12 +76,13 @@ adjust them deliberately.
 - A significant change in how the game looks (new lighting, shading, trees, ground, road surface, a new rendering path) gets a new picture and
   section in `docs/iterations.md`, taken with WebGPU the way it describes (Sora on Grinsbol, same camera), in the same change or right after it.
   New features, stages and map content get none.
-- Graphics: WebGPU only. `?webgl` exists only for debugging in environments without WebGPU.
+- Use WebGPU for the game and final visual comparisons. Reserve `?webgl` for debugging.
 
 ## Tips
 
-- A WebGPU canvas does not show up in headless Chrome's `--screenshot`: use `?webgl` for a quick look at the scene, and Playwright with
+- A WebGPU canvas does not show up in headless Chrome's `--screenshot`: use Playwright with
   the flags in `docs/iterations.md` for a picture with WebGPU (`?webgl` leaves out the car's reflections and hides shader errors).
+- The following `webgl` URLs are debug examples. Omit the `webgl` parameter for final images.
 - For a picture of a place on a stage, don't drive there: `?webgl&etapp=Grinsbol&at=1500&car=Hoshi&cam=3,1.5,5` (dev server only) parks the car 1500 m along the stage with a fixed camera and no menus, pan, countdown or HUD; `__photo(at, [x, y, z])` in the page moves both without rebuilding the stage. `&dirt=1.92` starts the car as dirty as after that much driving (1 is about 2.5 km of dry gravel, 2 km of wet). See "Menus" in README.md.
 - To see how a car dents and what falls off, don't drive into something: `crash.html?webgl` (dev server only, `src/crashTest.ts`) shows a car you turn with the mouse, and a click on it hits it there from the camera's direction. `&car=Sora&cam=1.6,0.8,5.6,24` picks the car and fixes the camera (x, y, z, angle of view), for before/after pictures of a model; headless Chrome's `--screenshot` takes them. `&rim=Kaze` puts another car's rims on it, `&pose=1,0` turns the front wheels to full left lock (-1 = right) and presses the suspension in (m it hangs down; 0.25 = out), `&panel` keeps the car picker on screen with a fixed camera, `&dirt=1.5,gravel,wet` dirties the car, `&hit=…&t=0.1` stops the sparks of those hits 0.1 s after them (every hit sparks here, as one against tarmac), and `&lamps` lights the headlights, and `&decals` (or `&decals=pads,turbo`) puts on the sponsors of every part (or of those parts; the model then also wears the parts made for them, such as `&decals=calipers`), and `&main=Nordolja` puts the car in that main sponsor's livery, `&carbon=bonnet,roof,lid` gives it those panels in carbon fibre, `&paint=c8141c` paints it (`&metallic` as a metallic), and `&decor={"number":"007"}` puts the player's decor on it (`Decor` in `src/physics/params.ts`, as JSON).
 - To see where the road shows through a car, don't look for it while driving: `crash.html?webgl&car=Henry&cam=0,2.05,-4.7,32&leak` (the near chase camera's place) draws the car against a magenta sky with no floor, so magenta inside its outline is a line of sight through it. `&leak=lined` draws every face from both sides: what is still magenta is a hole in the model. `&hit=0,0.55,-2.1,0,0,1,2200;…` hits the car first (car coordinates: where, which way, Ns).

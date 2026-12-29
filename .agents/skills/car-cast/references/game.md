@@ -92,22 +92,21 @@ how the car drives.
 1. Start `npm run dev -- --host 127.0.0.1 --port <free port> --strictPort` in the intended
    worktree. Check the car name, variant, wheels and options after loading.
 
-2. Open `http://localhost:<port>/?webgl&unlock`. A WebGPU canvas does not show in a headless screenshot; `?webgl`
-   does. `?unlock` opens every car.
+2. Open `http://127.0.0.1:<port>/?unlock` to access every car. Use AGENTS.md for WebGPU capture.
 3. Testbana → step to the car with the arrows in the chooser. The car turns slowly: take a few screenshots
    to see it all round. Then the radio "Natt": headlamps and tail lamps must glow, on the right sides.
 4. Kör, and take a screenshot from the driver's view.
 5. Read the console for errors. "Unknown material", "the panel's origin must be at the car's origin" and "has
    no tyre" are the model's; WebGPU errors about a texture of size 0 come from the pane being
    hidden at load and are not.
-6. If testing damage, use the crash page on a separate fresh load. Check WebGPU when available.
+6. If testing damage, use the crash page on a separate fresh load.
 
 Say in the report which of these you did.
 
 For a round that changes how a part looks, the crash page is quicker than the chooser and gives the same camera
 every time (`crash.html`, dev server only; the camera looks at the car's middle, so zoom in the screenshot):
 
-- `crash.html?webgl&car=<name>&cam=0,0.9,5.4,24&lamps`: the front, lit.
+- `crash.html?car=<name>&cam=0,0.9,5.4,24&lamps`: the front, lit.
 - `...&cam=2.4,0.8,3.6,22`: a front corner; `...&cam=-2.4,0.9,-4.2,22` a rear one.
 - the same with `&leak`: magenta inside the car's outline is a line of sight through it.
 
@@ -138,17 +137,13 @@ When the car's .blend becomes the cast one:
 
 ## Committing and pushing
 
-Only when the user asks. Then, as the repo's rules say:
+Follow [AGENTS.md](../../../../AGENTS.md) for tests, commits and push approval.
 
-- For a change to the model only: `npm run typecheck`, `blender/cast_check.py` and pictures in the game. If physics, career or
-  other game logic changed too, also the tests AGENTS.md asks for.
 - Self-contained commits in the order a reviewer reads them: shared tools if you changed any (each change its own
   commit), the recipe, the car's .blend and the game's model, physics or body shape if they moved, housekeeping.
-  English, no real car names, the co-author line the session asks for.
-- The user usually wants a first commit **without** a push, as a place to come back to.
-- Before a push: fetch, rebase onto `origin/main`, run the checks again, look at the car in the game once more.
-  A push to `main` runs "Build and deploy" and puts the car in front of players, so it needs the user's explicit
-  word, and say what you have not tried. Push with `git push origin HEAD:main`, then confirm the deploy succeeded.
+  Include a co-author line if requested.
+- Keep a local checkpoint before publishing. After rebasing, rebuild, repeat the checks and inspect
+  the car in game again. Report untested areas.
 - Before the first commit of a model from a new Meshy source, ask which Meshy plan it came from: a free-plan model
   is CC BY 4.0 and needs a credit line.
 

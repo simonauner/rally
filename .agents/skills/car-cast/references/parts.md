@@ -216,7 +216,7 @@ Lamps are the game's loose parts `headlight_L/R`, `blinker_L/R`, `taillight_L/R`
   bumper.
 - **Tail lamp**: one part in three colours, three panels with `rolled=False` in the unrolled corner view, divided
   by two plain lines (lists of points). The source has no colour, so the layout follows the game's earlier model
-  (`tail` below, `amber` above on the corner, `reverse` above on the rear face); ask if unsure. Where the lamp
+  (`tail` below, `amber` above on the corner, `reverse` above on the rear face). Confirm against photos. Where the lamp
   rolls in over the bumper under its lens, end the lens on a seam above the roll and close the part down to the
   bumper with an even black strip (`order=2`): a lens cast over the roll turns its lowest faces over.
 
@@ -373,8 +373,8 @@ What the user has asked for on built cars (2026-12-04), so do it from the start:
 - **A black surround round a glass** (a hatch's screen in a recess painted black, 3 to 5 cm wide on the Ljung)
   is its own piece, cast in black between the paint's edge and the glass: a seam along the recess's outer edge,
   the paint's opening on that seam, and a ring `[recess, middle, '~-glass', middle]`. Without it the glass has
-  only its moulding round it, and "too little black". The source has two or three faint lines there: ask which
-  is which with one picture, the photos beside it.
+  only its moulding round it, and "too little black". The source has two or three faint lines there: identify them from
+  sections and photos. If a design choice remains, show the lines and photos in one picture.
 - **A lamp's frame** is laid as a window's moulding, smaller: `(-0.006, 0.004)` about the lens's outline with
   `level=0.006`, on a tree that has the lamp and the panels round it.
 

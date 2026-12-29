@@ -1,172 +1,269 @@
 ---
 name: rally-car-review
-description: Granska eller förbättra 3D-bilar i rally-sim genom att jämföra Blender-modell och spelvy med referensfoton. Använd för hela bilar, enskilda karossdelar, optik, hjul, skarvar och reflexer, inklusive jämförbara närbilder och kontroll av millimeterexporten. Avser modellarbete, inte fysik eller generell rendering.
+description: Review and refine rally-sim cars against reference photos in Blender and in the game. Use for whole cars, individual panels, lamps, wheels, seams, reflections, matched close-ups and millimetre export checks ("granska bilen", "förbättra modellen", "jämför med foton").
 ---
 
-# Referensbaserat modellarbete i rally-sim
+# Review a rally-sim car
 
-Läs instruktioner och kör skripten från `.agents/skills/rally-car-review/` i den aktuella arbetskopian. Vid nybygge eller ombyggnad från en högupplöst källa leder `car-cast` bygget och denna skill styr granskningen. Vid en ny bil används den första spelbara exporten som baslinje, märkt **Första spelversion**.
+Use the active checkout's `.agents/skills/rally-car-review/` and its scripts. Follow [AGENTS.md](../../../AGENTS.md)
+for project rules, tests and publishing. For construction from a dense source, use `car-cast` throughout the build.
 
-## Välj uppdrag
+## Scope and evidence
 
-- Vid ”kolla läget”, ”jämför” eller ”vad bör vi fixa” granskar du utan modelländringar. Rangordna fynd efter synlighet i körvy, avvikelse från rätt referens och teknisk betydelse. Visa vad som redan stämmer.
-- Vid ”fixa”, ”förbättra” eller en konkret korrigering i en pågående redigering genomför du arbetet. Respektera tidigare godkända detaljer och undantag. Om en fråga bara gäller varför något ser ut på ett visst sätt, undersök och svara först.
-- En del i taget. Vid en lista, behåll en gemensam ursprungsversion och spara även mellanresultat. Vid en ny finjustering blir det senaste godkända resultatet den nya baslinjen.
-- Återanvänd rätt separat worktree för pågående arbete. För en ny bil, kontrollera git-status och skapa normalt en egen worktree från aktuell avsedd bas. Skydda andras ändringar. Begränsa diffen till rätt variant och dess källor och export. Lämna gemensam rendering, fysik, dekor och andra bilar orörda om användaren inte anger annat. Publicera bara på uttrycklig begäran.
-- När samma kosmetiska ändring gäller flera bilar, prova först på en representativ bil. Gå vidare först när förbättringen syns i vanliga granskningsbilder. Bedöm sedan varje bil för sig.
+- For an inspection ("kolla läget", "jämför", "vad bör vi fixa"), show the current car beside the
+  reference. Rank findings by visibility while driving, deviation from the reference and technical
+  impact. Say what already matches. Leave the model alone. Answer questions about earlier choices
+  before making further changes.
+- For corrections ("fixa", "förbättra"), iterate within the requested scope. Reuse the right worktree.
+  For a new car, check Git status and normally start a separate worktree from the intended base.
+  Protect existing work. Limit refinements to the intended variant, sources and exports. Leave shared
+  rendering, physics, liveries and other cars alone unless requested.
+- Trace the exact display name in `src/physics/params.ts` to the body, separate rim if any and Blender
+  folder. Distinguish variants such as Corbeau GT and Rally. Start with supplied photos, then project
+  references and local sources per AGENTS.md. Request missing evidence only if it affects the work. Read the recipe and locate the dense source.
+- Resolve disagreements in this order. Honour explicit choices and approved exceptions first. Check
+  photos of the correct year, market, trim and equipment from several angles. Use verified dimensions,
+  wheelbase and track to calibrate scale and perspective. Measure the dense source and record where it
+  distorts the real car. Borrow techniques from other cars, deriving dimensions and materials anew.
+  Report missing views and ambiguous variants.
+- Flag equipment seen in photos but absent from the source. Ask before adding it (e.g. spot lamps or
+  mud flaps) unless the user already requested or approved it. Only add details supported by the
+  references and the task.
 
-## Före- och efterbilder vid varje ändring
+## Baseline and matched views
 
-Visa alltid före- och efterbilder från spelet i leveransen, även vid små korrigeringar och om användaren inte uttryckligen ber om bilder. Spara baslinjen innan du ändrar något. Lås kamera, synfält, ljus, dekor, hjul, skick, upplösning och beskärning. Märk bilderna **Före** och **Efter** och ange vilken version som är baslinje. Visa minst ett relevant par direkt i svaret och länka resterande bildpar per del om de är många. Vid helhetsarbete behövs också samma helbilsvyer från början och slutet.
+1. Before editing, save the actual game export, rims and matching game images outside the repo.
+   Keep one common baseline across a list of changes and save intermediate versions. For a new
+   refinement, use the latest approved result. For a new car, compare Blender views to photos and
+   document uncertainty until the first playable export. Save that build as **Första spelversion**
+   before refining it. Label photos and source renders separately. Never substitute another car.
+2. Start the project's dev server on a free port in the intended worktree. Read the camera code and
+   confirm the worktree, car, wheels and options in the browser. Try
+   `crash.html?car=<URL-encoded display name>&cam=0,0.94,6,23` or `&cam=3.45,1.43,5.25,21`.
+   Verify WebGPU is active for final images, especially paint,
+   reflections, glass, chrome and lighting. Report if unavailable.
+3. Save URLs and lock camera, field of view, lighting, livery, wheels, condition, resolution and crop.
+   Prefer 2048 × 1280 for close-ups. Wait for a stable, fully loaded car. Capture both profiles, front,
+   rear, all four corners, overhead and a normal chase view when available for whole-car work.
+   For a part, match the photo, add a revealing reverse angle and check the opposite side.
+   Separate studio and driving views. Check lamps off and on where possible.
+4. Run `check_mesh.py` as described under **Final checks and delivery** on the saved body and each
+   separate rim. Record per-part results, including zeros. If a baseline image is missing, recreate it
+   from the correct saved revision in a separate directory without overwriting local work. Report
+   anything you cannot reconstruct. A photo cannot replace a game baseline.
 
-Vid flera bilar, börja med en översikt med ett bildpar per modell eller variant. Välj den vinkel och beskärning där just den bilens viktigaste ändring syns tydligast. Skriv kort vad man ska titta på. Om en teknisk korrigering knappt syns, visa mätvärdet före och efter. Lägg övriga vinklar, referenser och mellanversioner bakom länkar per bil.
+## Work one part at a time
 
-Saknas en förebild, återskapa den från rätt sparad version i en separat katalog utan att skriva över lokalt arbete. Ett referensfoto är aldrig en förebild från spelet. Om en jämförelse inte går att återskapa, redovisa exakt vad som saknas. Vid ren granskning utan ändringar visas nuläget och referensen.
+1. Prioritise silhouette, proportions, fit and reflections at normal game size. For a cosmetic change
+   across several cars, prove the improvement on one representative car before applying it elsewhere.
+   Judge each car individually.
+2. Compare wheel centres, outlines, feature lines and mounts. Account for perspective and focal length.
+   Measure in model coordinates before judging slope or width. Sample several sections through corners,
+   gaps at multiple heights and lens depth at top and bottom. Separate relative lamp heights from lens tilt.
+3. Trace `blender/<model>/cast_body.py` or its equivalent through `delivered()`, `parts/`, later
+   material changes, local origins and recentring. Edit the lasting source. Preserve material roles,
+   sharp edges, `shade`, `lip` and `bridged` as defined in the repo. Respect asymmetry, openings, lamp
+   mounts and wheel fit. Mirror normals too and check winding. Never change test metadata to hide faults.
+4. Save the last verified state and change one thing. Rebuild according to the recipe and export with
+   `blender/export.py -- ao` where supported. Never hand-edit generated data. Check the new export
+   with `check_mesh.py`. If a triangle collapses, compare its Blender area against local positions
+   rounded as the exporter rounds them. Move, merge or retriangulate vertices as appropriate.
+   Subdividing thin triangles alone may leave the problem.
+5. After each meaningful iteration, open fresh game shots beside the baseline, previous result and
+   photos. Compare close-up, reverse angle and whole car. Investigate gaps, shadows, protrusions and
+   degraded reflections. If one view regresses, adjust and reshoot or restore the best verified
+   version without overwriting user work.
+6. Keep cosmetic changes only if the improvement shows in ordinary review images for the task.
+   Revert your own attempt if it only reduces warnings or requires extreme magnification to see.
+   For technical fixes and specifically requested details, verify the actual requirement.
+   Continue until relevant views match, regressions are resolved and further gains are marginal at
+   game size, or report a concrete blocker.
 
-## Autonom helhetsgranskning
+## Photo overlays
 
-1. Inventera bilen i spelet från båda sidor, framifrån, bakifrån, snett ovanifrån och i följekameran. Matcha mot foton av rätt variant och spara gemensam baslinje.
-2. Prioritera avvikelser som påverkar silhuett, proportioner, passform och reflexer i normal spelstorlek. Anteckna vilka delar som redan stämmer.
-3. Arbeta med en del i taget. Spara senaste verifierade läge och ändra en tydlig sak åt gången.
-4. Exportera och ta matchande spelbilder. Jämför varje del kritiskt med både förebilden och fotografierna i närbild, motvinkel och helbild.
-5. Undersök nya glipor, skuggor, genomstick och försämrade reflexer. Justera och ta om bilderna eller återgå till bästa verifierade versionen.
-6. Granska hela bilen igen efter sista delen. Kontrollera även angränsande paneler, dekor, belysning och rörelse där det påverkar resultatet.
-7. Fortsätt tills återstående förbättringar är marginella i spelstorlek eller ett konkret hinder återstår. Redovisa bildpar, tester, osäkerheter och kvarvarande avvikelser. Autonomt arbete innebär ingen generell tillåtelse att pusha.
+Use overlays when shape, proportions or joints matter and the photo angle can be reproduced.
 
-## Identifiera och dokumentera
+1. Trace the photo first. Separate visible edges and seams from livery, shadow and reflection. Colour
+   each part separately, mark uncertain stretches or leave them open. Save crop and curves in pixels.
+2. Match height, direction, distance and field of view. Pick two or more well-separated anchors outside
+   the tested edges, e.g. lower inner tail lamp corners when checking outer edges. Mark them and validate
+   against other details. Anchors alone cannot prove a match. Check occlusion at another depth, such as
+   a mirror behind a rear wing. Vary distance while compensating field of view to keep anchor spacing
+   fixed. Test camera height separately.
+3. Translate, rotate and scale all lines uniformly together. Local stretching or separate fits hide
+   alignment errors. Correct perspective with the camera. Never extend a local fit across the whole car.
+4. Read offset and direction at corners, midpoints and along curves. Report resolution and estimated
+   uncertainty. Try other plausible distances or anchors. Separate stable errors from perspective effects
+   and verify in 3D before quoting millimetres or changing geometry.
+5. Show the same curves and colour key on the photo and game view. Lock camera and overlay for both
+   revisions. For dense overlays, allow individual parts to be hidden and show the originals.
 
-1. Slå upp exakt visningsnamn i src/physics/params.ts och följ kopplingen till modell, eventuell separat fälg och Blender-mapp. Skilj t.ex. Corbeau GT från Rally. Kontrollera vilken bil, vilka tillval och vilken worktree som faktiskt visas i webbläsaren.
-2. Börja med användarens utpekade foton. Leta sedan i projektets referenser och de lokala källor som användaren angett i sina instruktioner efter rätt bil, årsmodell och utrustning. Fråga efter platsen bara om den är okänd. Läs byggskriptet och leta efter högupplöst källa. Bekräfta varianten visuellt. Använd högupplöst geometri som mätstöd. Den kan själv ha fel. Redovisa saknade bilder eller tvetydiga varianter.
-3. Starta projektets spelserver från rätt worktree på en egen ledig port. Läs aktuell kamerakod. I crash.html?webgl&car=<URL-kodat exakt namn>&cam=x,y,z,fov är t.ex. 0,0.94,6,23 en startpunkt framifrån och 3.45,1.43,5.25,21 snett framifrån. Anpassa vinkeln innan du låser kameran. Använd WebGL för snabb felsökning av geometrin. Ta jämförbara före- och efterbilder för slutbedömning av lack, reflexer, glas, krom och belysning i WebGPU utan `webgl` i adressen. Kontrollera vilken renderare som faktiskt används och ange om WebGPU inte kunde verifieras. Spara baslinjens export och riktiga spelbilder utanför repot innan du ändrar något.
-4. Spara vyernas URL, bildstorlek, ljus, bilens skick och beskärningsrektanglar. Använd samma inställningar före och efter, gärna 2048 × 1280 för närbilder. Kontrollera att bilen är färdigladdad. Vid helbil, ta front, bak, båda profiler, alla fyra hörn, ovanifrån och normal körvy när tillgänglig. Vid del, välj fotots vinkel, en avslöjande motvinkel och motsatt sida för par. Kontrollera lampor släckta och tända när möjligt. Separera körvy från studiovy.
-5. Kör medföljande Python-skript på kopian av exporten. Kör samma kontroll på separat fälg om den finns. Spara resultatet per del även när det är noll.
+## Bodywork and fittings
 
-## Lägg fotots konturer över spelbilden
+### Continuous surfaces, trim and wings
 
-Använd konturöverlägg när form, proportioner eller anslutningar är avgörande och det finns ett tydligt foto från en vinkel som går att återskapa.
+- Compare silhouette, volume and mounts against several photos before replacing a part. Lock approved
+  contours. Sora's original spoiler silhouette matched better. Only the insides of the supports needed
+  smoothing. Reject a cleaner mesh if it weakens the resemblance.
+- Sample sections before, at and after seams. Build a common reference surface across front wing,
+  door and rear quarter. Control longitudinal lines and sections with splines, fading displacement
+  towards locked edges. Derive normals from that surface where reflections should flow through.
+  Keep real gaps, creases and returns. Check grazing light from both directions.
+- Lock sound joints, profile endpoints and intentional folds. Sample several sections through sills,
+  lower doors, bumper corners, boot lids or wings. Isolate waviness in shape, triangulation or
+  interpolated normals. Use cubic splines where helpful. Control height, depth and radius independently.
+  Clamp open ends and use periodic curves for closed profiles. Check intermediate measurements since
+  B-splines can miss their control points. Keep tangents continuous across a symmetric wing's centre.
+- Offset trim evenly from its panel and end each strip at door gaps. Check for double outlines over
+  existing geometry. Follow moving reflections from several angles, especially at retained edges.
+  Avoid smoothing across folds or hiding silhouette errors with normals.
 
-1. Rita på fotot först. Följ synliga ytterkanter och skarvar, skilj dem från dekor, skuggor och reflexer. Ge varje del egen färg, markera osäkra sträckor eller lämna dem öppna. Spara fotots utsnitt och kurvor i bildkoordinater.
-2. Matcha kamerahöjd, riktning, avstånd och synfält. Välj minst två tydliga, väl separerade fästpunkter utanför de kanter som bedöms. Vid kontroll av baklyktornas ytterkanter kan de nedre innerhörnen fungera. Markera punkterna och kontrollera inpassningen mot ytterligare detaljer. Fästpunkterna själva säger inget om träffsäkerheten. Kontrollera också hur mycket som syns av något på ett annat djup, exempelvis en ytterbackspegel bakom en bakskärm. Variera kameraavståndet och kompensera med synfältet så att fästpunkternas avstånd i bilden förblir lika. Testa kamerahöjden separat.
-3. Flytta, rotera och skala alla linjer likformigt tillsammans. Undvik lokal töjning och separata passningar som döljer fel mellan delar. Om perspektivet skiljer sig, justera kameran. Extrapolera aldrig en lokal passning över hela bilen.
-4. Läs av avstånd och riktning vid hörn, mittpunkter och längs kurvor. Ange bildstorlek och uppskattad osäkerhet. Prova ett annat rimligt kameraavstånd eller andra fästpunkter. Skilj stabila avvikelser från perspektivkänsliga och verifiera i 3D innan du anger millimeter eller ändrar geometri.
-5. Visa fotot och spelbilden med samma linjer och färgförklaring. Vid ändring, lås kameran och återanvänd exakt samma överlägg före och efter. Vid många linjer, gör det möjligt att släcka en del i taget och visa originalen.
+### Bonnets and intakes
 
-## Arbeta från observation till verifiering
+Check high oblique and low front views. Establish bonnet curvature and lock joins to wings, windscreen
+and lamps. Shape intake crown, foot, overhang, mouth and braces separately. Match openings, ribs, mesh
+and fasteners to the photos. The higher view on Sora 2.0 Turbo revealed two mesh openings per side
+grille separated by a painted rib. Check inserts follow the panel without floating or cutting through.
 
-- Jämför först silhuett, hjulcentrum, linjer och fästpunkter. Ta hänsyn till perspektiv och brännvidd. Mät i modellens koordinater före slutsatser om lutning eller bredd. Mät en profil på flera stationer genom hörnet, glipor vid flera höjder och lampglasens över- och underkant i djupled. Skilj höjdskillnad mellan lyktor från glasets egen lutning. Överför inte en tidigare bils mått till nästa.
-- Skilj en genomgående glipa från skugga, ytreflex, avsiktligt veck och en del som sticker igenom. Prova &leak=lined om det stöds, i flera vinklar. Kontrollera korsande trianglar och normaler lokalt i Blender, jämför med baslinjen och skilj avsiktligt monteringsdjup från synlig genomträngning.
-- Läs blender/<modell>/cast_body.py eller motsvarande. Följ delivered(), parts/, senare materialbyten, lokala origo och eventuell omcentrering. Redigera den beständiga källan. Bevara materialroller, skarpa kanter, shade, lip och bridged enligt repots faktiska betydelser. Ändra inte testmetadata för att dölja fel. Bevara avsiktlig asymmetri, öppningar, lampinfästningar och passform mot hjul. Spegla även normaler och kontrollera lindningsordning.
-- Forma sammanhängande kurvor där plåten ska vara jämn. Följ angränsande ytor genom hela skarven. Behåll bra originaldetaljer. Vid kollaps, jämför Blender-trianglarnas yta med lokala positioner avrundade enligt exportören. Flytta, sammanfoga eller triangulera om efter behov. Undvik att bara dela smala trianglar.
-- Bygg om enligt modellens instruktioner. Exportera med projektets blender/export.py -- ao när det stöds. Ändra aldrig genererade data för hand. Kör skriptet nedan på den nya exporten. Kontrollera även vända ytor, överlapp, oönskade materialbyten, nya glipor, triangelbudget och att opåverkade delar förblir intakta. Kontrollera git diff och nya filer. Kör relevanta projekttester och typkontroll. Beskriv ofullständiga eller misslyckade kontroller, även om andra tester går igenom.
-- Hämta nya spelbilder efter varje meningsfull iteration. Öppna dem själv bredvid före-bilder och foto. Om en vinkel blir bättre men en annan sämre, justera eller återgå till bästa verifierade versionen utan att skriva över användarens arbete. Sluta när referensen håller från relevanta vinklar, tekniska regressioner är lösta och resultatet fortfarande syns som avsett i spelstorlek, eller ange konkret kvarstående hinder.
+### Small parametric parts
 
-## Sammanhängande karossytor
+Measure in the part's local plane and sweep sections along a guide curve. Fit depth and radii to the
+surface. Separate handle grip, pocket and lock, mirror housing, foot, seal and glass, and side repeater
+lens and bezel. Follow glass curvature with wiper arm, joint and blade. Check both sides and preserve
+intentional differences. See `blender/soraTurbo/finishing.py` and `polish.py`.
 
-Läs av tvärsnitt före, vid och efter panelskarven. Bygg en gemensam referensyta för exempelvis framskärm, dörr och bakskärm. Styr längslinjer och tvärprofiler med splines och tona ut förskjutningen mot låsta kanter. Härled normalerna från samma yta där lackreflexen ska löpa obruten. Behåll riktiga springor, avsiktliga veck och invikta kanter. Kontrollera med släpljus från båda håll.
+### Stepped wheel arch flares
 
-## Motorhuvar och luftintag
+Use when the reference has a clear ledge or the user requests one. See `blender/soraRally/wings.py`
+when available.
 
-Kontrollera alltid snett uppifrån samt i låg frontvy. Bestäm först huvens grundvälvning och lås anslutningarna till skärmar, vindruta och lyktor. Forma sedan intagets välvning, fot, överhäng, mynning och eventuella stag separat. Följ fotografiets antal öppningar, ribbor, nät och infästningar. På Sora 2.0 Turbo avslöjade den högre vinkeln två nätöppningar per sidogaller med en lackerad ribba emellan. Kontrollera att insatserna följer plåten utan att sväva eller skära igenom den.
+1. Trace the inner break, ledge slope and outer edge in front, high oblique and side photos. Sample
+   sections before, over and after the wheel centre. Separate ledge width from arch projection.
+   On Volpe, the door and upper wing share a smooth surface. Begin the flare below it.
+2. Save correct boundary points at door, bonnet, lamp, bumper, arch and side skirt. Preserve repeater
+   and vent mounts. Check tyre clearance at steering lock.
+3. Fit two longitudinal cubic splines through inner and outer breaks. Control width and height independently.
+   Converge them where the flare fades. Build continuous sections from the base over the relatively
+   flat ledge to the flank and arch. Give the outer edge a small controlled highlight radius. If the
+   old mesh fights the shape, rebuild inside locked edges with triangles following the breaks.
+4. Derive normals from spline tangents and cross sections. Keep the paint highlight break and exclude
+   the arch return from smoothing. Check both sides for stretched lettering, colour projected from
+   the opposite side and buried details. Scope projection fixes to this car's wing.
+5. Compare matched front, front three-quarter, high oblique and profile crops on both sides, especially
+   lamp and door ends. Check seams in leak view and silhouette in full view. Report ledge width and
+   height difference above the wheel centre in mm and any remaining deviations.
 
-## Parametriska smådetaljer
+## Inward triangles reported by cast_check
 
-Mät i delens lokala plan och bygg från tvärsnitt längs en styrkurva. Anpassa djup och radier till underlaget. Separera grepp, ficka och lås på handtag, skal, fot, packning och glas på speglar samt lins och sarg på sidoblinkers. Följ rutans välvning med torkararm, led och blad. Kontrollera båda sidor och bevara avsiktlig asymmetri. Se `blender/soraTurbo/finishing.py` och `polish.py` för exempel.
+`blender/cast_check.py` compares each geometric normal to the nearest reference surface normal at
+the triangle centre. Thin edges, mounts and rebuilt profiles can hit the far side. Before flipping winding:
 
-## Bevara lyckad originalgeometri
-
-Bedöm silhuett, volym och infästningar mot flera foton innan en del ersätts. Lås godkända konturer och bearbeta bara den sida eller reflex som avviker. På Soras spoiler var den ursprungliga silhuetten mer referenstrogen. Insidan av stagen kunde jämnas ut separat. Förkasta en tekniskt renare version om den försämrar likheten med referensen.
-
-## Skärmbreddningar med platå
-
-Använd när referensbilen har en tydlig avsats över hjulhuset eller användaren efterfrågar den. Studera gärna `blender/soraRally/wings.py` om filen finns. Återanvänd konstruktionsprincipen och härled måtten från den aktuella bilen.
-
-1. **Läs formen i flera vinklar.** Följ den inre brytlinjen, platåns lutning och den yttre kanten på fotografier framifrån, snett ovanifrån och från sidan. Mät tvärsnitt före, över och efter hjulcentrum. Skilj platåns bredd från hur långt hjulhusets ytterkant sticker ut. På Volpe ska dörren och skärmens övre del följa samma jämna referensyta. Låt breddningen börja under den.
-2. **Lås passformen.** Spara kantpunkter vid dörr, huv, lykta, stötfångare, hjulhus och sidokjol där anslutningarna redan stämmer. Bevara infästningar för sidoblinkers och luftslitsar. Kontrollera frigång mot däcket även vid styrutslag.
-3. **Bygg platån med splines.** Lägg två längsgående kubiska splines genom tvärsnittens inre och yttre brytpunkter. Styr bredd och höjd separat. Låt linjerna närma sig varandra där breddningen tonar ut. Bygg sammanhängande tvärsektioner från grundytan över den relativt plana platån till skärmsidan och hjulhuset. Ge ytterkanten en liten, kontrollerad radie så att den fångar ljus. Om det gamla triangelnätet motverkar formen, bygg om ytan innanför de sparade kanterna och låt trianguleringen följa brytlinjerna.
-4. **Kontrollera reflexer och dekor.** Beräkna ytnormaler från splinernas tangenter och tvärprofilen. Bevara brytningen i lackreflexen och håll hjulhusets invikta kant utanför utjämningen. Granska båda sidor efter utdragna bokstäver, färg från motsatt sida och detaljer som hamnat bakom plåten. Avgränsa eventuella projektionsjusteringar till den aktuella bilens skärm.
-5. **Verifiera i spelet.** Jämför samma utsnitt före och efter rakt framifrån, snett framifrån, snett ovanifrån och i profil. Granska båda sidorna, särskilt avsluten vid lyktan och dörren. Kontrollera skarvarna i läckagevyn och granska silhuetten även i helbild. Redovisa platåns bredd och höjdskillnad över hjulcentrum i millimeter samt kvarvarande avvikelser.
-
-## När cast_check rapporterar inåtvända trianglar
-
-`blender/cast_check.py` jämför triangelns geometriska normal med normalen på närmaste referensyta vid triangelns centrum. Vid tunna kanter, infästningar och ombyggda profiler kan sökningen träffa motsatt sida. Använd följande kontroll innan du ändrar lindningsordningen.
-
-1. Kör `scripts/check_orientation.py` för den berörda delen. Jämför samma revision av Blender-modellen och exporten. För `--reference` behövs den fullständiga cast-filen med samlingarna Reference och Export samt attributen lip och bridged. Utelämna flaggan för spelets .blend. Anpassa sökvägar, delnamn och Blender-kommando.
+1. Run `scripts/check_orientation.py` on the affected part using matching Blender and export revisions.
+   `--reference` requires the full cast with Reference and Export collections and the `lip` and `bridged`
+   attributes. Omit it for the game .blend. Adapt paths, part name and Blender command.
 
    ```sh
    script="$PWD/.agents/skills/rally-car-review/scripts/check_orientation.py"
    python3 "$script" --part wing --export src/render/models/henryTurbo4x4.ts
-   blender -b /sökväg/full.blend --python-exit-code 1 -P "$script" -- --part wing --export src/render/models/henryTurbo4x4.ts --reference --limit 12
+   blender -b /path/to/full.blend --python-exit-code 1 -P "$script" -- --part wing --export src/render/models/henryTurbo4x4.ts --reference --limit 12
    ```
 
-2. Läs varje kantansluten komponent separat. Leta efter trianglar utan yta, dubbletter, öppna kanter, kanter med fler än två ytor och grannar som går åt samma håll längs en gemensam kant. Kontrollera avsiktligt öppna skal, glas och invändiga detaljer lokalt. För ett slutet skal utan korsningar tyder positiv signerad volym på utåtriktning och negativ på inåtriktning. Beakta hålrum. Använd aldrig hela delens nettovolym för att frikänna alla komponenter.
-3. Blender kontrollerar även korsningar inom varje komponent mellan trianglar utan gemensamma hörn. Undersök kontakter mellan olika komponenter och delar separat. Python utan Blender kontrollerar endast exporten och saknar korsningstest. Exportkontrollen sammanför identiska millimeterpositioner inom delen för att hantera materialgränser. Det kan också sammanföra skilda ytor efter avrundning. Jämför därför med Blender. Ett avvikande lagrat `nor` kan bero på utjämning. Skilj det från triangelns geometriska riktning.
-4. Läs exemplen från `--reference` i bilkoordinater (x vänster, y upp, z framåt) i mm. Inspektera både triangel och träffad referenspolygon. Kontrollera från båda sidor i spelvyn. Redovisa konstaterat fel, referensavvikelse eller osäkerhet och ange vilka kontroller som saknas. Skriptets lyckade körning betyder att rapporten skapats. Behåll ursprunglig varning och testmetadata.
+2. Inspect each edge-connected component for zero area, duplicates, open edges, edges with more than
+   two faces and neighbours traversing a shared edge in the same direction. Inspect intentionally open
+   shells, glass and interior details locally. For a closed shell without intersections, positive signed
+   volume suggests outward winding and negative suggests inward. Account for cavities. Never clear all
+   components based on the part's net volume.
+3. Blender also tests intersections within each component between triangles sharing no vertices.
+   Check contacts across components and parts separately. Standalone Python only checks the export
+   and skips intersections. The export check merges identical millimetre positions within each part
+   across material boundaries. Rounding can merge distinct surfaces too, so compare with Blender.
+   A stored `nor` can differ due to smoothing. Check geometric orientation separately.
+4. Read `--reference` examples in mm in car coordinates (x left, y up, z forward). Inspect the triangle
+   and matched reference polygon and view both sides in game. Classify as confirmed fault, reference
+   mismatch or uncertain. Name missing checks. Successful execution means a report was generated.
+   Retain the original warning and test metadata.
 
-Exempel från Henry Mesa vid a7fdbc8. Alla 66 flaggade trianglar låg på undersidan. Vingen och tre fästen var var för sig slutna, konsekvent lindade och hade positiv volym i båda formaten. Därför behölls lindningen. Kontrollera varje ny modell på nytt.
+Henry Mesa at `a7fdbc8` had 66 flagged triangles, all underneath. The wing and three mounts were
+individually closed, consistently wound and positive in volume in both formats. Winding was retained.
+Recheck every model independently.
 
-## Äldre lyktor och räfflat glas
+## Older lamps and fluted glass
 
-- Identifiera årsmodell och lyktvariant på foton. Läs av indelning, räfflornas riktning och täthet, toning, packningar och eventuell torkare. Bekräfta om blinkerns färg kommer från glaset eller glödlampan.
-- Passa reflektorskålar, glödlampor och sarg efter glasets lokala plan och välvning. Kontrollera djupet vid alla kanter, även runt hörn. Separera glas och reflektor. Bevara ljusfältens mellanväggar och individuella färger bakom baklyktans gemensamma glas. Studera `tail_optics`, `indicator_reflector` och `twin_reflectors` i Mesas byggskript när de finns.
-- Följ materialrollerna genom export och rendering. Kontrollera att t.ex. krom, glödande fält, bromsljus och backljus fortfarande har rätt funktion och sida. Håll bilspecifika effekter avgränsade. Kontrollera att räfflorna syns nära och inte flimrar på avstånd.
-- Jämför släckt och tänt i samma kamera, även broms och backljus där det går. Prova sned vinkel och köravstånd. Leta efter bländande reflexer, fyrkantiga kromfläckar, fält som flyter ihop, genomstick och torkare som skär genom glaset. Ange vilka lägen som faktiskt provats.
+- Identify year and lamp variant. Read partitions, flute direction and density, tint, seals and any
+  wiper from photos. Identify whether the lens or bulb gives the indicator its colour.
+- Fit bowls, bulbs and bezel to the local lens plane and curvature. Check depth along all edges and
+  around corners. Separate lens and reflector. Preserve partitions and individual field colours under
+  shared rear glass. See Mesa's `tail_optics`, `indicator_reflector` and `twin_reflectors` where available.
+- Trace material roles through export and rendering. Check chrome, emissive fields, brake and reverse
+  lights for correct function and side. Scope model-specific effects. Verify flute visibility close
+  up and stability at distance.
+- Compare off and on with the same camera, including brake and reverse separately where supported.
+  Try oblique views and driving distance. Look for glare, square chrome patches, merged fields,
+  protrusions and wipers cutting through glass. Report the modes actually tested.
 
-### Blinkers som följer stötfångarens hörn
+### Indicators wrapping around bumper corners
 
-Använd Sora 2.0 Turbo som exempel för välvda, räfflade blinkers. Se `rebuild_indicators` i `blender/soraTurbo/front_bumper.py` och `turboIndicator` samt `lensCover` i `src/render/carMesh.ts`. Anpassa mått, färg och räfflor efter den aktuella bilens foton.
+See Sora 2.0 Turbo's `rebuild_indicators` in `blender/soraTurbo/front_bumper.py` and `turboIndicator`
+and `lensCover` in `src/render/carMesh.ts`. Derive dimensions, colours and fluting from this car's photos.
 
-1. Läs av öppningen framifrån och snett från sidan. Följ överkantens skugga, innerkantens lutning och hur långt glaset går runt hörnet. Kontrollera avståndet till luftintaget under blinkern.
-2. Bygg linsen i tvärsnitt längs en spline som följer stötfångaren. Ge glaset en svag välvning, fasa kanterna och låt dem gå tillbaka mot en smal, försänkt svart packning. Behåll vänster och höger som separata delar.
-3. Lägg glasreflex och räfflor enbart på linsmaterialet. Mät längs hörnets böj så att räfflorna håller jämn delning. Kombinera tydliga huvudräfflor med svagare tvärräfflor när fotot visar det. Tona ned finmönstret med `fwidth` på avstånd.
-4. På Sora simuleras reflektorn med ett mjukt ljusare parti bakom det bärnstensfärgade glaset. Dämpa kanterna och behåll skuggan under stötfångaren. Om en släckt blinkers ser tänd ut, sänk grundfärgens ljusstyrka och reflektorns kontrast.
-5. Ta före- och efterbilder i spelet med samma kamera och ljus. Kontrollera båda hörnen snett framifrån och symmetrin rakt framifrån. Granska packningen i närbild och kontrollera att räfflorna smälter ihop utan flimmer på köravstånd.
+1. Read the opening from the front and obliquely. Follow the top shadow, inner edge slope and wrap
+   around the corner. Check distance to the intake below.
+2. Build sections along a bumper-following spline. Curve the lens slightly, bevel edges and return
+   them to a narrow recessed black seal. Keep left and right separate.
+3. Apply glass reflections and flutes only to the lens material. Measure along the curve for uniform
+   pitch. Pair strong primary flutes with subtler cross flutes where visible. Fade fine detail at
+   distance with `fwidth`.
+4. Sora simulates a reflector with a soft brighter area behind amber glass. Dim the edges and retain
+   bumper shadow. If an unlit indicator looks lit, reduce base brightness and reflector contrast.
+5. Check matched views of both corners obliquely from the front and symmetry head-on. Examine seals
+   close up and check that flutes blend without flickering at driving distance.
 
-## Jämn plåt, lister och vingar med splines
+## Final checks and delivery
 
-- Lås fungerande anslutningar, profilernas ändpunkter och avsiktliga veck. Mät flera tvärsnitt genom tröskel, dörrunderkant, stötfångarhörn, baklucka eller vinge. Avgör om vågen kommer från formen, trianguleringen eller interpolerade normaler.
-- Använd kubiska splines för jämna längslinjer och tvärprofiler där de hjälper. Styr höjd, djup och radie separat. Använd klämda ändar för öppna linjer och periodiska kurvor för slutna profiler. Kontrollera mellanliggande mått eftersom en B-spline kan gå vid sidan av styrpunkterna. För en symmetrisk vinge ska tangenten över mittplanet fortsätta utan knäck.
-- Låt lister följa den avsedda panelen med jämnt avstånd och egna avslut vid dörrspringorna. Kontrollera att en ny list eller skarv inte ger dubbelkontur över befintlig geometri. Kontrollera reflexens rörelse i flera vinklar, särskilt vid övergången till sparade kanter. Undvik att jämna över en skarp vikning eller dölja en felaktig silhuett med normaler.
+1. **Rebuild and compare.** Rebuild from the saved source after the last edit. Compare the whole car
+   with the photos, common baseline and relevant intermediate versions. For a focused task, check the
+   affected area and neighbours. Distinguish an applied outline from a recess or opening. Confirm
+   intentional asymmetry against photos and check symmetry elsewhere. Record matches, omissions and
+   uncertainties, including details missing from the dense source.
+   - Front — intake depth, slats, dividers, indicators, headlamp wipers and windscreen wiper arms,
+     joints and parked positions.
+   - Sides and roof — repeaters, handles, locks, filler side, trim, creases and C-pillar ends.
+   - Rear — lamp fields, lid lock, small mounts, bumper dividers, exhaust lip, interior and clearance
+     in the cut-out.
+2. **Check fit in motion.** Inspect adjacent panels, livery, lighting and moving parts at their limits.
+   Compare with and without relevant options on the correct variant, including aerial versus roof
+   light bar and exhaust versus bumper. Check for double edges and unexpected reflections. Compare
+   normal, `&leak` and `&leak=lined` views from several angles. Separate holes and reversed faces from
+   shadows, creases, reflections or protrusions. Check intersecting triangles and normals locally in
+   Blender against the baseline. Distinguish mounting depth from visible penetration.
+3. **Verify the export.** Check Blender geometry and the actual millimetre-rounded game coordinates.
+   Compare each body and rim separately from the worktree root.
 
-## Detaljkontroll mot fotografier
+   ```sh
+   python3 .agents/skills/rally-car-review/scripts/check_mesh.py /path/to/before.ts src/render/models/model.ts
+   ```
 
-Vid helbilsgranskning, följ bilen runt och notera vad som stämmer, saknas eller är osäkert. Vid ett avgränsat uppdrag, använd relevanta delar av listan. Stäm av mot rätt utrustning även när den högupplösta modellen saknar en detalj.
-
-- Fram — luftintag, öppningsdjup, lameller, avdelare, blinkers, strålkastartorkare och vindrutetorkarnas armar, leder och vilolägen.
-- Sidor och tak — sidoblinkers, dörrgrepp, låscylindrar, tankluckans sida, lister, veck och C-stolparnas avslut.
-- Bak — ljusfält, lucklås, små infästningar och avdelare på stötfångaren, avgasrörets kant, insida och frigång i urtaget.
-
-Skilj en pålagd kontur från en verklig fördjupning eller öppning. Kontrollera avsiktlig asymmetri mot fotot och jämför symmetrin utanför undantaget. Lägg bara till detaljer som stöds av referenser och uppdraget.
-
-## Kritisk slutgranskning
-
-Behåll en kosmetisk ändring bara om förbättringen syns i de vanliga granskningsbilderna för uppdraget. Färre varningar eller en skillnad som kräver extrem förstoring räcker inte. Återställ i så fall det egna försöket. Verifiera tekniska korrigeringar och uttryckligen efterfrågade detaljer mot det konkreta kravet.
-
-Kontrollera passformen med och utan berörda tillval på rätt variant. Titta exempelvis efter kollisioner mellan antenn och ljusramp på taket eller mellan avgasrör och stötfångare. Kontrollera rörliga delar även i ytterlägena.
-
-Efter en serie ändringar, bygg om från den beständiga källan och granska hela slutversionen på nytt mot fotona, gemensamt utgångsläge och relevanta mellanresultat. Kontrollera varje ny detalj i närbild, motvinkel och spelstorlek. Granska särskilt proportioner, nya skuggor, dubbelkonturer, reflexer och hur delarna möts. Ange när en äldre förebild visar fler ändringar än den aktuella.
-
-Vid ändringsuppdrag, rätta tydliga försämringar inom uppdraget en i taget och verifiera omtaget med nya bilder och kontroller. Vid granskning, lämna förslag. Jämför kontrollernas delnamn, feltyp och mätvärden före och efter. Oförändrat antal varningar kan dölja nya fel. Redovisa kvarstående brister i prioritetsordning och skilj bekräftade modellfel från avvikelser mot källan.
-
-## Slutgranskning av den exporterade modellen
-
-Kontrollera både Blender-geometrin och de faktiska spelkoordinaterna efter millimeteravrundning. Jämför degenererade trianglar och dubbletter per del, även för separat exporterade fälgar. Spåra fel till källan och åtgärda orsaken utan att dölja den i testerna. Kontrollera skarvar i vanlig spelvy och läckagevy, även med dubbelsidiga ytor. Skilj öppningar från reflexer och felvända ytor. Exportera på nytt från sparad källa med samma inställningar i en separat katalog och jämför filerna byte för byte. Utred skillnader och ange exakt vad som verifierats.
-
-## Exportkontroll och leverans
-
-Kör från den aktuella arbetskopians rot.
-
-```sh
-python3 .agents/skills/rally-car-review/scripts/check_mesh.py /sökväg/före.ts src/render/models/modell.ts
-```
-
-Skriptet läser projektets Base64-kodade pos/index i millimeter, utan att köra TypeScript. Det räknar trianglar utan yta och exakt sammanfallande trianglar inom varje del oavsett lindning. Det avgör inte om en yta är rättvänd eller om olika delar korsar varandra. Vid formatändring läs exportören och anpassa kontrollen.
-
-Visa ett kort resultat per detalj, jämförbara bildpar i närbild och vid många bilder ett lokalt galleri med märkta referenser. Ange mätvärden före och efter, kvarstående brister, tester och vilka delar som är oförändrade. Skilj ett visuellt resultat från en teknisk korrigering som knappt syns. Rapportera endast bilder och tester du faktiskt verifierat.
-
-## Nya bilder till menyerna
-
-Efter en signifikant förändring av en bils utseende (ny eller omgjord del, ny lykta, grill, huv, ruta eller fälg som syns i helbild), ta nya menybilder när modellen är färdiggranskad, i samma leverans. En teknisk korrigering som knappt syns behöver inga.
-
-1. **Klasser-vyn** har en bild per bil (`src/assets/car-*.webp`). Kör `npm run photos` och öppna adressen den skriver ut med `?cars&only=<exakt visningsnamn>`. Ta alla varianter som delar den ändrade delen, t.ex. både Kvarn 240 GL och Turbo.
-2. **Klassväljaren** har en bild per klass (`src/assets/class-*.webp`). Kontrollera i `CLASSES` i `tools/stagePhotos.html` om bilen är med. Ta i så fall om bilden med `?classes`. Det tar alla fyra klasserna, så behåll bara den berörda klassens filer.
-3. Varje bild sparas i två storlekar, den vanliga och `-4k`. Kontrollera att båda är nya, granska dem mot de gamla och visa före och efter.
+   The script reads Base64 `pos` and `index` in mm without executing TypeScript. It counts zero-area
+   and exactly coincident triangles within each part regardless of winding. Check orientation and
+   cross-part intersections separately. If the format changes, inspect the exporter and update the
+   check. Compare part names, failure types and measurements. Equal totals can hide new faults.
+   Check triangle budget, materials and untouched parts. Trace faults to their source.
+4. **Confirm reproducibility.** Re-export the saved game file with identical settings in a separate
+   directory and compare bytes. Investigate differences. Check the Git diff and new files. Run the
+   checks in AGENTS.md for the changed code. Fix regressions in scope individually and repeat the
+   affected checks with new images. For inspection only, report recommendations.
+5. **Refresh menu photos** after a significant change visible in whole-car views (part, lamp, grille,
+   bonnet, window or rim). Do this in the same delivery after review. Skip barely visible technical fixes.
+   - **Klasser** uses `src/assets/car-*.webp`. Run `npm run photos` and open the printed URL with
+     `?cars&only=<exact display name>` for every variant sharing the part, e.g. Kvarn 240 GL and Turbo.
+   - For the class picker, check `CLASSES` in `tools/stagePhotos.html`. If included, use `?classes`
+     for `src/assets/class-*.webp`. It regenerates all four classes. Keep only the affected files.
+   - Verify both normal and `-4k` versions were refreshed. Inspect and show both before and after.
+6. **Show the result.** For every edit, even a small one, show at least one matched game pair inline
+   labelled **Före** and **Efter**. Name the baseline and disclose any other changes since that version.
+   Include matched whole-car views for whole-car work. For several cars, lead with one revealing pair
+   per variant and say where to look. Link remaining angles, labelled references, close-ups and
+   intermediates by part or car in a local gallery when numerous.
+   Report each detail briefly, with measurements before and after (especially subtle technical fixes),
+   unaffected parts, tests, missing or failed checks, uncertainty and remaining issues in priority order.
+   Distinguish confirmed faults from source differences. Only claim images and tests actually verified.

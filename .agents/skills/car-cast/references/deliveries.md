@@ -17,7 +17,7 @@ The note and the pictures are the other tool's own account: check the files them
    saves the car with it to look at. Read every FAIL, and look at every place it names under 'look'.
 
    ```bash
-   B=/Applications/Blender.app/Contents/MacOS/Blender; CAR=blender/<carId>/<carId>.blend
+   B=${BLENDER:-blender}; CAR=blender/<carId>/<carId>.blend
    $B -b --disable-autoexec $CAR --python-exit-code 1 -P blender/cast_part_check.py -- --selftest
    $B -b --disable-autoexec $CAR --python-exit-code 1 -P blender/cast_part_check.py -- <folder> <trial.blend>
    ```

@@ -341,10 +341,11 @@ and they have different cures.
   those, and no option takes them away. To tell them from the two above, set the noise in `height` there to
   nothing for one picture: what is still uneven without it is the panel's.
 
-Judge by the game's own picture, before and after from one camera (the dev server's `crash.html`, headless):
+Judge matched WebGPU views as described in AGENTS.md. For a quick geometry debug capture
+with headless Chrome, set `CHROME` to its executable and substitute your dev server port below.
 
 ```bash
-"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --window-size=1600,900 \
+"$CHROME" --headless=new --window-size=1600,900 \
   --virtual-time-budget=15000 --screenshot=front.png "http://localhost:5173/crash.html?webgl&car=Sora&cam=1.6,0.8,5.6,24"
 ```
 
@@ -412,7 +413,7 @@ the same cameras before and after, and with the check's `fit` lines.
   `without` it gave a V-shaped crease; with only the wing's foot named, a crumpled boss; swept, ends a
   centimetre off. Measuring beside the block was the answer ("Surface options").
 - **Two panels where the car has one part.** The same lid was first cast as a lid and a panel under it, along
-  a line the source shows. They never closed, and the user said they are one part. Ask first.
+  a line the source shows. They never closed, and the user said they are one part. Check photos and sections before splitting it.
 - **A swept bumper that stays lumpy.** More triangles did nothing. The two causes were the path following
   the source's bumps (`even=0.06`) and the top lying edge-on in the view (references/parts.md, "Bumpers").
 - **Holes nobody looked for.** The floor lay between the wheel houses only, and one saw through the car
