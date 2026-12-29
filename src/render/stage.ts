@@ -1306,7 +1306,7 @@ function makeRing(stage: Stage, x0: number, z0: number, nx: number, nz: number, 
     // The real ground's 20 m grid hands over to the far land's coarser one before it ends.
     const beyond = far ? far.ground(x, z) : NaN;
     const y = Math.min(Number.isNaN(beyond) ? raw : THREE.MathUtils.lerp(raw, beyond, smooth(FAR_FROM - 40, FAR_FROM - 10, d)), bed(x, z));
-    return { y, a, wooded: !a && stage.wooded(edge.s, edge.side, d - STAGE_CORRIDOR) && !stage.clearAt(x, z) && roadEdge(x, z) > 3 };
+    return { y, a, wooded: !a && stage.wooded(edge.s, edge.side, d - STAGE_CORRIDOR, d) && !stage.clearAt(x, z) && roadEdge(x, z) > 3 };
   };
   const index = new Int32Array((nx + 1) * (nz + 1)).fill(-1);
   const positions: number[] = [];

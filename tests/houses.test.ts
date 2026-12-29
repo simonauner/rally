@@ -3,10 +3,12 @@
  * every stage it stands by, whichever way it is driven. Run: npm run test:houses
  */
 import assert from 'node:assert';
-import { FULL_STAGES, STAGES, type Prop } from '../src/physics/stage';
+import { FULL_STAGES, STAGES, Stage, type Prop } from '../src/physics/stage';
 import { HOUSE_IDS } from '../src/physics/real/houseIds';
 import { ROADSIDE } from '../src/physics/real/roadside';
+import { loadGround } from '../src/physics/loadGround';
 import { houseLook } from '../src/render/houses';
+import { LUSTHUS } from '../src/render/lusthus';
 
 const parts = Object.entries(ROADSIDE).filter(([, r]) => r.houses.length);
 for (const [part, { houses }] of parts) assert.equal(HOUSE_IDS[part]?.length, houses.length / 6, `${part}: an id for every house`);
@@ -48,4 +50,16 @@ for (const back of STAGES.filter((s) => s.name.endsWith(' baklänges'))) {
 const plain = { kind: 'house', x: 0, y: 0, z: 0, yaw: 0, hl: 6, hd: 4 } as const;
 assert.equal(houseLook(plain), null, 'a house without an id is drawn as before');
 assert.notEqual(houseLook({ ...plain, id: 1 }), null);
+// Ebba Brahe's pavilion stands out in its pond, which reaches both ways past it but not in where a car can come.
+const bockhammar = FULL_STAGES.find((s) => s.houses?.some((h) => h.id === LUSTHUS))!;
+await loadGround(bockhammar.ground);
+const stage = new Stage(bockhammar);
+const pavilion = stage.props.find((p) => p.id === LUSTHUS)!;
+assert.equal(houseLook(pavilion)?.facade, 'lusthus');
+for (const [x, z] of [[0, 0], [15, 0], [-10, 0], [0, 4], [0, -4]] as const) assert.notEqual(stage.waterAt(pavilion.x + x, pavilion.z + z), null, `water ${x}, ${z} m from the pavilion`);
+for (const z of [8.4, -7.5]) assert.equal(stage.waterAt(pavilion.x, pavilion.z + z), null, `its footbridge reaches land ${z} m off`);
+for (let s = 950; s < 1250; s += 5) {
+  const p = stage.poseAt(s);
+  for (let off = 5; off < 45; off += 5) assert.equal(stage.waterAt(p.x + Math.cos(p.heading) * off, p.z - Math.sin(p.heading) * off), null, `dry ${off} m beside the road at ${s} m`);
+}
 console.log('houses ok');

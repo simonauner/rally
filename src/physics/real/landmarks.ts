@@ -720,6 +720,8 @@ export const LANDMARKS: Record<string, Landmark[]> = {
     { kind: 'bog', side: -1, from: 2953, to: 3143 },
   ],
   'Bockhammar': [
+    // By hand, off aerial photos: Bockhammar's open ground from the road down to the pavilion in the pond, unmapped.
+    { kind: 'farm', side: 1, from: 1035, to: 1140, depth: 80 },
     { kind: 'power', side: 0, from: 4140, to: 4140 },
   ],
   'Rönningen': [

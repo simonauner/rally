@@ -87,6 +87,8 @@ export interface Landmark {
    * keeps its own area and trees. Without it the lake lies by the road.
    */
   shore?: number;
+  /** Beyond the corridor the area ends this far (m) from the centre line, and the forest stands again; without it, it goes on. */
+  depth?: number;
 }
 
 /**
@@ -1297,8 +1299,9 @@ export class Stage extends World {
   }
 
   /** Does forest grow here? `edge` is the distance from the road edge. */
-  wooded(s: number, side: number, edge: number): boolean {
-    if (this.areaAt(s, side)) return false;
+  wooded(s: number, side: number, edge: number, d = 0): boolean {
+    const area = this.areaAt(s, side);
+    if (area && d <= (area.lm.depth ?? Infinity)) return false;
     for (const lm of this.landmarks) {
       const ds = Math.abs(s - lm.from);
       if (lm.kind === 'power' && ds < 16) return false; // the power line corridor
@@ -1930,7 +1933,7 @@ export class Stage extends World {
     const bed = out > 0 ? this.lakeAt(x, z) : null;
     const shelf = real === null ? LAKE_SHELF_FAR : LAKE_SHELF;
     if (bed) y -= lakeDig(y, bed, smooth(0, shelf, bed.inside(x, z, shelf)), real === null ? LAKE_LAND_FAR : LAKE_LAND);
-    return { y, edge, area: a };
+    return { y, edge, area: a && d <= (a.lm.depth ?? Infinity) ? a : null };
   }
 
   /** The ground's height anywhere: the corridor's terrain within it, the coarse scenery's beyond. */
@@ -2597,8 +2600,9 @@ export const FULL_STAGES: StageDef[] = [
   fullStage('Hemlinge i Rally Bergslagen 2026', HEMLINGE, false, '1.2.0', '1.1.0'),
   fullStage('Lisjö i Rally Bergslagen 2026', LISJO, false, '1.3.0', '1.2.0'),
   fullStage('Staffas i Rally Bergslagen 2026', STAFFAS, false, '1.4.0', '1.3.0'),
-  // 1.1.0: the first 2 km on asphalt, as the road is in OpenStreetMap.
-  fullStage('Bockhammar i Rally Bergslagen 2026', BOCKHAMMAR, false, '1.3.0', '1.2.0'),
+  // 1.1.0: the first 2 km on asphalt, as the road is in OpenStreetMap. 1.4.0: the pond and open ground at Bockhammar; older
+  // records still apply.
+  fullStage('Bockhammar i Rally Bergslagen 2026', BOCKHAMMAR, false, '1.4.0', '1.2.0'),
   fullStage('Godkärra i Rally Bergslagen 2026', GODKARRA, false, '1.2.0', '1.1.0'),
   // 1.1.0: a turning place from the map widens the road; older records still apply.
   fullStage('Ormkärret i Rally Bergslagen 2026', ORMKARRET, false, '1.3.0', '1.2.0'),

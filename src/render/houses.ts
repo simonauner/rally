@@ -3,14 +3,16 @@ import { attribute, float, fract, fwidth, mx_noise_float, smoothstep, uv, vec2, 
 import { FARMS, HOUSE_TAGS } from '../physics/real/houseIds';
 import { hashText, rng } from '../physics/rng';
 import { HOUSE_SIZE, type Prop, type Stage } from '../physics/stage';
+import { buildLusthus, LUSTHUS } from './lusthus';
 
 /**
  * How the map's buildings look. The map gives a building's place and size but almost never its material, colour or roof,
  * so those are made up here, from its size and its id in OpenStreetMap: the same on every stage and in both directions.
- * Nothing says more than "a house" or "a farm building", and nothing here changes what a car hits.
+ * Nothing says more than "a house" or "a farm building", and nothing here changes what a car hits. The one building drawn as
+ * it really looks, from photos, is Ebba Brahe's pavilion at Bockhammar (lusthus.ts).
  */
 export interface HouseLook {
-  facade: 'falu' | 'yellow' | 'plaster' | 'timber' | 'hall';
+  facade: 'falu' | 'yellow' | 'plaster' | 'timber' | 'hall' | 'lusthus';
   /** The building's turn with its front (local -z) to the south-west: the map's rectangle can lie either way round. */
   yaw: number;
   /** Which of ROOFS, the same all over a farm. */
@@ -56,7 +58,8 @@ export function houseLook(p: Prop): HouseLook | null {
   const [paint, roof] = [farm(), Math.floor(farm() * ROOFS.length)];
   const dwelling = p.kind === 'house' && (home || area >= DWELLING);
   let facade: HouseLook['facade'] = 'falu';
-  if (p.kind === 'barn') {
+  if (p.id === LUSTHUS) facade = 'lusthus';
+  else if (p.kind === 'barn') {
     const hall = !use && area >= HALL_AREA && p.hd >= HALL_DEPTH;
     facade = hall && pick(p.id, 'barn-look')() < 0.7 ? 'hall' : 'timber';
   } else if (dwelling && pick(p.id, 'house-look')() < 0.65) facade = paint < 0.4 ? 'falu' : paint < 0.72 ? 'yellow' : 'plaster';
@@ -74,10 +77,13 @@ export function houseLook(p: Prop): HouseLook | null {
   };
 }
 
-/** What a face is made of, for the lines on it: smooth, upright boards, ribbed sheet or roof tiles. */
-const enum Surface { smooth, boards, sheet, tiles }
+/** What a face is made of, for the lines on it: smooth, upright boards, ribbed sheet, roof tiles or wooden shingles. */
+export enum Surface { smooth, boards, sheet, tiles, shingles }
 
-type P3 = readonly [number, number, number];
+/** A point in a building's own frame: x along it, y up from its place's height, z across it, its front at -z. */
+export type P3 = readonly [number, number, number];
+/** Draws a flat face, counter-clockwise from outside. */
+export type Face = (points: P3[], hex: number, surface?: Surface, glow?: number) => void;
 
 /**
  * The buildings as one mesh, so they cost one draw however many looks there are: walls down into the ground, a stone
@@ -101,7 +107,7 @@ export function buildHouses(stage: Stage, list: [Prop, HouseLook][]): THREE.Mesh
     const world = (x: number, z: number) => [p.x + x * cos + z * sin, p.z - x * sin + z * cos] as const;
     const ground = (x: number, z: number) => stage.sceneryHeightAt(...world(x, z)) - p.y;
     /** A flat face, counter-clockwise from outside, its lines running up from its first edge. */
-    const face = (points: P3[], hex: number, surface: Surface = Surface.smooth, glow = 0) => {
+    const face: Face = (points, hex, surface = Surface.smooth, glow = 0) => {
       const [a, b, d] = [points[0]!, points[1]!, points[points.length - 1]!];
       ab.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
       n.crossVectors(ab, ac.set(d[0] - a[0], d[1] - a[1], d[2] - a[2])).normalize();
@@ -147,6 +153,10 @@ export function buildHouses(stage: Stage, list: [Prop, HouseLook][]): THREE.Mesh
       for (const k of [-1, 1]) panel(side, u + (k * (w - 0.06)) / 4, y + 0.09, w / 2 - 0.12, h - 0.18, 0.1, dark ? LAMP : GLASS, Surface.smooth, dark ? 1 : 0);
     };
 
+    if (look.facade === 'lusthus') {
+      buildLusthus(face, (stage.waterAt(p.x, p.z) ?? p.y) - p.y, ground, winter);
+      continue;
+    }
     const farm = p.kind === 'barn';
     const hall = look.facade === 'hall';
     // The ground at the corners and in the middle of the front and back.
@@ -267,7 +277,8 @@ function houseMaterial(dark: boolean): THREE.MeshToonNodeMaterial {
   const p = uv();
   const drawn = lines(p.x, 0.24, 0.16).mul(on(Surface.boards)).mul(0.3)
     .add(lines(p.x, 0.45, 0.5).mul(on(Surface.sheet)).mul(0.16))
-    .add(lines(p.y, 0.36, 0.3).mul(0.26).add(lines(p.x, 0.3, 0.3).mul(0.12)).mul(on(Surface.tiles)));
+    .add(lines(p.y, 0.36, 0.3).mul(0.26).add(lines(p.x, 0.3, 0.3).mul(0.12)).mul(on(Surface.tiles)))
+    .add(lines(p.y, 0.13, 0.35).mul(0.34).add(lines(p.x, 0.12, 0.25).mul(0.1)).mul(on(Surface.shingles)));
   // Stains longer up and down than across, on what has weathered.
   const stains = mx_noise_float(vec2(p.x.mul(0.9), p.y.mul(0.3)).add(seed)).mul(0.16).add(mx_noise_float(p.mul(0.25).add(seed)).mul(0.14)).mul(wear);
   const material = new THREE.MeshToonNodeMaterial();

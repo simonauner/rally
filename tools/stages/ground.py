@@ -293,6 +293,14 @@ def part_lakes(f, feat, base):
     return out
 
 
+def drawn_lakes(name, pn, lakes):
+    """The part's lakes with those drawn by hand in <stage>/lakes.json (part: [[id, level, [ring...]]...], as part_lakes
+    gives them) in place of the map's with the same id, or beside them."""
+    path = os.path.join(HERE, name, 'lakes.json')
+    drawn = json.load(open(path)).get(pn, []) if os.path.exists(path) else []
+    return [l for l in lakes if l[0] not in {d[0] for d in drawn}] + [tuple(d) for d in drawn]
+
+
 def heights_of(pn):
     """The road's heights (y) of a part in src/physics/real/*.ts."""
     import re
@@ -313,7 +321,7 @@ def stage(name, parts_by_name, only_streams=False, only_lakes=False):
     for f in fit_parts(name, parts_by_name):
         base = road_base(f, heights_of(f['pn']))
         if only_lakes:
-            out[f['pn']] = [] if base is None else part_lakes(f, feat, base)
+            out[f['pn']] = [] if base is None else drawn_lakes(name, f['pn'], part_lakes(f, feat, base))
             f['report'](f"{len(out[f['pn']])} lakes")
             lidar._blocks.clear()
             continue
@@ -323,7 +331,7 @@ def stage(name, parts_by_name, only_streams=False, only_lakes=False):
             continue
         a, b, c, ma, mb = part_ground(f, base)
         streams = part_streams(f, feat, base) if a else []
-        lakes = part_lakes(f, feat, base) if a else []
+        lakes = drawn_lakes(name, f['pn'], part_lakes(f, feat, base)) if a else []
         f['report'](f'missing {ma:.1%} near' + ('' if a else ' (left out)') + f', {mb:.1%} far' + ('' if b else ' (left out)') + f', {len(streams)} streams, {len(lakes)} lakes')
         if a: out[f['pn']] = (a, b, c, streams, lakes)
         lidar._blocks.clear()  # a block is 8 MB as Python floats: keep only one part's
