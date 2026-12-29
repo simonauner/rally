@@ -68,12 +68,12 @@ FSR 1 only sharpens what is there: the picture looks crisper, but is hardly near
 
 Left before it is kept:
 
-- **The time, again, with the speed blur at half size** (below). Compare at the same *frame time*, not the same share.
+- The time on a slower computer or a phone, at the same *frame time*, not the same share. On an M5 Pro it gains (below).
 - A drive at 50 and 75 %: shimmer in leaves, trails after rain, dust and sparks, the car's outline in the speed blur, `auto`'s steps.
 - A phone, and rain, night, fog, winter and `?lite` on a real graphics card.
 - Then `?taau` goes: either it is always on, or it and `gathered.ts` are thrown away.
 
-### Timed on an Apple M5 Pro, 29 Dec: no gain, for the speed blur
+### Timed on an Apple M5 Pro, 29 Dec: no gain until the speed blur was halved
 
 Grinsbol with the autopilot, Hoshi, sun, a 4608 × 2290 window:
 
@@ -90,4 +90,18 @@ skipped while the car stands still: ten samples, each with the picture and its d
 So the streaks are now worked out at half the canvas's size and laid over the sharp picture where they are longer than a pixel
 or two (`src/render/speedBlur.ts`). What stays sharp, the car and the rain, is decided at full size. In a still from the small
 scene at 25 m/s the road and the car's outline look as before. `?halvblur` gives today's scaling the same blur, so the two can be
-compared alike; it may be worth keeping even if `?taau` is thrown away. Not yet timed.
+compared alike.
+
+Timed again the same day, the runs in this order (a run in between with the whole computer slowed down, its CPU times more than
+doubled, is left out):
+
+| | GPU | fps |
+| --- | --- | --- |
+| 75 %, today | 26.4 ms | 37 |
+| 75 %, `?halvblur` | 29.2 ms | 34 |
+| 50 %, `?taau` | 22.5 ms | 44 |
+| 75 %, today, again | 30.6 ms | 32 |
+
+The same setting differs by 4 ms between runs, so `?halvblur` shows no gain on today's scaling. `?taau` at 50 % is now under both
+runs at 75 %, by 15–26 %, where it cost the same before the blur was halved. One run each: the drive decides now, and a slower
+computer or a phone should confirm the time.
