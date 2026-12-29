@@ -27,7 +27,7 @@ const cases = (): [label: string, effect: string, share: number][] => [
 ];
 
 /**
- * `?at=1500&taau&effekter` (dev server only): what each of the picture's effects costs. The car stands still but the
+ * `?at=1500&effekter` (dev server only): what each of the picture's effects costs. The car stands still but the
  * picture is drawn as at speed, and each effect is shrunk in turn, with frames as they are before every one. A frame's
  * time is from its first submit until the GPU is done, and the next waits for that: three's times per pass are wrong
  * on Apple's chips (docs/rendering/README.md). A click copies the table.

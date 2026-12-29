@@ -31,9 +31,9 @@ The scene is drawn small and shifted a little each frame, and a full-size pictur
 - At 50–75 % it is clearly sharper than today's scaling at the same frame time, still and at speed.
 - It has been measured on a computer or phone that needs it, not only on the Mac.
 
-## Built behind `?taau`, 27 Dec: waiting for a drive and a time
+## Built 27 Dec, on for computers since 29 Dec
 
-The game is unchanged without the switch. With it, `splitShare` (`src/resolution.ts`) keeps the canvas at the screen's size
+`splitShare` (`src/resolution.ts`) keeps the canvas at the screen's size
 down to 50 % and draws only the scene smaller. Below that the canvas shrinks too, with the scene at half its side, or what
 runs at the canvas's size would eat the gain. `?dpr`, the menu's choice and `auto` mean the same share of the screen as before.
 
@@ -66,13 +66,14 @@ The error is the root mean square of the brightness (of 255); sharpness is the m
 
 FSR 1 only sharpens what is there: the picture looks crisper, but is hardly nearer the reference.
 
-Left before it is kept:
+Kept on 29 Dec for computers, after a drive and the times below: no shimmer, trails or jagged outline at 50 %, and no difference
+seen from 75 % before. `auto` starts from what it last came to, so a large screen doesn't open every stage at a full it can't draw.
 
-- The time on a slower computer or a phone, at the same *frame time*, not the same share. On an M5 Pro it gains (below).
-- `auto`'s steps while driving. Driven at 50 % on 29 Dec: no shimmer, trails or jagged outline, and no difference seen from 75 %
-  today, so it is chosen for its time.
-- A phone, and rain, night, fog, winter and `?lite` on a real graphics card.
-- Then `?taau` goes: either it is always on, or it and `gathered.ts` are thrown away.
+Left:
+
+- A phone, at the same *frame time*. The lighter graphics still shrink the whole picture; `?taau` gathers there too.
+- Night, fog and winter at speed, and `auto`'s steps while driving.
+- Then `?taau` goes, and three's `TRAANode` with it if phones gather too.
 
 ### Timed on an Apple M5 Pro, 29 Dec: no gain until the speed blur was halved
 
@@ -90,7 +91,7 @@ skipped while the car stands still: ten samples, each with the picture and its d
 
 So the streaks are now worked out at half the canvas's size and laid over the sharp picture where they are longer than a pixel
 or two (`src/render/speedBlur.ts`). What stays sharp, the car and the rain, is decided at full size. In a still from the small
-scene at 25 m/s the road and the car's outline look as before. `?halvblur` gives today's scaling the same blur, so the two can be
+scene at 25 m/s the road and the car's outline look as before. `?halvblur` gave today's scaling the same blur, so the two could be
 compared alike.
 
 Timed again the same day, the runs in this order (a run in between with the whole computer slowed down, its CPU times more than
@@ -103,7 +104,7 @@ doubled, is left out):
 | 50 %, `?taau` | 22.5 ms | 44 |
 | 75 %, today, again | 30.6 ms | 32 |
 
-The same setting differs by 4 ms between runs, so `?halvblur` shows no gain on today's scaling. `?taau` at 50 % is now under both
+The same setting differs by 4 ms between runs, so `?halvblur` showed no gain on today's scaling. `?taau` at 50 % is now under both
 runs at 75 %, by 15–26 %, where it cost the same before the blur was halved. One run each: the drive decides now, and a slower
 computer or a phone should confirm the time.
 
@@ -116,7 +117,7 @@ computer or a phone should confirm the time.
   so today's scaling works the blur out twice. With `?taau` it reads the small one.
 - The gathering itself and the last pass must run at the canvas's size.
 
-`?etapp=Grinsbol&at=1500&taau&effekter` (dev server only, `src/effectTimes.ts`) times each effect on one still view, drawn as at
+`?etapp=Grinsbol&at=1500&effekter` (dev server only, `src/effectTimes.ts`) times each effect on one still view, drawn as at
 90 km/h: it shrinks one at a time, with ordinary frames before each, and shows what every one of them saved beside a row that
 changes nothing. Shrink the blur or the glare further only if that shows it is worth it.
 

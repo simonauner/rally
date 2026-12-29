@@ -11,16 +11,12 @@ const param = query?.get('lite') ?? null;
 export const lite = param === null ? touchCapable() : param !== '0';
 
 /**
- * `?taau` draws the scene small and gathers it over the frames into a picture of the screen's own size, instead of
- * shrinking the whole picture (resolution.ts). Temporary, to compare the two (docs/rendering/03-upscaling.md).
+ * Whether the scene is drawn small and gathered over the frames into a picture of the screen's own size, instead of the
+ * whole picture shrinking (resolution.ts). Not in the lighter graphics, where it has yet to be tried: `?taau` turns it
+ * on there, and `?taau=0` off on a computer, to compare (docs/rendering/03-upscaling.md).
  */
-export const upscale = query?.has('taau') ?? false;
-
-/**
- * The speed blur worked out at half the picture's size: always with `?taau`, and with `?halvblur` on today's scaling too,
- * so the two can be compared alike. Temporary, as `upscale`.
- */
-export const halfBlur = upscale || (query?.has('halvblur') ?? false);
+const taau = query?.get('taau') ?? null;
+export const upscale = taau === null ? !lite : taau !== '0';
 
 /** The size of a shadow map's side, in texels. */
 export const SHADOW_SIZE = lite ? 1024 : 2048;

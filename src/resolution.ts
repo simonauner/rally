@@ -1,7 +1,7 @@
 import type * as THREE from 'three/webgpu';
 import { lite, upscale } from './quality';
 
-/** The render resolution as a share of the screen's; 'auto' starts at full and lowers it while the GPU can't keep up. */
+/** The render resolution as a share of the screen's; 'auto' starts at full, later from where it last was, and lowers it while the GPU can't keep up. */
 export const RESOLUTIONS = ['auto', 1, 0.75, 0.5, 0.25] as const;
 type Resolution = (typeof RESOLUTIONS)[number];
 
@@ -90,8 +90,32 @@ export function stepAuto(a: Auto, slow: boolean, calm: boolean, gpu: number | nu
   }
 }
 
+const MANAGED_KEY = 'rally.autoPixels';
+/**
+ * The scale 'auto' starts at: the highest that draws no more pixels than it last came to (`managed`) on a screen of
+ * `full` pixels. In pixels, so what a laptop's own screen can take says something about the large one beside it.
+ */
+export const startScale = (managed: number | null, full: number) => (managed ? SCALES.find((s) => s * s * full <= managed * 1.05) ?? SCALES.at(-1)! : 1);
+const fullPixels = () => innerWidth * innerHeight * fullPixelRatio() ** 2;
+function managed(): number | null {
+  try {
+    return Number(localStorage.getItem(MANAGED_KEY)) || null;
+  } catch {
+    return null;
+  }
+}
+/** Called when 'auto' has moved. At full scale it could manage at least this screen, and maybe the larger one it knew before. */
+function remember(scale: number) {
+  const pixels = scale === 1 ? Math.max(managed() ?? 0, fullPixels()) : scale * scale * fullPixels();
+  try {
+    localStorage.setItem(MANAGED_KEY, String(Math.round(pixels)));
+  } catch {
+    // Private mode: the next page starts at full.
+  }
+}
+
 let chosen = read();
-/** What 'auto' has come down to in this page; it starts at full again with every page load. */
+/** What 'auto' has come down to in this page; each page load (after every stage) starts from what the last one came to. */
 const auto: Auto = { scale: 1, ceiling: 1, calm: 0, tried: false };
 
 export const resolution = () => chosen;
@@ -142,6 +166,7 @@ export function watchResolution(renderer: THREE.WebGPURenderer, fixed: number | 
       for (const follow of followers) follow(scene);
     }
   };
+  if (fixed === null) auto.scale = startScale(managed(), fullPixels());
   apply();
   let share = drawnShare(renderer);
   let settleUntil = performance.now() + 1000;
@@ -192,7 +217,11 @@ export function watchResolution(renderer: THREE.WebGPURenderer, fixed: number | 
     const { slow, calm } = resolutionPressure(meanFrame, meanGpu);
     const late = lateFrames > frames / 2;
     since = frames = gpu = gpuFrames = lateFrames = 0;
-    if (driving && chosen === 'auto' && fixed === null) stepAuto(auto, slow, calm, meanGpu, meanFrame, late);
+    if (driving && chosen === 'auto' && fixed === null) {
+      const { scale } = auto;
+      stepAuto(auto, slow, calm, meanGpu, meanFrame, late);
+      if (auto.scale !== scale) remember(auto.scale);
+    }
     if (slow && meanFrame > 22) onSlow();
   };
   requestAnimationFrame(tick);

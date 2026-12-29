@@ -1,17 +1,22 @@
 import assert from 'node:assert/strict';
 import type { WebGPURenderer } from 'three/webgpu';
-import { autoScale, splitShare, watchResolution, stepAuto, resolutionPressure } from '../src/resolution';
+import { autoScale, followSceneScale, splitShare, startScale, watchResolution, stepAuto, resolutionPressure } from '../src/resolution';
 
 let now = 0;
 let tick: FrameRequestCallback;
 let dpr = 1;
 let notices = 0;
+let scene = 1;
+const stored = new Map<string, string>();
 const info = { render: { calls: 0 } };
 const canvas = { width: 1920, height: 1080 };
 Object.assign(globalThis, {
   requestAnimationFrame: (fn: FrameRequestCallback) => { tick = fn; },
   document: { hidden: false },
   devicePixelRatio: 2,
+  innerWidth: 960,
+  innerHeight: 540,
+  localStorage: { getItem: (k: string) => stored.get(k) ?? null, setItem: (k: string, v: string) => stored.set(k, v) },
 });
 Object.defineProperty(globalThis, 'performance', { value: { now: () => now }, configurable: true });
 const renderer = {
@@ -20,6 +25,7 @@ const renderer = {
   getPixelRatio: () => dpr,
   setPixelRatio: (value: number) => { dpr = value; },
 } as unknown as WebGPURenderer;
+followSceneScale((scale) => { scene = scale; });
 const monitor = watchResolution(renderer, null, () => { notices++; });
 function run(frames: number, dt: number, gpu: number | null, driving = true) {
   for (let i = 0; i < frames; i++) {
@@ -37,23 +43,37 @@ assert.equal(autoScale(), 1, 'a menu cannot lower the racing resolution');
 run(145, 30, 8);
 assert.equal(autoScale(), 1, 'slow CPU with a fast GPU');
 run(55, 30, 26);
-assert.equal(dpr, 1.6, 'scale down after sustained GPU pressure');
+assert.equal(scene, 0.8, 'scale down after sustained GPU pressure');
+assert.equal(dpr, 2, 'only the scene shrinks, not the picture');
+assert.equal(Number(stored.get('rally.autoPixels')), Math.round(0.64 * 1920 * 1080), 'remember what it came to');
 canvas.width = 1200;
 run(30, 35, 29);
 run(1, 2000, null);
 run(30, 35, 29);
-assert.equal(dpr, 1.6, 'do not join samples across resizes and stalls');
+assert.equal(scene, 0.8, 'do not join samples across resizes and stalls');
 run(1050, 16.7, 9);
 assert.equal(monitor.needsTiming(), false, 'no GPU work needed at steady full resolution');
-assert.equal(dpr, 2, 'recover after calm driving');
+assert.equal(scene, 1, 'recover after calm driving');
+assert.equal(Number(stored.get('rally.autoPixels')), 1920 * 1080);
 const fixed = watchResolution(renderer, 1.25);
 for (let i = 0; i < 140; i++) {
   fixed.drawn();
   tick!(now += 35);
 }
 assert.equal(fixed.needsTiming(), false);
-assert.equal(dpr, 1.25);
+assert.equal(dpr * scene, 1.25);
 assert.equal(autoScale(), 1, 'a fixed benchmark cannot change auto');
+
+// The next page starts where the last one ended, by pixels rather than by share when the screen is another.
+assert.equal(startScale(null, 1e7), 1);
+for (const scale of [1, 0.8, 0.512, 0.25]) assert.equal(startScale(Math.round(scale * scale * 1e7), 1e7), scale);
+assert.equal(startScale(0.512 ** 2 * 1e7, 2e6), 1, 'a small screen is not held down by a large one');
+assert.equal(startScale(6e6, 1e7), 0.64);
+assert.equal(startScale(1e4, 1e7), 0.25);
+stored.set('rally.autoPixels', String(0.512 ** 2 * 1920 * 1080));
+watchResolution(renderer, null);
+assert.equal(autoScale(), 0.512);
+assert.equal(scene, 0.512, 'the first frame is already drawn at it');
 
 // Upscaled, the picture keeps the screen's size down to half, and the scene never goes under half the picture.
 for (const share of [1, 0.75, 0.5]) assert.deepEqual(splitShare(share, true), { picture: 1, scene: share });

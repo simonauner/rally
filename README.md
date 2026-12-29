@@ -17,17 +17,20 @@ npm run build:single # a single HTML file in dist-single/
 Requires WebGPU: Chrome/Edge, Firefox 141+ (Windows, ARM Mac) or Safari 26.
 `?webgl` in the address forces the WebGL2 backend and is only meant for debugging.
 
-Settings → Resolution renders at 100, 75, 50 or 25 % of the screen's resolution; the default, auto, starts at full and steps
+Settings → Resolution renders at 100, 75, 50 or 25 % of the screen's resolution; the default, auto, starts at full the first time and steps
 down while the frames come too slowly and the GPU's own timing (where there is one) puts it on the GPU, and steps back
 up after six calm seconds. Auto targets 60 fps with 1.2 s windows. Below 51.2% it uses roughly 10% steps per axis.
 At 51.2% and below it also spreads distant shadows and reflections over more frames, with fewer light shaft samples
 and a smaller ambient occlusion buffer. Manual and fixed resolutions keep full effects. A failed step up has a
 36-second cooldown. From 37% down, if a cut improves both GPU and frame time by less than 4% and frames remain
 slow, auto restores the previous resolution and waits before trying again.
-`?taau` in the address draws only the scene at the lower resolution and gathers it over the frames into a picture of the
-screen's size (`src/render/gathered.ts`), to compare with the above; see `docs/rendering/03-upscaling.md`.
-`?halvblur` works out only the speed blur at half size, as `?taau` also does.
-`?at=1500&taau&effekter` (dev server only, `src/effectTimes.ts`) times each of the picture's effects.
+Each page load starts auto from the pixels it last came to (`rally.autoPixels`), so a stage doesn't open with a few slow
+seconds at full; on another screen that is another percentage.
+
+On a computer the picture keeps the screen's size down to 50 %: only the scene is drawn smaller, and gathered over the
+frames into the full size (`src/render/gathered.ts`, `docs/rendering/03-upscaling.md`). Phones and tablets still shrink the
+whole picture. `?taau` gathers there too and `?taau=0` shrinks the picture on a computer, to compare.
+`?at=1500&effekter` (dev server only, `src/effectTimes.ts`) times each of the picture's effects.
 On a slow Windows start screen a notice explains how to give the browser a laptop's discrete GPU (`src/gpuNotice.ts`).
 
 Phones and tablets get lighter graphics (`src/quality.ts`): two shadow cascades instead of three with half-size maps, no

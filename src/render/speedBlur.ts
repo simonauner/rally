@@ -1,6 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { abs, Fn, float, getScreenPosition, getViewPosition, If, interleavedGradientNoise, length, max, min, mix, rtt, screenCoordinate, smoothstep, step, textureSize, uniform, uv, vec2, vec4 } from 'three/tsl';
-import { halfBlur } from '../quality';
+import { abs, Fn, float, getScreenPosition, getViewPosition, If, interleavedGradientNoise, length, max, min, rtt, screenCoordinate, smoothstep, step, textureSize, uniform, uv, vec2, vec4 } from 'three/tsl';
 import type { Effects } from './effects';
 
 /** The shutter time (s): how far the camera travels while one picture is taken. */
@@ -57,9 +56,10 @@ export function speedBlurred(picture: THREE.TextureNode, depth: THREE.TextureNod
   const here = viewAt(at);
   const own = picture.sample(at);
   // A uniform decides, so the GPU skips the samples where the car stands still (the countdown, a stop, the finish).
-  // At half size it gives the streaks times how much they cover, and that cover: nothing where the car stands still.
+  // Worked out at half the picture's size, as it reads the picture and its depth ten times a pixel. It gives the streaks
+  // times how much they cover, and that cover: nothing where the car stands still.
   const streaked = Fn(() => {
-    const out = (halfBlur ? vec4(0) : own).toVar();
+    const out = vec4(0).toVar();
     If(moving.greaterThan(0.5), () => {
       // Where this point was a shutter ago: the camera then stood `travel` further back, so the point lay that much further on.
       const motion = at.sub(getScreenPosition(here.add(travel), projection));
@@ -73,16 +73,13 @@ export function speedBlurred(picture: THREE.TextureNode, depth: THREE.TextureNod
         sum = sum.add(picture.sample(p).mul(w));
         weight = weight.add(w);
       }
-      if (halfBlur) {
-        // Streaks of a pixel or two would only show the smaller size: there the picture stays as it is.
-        const pixels = length(span.mul(vec2(textureSize(picture) as unknown as THREE.Node<'vec2'>)));
-        const cover = kept(at, here).oneMinus().mul(smoothstep(1, 4, pixels));
-        out.assign(vec4(sum.div(weight).rgb.mul(cover), cover));
-      } else out.assign(mix(sum.div(weight), own, kept(at, here)));
+      // Streaks of a pixel or two would only show the smaller size: there the picture stays as it is.
+      const pixels = length(span.mul(vec2(textureSize(picture) as unknown as THREE.Node<'vec2'>)));
+      const cover = kept(at, here).oneMinus().mul(smoothstep(1, 4, pixels));
+      out.assign(vec4(sum.div(weight).rgb.mul(cover), cover));
     });
     return out;
   })();
-  if (!halfBlur) return streaked;
   const small = rtt(streaked).setResolutionScale(0.5);
   effects?.set('speedBlur', (share) => small.setResolutionScale(0.5 * share));
   const half = small as unknown as THREE.Node<'vec4'>;
