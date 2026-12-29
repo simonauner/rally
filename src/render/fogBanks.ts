@@ -5,6 +5,7 @@ import type { CarMesh } from './carMesh';
 import type { Stage } from '../physics/stage';
 import type { FogLayer } from '../physics/weather';
 import { lite } from '../quality';
+import { sunlit } from './weather';
 import { WIND_WAY } from './wind';
 import { type Headlights, skyAt, mistDensity } from './lighting';
 
@@ -115,7 +116,8 @@ export class FogBanks {
   update(dt: number, headlights: Headlights | null, car: Pick<CarMesh, 'headlampPositions' | 'tailLights'>, dipped = false) {
     const s = this.settings;
     this.shadows?.strength.value.set(
-      this.enabled ? s.sunShade : 0,
+      // As faint as the sun is in this weather, or the trees' shadows stand out as rays under a grey sky.
+      this.enabled ? s.sunShade * sunlit.value : 0,
       this.enabled && s.beams && headlights ? s.beamShade : 0,
       this.enabled && s.tails && headlights ? s.tailShade : 0,
     );

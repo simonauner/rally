@@ -291,6 +291,7 @@ Beam pitch and upward spread affect the main headlamps only. Try the bales at
 
 Volumetric shadows use the middle sun cascade and two depth views shared by each pair of lamps.
 In `fog.html`, the three shadow sliders control sunlight, headlights and tail lights independently.
+The sunlight's shadow is also scaled by how much sun the weather lets through (`sunlit`), so it is faint in fog.
 A zero lamp shadow strength skips its depth pass. Both lamp shadows start off in lite mode.
 Use `?noFogShadows` on the stage to omit all volumetric shadows while keeping the fog and surface shadows.
 Use `fog.html?perf&light=night&weather=fog&at=1500` to compare frame times and pass counts live.
