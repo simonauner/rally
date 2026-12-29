@@ -23,28 +23,46 @@ export interface FarLand {
   trees(x: number, z: number): number;
 }
 
-/** The stages that have far land, by name: a file for the stage's first part, in whose frame it lies. */
-const storJangen = () => import('./farland/storJangen');
+/** The stage parts that have far land. */
 const FILES: Record<string, () => Promise<{ FAR_LAND: FarLandData }>> = {
-  'Stor-Jangen': storJangen,
-  'Stor-Jangen baklänges': storJangen,
+  'Stor-Jangen': () => import('./farland/storJangen'),
   Grinsbol: () => import('./farland/grinsbol'),
+  Tollesrud: () => import('./farland/tollesrud'),
+  'Åsterud': () => import('./farland/asterud'),
+  'Larssäter': () => import('./farland/larssater'),
+  'Södra Hulteby': () => import('./farland/sodraHulteby'),
+  'Lindås': () => import('./farland/lindas'),
+  Lungsund: () => import('./farland/lungsund'),
   'Önskanäs': () => import('./farland/onskanas'),
   'Ämten': () => import('./farland/amten'),
   'Västerbäck': () => import('./farland/vasterback'),
   Ytterkolksele: () => import('./farland/ytterkolksele'),
 };
 
-/** The far land of a stage, or null where it has none or its file cannot be read: the hills beyond the real ground are then made up (render/stage.ts). */
+/** The parts a stage drives through. The ground can also hold the next part's, for the run-out past the finish. */
+const partsOf = (def: StageDef) => {
+  const ground = (def.ground ?? []).filter((p) => !p.data);
+  return def.legs && def.legs.length > 1 ? ground.filter((p) => def.legs!.includes(p.part)) : ground.slice(0, 1);
+};
+
+/**
+ * The real far land of a stage's parts, or null where one of them has none or a file cannot be read: the hills beyond the real
+ * ground are then made up (render/stage.ts), as the thin haze over far land would show an empty edge round that part.
+ */
 export async function loadFarLand(def: StageDef): Promise<FarLand | null> {
-  const [part] = def.ground ?? [];
-  const file = FILES[def.name];
-  if (!part || !file) return null;
+  const parts = partsOf(def);
+  if (!parts.length || parts.some((p) => !FILES[p.part])) return null;
   try {
-    const { cell, perMetre, ground, trees } = (await file()).FAR_LAND;
-    if (!wellPacked(ground[2]) || !wellPacked(trees[2])) throw new Error('not a packed grid');
-    const [g, t] = [new Grid(part, ground, cell, perMetre), new Grid({ ...part, y: 0 }, trees, cell, 1)];
-    return { cell, ground: (x, z) => g.at(x, z) - SINK * Math.min(1, Math.max(0, -t.at(x, z))), trees: (x, z) => t.at(x, z) };
+    const lands = await Promise.all(parts.map(async (part) => {
+      const { cell, perMetre, ground, trees } = (await FILES[part.part]!()).FAR_LAND;
+      if (!wellPacked(ground[2]) || !wellPacked(trees[2])) throw new Error('not a packed grid');
+      const [g, t] = [new Grid(part, ground, cell, perMetre), new Grid({ ...part, y: 0 }, trees, cell, 1)];
+      return { cell, ground: (x: number, z: number) => g.at(x, z) - sunkBy(t.at(x, z)), trees: (x: number, z: number) => t.at(x, z) };
+    }));
+    const [first] = lands;
+    if (lands.length === 1) return first!;
+    const at = (x: number, z: number) => lands.find((l) => !Number.isNaN(l.ground(x, z)));
+    return { cell: first!.cell, ground: (x, z) => at(x, z)?.ground(x, z) ?? NaN, trees: (x, z) => at(x, z)?.trees(x, z) ?? NaN };
   } catch (e) {
     console.warn('No far land:', e);
     return null;
@@ -58,6 +76,8 @@ export const FAR_FROM = 260;
 const FOREST_FROM = 340;
 /** How far the far land lies under the ring where they overlap (m), and under its lakes' water. */
 const SINK = 3;
+/** How far under its height the ground is drawn, by its trees (-1 = water). */
+const sunkBy = (trees: number) => SINK * Math.min(1, Math.max(0, -trees));
 const TILE = 1200;
 /** The far land is built this far past the road's extent (m), beyond the end of its files. */
 const FAR_EXTENT = 3300;

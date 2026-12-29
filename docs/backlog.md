@@ -18,8 +18,6 @@ Checked against the code on 28 December 2026:
 - "Hämtar topplistan…" in `src/boardMenu.ts` can flash by when the answer comes fast. Use `slowLoading` (`src/slowLoading.ts`), as the car dealer does.
 - Whether a field is a meadow or has bales depends on the driving direction (`isMeadow` in `src/physics/stage.ts`). Putting it right
   moves bales, which the car can hit. See "Faults found" in [map-inventory.md](map-inventory.md).
-- Three long stages lack the real land in the distance that one of their parts has (`FILES` in `src/render/farLand.ts` goes by the stage's own name):
-  Grinsbol–Åsterud, Larssäter–Stor-Jangen and Södra Hulteby–Lungsund.
 
 Noted 22–23 December 2026, not checked since:
 

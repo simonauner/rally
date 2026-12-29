@@ -3,9 +3,10 @@
  * and its skyline lies at the angle worked out from the laser heights (docs/geo-pilot.md). Run: npm run test:farland
  */
 import assert from 'node:assert';
+import { type BufferGeometry, Mesh } from 'three/webgpu';
 import { loadGround } from '../src/physics/loadGround';
 import { Stage, stageByName } from '../src/physics/stage';
-import { loadFarLand, type FarLand } from '../src/render/farLand';
+import { buildFarLand, loadFarLand, type FarLand } from '../src/render/farLand';
 import { turbinesOf } from '../src/render/turbines';
 
 const RAD = Math.PI / 180;
@@ -71,6 +72,55 @@ for (const [name, s, right, low, high] of [['Önskanäs', 100, 75, 5.8, 9], ['Ä
   console.log(`${name}: the ridge at ${seen.toFixed(2)} degrees`);
 }
 assert.equal(await loadFarLand(stageByName('Tybblenäs–Ramsjöhult')!), null, 'other stages have none');
+{
+  const def = stageByName('Grinsbol–Åsterud')!;
+  const other = { ...def.ground![0]!, part: 'Botten' };
+  assert.equal(await loadFarLand({ ...def, ground: [...def.ground!, other], legs: [...def.legs!, 'Botten'] }), null, 'nor a long stage with a part that has none');
+}
+// A long stage has the real land of all its parts, each in its place, without steps where they meet or holes that show from the road.
+for (const [name, part, s, right] of [['Grinsbol–Åsterud', 'Grinsbol', 120, 45], ['Larssäter–Stor-Jangen', 'Stor-Jangen', 1350, 75], ['Södra Hulteby–Lungsund', 'Ämten', 1528, -75]] as const) {
+  const [def, own] = [stageByName(name)!, stageByName(part)!];
+  await Promise.all([loadGround(def.ground), loadGround(own.ground)]);
+  const [stage, short] = [new Stage(def), new Stage(own)];
+  const [far, ownFar] = [(await loadFarLand(def))!, (await loadFarLand(own))!];
+  const at = def.ground!.find((g) => g.part === part)!;
+  const p = short.poseAt(s);
+  const here = stage.project(p.x + at.x, p.z + at.z);
+  assert(here.d < 1, `${name}: ${s} m into ${part} is ${here.d.toFixed(1)} m off the road`);
+  const angles = [skyline(short, ownFar, s, p.heading - right * RAD), skyline(stage, far, Math.round(here.s), p.heading - right * RAD)];
+  assert(Math.abs(angles[0]! - angles[1]!) < 0.2, `${name}: the skyline is at ${angles[1]!.toFixed(2)} degrees, on ${part} at ${angles[0]!.toFixed(2)}`);
+  let [rays, empty, hole, step] = [0, 0, 0, 0];
+  for (let k = 0; k <= stage.finish; k += 100)
+    for (let a = 0; a < 90; a++) {
+      const [dx, dz] = [Math.sin(a * 4 * RAD), Math.cos(a * 4 * RAD)];
+      const eye = stage.ys[k]! + 2.5;
+      let [top, last, gap, seen] = [-90, NaN, false, false];
+      for (let d = 300; d < 3200; d += 10) {
+        const [x, z] = [stage.xs[k]! + dx * d, stage.zs[k]! + dz * d];
+        const [y, trees] = [far.ground(x, z), far.trees(x, z)];
+        if (Number.isNaN(y)) {
+          // By another stretch of the road the ring is drawn instead (render/stage.ts).
+          gap ||= seen && stage.project(x, z).d > 260;
+          last = NaN;
+          continue;
+        }
+        const angle = Math.atan2(y + 0.45 * Math.max(0, trees) - eye, d) / RAD;
+        // Land that rises behind a gap has the sky showing under it.
+        if (gap) hole = Math.max(hole, angle - top);
+        if (trees >= 0) step = Math.max(step, Math.abs(y - last) || 0);
+        [top, last, gap, seen] = [Math.max(top, angle), trees >= 0 ? y : NaN, false, true];
+      }
+      rays++;
+      if (!seen) empty++;
+    }
+  console.log(`${name}: ${part}'s skyline at ${angles[1]!.toFixed(2)} degrees; ${empty} of ${rays} directions empty, largest hole ${hole.toFixed(2)} degrees, largest step ${step.toFixed(1)} m over 10 m`);
+  assert.equal(empty, 0, `${name}: ${empty} directions without far land`);
+  assert(hole < 0.2, `${name}: a hole of ${hole.toFixed(2)} degrees in the land`);
+  assert(step < 10, `${name}: a step of ${step.toFixed(1)} m in the land`);
+  buildFarLand(stage, far).traverse((o) => {
+    if (o instanceof Mesh) for (const n of (o.geometry as BufferGeometry).getAttribute('position').array) if (!Number.isFinite(n)) assert.fail(`${name}: ${n} in the far land's geometry`);
+  });
+}
 {
   // The wind turbines round Sälsjön (render/turbines.ts): the nearest 195 m left of the road at 3493 m by the map, and on the joined stage once each, in the same place.
   const def = stageByName('Sälsjön')!;

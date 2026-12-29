@@ -247,14 +247,19 @@ uses only the blocks already there, and leaves out a grid that lacks more than 5
 
 ### Far land
 
-`farland.py` makes the land beyond that ground, out to 3.2 km from the road, for the stages whose skyline shows (Stor-Jangen,
-both ways, Grinsbol, Önskanäs, Ämten, Västerbäck and Ytterkolksele so far; why Stor-Jangen first: `docs/geo-pilot.md`): the ground's height and the forest's on it every 40 m,
+`farland.py` makes the land beyond that ground, out to 3.2 km from the road, for the stages in its `FAR`: those whose skyline shows (Stor-Jangen,
+Grinsbol, Önskanäs, Ämten, Västerbäck and Ytterkolksele; why Stor-Jangen first: `docs/geo-pilot.md`) and the other parts of the long stages through them (Tollesrud, Åsterud, Larssäter, Södra Hulteby, Lindås and Lungsund): the ground's height and the forest's on it every 40 m,
 from the same model, the forest maps on disk and OpenStreetMap. Only the cells the road has a line of sight to are kept. It writes `src/render/farland/<file>.ts`, which only
-that stage loads, and which is looks only: nothing in `src/physics/` reads it.
+the stages through that part load, and which is looks only: nothing in `src/physics/` reads it.
 
 ```sh
-python3 -I tools/stages/farland.py    # from the geodata folder; with --fetch, LM_USER and LM_PASS it fetches what is missing
+python3 -I tools/stages/farland.py    # from the geodata folder; with --fetch, LM_USER and LM_PASS it fetches the 32 m tiles that are missing
 ```
+
+Name the parts to make only those. A new part's file also goes into `FILES` in `src/render/farLand.ts`.
+
+A long stage has the far land of the parts it is made of, each in its place, but only if all of them have it: the thin haze over far land would show an
+empty edge round a part without. Each file holds what is seen from its own part's road, and `npm run test:farland` checks that no holes show from the others'.
 
 ### Wind turbines and masts
 
