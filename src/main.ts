@@ -717,7 +717,7 @@ async function main() {
   const winterKeys = !autopilotOn && photoAt === null && applyWinterKeyboardDefaults(stage.def, car, controls);
   const gravelSteering = !autopilotOn && photoAt === null ? gravelKeyboardSteering(stage, car) : undefined;
   const keyboardPreset = winterKeys ? 'rwd-snow-v1' : gravelSteering?.preset;
-  const log = driveLog({ slushVariant: car.slush ? 'K' : undefined, keyboardPreset, car: car.params.name, tyre: car.params.tyre, frontShare: car.params.frontShare, mass: car.params.mass, upgrades: entered?.parts ?? (stageDef === TEST_TRACK ? fittedLevels(loadCareer().career, car.params.name) : null), stage: stage.def.name, weather });
+  const log = driveLog({ slushVariant: car.slushPhysics ? 'common-F' : undefined, keyboardPreset, car: car.params.name, tyre: car.params.tyre, frontShare: car.params.frontShare, mass: car.params.mass, upgrades: entered?.parts ?? (stageDef === TEST_TRACK ? fittedLevels(loadCareer().career, car.params.name) : null), stage: stage.def.name, weather });
   // Dry daylight needs lit lenses, but no projected beams, spill lights or bloom.
   const headlights = light.headlights || weatherLamps || lightBar ? new Headlights(stage.def.winter) : null;
   if (headlights) scene.add(headlights.group);

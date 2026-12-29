@@ -325,8 +325,8 @@ for (const [surface, tyre, lo, hi] of [
 }
 
 // 4b. Winter tyres on snow: studs bite, so the studded tyre corners harder and stops shorter than the friction tyre, which still
-// beats the gravel tyre; in thaw slush it is the other way round, and on asphalt the studs slide. The other tyres keep the
-// surfaces' own curves, so they drive exactly as before.
+// beats the gravel tyre; in thaw slush it is the other way round, and on asphalt the studs slide. The slush model applies only to
+// friction tyres on the snow road.
 {
   const brake = (surface: SurfaceId, tyre: TyreType, weather: Weather = 'clear') => {
     const world = new FlatWorld(surface);
@@ -371,8 +371,9 @@ for (const [surface, tyre, lo, hi] of [
   const latThawStud = lateral('studded', 'thaw');
   const latThawFric = lateral('snow', 'thaw');
   check(
-    'winter tyres in thaw: friction beats studded, both worse than clear',
-    thawFric < thawStud && latThawFric > latThawStud && thawFric > brFric && latThawFric < latFric,
+    'winter tyres in thaw: friction beats studs and grips better than on frozen snow',
+    thawFric < thawStud && latThawFric > latThawStud && thawFric < brFric && latThawFric > latFric &&
+      thawFric > 45 && thawFric < 50 && latThawFric > 0.49 && latThawFric < 0.54,
     `100-0 friction ${thawFric.toFixed(1)} m, studded ${thawStud.toFixed(1)} m · lateral friction ${latThawFric.toFixed(2)} g, studded ${latThawStud.toFixed(2)} g`,
   );
   const tarStud = brake('asphalt', 'studded');
@@ -989,7 +990,8 @@ for (const model of CARS.filter((m) => m.make().frontShare === 0)) {
     });
     return { exit: car.forwardSpeed * 3.6, maxSlide, maxOffset, downshiftSpeed, minRpm };
   };
-  const bend = turn('snow', 18, 1.35, 0.4);
+  // With the stronger slush brakes, enter at 83 km/h to reach the bend in second.
+  const bend = turn('snow', 23, 1.35, 0.4);
   check('keyboard FWD holds second during the Valsfäboda slide',
     bend.downshiftSpeed === undefined && bend.minRpm > 4000 && bend.exit > 24 && bend.maxSlide > 30 && bend.maxOffset < 3.5,
     JSON.stringify(bend));
@@ -1013,8 +1015,8 @@ for (const model of CARS.filter((m) => m.make().frontShare === 0)) {
   car.assists.spinLimit = 2;
   const keyGrip = car.surfaceGrip('snow');
   car.assists.spinLimit = 0;
-  check('switching to a trigger restores standard slush grip',
-    keyGrip > originalGrip && car.surfaceGrip('snow') === originalGrip, p.name);
+  check('switching to a trigger preserves slush grip',
+    keyGrip === originalGrip && car.surfaceGrip('snow') === originalGrip, p.name);
   check('deep slide throttle ramps symmetrically and requires both front tyres on the road',
     [-0.7, 0.7].every(beta => Math.abs(slideThrottleFloor(beta, 'snow', 'thaw', 'snow', 'snow') - 0.25) < 1e-8 &&
       slideThrottleFloor(beta, 'gravel', 'rain', 'mud', 'gravel') === 0), p.name);

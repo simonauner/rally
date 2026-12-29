@@ -3,6 +3,7 @@ import { Car, keySpinLimit } from '../src/physics/car';
 import { CARS, kvarn240Turbo } from '../src/physics/params';
 import { STAGES, FULL_STAGES, STAGE_NAS, Stage } from '../src/physics/stage';
 import { applyWinterKeyboardDefaults, SchoolSteering } from '../src/schoolSteering';
+import { gripOf } from '../src/physics/weather';
 import { InputRamp } from '../src/physics/inputRamp';
 import { DT } from './sim';
 
@@ -81,23 +82,24 @@ for (const side of [-1, 1]) {
 
 console.log(winterStages.length, 'winter stages with RWD keyboard defaults. Checked', CARS.length, 'cars on', stages.length, 'stages.');
 
-// Slush K follows the winter preset only on friction tyres. A pedal must
-// immediately bypass both the throttle ceiling and the road grip changes.
+// Common F applies to every drivetrain and input. Only RWD keys get the throttle cap.
 trial.weather = 'thaw';
 for (const model of CARS) {
   const car = new Car(model.make(), trial);
   car.params.tyre = 'snow';
-  const base = car.surfaceGrip('snow'), bank = car.surfaceGrip('snowbank');
+  const base = 0.55 * 1.25 * 0.90 * car.params.gripScale;
+  const bank = gripOf('snow', 'snowbank', 'thaw') * car.params.gripScale;
   const controls = { softKeyThrottle: false, schoolSteering: new SchoolSteering() };
   applyWinterKeyboardDefaults(trial.def, car, controls);
   assert.equal(!!car.slush, car.params.frontShare === 0);
-  assert.equal(car.surfaceGrip('snow'), base);
+  assert(Math.abs(car.surfaceGrip('snow') - base) < 1e-10);
+  car.assists.spinLimit = keySpinLimit(car.params.frontShare);
+  assert(Math.abs(car.surfaceGrip('snow') - base) < 1e-10);
+  assert.equal(car.surfaceGrip('snowbank'), bank);
   if (!car.slush) continue;
   const start = trial.poseAt(30);
   car.reset(start.x, start.z, start.heading, 0);
   Object.assign(car.assists, { spinLimit: keySpinLimit(0), tc: false, steerAssist: 0 });
-  assert(Math.abs(car.surfaceGrip('snow') / base - 1.25 * 0.90 / 0.80) < 1e-10);
-  assert.equal(car.surfaceGrip('snowbank'), bank);
   const pedal = { throttle: 1, steer: 0, brake: 0, handbrake: 0, keySteer: true };
   car.wheels[2]!.kappa = car.wheels[3]!.kappa = 0.6;
   car.step(DT, pedal);
@@ -113,7 +115,7 @@ for (const model of CARS) {
   car.assists.spinLimit = 0;
   car.step(DT, pedal);
   assert.equal(car.assistedThrottle, 1);
-  assert.equal(car.surfaceGrip('snow'), base);
+  assert(Math.abs(car.surfaceGrip('snow') - base) < 1e-10);
   assert.equal(car.slush.cap, 1);
   car.assists.spinLimit = keySpinLimit(0);
   car.slush.cap = 0.5;
@@ -125,6 +127,7 @@ for (const tyre of ['studded', 'gravel', 'tarmac'] as const) {
   car.params.tyre = tyre;
   applyWinterKeyboardDefaults(trial.def, car, { softKeyThrottle: false });
   assert.equal(car.slush, undefined);
+  assert.equal(car.surfaceGrip('snow'), gripOf(tyre, 'snow', 'thaw') * car.params.gripScale);
 }
 trial.weather = 'clear';
 const dry = new Car(kvarn240Turbo(), trial);

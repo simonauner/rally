@@ -1,9 +1,9 @@
-import { slushTyre, type SlushK } from './slushK';
+import { slushGripFactor, slushTyre, type SlushKeyboard } from './slush';
 import { Quaternion, Vector3 } from 'three';
 import { collide, type DamageEvent } from './collision';
 import { Drivetrain, splitDiff } from './drivetrain';
 import type { CarParams, LaunchRpm, LightBarMode } from './params';
-import { TYRE_GRIP, TYRE_SURFACES, type SurfaceId } from './surfaces';
+import { TYRE_SURFACES, type SurfaceId } from './surfaces';
 import { cornerLift, slideThrottleFloor } from './fwdKeys';
 import { gripOf } from './weather';
 import { tyreForce, type TyreOut } from './tires';
@@ -224,7 +224,7 @@ export class Car {
   tcActive = false;
   /** The share of the throttle the traction control lets through. */
   tcFactor = 1;
-  slush?: SlushK;
+  slush?: SlushKeyboard;
   assistedThrottle = 0;
   private lastSlip = 0;
   private slipGrowth = 0;
@@ -420,21 +420,16 @@ export class Car {
     });
   }
 
-  private keyboardSlush(surface: SurfaceId) {
-    return surface === 'snow' && this.params.tyre === 'snow' && this.world.weather === 'thaw' &&
-      this.params.frontShare === 1 && this.assists.spinLimit > 0;
+  get slushPhysics() {
+    return this.params.tyre === 'snow' && this.world.weather === 'thaw';
   }
 
   surfaceGrip(surface: SurfaceId) {
     const { tyre, gripScale } = this.params;
     const weather = this.world.weather;
-    // Replace only the thaw multiplier on the snowy road. Keep banks and other surfaces unchanged.
-    if (this.keyboardSlush(surface)) {
-      return TYRE_GRIP.snow.snow * 0.90 * gripScale;
-    }
-    if (surface === 'snow' && this.slush?.active(this)) {
+    if (surface === 'snow' && this.slushPhysics) {
       // Packed-road grip, then the 0.90 thaw multiplier instead of 0.80.
-      return gripOf(tyre, surface, weather) * (gripScale * 1.25) * (0.90 / 0.80);
+      return gripOf(tyre, surface, weather) * (gripScale * 1.25) * slushGripFactor;
     }
     return gripOf(tyre, surface, weather) * gripScale;
   }
@@ -885,7 +880,7 @@ export class Car {
       const vx = _vP.dot(_fw);
       const vy = _vP.dot(_lw);
       const den = Math.max(Math.abs(vx), V_MIN);
-      const roadSlush = slush && surf === 'snow';
+      const roadSlush = surf === 'snow' && this.slushPhysics;
       const sp = roadSlush ? slushTyre : TYRE_SURFACES[p.tyre][surf];
       const mu = this.surfaceGrip(surf) * (1 - 0.15 * w.damage);
       const tanA = vy / den;
@@ -893,7 +888,7 @@ export class Car {
       // Apply the same longitudinal forces to the wheel and the body.
       const brakeGrip = roadSlush && input.handbrake < 0.1 && !reversing && vx > 0
         ? (1 + 0.12 * brakePedal) * (1 + 0.20 * brakePedal) : 1;
-      const driveGrip = roadSlush && !def.front && !reversing && brakePedal === 0 && !handbraking ? 1.10 : 1;
+      const driveGrip = roadSlush && isDriven && !reversing && brakePedal === 0 && !handbraking ? 1.10 : 1;
       const fxAt = (om: number) => {
         const kappa = (om * R - vx) / den;
         const fx = tyreForce(kappa, tanA, fz, sp, mu, den, out).fx;
@@ -913,9 +908,9 @@ export class Car {
       w.spin += om * dt;
 
       const kappa = (om * R - vx) / den;
-      tyreForce(kappa, tanA, fz, sp, mu, den, out, this.keyboardSlush(surf) ? 0.4 : 0);
+      tyreForce(kappa, tanA, fz, sp, mu, den, out);
       out.fx *= out.fx < 0 ? brakeGrip : driveGrip;
-      let fy = roadSlush ? out.fy * (def.front ? 1.05 : 1.10) : out.fy;
+      let fy = roadSlush ? out.fy * (def.front ? 1.05 : 1.075) : out.fy;
       const maxFy = ((fz / G) * Math.abs(vy)) / dt * 0.5;
       if (Math.abs(fy) > maxFy) fy = Math.sign(fy) * maxFy;
       w.fx = out.fx;

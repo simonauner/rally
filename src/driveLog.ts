@@ -1,3 +1,4 @@
+import { slushGripFactor } from './physics/slush';
 import type { Car, Input } from './physics/car';
 
 /**
@@ -43,7 +44,7 @@ interface DriveLogHeader {
   stage: string;
   weather: string;
   keyboardPreset?: 'rwd-snow-v1' | 'rwd-dry-gravel-light' | 'rwd-wet-gravel-A';
-  slushVariant?: 'K';
+  slushVariant?: 'common-F';
 }
 
 class DriveLog {
@@ -51,13 +52,15 @@ class DriveLog {
   private rows: (number | string)[][] = [];
   private readonly file = `${new Date().toISOString().replace(/[:.]/g, '-')}.ndjson`;
 
+  private readonly logSlush: boolean;
   private readonly logPreset: boolean;
 
   constructor(header: DriveLogHeader) {
+    this.logSlush = !!header.slushVariant;
     this.logPreset = !!header.keyboardPreset;
     const columns = COLUMNS.flatMap((c) => (PER_WHEEL.has(c) ? ['FL', 'FR', 'RL', 'RR'].map((w) => `${c}${w}`) : [c]));
     if (this.logPreset) columns.push('steeringProfile', 'steerKey', 'softKeyThrottle', 'schoolSpin');
-    if (header.slushVariant) columns.push('slushGripFactor', 'slushThrottleCap', 'throttleBeforeSen2');
+    if (this.logSlush) columns.push('slushGripFactor', 'slushThrottleCap', 'throttleBeforeSen2');
     this.post({ ...header, started: new Date().toISOString(), commit: import.meta.env.VITE_COMMIT, stepsPerRow: STEPS_PER_ROW, columns });
     addEventListener('pagehide', () => this.flush(true));
   }
@@ -74,7 +77,7 @@ class DriveLog {
       car.assistedThrottle,
       ...(this.logPreset ? [profile, steerKey ?? 0, Number(softThrottle),
         car.assists.spinLimit > 0 && !car.assists.tc ? 'late-v2' : 'off'] : []),
-      ...(car.slush ? [car.slush.active(car) ? 1.125 : 1, car.slush.cap, Math.min(input.throttle, car.slush.cap)] : []),
+      ...(this.logSlush ? [slushGripFactor, car.slush?.cap ?? 1, Math.min(input.throttle, car.slush?.cap ?? 1)] : []),
     ].map((v) => (typeof v === 'number' ? Math.round(v * 1e4) / 1e4 : v)));
     if (this.rows.length >= ROWS_PER_POST) this.flush(false);
   }

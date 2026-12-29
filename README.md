@@ -261,7 +261,8 @@ and on winter stages snowfall, fog or thaw (about one winter stage in six: wet s
 Overcast changes only the light: faint shadows under a grey sky, white over snow (half the dry winter days).
 In a championship (`championshipWeather` in `src/career/championship.ts`) the stage before rain is overcast, it never rains on more than two stages
 in a row, and the stage after rain has wet roads under sun or cloud, with grip halfway between dry and rain (`WET_ROAD`).
-Rain makes tarmac, gravel and mud more slippery; thaw makes snow more slippery, most of all for studded tyres.
+Rain makes tarmac, gravel and mud more slippery. Studded tyres lose grip in thaw, while friction tyres
+grip the slush better than frozen snow.
 On wet roads the ground darkens and its wheel tracks and pools mirror the sky, as does the cars' wet paint while it rains; in thaw the same water turns the snow road
 to grey slush, most in the wheel tracks (`WetMaterial` in `src/render/stage.ts`); while rain falls, rings spread in the pools;
 lakes and streams always mirror the sky over a made-up treeline, in winter as black ice with snow drifts and cracks (`WaterMaterial` in `src/render/landmarks.ts`);
@@ -302,7 +303,10 @@ best average grip in that weather (`bestTyre` in `src/physics/stage.ts`, grip fr
 Besides its grip (`TYRE_GRIP`), a tyre can shape its own grip curve per surface (`TYRE_SHAPE` in
 `src/physics/surfaces.ts`, factors on the surface's peak slip angle and curve factor, 1 where unset). The studded
 tyre uses it on snow: the studs bite, so the peak comes at a larger slip angle and the grip falls off less past it,
-which makes it more forgiving in a slide. The other tyres keep the surfaces' own curves.
+which makes it more forgiving in a slide. In thaw, friction tyres on the snow road use the same slush model
+(common F) for every drivetrain and input device. It sets the peak slip angle, braking and lateral grip
+per wheel and boosts traction on driven wheels only. Snowbanks keep their own surface. The RWD keyboard
+throttle cap is separate from the tyre model.
 The road is a spline through control points, and each point has elevation, width and surface
 (the surface applies until the next point). On the real stages the width follows the road's type in OpenStreetMap:
 forest tracks 6 m, small roads 7 m, larger ones 8 m, and at least 8 m in tight corners. Off the road there is a

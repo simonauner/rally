@@ -1,5 +1,5 @@
 import type { Stage } from './physics/stage';
-import { SlushK } from './physics/slushK';
+import { SlushKeyboard } from './physics/slush';
 import type { Car, Input } from './physics/car';
 
 // Percent changes relative to the stock ramp and rack. Never compound the two rates.
@@ -59,7 +59,7 @@ export function applyWinterKeyboardDefaults(
   controls.schoolSteering = steering;
   controls.softKeyThrottle = rwdSnowReference.softThrottle;
   car.assists.schoolSpin = rwdSnowReference.spin;
-  if (car.world.weather === 'thaw' && car.params.tyre === 'snow') car.slush = new SlushK();
+  if (car.slushPhysics) car.slush = new SlushKeyboard();
   return true;
 }
 

@@ -1,10 +1,11 @@
 import type { Car, Input } from './car';
 import { TYRE_SURFACES } from './surfaces';
 
-// Packed-road baseline used in the K driving trials, independent of the stage geometry.
+// Packed-road baseline used in the common F trials, independent of the stage geometry.
+export const slushGripFactor = 0.90 / 0.80;
 export const slushTyre = { ...TYRE_SURFACES.snow.snow, peakTanSlipAngle: 0.17 };
 
-export class SlushK {
+export class SlushKeyboard {
   cap = 1;
   handbrakeTime = 0;
 
@@ -14,8 +15,7 @@ export class SlushK {
   }
 
   active(car: Car) {
-    return car.assists.spinLimit > 0 && car.world.weather === 'thaw' &&
-      car.params.tyre === 'snow' && car.params.frontShare === 0;
+    return car.assists.spinLimit > 0 && car.slushPhysics && car.params.frontShare === 0;
   }
 
   // Read the previous physics step before Sen 2. Never raise the driver's pedal.
