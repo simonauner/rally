@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { ceiling, CEILING_IN, KNOCK_DUCK, knockOverEngine } from '../src/soundMix';
+import { ceiling, CEILING_IN, knockOverEngine, LANDING_DUCK } from '../src/soundMix';
 
 // Untouched while there is room, then never past full scale, never folding back, the same both ways.
 assert.equal(ceiling(0), 0);
@@ -16,5 +16,5 @@ assert.ok(Math.abs(ceiling(0.701) - 0.701) < 1e-4);
 
 assert.equal(knockOverEngine(0, 1), 1);
 assert.ok(knockOverEngine(1, 1) > knockOverEngine(1, 0) && knockOverEngine(1, 1) <= 2.2 + 1e-9);
-assert.ok(KNOCK_DUCK.stop < 1 && KNOCK_DUCK.landing < 1);
+assert.ok(LANDING_DUCK < 1);
 console.log('test ok');

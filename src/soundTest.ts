@@ -275,14 +275,13 @@ $('crash').onclick = () => sound.impact([{ local: { x: 0 }, impulse: +hitForce.v
 const solo = $('soloShift') as HTMLInputElement;
 const shifts = $('shiftSound') as HTMLInputElement;
 const soloSuspension = $('soloSuspension') as HTMLInputElement;
-for (const [kind, name, speed, load] of [
-  ['stop', 'Genomslag', 0, 0],
-  ['landing', 'Mjuk landning', 2.8, 2.8],
-  ['landing', 'Hård landning', 5.8, 6],
+for (const [name, speed, load] of [
+  ['Mjuk landning', 2.8, 2.8],
+  ['Hård landning', 5.8, 6],
 ] as const) {
   const button = document.createElement('button');
   button.textContent = name;
-  button.onclick = () => sound.playSuspension(kind, kind === 'stop' ? 0.9 : landingStrength(car.params.name, speed, load));
+  button.onclick = () => sound.playSuspension('landing', landingStrength(car.params.name, speed, load));
   $('suspension').append(button);
 }
 const knock = document.createElement('button');
@@ -364,7 +363,6 @@ function denseMix(seconds: number) {
     $('voiceStatus').textContent = voice ? 'Kartläsare · ' + voice.name : 'Ingen lämplig röst hittades';
     if (voice) previewVoice(voice);
   }
-  if (previous < 5 && seconds >= 5) sound.playSuspension('stop', 0.9);
   if (previous < 8 && seconds >= 8) sound.playSuspension('landing', 1);
   previous = seconds;
 }

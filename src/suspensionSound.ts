@@ -1,12 +1,5 @@
 import type { Car } from './physics/car';
 
-export type SuspensionKind = 'stop' | 'landing';
-export interface SuspensionHit {
-  kind: SuspensionKind;
-  strength: number;
-  pan: number;
-}
-
 // Compression in m/s, peak wheel load in multiples of static corner weight.
 // Spring and damper settings already affect both through the physics model.
 export function landingStrength(name: string, compression: number, load: number) {
@@ -17,9 +10,9 @@ export function landingStrength(name: string, compression: number, load: number)
   return (0.05 + 0.95 * severity ** 1.5) * (cabin + (1 - cabin) * severity ** 2);
 }
 
-// Sample at the physics rate. Group both wheels' load peaks into one impact,
-// allowing the bump stops to engage a few steps past initial contact.
-export class SuspensionDetector {
+// Sample at the physics rate. Group both wheels' load peaks into one impact.
+// Bottoming out has no sound of its own: it never sounded right.
+export class LandingDetector {
   private lengths = new Float64Array(4);
   private ready = false;
   private air = 0;
@@ -27,41 +20,29 @@ export class SuspensionDetector {
   private peakLoad = 0;
   private quiet = 0;
   private collect = 0;
-  private pending?: SuspensionHit;
+  private pending = false;
 
   reset() {
-    this.ready = false;
+    this.ready = this.pending = false;
     this.air = this.quiet = this.collect = 0;
-    this.pending = undefined;
   }
 
-  step(car: Car, dt: number, groundImpact: boolean): SuspensionHit | undefined {
-    const { wheels, params } = car;
-    const { minLen, maxLen } = params.susp;
+  /** How hard the car landed (0-1), once its load has peaked. */
+  step({ wheels, params }: Pick<Car, 'wheels' | 'params'>, dt: number, groundImpact: boolean): number | undefined {
     this.quiet -= dt;
-    let contacts = 0, hardest = 0, pan = 0, load = 0, compression = 0;
-    let stop = false;
-    for (let i = 0; i < wheels.length; i++) {
-      const w = wheels[i]!;
-      const def = params.wheels[i]!;
+    let contacts = 0, load = 0, compression = 0;
+    for (const [i, w] of wheels.entries()) {
       const speed = this.ready ? (this.lengths[i]! - w.length) / dt : 0;
       this.lengths[i] = w.length;
       if (!w.contact) continue;
       contacts++;
       const force = w.fz * 4 / (params.mass * 9.81);
       load = Math.max(load, force);
-      if (force < 1.055 || speed <= 0) continue;
-      compression = Math.max(compression, speed);
-      const severity = speed * Math.min(2, force / 1.5);
-      if (severity > hardest) {
-        hardest = severity;
-        pan = def.left ? -0.32 : 0.32;
-      }
-      if (w.length <= minLen + (maxLen - minLen) * 0.035 && force > 2) stop = true;
+      if (force >= 1.055) compression = Math.max(compression, speed);
     }
     if (!this.ready || groundImpact) {
       this.ready = true;
-      this.pending = undefined;
+      this.pending = false;
       this.quiet = groundImpact ? 0.17 : 0.15;
       this.air = 0;
       return;
@@ -71,45 +52,32 @@ export class SuspensionDetector {
     if (this.quiet > 0) return;
 
     if (contacts && flight >= 0.07) {
-      this.pending = { kind: 'landing', strength: 0, pan: 0 };
+      this.pending = true;
       this.peakSpeed = this.peakLoad = 0;
       this.collect = 0.055;
     }
-    if (this.pending?.kind === 'landing') {
-      this.peakSpeed = Math.max(this.peakSpeed, compression);
-      this.peakLoad = Math.max(this.peakLoad, load);
-    } else if (stop) {
-      if (!this.pending) this.collect = 0.045;
-      this.pending = { kind: 'stop', strength: Math.min(1, 0.64 + hardest / 5), pan };
-    }
-    if (this.pending) {
-      this.collect -= dt;
-      if (this.collect > 0) return;
-      const hit = this.pending;
-      if (hit.kind === 'landing') hit.strength = landingStrength(params.name, this.peakSpeed, this.peakLoad);
-      this.pending = undefined;
-      this.quiet = hit.kind === 'landing' ? 0.4 : 0.35;
-      return hit;
-    }
+    if (!this.pending) return;
+    this.peakSpeed = Math.max(this.peakSpeed, compression);
+    this.peakLoad = Math.max(this.peakLoad, load);
+    this.collect -= dt;
+    if (this.collect > 0) return;
+    this.pending = false;
+    this.quiet = 0.4;
+    return landingStrength(params.name, this.peakSpeed, this.peakLoad);
   }
 }
 
 export const SUSPENSION_SECONDS = 0.46;
 
 // One compression, not a series of separate knocks. The tyre makes contact
-// before the chassis takes the load. The stops have the shortest travel.
-const IMPACTS = {
-  stop:    { rise: 0.012, decay: 0.059, weight: 1.18, bite: 0.36, settle: 0.10 },
-  landing: { rise: 0.032, decay: 0.098, weight: 1.22, bite: 0.49, settle: 0.37 },
-};
+// before the chassis takes the load.
+const LANDING = { rise: 0.032, decay: 0.098, weight: 1.22, bite: 0.49, settle: 0.37 };
 
-export function renderSuspension(out: Float32Array, rate: number, kind: SuspensionKind, random = Math.random) {
-  const { rise, decay, weight, bite, settle } = IMPACTS[kind];
+export function renderLanding(out: Float32Array, rate: number, random = Math.random) {
+  const { rise, decay, weight, bite, settle } = LANDING;
   const scale = 0.92 + 0.16 * random();
   const corner = (hz: number) => 1 - Math.exp(-2 * Math.PI * hz * scale / rate);
-  const stop = kind === 'stop';
-  const a = corner(stop ? 950 : 1450), b = corner(stop ? 280 : 390);
-  const c = corner(stop ? 125 : 155), d = corner(38);
+  const a = corner(1450), b = corner(390), c = corner(155), d = corner(38);
   let edge = 0, shell = 0, body = 0, floor = 0, peak = 0;
   const travel = rise * (0.85 + 0.3 * random());
   const release = decay * (0.9 + 0.2 * random());

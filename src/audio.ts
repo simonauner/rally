@@ -1,11 +1,11 @@
 import { EXHAUST_RESPONSES, resonanceDb } from './exhaustResonance';
 import { FIRING_WORKLET } from './firingSound';
 import { onVolumeChange, volume } from './volume';
-import { SUSPENSION_SECONDS, SuspensionDetector, renderSuspension, type SuspensionKind } from './suspensionSound';
+import { LandingDetector, SUSPENSION_SECONDS, renderLanding } from './suspensionSound';
 import { AsphaltSound } from './asphaltSound';
 import { BodyNoise, SNOW_SECONDS, renderKnock, renderSnow } from './bodySound';
 import { GravelSound, gravelMix, gravelSlip } from './gravelSound';
-import { KNOCK_DUCK, knockOverEngine, outputCeiling } from './soundMix';
+import { LANDING_DUCK, knockOverEngine, outputCeiling } from './soundMix';
 import { balance, placed, type SoundPart, type SoundView, ViewBus } from './soundView';
 import { renderBrennerFlutter } from './brennerFlutter';
 import { EXHAUST_RATE, SHIFT_HITS, TOTAL_HITS } from './exhaustSynthesis';
@@ -715,8 +715,8 @@ export class Sound {
   private snowSide!: StereoPannerNode;
   private snowGain!: GainNode;
   private bodyNoise = new BodyNoise();
-  private suspension = new SuspensionDetector();
-  private suspensionBuffers = new Map<SuspensionKind | 'knock', AudioBuffer[]>();
+  private landings = new LandingDetector();
+  private suspensionBuffers = new Map<'landing' | 'knock', AudioBuffer[]>();
   private suspensionVoices = new Set<AudioBufferSourceNode>();
   suspensionEnabled = true;
   private stoneGain!: GainNode;
@@ -1081,15 +1081,15 @@ export class Sound {
     if (!this.ctx || this.muted) return;
     if (this.suspensionEnabled) {
       const ground = car.damageEvents.some(e => e.kind === 'ground' && e.impulse >= CRASH.least);
-      const hit = this.suspension.step(car, dt, ground);
-      if (hit) this.playSuspension(hit.kind, hit.strength, hit.pan);
+      const landing = this.landings.step(car, dt, ground);
+      if (landing) this.playSuspension('landing', landing);
       const knock = this.bodyNoise.step(car, dt);
       if (knock) this.playSuspension('knock', knock.strength * KNOCK_LEVEL, knock.pan);
     }
     this.stepGravel(car, dt);
   }
 
-  playSuspension(kind: SuspensionKind | 'knock', strength: number, pan = 0) {
+  playSuspension(kind: 'landing' | 'knock', strength: number, pan = 0) {
     const ctx = this.ctx;
     // The knocks leave room for a landing.
     if (!ctx || !this.suspensionEnabled || this.muted || this.suspensionVoices.size >= (kind === 'knock' ? 3 : 5)) return;
@@ -1103,7 +1103,7 @@ export class Sound {
     if (!buffers[variant]) {
       const buffer = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * SUSPENSION_SECONDS), ctx.sampleRate);
       if (kind === 'knock') renderKnock(buffer.getChannelData(0), ctx.sampleRate);
-      else renderSuspension(buffer.getChannelData(0), ctx.sampleRate, kind);
+      else renderLanding(buffer.getChannelData(0), ctx.sampleRate);
       buffers.push(buffer);
     }
     const source = ctx.createBufferSource();
@@ -1112,8 +1112,8 @@ export class Sound {
     const gain = ctx.createGain();
     gain.gain.value = strength * this.knockLevel;
     const t = ctx.currentTime;
-    if (kind !== 'knock') {
-      this.rest.gain.setTargetAtTime(1 + (KNOCK_DUCK[kind] - 1) * strength, t, 0.004);
+    if (kind === 'landing') {
+      this.rest.gain.setTargetAtTime(1 + (LANDING_DUCK - 1) * strength, t, 0.004);
       this.rest.gain.setTargetAtTime(1, t + 0.1, 0.06);
     }
     const side = ctx.createStereoPanner();
@@ -1130,7 +1130,7 @@ export class Sound {
   }
 
   resetDrivingSounds() {
-    this.suspension.reset();
+    this.landings.reset();
     this.bodyNoise.reset();
     for (const voice of this.suspensionVoices) voice.stop();
     this.suspensionVoices.clear();
