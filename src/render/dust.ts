@@ -86,10 +86,10 @@ const GRAVEL_CLOUD: DustStyle = { color: 0xd9b88c, perSpeed: 0, perSlip: 0, slip
  * wheels roll, much more when they spin or slide: then the tyre shovels it aside the way it slides, clear of the car's body.
  */
 const GRAVEL_GRAINS: DustStyle = { color: 0x5f5546, perSpeed: 0.75, perSlip: 80, maxRate: 300, slipMin: 2, slides: true, life: 0.5, size: 0.14, grow: 0.7, gravity: 9, drag: 0.6, carry: 0.55, side: 0.7, tread: 25, puff: true, stretch: 0.03, over: true, grains: 0.032, from: 'loose', mix: GRAVEL_CLOUD, mixShare: 0.5 };
-/** Loose snow a sliding tyre shovels aside: a veil of powder, whiter than the driven road. */
-const SNOW_CLOUD: DustStyle = { color: 0xffffff, perSpeed: 0, perSlip: 0, slipMin: 0, life: 0.55, size: 0.3, grow: 1.2, gravity: 4, drag: 1, carry: 0.55, side: 0.85, tread: 12, puff: true, sheet: true, clear: true, stretch: 0.15, wet: 1.5 };
+/** Loose snow trailing the tread: a veil of powder, whiter than the driven road. */
+const SNOW_CLOUD: DustStyle = { color: 0xffffff, perSpeed: 0, perSlip: 0, slipMin: 0, life: 0.55, size: 0.22, grow: 0.85, gravity: 4, drag: 1, carry: 0.55, side: 0.05, tread: 12, puff: true, sheet: true, clear: true, stretch: 0.15, wet: 1.5 };
 /** Snow torn off the road: grains and small lumps that fall out of the powder. */
-const SNOW_GRAINS: DustStyle = { color: 0xf4f7fa, perSpeed: 0.5, perSlip: 42, maxRate: 300, slipMin: 0.5, life: 0.5, size: 0.14, grow: 0.7, gravity: 9, drag: 0.7, carry: 0.55, side: 0.7, tread: 25, puff: true, stretch: 0.03, over: true, grains: 0.034, mix: SNOW_CLOUD, mixShare: 0.5 };
+const SNOW_GRAINS: DustStyle = { color: 0xf4f7fa, perSpeed: 0.5, perSlip: 42, maxRate: 300, slipMin: 0.5, life: 0.5, size: 0.14, grow: 0.7, gravity: 9, drag: 0.7, carry: 0.55, side: 0.08, tread: 12, puff: true, stretch: 0.03, over: true, grains: 0.034, mix: SNOW_CLOUD, mixShare: 0.5 };
 
 /** Look per surface: gravel gives a haze, mud splashes, snow powder and asphalt only smoke on wheelspin. */
 const STYLES: Record<SurfaceId, DustStyle> = {
