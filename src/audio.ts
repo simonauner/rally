@@ -71,7 +71,7 @@ const GRAVEL = {
  * Snow under the car (bodySound.ts): `roll` at 40 m/s, `slide` with every wheel at full slip, and `plough` at `bank` N
  * through a snowbank, which in the film is as loud as the road at speed even when the car has slowed down.
  */
-const SNOW_LEVEL = { roll: 0.75, slide: 0.4, plough: 0.6, bank: 5000, most: 0.9 };
+const SNOW_LEVEL = { roll: 0.375, slide: 0.4, plough: 0.6, bank: 5000, most: 0.9 };
 
 /**
  * A crash, from a recording of a car driving into a tree. The crash is a dense crunch, not separate clicks: flat in
