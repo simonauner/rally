@@ -1,8 +1,9 @@
 # How the graphics have changed
 
-Fifteen pictures, one per significant change in how the game looks. All but the last are of the same place: each is the Sora 2.0 Turbo seen from
-behind and to the left, 1500 m into Grinsbol, by day with no rain. Only the game changes between them; the stage, the car,
-the weather, the camera and the window are the same. Dates are December 2026 unless stated.
+Twenty-five pictures, one per significant change in how the game is drawn; new features, stages and map content are left out. All
+are taken with WebGPU. Unless a section says otherwise they are of the same place: the Sora 2.0 Turbo seen from behind and to the
+left, 1500 m into Grinsbol, by day with no rain. Only the game changes between those; the stage, the car, the camera and the window
+are the same. Dates are December 2026 unless stated.
 
 ## 1. Cel shading, 27 Nov (`03ef89c`)
 
@@ -98,7 +99,7 @@ The road's grain comes from photographs instead of drawn stones: packed ground i
 the strips between them and along the edges. The tracks are lit a quarter as deep, as shallow as a real gravel road's, and
 the scattered stones lie only along the edges.
 
-## 14. A forest in groups, 22 Dec (GFX-03 and GFX-05)
+## 14. A forest in groups, 22 Dec (`e910886`)
 
 ![A forest in groups](iterations/14-grouped-forest.jpg)
 
@@ -106,201 +107,115 @@ The trees rise and sink in groups some tens of metres across and the spruces tak
 make an even edge. The shafts of sun stay among the trees and fade in front of the road, which keeps its edges and posts clear
 into a bend against the sun. The trunks stand where they stood.
 
-## 15. Farms with houses of their own, 23 Dec (MIL-02)
+## 15. Overcast days and wet roads, 23 Dec (`2bdc60b`)
 
-![Farms with houses of their own](iterations/15-farms.jpg)
-
-The map's buildings were one red box with white corners. Now a house is red, yellow or plastered with a chimney, a door and
-proper windows, and a farm building a timber barn or a sheet-metal hall, by its size and its place in the map. A farm's
-buildings match, and a building looks the same on every stage. No farm stands by the usual place on Grinsbol, so this is
-1440 m into Ytterkolksele, in autumn, with the same car and camera.
-
-## 16. Real far shores on Stor-Jangen, 23 Dec (GEO-02)
-
-![Real far shores on Stor-Jangen](iterations/16-far-shores.jpg)
-
-The lakes along Stor-Jangen looked like open sea, because nothing was drawn beyond the fog. Now the far shores, headlands and
-wooded ridges stand where Lantmäteriet's heights and the forest maps have them, out to 3.2 km, in a haze of their own. Only this
-stage has it, both ways. Grinsbol looks as before, so this is 1410 m into Stor-Jangen baklänges:
-`?webgl&etapp=Stor-Jangen%20baklänges&at=1410&car=Sora&vader=uppehåll&ljus=day&cam=3,1.7,-5,-20,1.5,15`.
-
-## 17. The far shore at Grinsbol's start, 23 Dec (GEO-03)
-
-![The far shore at Grinsbol's start](iterations/17-grinsbol-shore.jpg)
-
-Grinsbol, the first stage of the first championship, opens along a lake that looked like open sea. The real shore and its
-wooded ridge now stand across it, 500–650 m away, seconds after the start line. The usual place further on has no such view, so
-this is 130 m in: `?webgl&etapp=Grinsbol&at=130&car=Sora&vader=uppehåll&ljus=day&cam=3,2,-6,-20,1.5,14`.
-
-## 18. The ridges behind Önskanäs' fields, 23 Dec (GEO-03)
-
-![The ridges behind Önskanäs' fields](iterations/18-onskanas-ridges.jpg)
-
-Önskanäs runs through open fields that ended against an empty sky. The real wooded ridges now stand behind them. The far land of
-every stage also keeps only what the road has a line of sight to. Grinsbol has no such fields, so this is 2778 m into
-Önskanäs: `?webgl&etapp=Önskanäs&at=2778&car=Sora&vader=uppehåll&ljus=day&cam=-3,2,-6,20,1.5,10`.
-
-## 19. The ridges round Ämten's fields, 23 Dec (GEO-03)
-
-![The ridges round Ämten's fields](iterations/19-amten-ridges.jpg)
-
-Halfway through, Ämten leaves the forest for wide fields, which ended against an empty sky. The real wooded ridges now stand
-round them. Grinsbol has no such fields, so this is 1885 m into Ämten:
-`?webgl&etapp=Ämten&at=1885&car=Sora&vader=uppehåll&ljus=day&cam=-3,2,-6,20,1.5,10`.
-
-## 20. The lake at Västerbäck, 23 Dec (GEO-03)
-
-![The lake at Västerbäck](iterations/20-vasterback-lake.jpg)
-
-The lake early on Västerbäck looked like open sea, and the fields after it ended against an empty sky. The real shores and
-wooded ridges now stand behind both. Grinsbol already has its lake (17), so this is 700 m into Västerbäck:
-`?webgl&etapp=Västerbäck&at=700&car=Sora&vader=uppehåll&ljus=day&cam=3,2,-6,-20,1.5,10`.
-
-## 21. The far bank of Umeälven at Ytterkolksele, 23 Dec (GEO-03)
-
-![The far bank of Umeälven at Ytterkolksele](iterations/21-ytterkolksele-river.jpg)
-
-Umeälven, wide above the dam, looked like open sea from Ytterkolksele. Its real wooded bank now stands across it, with the ridges
-behind. Grinsbol has no river, so this is 2784 m into Ytterkolksele:
-`?webgl&etapp=Ytterkolksele&at=2784&car=Sora&vader=uppehåll&ljus=day&cam=3,2,-6,-20,1.5,8`.
-
-## 22. The wind farm at Sälsjön, 23 Dec (MIL-05)
-
-![Wind turbines over the forest at Sälsjön](iterations/22-salsjon-turbines.jpg)
-
-The real wind turbines round Sälsjön and Baksjön, 200 m high, rise over the forest with their blades turning. They fade into the sky
-with distance and are gone in fog. Grinsbol has none, so this is 3000 m into Sälsjön, at dawn:
-`?webgl&etapp=Sälsjön&at=3000&car=Sora&vader=uppehåll&ljus=dawn&cam=0,3,-7,4,4,20`.
-
-## 23. The television mast at Granlundsberget, 23 Dec (MIL-05)
-
-![Vännäsmasten over the fields at Granlundsberget](iterations/23-granlundsberget-mast.jpg)
-
-Vännäsmasten, 323 m high and 454 m from the road, stands over the fields with its guys. Grinsbol has no mast, so this is 1960 m into
-Granlundsberget: `?webgl&etapp=Granlundsberget&at=1960&car=Sora&vader=uppehåll&ljus=day&cam=2,2,-8,-8,7,20`.
-
-## 24. Overcast days and wet roads, 23 Dec
-
-![Wet road under an overcast sky](iterations/24-wet-overcast.jpg)
+![Wet road under an overcast sky](iterations/15-wet-overcast.jpg)
 
 Outside winter a dry day is now sunny or overcast, and the road stays wet for a stage after rain: dark, with pools that mirror the sky,
-but no drops falling. This is Grinsbol, overcast with wet roads (`&vader=wetOvercast&ljus=day`), taken with WebGPU, as the wet road's
-mirror needs it.
+but no drops falling. This is Grinsbol, overcast with wet roads (`&vader=wetOvercast&ljus=day`).
 
-## 25. Dirt that builds up over the stage, 23 Dec (D2-18)
+## 16. Dirt that builds up over the stage, 23 Dec (`2080ce0`)
 
-![The Sora as dirty as at the finish of Grinsbol](iterations/25-stage-dirt.jpg)
+![The Sora as dirty as at the finish of Grinsbol](iterations/16-stage-dirt.jpg)
 
 Dust settles on the rear window, the boot lid and the wing, most of it in the second half of a stage, and the number plate, the
 loose parts and the tailpipe get as dirty as the panels round them. In the wet the dirt builds up half as fast, so halfway no
 longer looks like the finish, and a restart washes the car. The usual address with the dirt of a whole dry
 Grinsbol, `&vader=soligt&dirt=1.92`.
 
-## 26. Rain on the bodywork, 25 Dec
+## 17. Rain on the bodywork, 25 Dec
 
-![Rain on the Sora's roof, rear screen and paint](iterations/26-car-rain.jpg)
+![Rain on the Sora's roof, rear screen and paint](iterations/17-car-rain.jpg)
 
 Rain beads on the paint and glass, with larger patches on the roof and bonnet. At rest, water runs down the windows.
 As speed builds it runs up the windscreen, diagonally back along the side windows and towards the tail over the roof.
-The drops bend the car's reflection of its surroundings. The usual camera with `&vader=regn`, captured in WebGPU.
+The drops bend the car's reflection of its surroundings. The usual camera with `&vader=regn`.
 
-## 27. The forest shades the sky's light, 25 Dec
+## 18. The forest shades the sky's light, 25 Dec
 
-![A dark forest floor beside the lighter road](iterations/27-forest-sky-light.jpg)
+![A dark forest floor beside the lighter road](iterations/18-forest-sky-light.jpg)
 
 The trees hide the sky from the ground under them, so the forest floor and the lowest boughs are darker than the road, which keeps
-its light, and open ground is a little lighter. It shows most on an overcast day. Grinsbol 700 m in, captured in WebGPU:
+its light, and open ground is a little lighter. It shows most on an overcast day. Grinsbol 700 m in:
 `?etapp=Grinsbol&at=700&car=Sora&cam=-3,2.2,-7,6,1,6&ljus=day&vader=mulet`; `&himmel=av` shows it without.
 
-## 28. Softer trees far off, 25 Dec
+## 19. Softer trees far off, 25 Dec
 
-![Leafy crowns on the skyline](iterations/28-soft-far-trees.jpg)
+![Leafy crowns on the skyline](iterations/19-soft-far-trees.jpg)
 
 Boughs far off are still cut out along their drawing instead of turning into solid cards, so the crowns on the
-skyline are leafy and not jagged blocks (compare the horizon to the right in picture 27). The same address as picture 27.
+skyline are leafy and not jagged blocks (compare the horizon to the right in picture 18). The same address as picture 18.
 
-## 29. Local fog banks and drifting ground mist, 25 Dec
+## 20. Local fog banks and drifting ground mist, 25 Dec
 
-![Sora on Grinsbol in the morning mist](iterations/29-fog-banks.jpg)
+![Sora on Grinsbol in the morning mist](iterations/20-fog-banks.jpg)
 
 The bank in a hollow stays in place as the car approaches. A thinner layer follows the ground, with small wisps
 carried by the wind. The photo uses the usual camera at dawn in WebGPU, at `fog.html?at=1500&camera=photo`
 with the panel hidden.
 
-## 30. Headlights and tail lights in fog, 25 Dec
+## 21. Headlights and tail lights in fog, 25 Dec
 
-![Sora on Grinsbol at night with light scattered in the fog](iterations/30-fog-lights.jpg)
+![Sora on Grinsbol at night with light scattered in the fog](iterations/21-fog-lights.jpg)
 
 The headlights reveal the bank across the road and the tail lights tint the mist behind the car.
 Taken in WebGPU at `fog.html?at=1500&camera=photo&light=night&weather=fog` with the panel hidden.
 
-## 31. Shadows in fog, 25 Dec
+## 22. Shadows in fog, 25 Dec
 
-![Sora approaching a shaded fog bank at dawn](iterations/31-fog-shadows.jpg)
+![Sora approaching a shaded fog bank at dawn](iterations/22-fog-shadows.jpg)
 
 The trees shade the ground mist. At night the road posts and trees interrupt the beams from the car.
 This 1280 × 720 WebGPU capture uses the chase camera at
 `fog.html?at=1500&camera=chase&light=dawn&weather=clear&wind=0&depth=3&ground=1.5`.
 
-## 32. Spray and dust that follow the tyre and the air, 25 Dec
+## 23. Spray and dust that follow the tyre and the air, 25 Dec
 
-![Dust drawn together behind the Sora](iterations/32-spray-and-wake.jpg)
+![Dust drawn together behind the Sora](iterations/23-spray-and-wake.jpg)
 
 The dust from the rear wheels is drawn in behind the car into one rolling cloud, where it used to lie in two stripes. Water in a ford goes
 out to the sides, and mud flies in arcs off the tread. This 1280 × 720 WebGPU capture is a frame of the far chase camera on the test track,
 as the autopilot drives `?testbana&autopilot&car=Sora`; a parked car throws no dust.
 
-## 33. Wind in the trees, 25 Dec
+## 24. Water off a wet gravel road, 26 Dec
 
-![The forest leaning in the rain](iterations/33-wind.jpg)
-
-The trees by the road bend in gusts that travel over the forest, their boughs tremble, and the bushes and the grass follow: a breeze in
-the sun, more in the rain. It shows best standing still and at low speed; a still picture only shows them lean. This 1600 × 900
-WebGPU capture uses the usual camera with `vader=regn`.
-
-## 34. Water off a wet gravel road, 26 Dec
-
-![Water thrown out beside the Sora](iterations/34-water-off-the-road.jpg)
+![Water thrown out beside the Sora](iterations/24-water-off-the-road.jpg)
 
 Each wheel throws up what it stands on: water from the packed tracks, a splash to the sides from a pool, and dark grit from the
 loose gravel beside them. The water is a thin veil the road shows through, with small sharp drops in it. Dry gravel and snow also
 throw separate grains now, which shows little at speed. This 1280 × 720 WebGPU capture is a frame of the near chase camera, as the
 autopilot drives `?autopilot&car=Sora&etapp=Granlundsberget&vader=regn&dpr=1`; on Grinsbol it keeps between the tracks and meets few pools.
 
-## 35. Gravel and snow shovelled aside in a slide, 26 Dec
+## 25. Gravel and snow shovelled aside in a slide, 26 Dec
 
-![The Sora sliding on snow](iterations/35-shovelled-snow.jpg)
+![The Sora sliding on snow](iterations/25-shovelled-snow.jpg)
 
 A sliding tyre throws a dense, short-lived fan of grains out from the car, with a ragged veil among them: whiter than the driven
 snow, and darker than the road on gravel. It used to go straight back under the bumper, in the road's own colour. Driven straight,
 gravel throws little. This 1280 × 720 WebGPU capture is a frame of the near chase camera on Åsjön, with the autopilot
 (`?autopilot&car=Sora&etapp=Åsjön&vader=mulet&dpr=1`) thrown into a slide by a script that pulled the handbrake.
 
-## 36. Low beam, 27 Dec
-
-![The Sora on low beam at dusk](iterations/36-low-beam.jpg)
-
-Every car always has its low beam and tail lights on. The low beam lights the road for some 50 m and is cut off just under level,
-so the trees and the road beyond stay dark; before, every lit lamp was a high beam. That one now comes on by itself only at night and
-in rain at dusk and dawn, or with L. By day the tail lights glow too. This 1600 × 900 `?webgl` picture uses the usual camera with
-`vader=soligt&ljus=dusk`.
-
 ## How the pictures were taken
 
-Pictures 1–25 each show a checkout of the commit named above, run on the dev server and photographed in headless Chrome with
-`?webgl` (WebGPU canvases do not show in headless screenshots) on a software renderer, at 1600 × 900 and with the HUD hidden:
+Pictures 1–16 each show a checkout of the commit named above, run on the dev server and photographed in headless Chrome with
+WebGPU, at 1600 × 900 and with the HUD hidden:
 
 ```
-?webgl&etapp=Grinsbol&at=1500&car=Sora&vader=uppehåll&cam=-3.5,1.6,-6.5,0,0.8,0
+?etapp=Grinsbol&at=1500&car=Sora&vader=uppehåll&cam=-3.5,1.6,-6.5,0,0.8,0
 ```
 
-The camera sits 3.5 m to the left, 1.6 m up and 6.5 m behind the car and looks at a point 0.8 m above it. Since picture 24 dry weather is
+The camera sits 3.5 m to the left, 1.6 m up and 6.5 m behind the car and looks at a point 0.8 m above it. Since picture 15 dry weather is
 `vader=soligt`, not `uppehåll`. The older commits have no
 light picker (`?ljus` came on 19 Dec), so every picture shows the light the stage gets by default.
 
+Headless Chrome shows a WebGPU canvas when Playwright starts the installed Chrome (`channel: 'chrome'`) with
+`--use-angle=metal --ignore-gpu-blocklist --enable-unsafe-webgpu` (on a Mac). Do not use `?webgl`: it leaves out the car's
+reflections. Wait about 30 s after the loading screen: until its surroundings have been drawn into them, the paint and the pools
+mirror only a pale sky.
+
 The parked-car mode (`?at`, `?cam`) was added on 5 Dec, so pictures 1–4 had it backported by hand, and nothing else was
 changed in those commits. Pictures 1–3 are from before `?etapp`, so the patch also skips their stage, car and tyre menus.
-Pictures 5–25 use the mode as it is.
+Pictures 5–16 use the mode as it is.
 
 To add a picture, check out the commit, run `npm run dev`, take the same address and add it here with its date, commit and
 what changed.
