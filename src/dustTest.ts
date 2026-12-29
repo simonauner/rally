@@ -212,7 +212,7 @@ const show = async () => {
   if (car) next.pos.set(car.pos.x, next.pos.y, car.pos.z);
   car = next;
   holder.clear();
-  mesh = new CarMesh(car, model);
+  mesh = new CarMesh(car, params.has('flaps') ? { ...model, decor: () => ({ ...model.decor?.(), mudflaps: 0xc8141c }) } : model);
   mesh.addTo(holder);
 };
 carSelect.addEventListener('change', () => void show());

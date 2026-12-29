@@ -5,6 +5,7 @@ import { Stage } from '../physics/stage';
 import type { SurfaceId } from '../physics/surfaces';
 import { smooth, type World } from '../physics/world';
 import { wetRoad } from '../physics/weather';
+import type { CarMesh } from './carMesh';
 import { lite } from '../quality';
 import { ambientLevel, skyTone, sunDirection } from './lighting';
 import { ownStreak } from './realLook';
@@ -102,8 +103,8 @@ const STYLES: Record<SurfaceId, DustStyle> = {
   snow: { color: 0xf3f6f9, perSpeed: 0.4, perSlip: 3, slipMin: 0.5, life: 1.3, size: 0.15, grow: 0.6, gravity: 0.3, drag: 2, lift: 0.7, puff: true, mix: SNOW_GRAINS },
   // The banks throw up a big powder cloud, like a car ploughing into the snow edge.
   snowbank: { color: 0xf3f6f9, perSpeed: 1.5, perSlip: 5, slipMin: 0.3, life: 1.8, size: 0.2, grow: 0.9, gravity: 0.2, drag: 2.2, lift: 1.6, puff: true },
-  // Fords spray water to the sides, more the faster the car goes.
-  water: { color: 0xdfeef5, perSpeed: 2.5, perSlip: 5, slipMin: 0.3, life: 0.7, size: 0.1, grow: 0.25, gravity: 9, drag: 0.6, side: 0.8, tread: 15 },
+  // Fords throw up low sheets behind the wheels, more the faster the car goes.
+  water: { color: 0xdfeef5, perSpeed: 2.5, perSlip: 5, slipMin: 0.3, life: 0.7, size: 0.1, grow: 0.25, gravity: 9, drag: 0.6, side: 0.08, tread: 12, puff: true, sheet: true, clear: true, stretch: 0.2, wet: 0.7 },
   // Tyre smoke only once a wheel has spun or slid for half a second: a few blue-grey puffs, near the road's own colour.
   asphalt: { color: 0x6c7078, perSpeed: 0, perSlip: 1, slipMin: 4, slipDelay: 0.5, life: 1.6, size: 0.15, grow: 0.6, gravity: -0.3, drag: 1.6, lift: 0.4, puff: true },
 };
@@ -115,9 +116,9 @@ const WATER_SHEET: DustStyle = { color: 0xeef3f6, perSpeed: 0, perSlip: 0, slipM
 const DROPS: DustStyle = { color: 0x9da7aa, perSpeed: 0, perSlip: 0, slipMin: 0, life: 0.55, size: 0.1, grow: 0.7, gravity: 9, drag: 0.6, tread: 20, puff: true, stretch: 0.3, over: true, grains: 0.01, streak: 0.6 };
 /** Water off a packed wet gravel road, as off tarmac: thin sheets, and drops torn off them. */
 const PACKED_WATER: DustStyle = { ...WATER_SHEET, perSpeed: 1, speedMin: 3, perSlip: 3, slipMin: 1, from: 'packed', wet: 0.6, mix: DROPS, mixShare: 0.6 };
-/** A pool a wheel drives through: water pressed out to the side in a wave of thin sheets that tear into drops. */
-const POOL_DROPS: DustStyle = { ...DROPS, life: 0.7, size: 0.12, grow: 1, side: 0.9, fan: true, stretch: 0.35, grains: 0.013 };
-export const POOL: DustStyle = { ...WATER_SHEET, life: 0.45, size: 0.16, grow: 0.6, gravity: 9, drag: 0.8, side: 0.9, tread: 15, fan: true, stretch: 0.25, wet: 0.7, mix: POOL_DROPS, mixShare: 0.75 };
+/** A pool a wheel drives through: thin sheets trail the tread and break into drops. */
+const POOL_DROPS: DustStyle = { ...DROPS, life: 0.7, size: 0.12, grow: 0.7, side: 0.08, tread: 12, fan: true, stretch: 0.35, grains: 0.013 };
+export const POOL: DustStyle = { ...WATER_SHEET, life: 0.45, size: 0.16, grow: 0.45, gravity: 9, drag: 0.8, side: 0.05, tread: 12, fan: true, stretch: 0.25, wet: 0.7, mix: POOL_DROPS, mixShare: 0.75 };
 /** Particles a wheel throws per metre of pool. */
 const POOL_PER_METRE = 22;
 
@@ -434,17 +435,17 @@ export class Dust {
     }
   }
 
-  /** `eye` is the camera's position; `exhaust` gives the tailpipe outlet for the idle puffs (the car may have no visible pipe). */
-  update(car: Car, world: World, dt: number, eye: THREE.Vector3, exhaust?: { exhaustTip(out: THREE.Vector3): boolean }) {
+  /** The mesh tells us which mud flaps and exhaust pipe are still attached. */
+  update(car: Car, world: World, dt: number, eye: THREE.Vector3, mesh?: Pick<CarMesh, 'exhaustTip' | 'hasMudflap'>) {
     this.eye.copy(eye);
     this.dt = dt;
-    this.emit(car, dt);
+    this.emit(car, dt, mesh);
     this.hood(car, world, dt);
-    if (exhaust) this.puff(car, exhaust, dt);
+    if (mesh) this.puff(car, mesh, dt);
     this.simulate(car, world, dt);
   }
 
-  private emit(car: Car, dt: number) {
+  private emit(car: Car, dt: number, mesh?: Pick<CarMesh, 'hasMudflap'>) {
     this.fwd.set(0, 0, 1).applyQuaternion(car.quat);
     const R = car.params.wheelRadius;
     car.wheels.forEach((w, i) => {
@@ -463,21 +464,26 @@ export class Dust {
       this.slipTime[i] = slip > st.slipMin ? this.slipTime[i]! + dt : 0;
       const slipping = this.slipTime[i]! > (st.slipDelay ?? 0);
       const own = st.mix && (st.mix.perSpeed || st.mix.perSlip) ? st.mix : undefined;
-      this.debt[i]! += this.rate(st, car.speed, slipping ? slip : 0) * shareOn(st, road.loose) * dt;
+      // A flap catches the higher spray behind its wheel. On wet gravel only the second layer is water.
+      const flap = car.forwardSpeed > 0 && mesh?.hasMudflap(i);
+      const shielded = flap && (w.surface === 'snow' || w.surface === 'water' || (wet && w.surface === 'asphalt'));
+      const spray = flap ? 0.45 : 1;
+      this.debt[i]! += this.rate(st, car.speed, slipping ? slip : 0) * shareOn(st, road.loose) * dt * (shielded ? spray : 1);
       while (this.debt[i]! >= 1) {
         this.debt[i]! -= 1;
-        this.spawn(own ? st : this.either(st), i, car, slipLong);
+        this.spawn(own ? st : this.either(st), i, car, slipLong, shielded);
       }
       if (wet && road.pool) {
         // As much per metre of pool whatever the speed, so past MAX_RATE: a wheel is through one in a few hundredths of a second.
-        this.poolDebt[i]! += POOL_PER_METRE * car.speed * dt;
-        for (; this.poolDebt[i]! >= 1; this.poolDebt[i]! -= 1) this.spawn(this.either(POOL), i, car, slipLong);
+        this.poolDebt[i]! += POOL_PER_METRE * car.speed * dt * spray;
+        for (; this.poolDebt[i]! >= 1; this.poolDebt[i]! -= 1) this.spawn(this.either(POOL), i, car, slipLong, flap);
       }
       if (!own) return;
-      this.mixDebt[i]! += this.rate(own, car.speed, this.slipOf(own, slipLong, w.tanAlpha * vx)) * shareOn(own, road.loose) * dt;
+      const shieldedMix = flap && (w.surface === 'snow' || own === PACKED_WATER);
+      this.mixDebt[i]! += this.rate(own, car.speed, this.slipOf(own, slipLong, w.tanAlpha * vx)) * shareOn(own, road.loose) * dt * (shieldedMix ? spray : 1);
       while (this.mixDebt[i]! >= 1) {
         this.mixDebt[i]! -= 1;
-        this.spawn(this.either(own), i, car, slipLong);
+        this.spawn(this.either(own), i, car, slipLong, shieldedMix);
       }
     });
   }
@@ -574,11 +580,11 @@ export class Dust {
     this.put(EXHAUST, this.tip, this.v.set(this.v.x + r(), this.v.y + (EXHAUST.lift ?? 0), this.v.z + r()));
   }
 
-  private spawn(st: DustStyle, wheel: number, car: Car, slipLong: number) {
+  private spawn(st: DustStyle, wheel: number, car: Car, slipLong: number, shielded = false) {
     const at = car.wheels[wheel]!.contactW;
     const r = () => Math.random() * 2 - 1;
     const spread = 0.5 + Math.abs(slipLong) * 0.1;
-    if (st.tread !== undefined) return this.throwOff(st, wheel, car, slipLong, spread);
+    if (st.tread !== undefined) return this.throwOff(st, wheel, car, slipLong, spread, shielded);
     // Keep part of the car's velocity, throw backwards on wheelspin, spread randomly and lift.
     this.v.copy(car.vel).multiplyScalar(st.carry ?? 0.3).addScaledVector(this.fwd, -slipLong * 0.35);
     this.v.set(this.v.x + r() * spread, this.v.y + (st.lift ?? 0) * (0.6 + Math.random() * 0.8), this.v.z + r() * spread);
@@ -587,11 +593,11 @@ export class Dust {
 
   /**
    * Water, mud and grit leave the tyre the ways the American road administration's report on splash and spray gives
-   * (docs/rendering/06-spray-and-wake.md), at speeds that follow the car's: a wave to the side, 15–20° out from the way
-   * the wheel rolls and 10–15° up, or off the tread along its turning. What leaves a rolling tread near the road has next
+   * (docs/rendering/06-spray-and-wake.md), at speeds that follow the car's: a wave to the side, 4–7° out from the way
+   * the wheel rolls and 6–9° up, or off the tread along its turning. What leaves a rolling tread near the road has next
    * to no speed over the ground; the higher up it lets go, the more it flies up and after the car.
    */
-  private throwOff(st: DustStyle, wheel: number, car: Car, slipLong: number, spread: number) {
+  private throwOff(st: DustStyle, wheel: number, car: Car, slipLong: number, spread: number, shielded: boolean) {
     const w = car.wheels[wheel]!;
     const r = () => (Math.random() * 2 - 1) * spread * 0.5;
     // The way the wheel points, and out from the car across it.
@@ -611,13 +617,13 @@ export class Dust {
       this.s.addScaledVector(side, 0.15).addScaledVector(car.vel, -Math.random() * this.dt);
     } else if (aside && st.carry === undefined) {
       const reach = st.fan ? 0.15 + 0.85 * Math.random() : 1;
-      this.v.addScaledVector(side, Math.abs(forward) * (0.27 + Math.random() * 0.09) * reach);
-      this.v.y += Math.abs(forward) * (0.18 + Math.random() * 0.09) * reach;
+      this.v.addScaledVector(side, Math.abs(forward) * (0.07 + Math.random() * 0.05) * reach);
+      this.v.y += Math.abs(forward) * (0.1 + Math.random() * 0.06) * reach;
       this.s.addScaledVector(side, 0.1);
       if (st.fan) this.s.addScaledVector(car.vel, -Math.random() * this.dt);
     } else {
       // Most lets go low: the mudguard and its flap stop what comes higher up.
-      const angle = THREE.MathUtils.degToRad(st.tread!) * Math.random() ** 1.5;
+      const angle = THREE.MathUtils.degToRad(st.tread!) * Math.random() ** 1.5 * (shielded ? 0.5 : 1);
       const speed = forward + slipLong * SLIP_THROW;
       const R = car.params.wheelRadius;
       this.v.addScaledVector(along, forward - speed * Math.cos(angle));

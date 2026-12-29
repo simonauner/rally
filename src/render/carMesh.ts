@@ -2332,6 +2332,7 @@ export class CarMesh {
   private xAxis = new THREE.Vector3(1, 0, 0);
   private detailGroup: THREE.Group;
   private details: Detail[];
+  private readonly mudflaps: (Detail | undefined)[];
   private wiperDetail?: Detail;
   /** Every hit so far, merged (record). */
   private recorded = new Map<string, number[]>();
@@ -2431,6 +2432,10 @@ export class CarMesh {
         vel: new THREE.Vector3(),
         spin: new THREE.Vector3(),
       };
+    });
+    this.mudflaps = car.params.wheels.map(({ front, left }) => {
+      const name = `flap_${front ? 'front' : 'rear'}_${left ? 'L' : 'R'}`;
+      return this.details.find(d => d.mesh.name === name);
     });
     this.wiperDetail = this.details.find(d => d.mesh.name === 'wipers');
     const pipe = this.details.find((d) => d.mesh.name === 'exhaust');
@@ -2589,6 +2594,11 @@ export class CarMesh {
       w.traverse((o) => (o.receiveShadow = true));
       this.wheels.push(w);
     }
+  }
+
+  hasMudflap(wheel: number): boolean {
+    const flap = this.mudflaps[wheel];
+    return !!flap && !flap.loose;
   }
 
   /** The exhaust outlet in the world; false when the car has no visible pipe or the pipe has come off. */
