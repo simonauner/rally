@@ -194,7 +194,7 @@ python3 -I tools/stages/maps.py "Södra Hulteby"
 
 ## Houses and the roads beyond the wall
 
-`footprints.py <stage>` finds the buildings OpenStreetMap lacks, in Microsoft's open footprints, and writes them to
+`footprints.py [stages...]` finds the buildings OpenStreetMap lacks, in Microsoft's open footprints, and writes them to
 `<stage>/houses.json`, which `roadside.py` and `house_ids.py` add to the map's. Bump the minor `version` of the stages that
 change, keeping `recordsSince`, and drive them (`npm run test:stages`): a house near the road can be hit.
 

@@ -1,10 +1,14 @@
 """The buildings beside a stage that OpenStreetMap lacks, from Microsoft's Global ML Building Footprints -> <stage>/houses.json.
-Usage, from the repo root: python3 -I tools/stages/footprints.py <stage>...   then roadside.py and house_ids.py, which read it
+Usage, from the repo root: python3 -I tools/stages/footprints.py [stages...]   (all if none given), then roadside.py and
+house_ids.py, which read it
 
 Microsoft finds them in aerial photos by machine: it gives where each stands and how large it is, not what it is. Kept are
 those of at least SMALLEST m² within FAR m of the road that no house from the map stands on. One whose walls would stand in
 the game's road, which is wider than the real one, moves straight out from it, at most MOVE m, or is left out.
-A stage whose houses.json was made by hand (it says what each building is) is left alone.
+
+Two things in houses.json are written by hand and kept: under "leave" the ids of buildings the stage has no room for, with
+the reason, where only the game shows it (in the road it adds after the finish, or in a stream), and the buildings with a
+"building", which say what they are; no other is put on those.
 
 The files, one per map tile, are kept in the geodata folder ($RALLY_GEO, which must be set). Licence:
 CDLA Permissive 2.0 (https://cdla.dev/permissive-2-0/)."""
@@ -12,6 +16,7 @@ import csv, gzip, json, math, os, re, sys, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)  # -I leaves the script's folder out
+from landmarks import STAGES
 from osm import GEO
 from roadside import REAL, WALL, densify, fit_parts, game_parts, in_one_piece, rectangle
 
@@ -32,7 +37,8 @@ def fetch(url, path):
     if not os.path.exists(path):
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with urllib.request.urlopen(url, timeout=150) as r: data = r.read()
-        with open(path, 'wb') as f: f.write(data)
+        with open(f'{path}.{os.getpid()}', 'wb') as f: f.write(data)
+        os.replace(f'{path}.{os.getpid()}', path)  # whole or not at all, also with several running
     return path
 
 
@@ -87,7 +93,8 @@ def ident(lat, lon):
     return 10 ** 12 + round((lat - 50) * 20000) * 10 ** 6 + round((lon - 5) * 10000)
 
 
-def stage(name, parts):
+def stage(name, parts, hand, leave):
+    """The text of the stage's houses.json, `hand` being the rows put in by hand and `leave` the ids to leave out."""
     route = json.load(open(os.path.join(HERE, name, 'route.json')))
     src = open(os.path.join(REAL, 'roadside.ts')).read()
     kept, count = {}, dict(small=0, moved=0, road=0, way=0, twice=0)
@@ -98,6 +105,7 @@ def stage(name, parts):
         ids = re.search(r"  '%s': \[(.*?)\]," % re.escape(f['pn']), open(os.path.join(REAL, 'houseIds.ts')).read())
         ids = [int(n) for n in ids[1].split(',')] if ids else []
         known = [(x, z, -yaw, hl, hd) for (x, z, yaw, hl, hd, _), i in zip(zip(*[iter(v)] * 6), ids) if i < 9e11]
+        known += [rectangle(in_one_piece(h['footprint'], f)) for h in hand]
         ways = [(float(w), densify([(float(a), float(b)) for a, b in zip(*[iter(p.split(','))] * 2)], 2)) for w, p in re.findall(r'width: ([\d.]+),.*?points: \[(.*?)\]', block)]
         # (Compared with .4 m to spare: another part's fit puts the wall that much nearer.)
         def gap(r):
@@ -109,7 +117,9 @@ def stage(name, parts):
             if d > FAR + 60 or gap(r) > FAR or any(not apart(r, h) for h in known): continue
             if 4 * r[3] * r[4] < SMALLEST or r[4] < 1: count['small'] += 1; continue
             lat, lon = sum(p[0] for p in g[:-1]) / (len(g) - 1), sum(p[1] for p in g[:-1]) / (len(g) - 1)
-            i = ident(lat, lon); at = f['roadN'].pts[k]; moved = 0
+            i = ident(lat, lon)
+            if str(i) in leave: continue
+            at = f['roadN'].pts[k]; moved = 0
             while gap(r) < WALL + .4 and moved < MOVE:
                 u = math.hypot(r[0] - at[0], r[1] - at[1]) or 1; moved += .25
                 r = (r[0] + (r[0] - at[0]) / u * .25, r[1] + (r[1] - at[1]) / u * .25, *r[2:])
@@ -119,16 +129,21 @@ def stage(name, parts):
             if any(j != i and pn == f['pn'] and not apart(r, o) for j, (pn, o, _, _) in kept.items()): count['twice'] += 1; continue
             # Once per stage, from the part where it had to move the furthest.
             if i not in kept or kept[i][3] < moved: kept[i] = (f['pn'], r, on_map(r, f), moved)
+    if not kept: print(name, 'nothing to add;', count, file=sys.stderr); return None
     count['moved'] = sum(k[3] > 0 for k in kept.values())
     print(name, len(kept), 'buildings;', count, file=sys.stderr)
-    rows = [json.dumps({'id': i, 'footprint': [[round(a, 6), round(b, 6)] for a, b in ring + ring[:1]]}) for i, (_, _, ring, _) in sorted(kept.items())]
-    return '{\n "why": %s,\n "houses": [\n  %s\n ]\n}\n' % (json.dumps(WHY), ',\n  '.join(rows))
+    rows = [json.dumps(h, ensure_ascii=False) for h in hand] + [json.dumps({'id': i, 'footprint': [[round(a, 6), round(b, 6)] for a, b in ring + ring[:1]]}) for i, (_, _, ring, _) in sorted(kept.items())]
+    left = f' "leave": {json.dumps(leave)},\n' if leave else ''
+    return '{\n "why": %s,\n%s "houses": [\n  %s\n ]\n}\n' % (json.dumps(WHY), left, ',\n  '.join(rows))
 
 
 if __name__ == '__main__':
     parts = game_parts()
-    for n in sys.argv[1:]:
+    for n in sys.argv[1:] or STAGES:
         path = os.path.join(HERE, n, 'houses.json')
-        if os.path.exists(path) and '"building"' in open(path).read(): raise SystemExit(f'{n}: houses.json is made by hand')
-        text = stage(n, parts)
+        have = json.load(open(path)) if os.path.exists(path) else {'houses': []}
+        hand = [h for h in have['houses'] if 'building' in h]
+        text = stage(n, parts, hand, have.get('leave', {}))
+        if not text: continue
+        if hand: text = text.replace(json.dumps(WHY), json.dumps(have['why'], ensure_ascii=False))
         with open(path, 'w') as f: f.write(text)

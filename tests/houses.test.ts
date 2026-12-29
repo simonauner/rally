@@ -58,7 +58,7 @@ const pavilion = stage.props.find((p) => p.id === LUSTHUS)!;
 assert.equal(houseLook(pavilion)?.facade, 'lusthus');
 for (const [x, z] of [[0, 0], [15, 0], [-10, 0], [-30, 0], [-25, 7], [0, 4], [0, -4]] as const) assert.notEqual(stage.waterAt(pavilion.x + x, pavilion.z + z), null, `water ${x}, ${z} m from the pavilion`);
 // The farm above it, put in by hand: every building there, falu red and off the road.
-const farm = stage.props.filter((p) => p.id! >= 900000000001);
+const farm = stage.props.filter((p) => p.id! >= 900000000001 && p.id! < 1e12);
 assert.equal(farm.length, 14, 'the buildings the map lacks');
 for (const p of farm) {
   assert.ok(['falu', 'timber'].includes(houseLook(p)!.facade), `building ${p.id} is red`);
@@ -68,6 +68,24 @@ for (const z of [8.4, -7.5]) assert.equal(stage.waterAt(pavilion.x, pavilion.z +
 for (let s = 950; s < 1250; s += 5) {
   const p = stage.poseAt(s);
   for (let off = 5; off < 45; off += 5) assert.equal(stage.waterAt(p.x + Math.cos(p.heading) * off, p.z - Math.sin(p.heading) * off), null, `dry ${off} m beside the road at ${s} m`);
+}
+
+// The buildings OpenStreetMap lacks: each once, also where two parts of a whole stage meet, and with no fence or bale in a house.
+for (const def of [...STAGES, ...FULL_STAGES]) {
+  const ids = (def.houses ?? []).flatMap((h) => h.id ?? []);
+  assert.equal(new Set(ids).size, ids.length, `${def.name}: no building twice`);
+}
+for (const name of ['Grinsbol–Åsterud', 'Näs–Valsfäboda']) {
+  const def = FULL_STAGES.find((s) => s.name === name)!;
+  await loadGround(def.ground);
+  const { props } = new Stage(def);
+  const houses = props.filter((p) => p.id);
+  assert.ok(houses.filter((p) => p.id! >= 1e12).length > 30, `${name} has them`);
+  for (const f of props.filter((p) => p.kind === 'fence' || p.kind === 'bale'))
+    for (const h of houses) {
+      const [dx, dz, c, s] = [f.x - h.x, f.z - h.z, Math.cos(h.yaw), Math.sin(h.yaw)];
+      assert.ok(Math.abs(dx * c - dz * s) > h.hl! || Math.abs(dx * s + dz * c) > h.hd!, `${name}: a ${f.kind} in building ${h.id}`);
+    }
 }
 
 // Trummelsberg's ruins: every pillar and the furnace, off the road, on the bank above it, with no tree in them; only the furnace can be hit.

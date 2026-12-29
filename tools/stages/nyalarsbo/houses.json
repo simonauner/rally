@@ -1,0 +1,7 @@
+{
+ "why": "Buildings OpenStreetMap lacks, from Microsoft's Global ML Building Footprints (CDLA Permissive 2.0, https://cdla.dev/permissive-2-0/), by footprints.py. An id is the building's place, so it is the same on every stage; ids from 900000000000 on are no ways in OpenStreetMap.",
+ "houses": [
+  {"id": 1202083105949, "footprint": [[60.104225, 15.594792], [60.104168, 15.59502], [60.104086, 15.594939], [60.104143, 15.594711], [60.104225, 15.594792]]},
+  {"id": 1202332106360, "footprint": [[60.116538, 15.636047], [60.116558, 15.63586], [60.116616, 15.635884], [60.116596, 15.636072], [60.116538, 15.636047]]}
+ ]
+}
