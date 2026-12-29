@@ -19,7 +19,9 @@ import { cageBalls, rollCage, type Ball } from './rollCage';
 import { kvarn240 } from './bodies/kvarn240';
 import { kvarn240Turbo } from './bodies/kvarn240Turbo';
 import { henryTurbo4x4 } from './bodies/henryTurbo4x4';
-import { FRONTS, type FrontDent } from './frontDent';
+import { FRONTS } from './frontDent';
+import { REARS } from './rearDent';
+import type { PanelDent } from './impactSupport';
 import { soraTurbo } from './bodies/soraTurbo';
 import { ljung1600 } from './bodies/ljung1600';
 import { corbeauGt } from './bodies/corbeauGt';
@@ -152,7 +154,7 @@ export class DeformablePart implements Dented {
     for (const { v } of this.near) for (const i of v) this.guarded[i] = 1;
   }
 
-  dent(local: THREE.Vector3, dir: THREE.Vector3, amount: number, radius: number, frontDent?: FrontDent) {
+  dent(local: THREE.Vector3, dir: THREE.Vector3, amount: number, radius: number, panelDent?: PanelDent) {
     const r2 = radius * radius;
     // The whole part is out of the hit's reach.
     if (this.bounds.distanceToPoint(onPart.copy(local).sub(this.at)) ** 2 > r2 * 5) return;
@@ -165,8 +167,8 @@ export class DeformablePart implements Dented {
       const dz = this.orig[i * 3 + 2]! + this.at.z - local.z;
       const d2 = dx * dx + dy * dy + dz * dz;
       if (d2 > r2 * 5) continue;
-      if (frontDent) {
-        frontDent(onPart, dx + local.x, dy + local.y, dz + local.z, this.mesh.name);
+      if (panelDent) {
+        panelDent(onPart, dx + local.x, dy + local.y, dz + local.z, this.mesh.name);
         onPart.multiplyScalar(amount);
       } else {
         const k = amount * Math.exp(-d2 / r2) * (0.7 + 0.6 * this.noise[i]!);
@@ -1553,6 +1555,7 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, model: 
       const panel = new DeformablePart(g, panelMaterial, PANEL_SIDE);
       panel.mesh.name = name;
       if (name === 'body_bumper_front') panel.travel = FRONTS[body].beamTravel;
+      if (name === 'body_bumper_rear') panel.travel = REARS[body].beamTravel;
       if (name !== 'body') panel.mesh.add(shutLines(g, woven ? BLACK : paint, data.materials.indexOf('black')));
       separateWindows(panel.mesh, data.materials.indexOf('glass'), windows);
       panels.push(panel);
@@ -1732,6 +1735,7 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, model: 
     const detail = new DeformablePart(g, material, PANEL_SIDE, new THREE.Vector3(...part.at));
     detail.mesh.name = name;
     if (name === 'plate_front') detail.travel = FRONTS[body].beamTravel;
+    if (name === 'plate_rear') detail.travel = REARS[body].plateTravel;
     if (name === 'wipers') wiperPart = detail;
     detail.mesh.position.set(...part.at);
     const glass = clearIndicator ? ['reverse'] : namiTail || brennerCorner || (b === soraRally && name.startsWith('blinker')) ? ['lens'] : indicator || castCorner ? ['amber'] : front || mesaCorner || (mesa && rear) ? [data.materials.includes('lens') ? 'lens' : 'lamp'] : rear ? REAR_GLASS : null;
@@ -2420,7 +2424,7 @@ export class CarMesh {
     this.reverseIn = ['taillight', 'reverse'].find((part) => built.bending.some(({ mesh }) => mesh.name === `${part}_L` && mesh.geometry.getAttribute('mat').array.some((m) => clear.includes(m))));
     this.parts = built.panels;
     const cage = cageBalls(rollCage(model.body, tier));
-    const supports = cage.concat(FRONTS[model.body].supports);
+    const supports = cage.concat(FRONTS[model.body].supports, REARS[model.body].supports);
     // The wheel wells are part of the floor and surround the supports at rest.
     for (const p of this.parts) p.brace(p.mesh.name === 'body_floor' ? cage : supports);
     this.parts.push(cabinDeck(b));
@@ -2679,13 +2683,16 @@ export class CarMesh {
       if (e.kind === 'object') this.lastHit = e.local.clone();
       const amount = Math.min(MAX_HIT, e.impulse * DENT_PER_NS);
       const radius = e.kind === 'ground' ? 0.5 : 0.75;
-      const front = FRONTS[this.model.body];
-      const frontDent = e.kind === 'object' && e.local.z > front.hitFrom && e.normal.z < -0.45
-        ? front.dent(e.local, e.normal) : undefined;
-      for (const part of this.parts) part.dent(e.local, e.normal, amount, radius, frontDent);
+      let panelDent: PanelDent | undefined;
+      if (e.kind === 'object') {
+        const front = FRONTS[this.model.body], rear = REARS[this.model.body];
+        if (e.local.z > front.hitFrom && e.normal.z < -0.45) panelDent = front.dent(e.local, e.normal);
+        if (e.local.z < rear.hitFrom && e.normal.z > 0.45) panelDent = rear.dent(e.local, e.normal);
+      }
+      for (const part of this.parts) part.dent(e.local, e.normal, amount, radius, panelDent);
       for (const d of this.details) {
         if (d.loose) continue;
-        d.part.dent(e.local, e.normal, amount, radius, frontDent);
+        d.part.dent(e.local, e.normal, amount, radius, panelDent);
         // The mud flap sits at the body's lower edge: measure only sideways and lengthways.
         const d2 = d.flap ? (d.home.x - e.local.x) ** 2 + (d.home.z - e.local.z) ** 2 : d.home.distanceToSquared(e.local);
         d.dent += amount * Math.exp(-d2 / (radius * radius));

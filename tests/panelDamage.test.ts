@@ -3,17 +3,20 @@ import * as THREE from 'three/webgpu';
 import { CARS } from '../src/physics/params';
 import { holdUp } from '../src/render/cageHold';
 import { BODIES, DeformablePart, MAX_DENT } from '../src/render/carMesh';
+import { REARS } from '../src/render/rearDent';
 import { FRONTS } from '../src/render/frontDent';
 import { partGeometry, type ModelData } from '../src/render/models/model';
 
 const tri = new THREE.Triangle(), centre = new THREE.Vector3(), nearest = new THREE.Vector3();
-for (const model of CARS) {
+for (const model of CARS) for (const end of [1, -1]) {
   const { body } = model;
-  const name = model.make().name;
+  const label = end === 1 ? 'front' : 'rear';
+  const name = model.make().name + ' ' + label;
   const shell = body === 'kvarn240Turbo' ? 'kvarn240' : body;
   const data: ModelData = (await import('../src/render/models/' + shell + '.ts'))[shell];
-  const front = FRONTS[body];
-  const { nose, halfX } = BODIES[body];
+  const profile = end === 1 ? FRONTS[body] : REARS[body];
+  const { nose, tail, halfX } = BODIES[body];
+  const face = end === 1 ? nose : tail;
   const trim = model.trim ?? BODIES[body].trim;
   const panels = data.parts.filter(p => {
     if (!p.name.startsWith('body_') || p.name === 'body_floor') return false;
@@ -21,12 +24,26 @@ for (const model of CARS) {
   }).map(p => {
     const part = new DeformablePart(partGeometry(p), new THREE.Material(), 0.35);
     part.mesh.name = p.name.split('@')[0]!;
-    if (part.mesh.name === 'body_bumper_front') part.travel = front.beamTravel;
-    part.brace(front.supports);
+    if (part.mesh.name === 'body_bumper_' + label) part.travel = profile.beamTravel;
+    part.brace(profile.supports);
     return part;
   });
-  const bonnet = panels.find(p => p.mesh.name === 'body_bonnet')!;
-  const bumper = panels.find(p => p.mesh.name === 'body_bumper_front')!;
+  const lid = panels.find(p => end === 1 ? p.mesh.name === 'body_bonnet' : /^body_(bootlid|tailgate|hatch)$/.test(p.mesh.name))!;
+  const bumper = panels.find(p => p.mesh.name === 'body_bumper_' + label)!;
+  // Some cars carry the rear glass on the moving tailgate, others have a separate pane.
+  const glass = data.materials.indexOf('glass');
+  const checkWindow = () => {
+    for (const p of panels) {
+      if (p !== lid && p.mesh.name !== 'body_backlight') continue;
+      const g = p.mesh.geometry;
+      const mat = g.getAttribute('mat');
+      const pos = g.getAttribute('position');
+      for (let i = 0; i < mat.count; i++) {
+        if (mat.getX(i) !== glass) continue;
+        assert.equal(pos.getZ(i), p.orig[i * 3 + 2], `${name}: glass folded with the lid`);
+      }
+    }
+  };
   const clearance = () => {
     let gap = Infinity, panel = '';
     for (const p of panels) {
@@ -35,7 +52,7 @@ for (const model of CARS) {
         tri.setFromAttributeAndIndices(pos, ...v);
         const x0 = Math.min(tri.a.x, tri.b.x, tri.c.x), x1 = Math.max(tri.a.x, tri.b.x, tri.c.x);
         const z0 = Math.min(tri.a.z, tri.b.z, tri.c.z), z1 = Math.max(tri.a.z, tri.b.z, tri.c.z);
-        for (const b of front.supports) {
+        for (const b of profile.supports) {
           const reach = gap + b.r;
           if (b.x < x0 - reach || b.x > x1 + reach || b.z < z0 - reach || b.z > z1 + reach) continue;
           centre.set(b.x, b.y, b.z);
@@ -51,19 +68,20 @@ for (const model of CARS) {
   let stopped = false;
   // A central hit, an oblique corner, a narrow offset hit, then the wing pushed into its rail.
   for (const [x, z, dx, dy, dz] of [
-    [0, nose, 0, 0, -1],
-    [-0.7 * halfX, nose - 0.18, 0.2, 0.6, -0.8],
-    [0.38 * halfX, nose - 0.04, 0, 0, -1],
-    [-0.92 * halfX, front.hitFrom + 0.02, 1, 0, -0.55],
+    [0, face, 0, 0, -end],
+    [-0.7 * halfX, face - end * 0.18, 0.2, 0.6, -0.8 * end],
+    [0.38 * halfX, face - end * 0.04, 0, 0, -end],
+    [-0.92 * halfX, profile.hitFrom + end * 0.02, 1, 0, -0.55 * end],
   ]) {
     const hit = new THREE.Vector3(x, 0.1, z), dir = new THREE.Vector3(dx, dy, dz).normalize();
-    assert.ok(z > front.hitFrom && dir.z < -0.45, `${name}: expected a front hit`);
-    const dent = front.dent(hit, dir);
+    assert.ok(end * (z - profile.hitFrom) > 0 && end * dir.z < -0.45, `${name}: expected an end hit`);
+    const dent = profile.dent(hit, dir);
     for (const p of panels) p.reset();
     for (let i = 0; i < 2; i++) {
       for (const p of panels) p.dent(hit, dir, 0.21, 0.75, dent);
       holdUp(panels);
       for (const p of panels) p.commit();
+      if (end === -1) checkWindow();
       stopped ||= panels.some(p => p.share.some(v => v < 0.99));
       const gap = clearance();
       if (i === 1) report.push(gap);
@@ -72,12 +90,12 @@ for (const model of CARS) {
       // At least one bumper vertex must bottom out on the beam before the general dent limit.
       const bottomed = bumper.orig.some((px, i) => {
         if (i % 3) return false;
-        const limit = front.beamTravel(px, bumper.orig[i + 1]!, MAX_DENT);
-        return limit < MAX_DENT - 0.01 && Math.abs(bumper.disp[i + 2]! + limit) < 0.001;
+        const limit = profile.beamTravel(px, bumper.orig[i + 1]!, MAX_DENT);
+        return limit < MAX_DENT - 0.01 && Math.abs(bumper.disp[i + 2]! + end * limit) < 0.001;
       });
       assert.ok(bottomed, `${name}: a central hit missed the bumper beam`);
-      const shown = bonnet.mesh.geometry.getAttribute('position');
-      assert.ok(bonnet.orig.some((y, i) => i % 3 === 1 && shown.array[i]! - y > 0.06), `${name}: bonnet did not fold`);
+      const shown = lid.mesh.geometry.getAttribute('position');
+      assert.ok(lid.orig.some((y, i) => i % 3 === 1 && shown.array[i]! - y > (end === 1 ? 0.06 : 0.02)), `${name}: lid did not fold`);
     }
     for (const p of panels) p.scale(0.5);
     clearance();

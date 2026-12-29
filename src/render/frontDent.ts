@@ -1,6 +1,6 @@
 import { MathUtils, type Vector3 } from 'three';
 import type { CarModel } from '../physics/params';
-import type { Ball } from './rollCage';
+import { impactSupport, type PanelDent } from './impactSupport';
 
 const { lerp, smoothstep } = MathUtils;
 
@@ -15,28 +15,13 @@ function front(
   [ridge, lip, halfHood]: [number, number, number],
   [beamY, bottom, travel, plateHalf]: [number, number, number, number],
 ) {
-  // Same sphere spacing as the cage, including the end of each rail.
-  const supports: Ball[] = [];
-  const steps = Math.ceil((tip - rear) / 0.025);
-  for (const side of [-1, 1]) {
-    for (let i = 0; i <= steps; i++) {
-      supports.push({ x: side * railX, y: railY, z: lerp(rear, tip, i / steps), r: 0.042 });
-    }
-  }
-
-  // Ease back to full travel around the corners and below the beam.
-  function beamTravel(x: number, y: number, max: number) {
-    const away = Math.max(smoothstep(Math.abs(x), railX - 0.22, railX + 0.04), smoothstep(Math.abs(y - beamY), 0.08, 0.2));
-    return lerp(travel, max, away);
-  }
-
   const anchor = rear - 0.1;
   const length = (lip - ridge) / 0.37;
   const width = railX / 0.64;
   const lipDepth = Math.min(0.23, beamY - bottom);
 
   /** One displacement field per strike so adjoining panels, sockets and lenses stay aligned. */
-  function dent(hit: Vector3, dir: Vector3) {
+  function dent(hit: Vector3, dir: Vector3): PanelDent {
     const crush = (x: number) => Math.max(0, 1 - Math.max(0, Math.abs(x - hit.x) / width - 0.13) / 0.65);
     const left = crush(plateHalf), right = crush(-plateHalf);
     return (out: Vector3, x: number, y: number, z: number, panel: string) => {
@@ -70,11 +55,10 @@ function front(
       return out;
     };
   }
-  return { supports, beamTravel, dent, hitFrom: tip - 0.1 };
+  return { ...impactSupport(railX, railY, rear, tip, beamY, travel), dent, hitFrom: tip - 0.1 };
 }
 
 type Front = ReturnType<typeof front>;
-export type FrontDent = ReturnType<Front['dent']>;
 
 const kvarn = front([0.63, 0.19, 1.00, 1.75], [1.50, 1.91, 0.70], [-0.094, -0.294, 0.10, 0.28]);
 
