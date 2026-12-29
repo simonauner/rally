@@ -105,7 +105,8 @@ export const LANDMARKS: Record<string, Landmark[]> = {
     { kind: 'lake', side: 1, from: 2410, to: 2690 },
     { kind: 'lake', side: 1, from: 2750, to: 3100 },
     { kind: 'bog', side: -1, from: 3080, to: 3150 },
-    { kind: 'crest', side: 0, from: 3328, to: 3328 },
+    // By hand: the top of the road in the laser heights. The map's point for the crest is at 3328, where those who jump it the other way land.
+    { kind: 'crest', side: 0, from: 3363, to: 3363 },
     { kind: 'bog', side: -1, from: 3480, to: 3590 },
     { kind: 'bog', side: 1, from: 3890, to: 4050 },
     { kind: 'bog', side: -1, from: 3930, to: 3980 },

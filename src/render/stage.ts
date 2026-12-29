@@ -16,7 +16,7 @@ import { BARE_BOUGHS, bareCrown, CROWN_STRETCHES, TONES, edgeLooks, fernPatch, g
 import { buildTimber } from './timber';
 import { buildLandmarks, facingUp, WATER_F0, waterColor, waterMaterial } from './landmarks';
 import { buildSponsorSigns } from './sponsorSigns';
-import { buildTestSigns } from './testSigns';
+import { buildCrestSigns, buildTestSigns } from './testSigns';
 import { BIRCH_WOOD, cardMaterial, drawnTile, grassOffsets, groundPlantMaterial } from './foliage';
 import { outsideCabin, outsideCar } from './plantMask';
 import { CONIFER_SWAY, swayed, type Sway } from './wind';
@@ -367,6 +367,7 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
   });
 
   if (stage.def.loop) group.add(buildTestSigns(stage));
+  group.add(buildCrestSigns(stage, keep));
   group.add(buildSponsorSigns(stage, keep));
 
   profile?.lap('landmarksAndProps', group);

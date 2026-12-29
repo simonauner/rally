@@ -73,7 +73,7 @@ export function groundAlong(stage: Stage, from: number, to: number): Ground {
 }
 
 /**
- * Where the crowds stand: at the crests on the map, at the start and the finish, and at some of the corners, on
+ * Where the crowds stand: along the jump off the crests on the map, at the start and the finish, and at some of the corners, on
  * the inside of the approach, where a car neither slides out, runs wide nor cuts the corner. They stand where there is
  * room among the trees and move nothing, so a stage drives the same with them. None on a loop (the test track).
  */
@@ -81,7 +81,7 @@ export function crowdSpots(stage: Stage): CrowdSpot[] {
   if (stage.def.loop) return [];
   const spots: CrowdSpot[] = stage.landmarks
     .filter((lm) => lm.kind === 'crest')
-    .map((lm) => ({ kind: 'crest', from: lm.from - 45, to: lm.from + 15, sides: [-1, 1], people: 45, tape: 4.5 }));
+    .map((lm) => ({ kind: 'crest', from: lm.from - 20, to: lm.from + 40, sides: [-1, 1], people: 45, tape: 4.5 }));
   const corners = generateNotes(stage, START_S, stage.finish).filter((n) => n.kind === 'corner');
   // Behind the sponsors' boards. After a corner just before the line, only on its inside.
   const last = corners.at(-1);

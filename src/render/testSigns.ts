@@ -1,4 +1,7 @@
-/** The test track's signs: which way is which at the start, and how far it is to the bend at each straight's end. Graphics only, no collision. */
+/**
+ * Boards with a text beside the road: the test track's, for which way is which at the start and how far it is to the bend at
+ * each straight's end, and those for how far a car jumps at a crest. Graphics only, no collision.
+ */
 
 import * as THREE from 'three/webgpu';
 import { t } from '../i18n';
@@ -10,11 +13,15 @@ const FORK = { ahead: 32, left: 3.3 };
 /** Clear space from the road edge to a distance sign (m). */
 const CLEAR = 0.5;
 
-export function buildTestSigns(stage: Stage): THREE.Group {
-  const group = new THREE.Group();
+/** The jump boards at a crest: how far (m) past its top, and clear space from the road's edge, just in front of the crowd's tape. */
+const JUMPS = [30, 40, 50];
+const JUMP_CLEAR = 2.6;
+
+/** Puts signs into `group`. */
+function signs(stage: Stage, group: THREE.Group) {
   const legMat = new THREE.MeshToonMaterial({ color: 0x2b2b2b });
   /** Boards above each other on two legs, `left` m left of the road's line at s, facing back along it. */
-  const sign = (s: number, ahead: number, left: number, boards: string[], w: number, h: number, bg: string, fg: string) => {
+  return (s: number, ahead: number, left: number, boards: string[], w: number, h: number, bg: string, fg: string) => {
     const p = stage.poseAt(s);
     const [sin, cos] = [Math.sin(p.heading), Math.cos(p.heading)];
     const [x, z] = [p.x + sin * ahead + cos * left, p.z + cos * ahead - sin * left];
@@ -39,6 +46,26 @@ export function buildTestSigns(stage: Stage): THREE.Group {
     }
     group.add(g);
   };
+}
+
+/** Boards at each crest with a crowd that show how far a car flies: 30, 40 and 50 m from the top, on both sides. */
+export function buildCrestSigns(stage: Stage, keep: (s: number) => boolean): THREE.Group {
+  const group = new THREE.Group();
+  const sign = signs(stage, group);
+  for (const lm of stage.landmarks)
+    if (lm.kind === 'crest')
+      for (const m of JUMPS) {
+        const s = lm.from + m;
+        if (s > stage.finish || !keep(s)) continue;
+        for (const side of [1, -1]) sign(s, 0, side * (stage.widths[Math.round(s)]! / 2 + JUMP_CLEAR), [`${m} m`], 1.3, 0.65, '#f4c21c', '#111111');
+      }
+  group.traverse((o) => (o.castShadow = true));
+  return group;
+}
+
+export function buildTestSigns(stage: Stage): THREE.Group {
+  const group = new THREE.Group();
+  const sign = signs(stage, group);
   sign(0, FORK.ahead, FORK.left, [`← ${t('RAKSTRÄCKA', 'STRAIGHT')}`, `${t('SLINGA', 'LOOP')} →`], 4, 1, '#0b4ea2', '#ffffff');
   for (const end of TEST_STRAIGHT_ENDS)
     for (const m of [100, 50, 25]) {

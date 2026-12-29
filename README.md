@@ -214,7 +214,7 @@ and its id in OpenStreetMap (`src/physics/real/houseIds.ts`, made by `tools/stag
 the same on every stage and in both directions, and a farm's buildings match. One without an id is a plain red house. Ebba
 Brahe's pavilion at Bockhammar is drawn as it really looks (`src/render/lusthus.ts`), from photos on Wikimedia Commons, and the
 ironworks' ruins at Trummelsberg stand as a museum has measured them (`src/physics/real/ruins.ts`, `src/render/ruins.ts`). Spectators stand behind tape at Colin's
-Crest, at starts and finishes and on the inside of the approach to some corners, wherever a driver can see them past the
+Crest, where boards show how far a car jumps (`src/render/testSigns.ts`), at starts and finishes and on the inside of the approach to some corners, wherever a driver can see them past the
 trees, and cheer as you pass (`src/physics/crowdSpots.ts`, `src/render/crowd.ts`). They are graphics only.
 A stream under a bridge runs where the map has it, also along the road, at the water's level in the laser scan
 (`Stage.courses`); without that data (own stages, made-up ground) it runs straight off to both sides.

@@ -1758,7 +1758,14 @@ for (const arrow of [0, 1] as const) {
 {
   const byName = (n: string) => new Stage(STAGES.find((d) => d.name === n)!);
   const [crest, plain] = [byName('Stor-Jangen'), byName('Åsterud')];
-  const at = crest.landmarks.find((lm) => lm.kind === 'crest')!.from - 15;
+  const at = crest.landmarks.find((lm) => lm.kind === 'crest')!.from + 10;
+  // Its place is the top of the road, whichever way it is driven.
+  for (const name of ['Stor-Jangen', 'Stor-Jangen baklänges']) {
+    const stage = byName(name);
+    const top = Math.round(stage.landmarks.find((lm) => lm.kind === 'crest')!.from);
+    const highest = Math.max(...stage.ys.slice(top - 40, top + 41));
+    check(`${name}: the crest is the top of the road`, highest - stage.ys[top]! < 0.05, `${(highest - stage.ys[top]!).toFixed(3)} m under it`);
+  }
   const spots = crowdSpots(crest);
   const levels = [at, at - 60, at + 200].map((s) => crowdNear(spots, s).loud);
   check('crowd: cheers near the crest', levels.join() === '1,0.5,0', levels.join(' · '));

@@ -2259,8 +2259,9 @@ export const [STAGE_GRINSBOL, STAGE_TOLLESRUD, STAGE_ASTERUD] = realStages(`Vär
 /** Gårdsjö and Colins in two parts each (see real/gardsjo.ts, real/colins.ts). The first part is run at dawn. */
 // 1.4.0: heights from Lantmäteriet's laser scan, so older records don't apply.
 export const [STAGE_BOTTEN, STAGE_RANNSJON] = realStages(`Gårdsjö ${ROYAL}`, GARDSJO, 'summer', ['dawn'], '1.7.0', '1.6.0') as [StageDef, StageDef];
-// 1.4.0: heights from Lantmäteriet's laser scan, so older records don't apply.
-export const [STAGE_LARSSATER, STAGE_STOR_JANGEN] = realStages(`Colins ${ROYAL}`, COLINS, 'summer', [], '1.8.0', '1.7.0') as [StageDef, StageDef];
+// 1.4.0: heights from Lantmäteriet's laser scan, so older records don't apply. 1.9.0: the crest's open ground and crowd by the
+// top of the road; older records still apply.
+export const [STAGE_LARSSATER, STAGE_STOR_JANGEN] = realStages(`Colins ${ROYAL}`, COLINS, 'summer', [], '1.9.0', '1.7.0') as [StageDef, StageDef];
 /** Royal Forest in four parts (see real/royalForest.ts). */
 // 1.4.0: heights from Lantmäteriet's laser scan, so older records don't apply.
 export const [STAGE_SODRA_HULTEBY, STAGE_AMTEN, STAGE_LINDAS, STAGE_LUNGSUND] = realStages(`Royal Forest ${ROYAL}`, ROYAL_FOREST, 'summer', [], '1.7.0', '1.6.0') as [
@@ -2589,7 +2590,7 @@ export const FULL_STAGES: StageDef[] = [
   // 1.2.0: heights from Lantmäteriet's laser scan, as its parts.
   fullStage(`Gårdsjö ${ROYAL}`, GARDSJO, false, '1.5.0', '1.4.0'),
   // 1.2.0: heights from Lantmäteriet's laser scan, as its parts.
-  fullStage(`Colins ${ROYAL}`, COLINS, false, '1.6.0', '1.5.0'),
+  fullStage(`Colins ${ROYAL}`, COLINS, false, '1.7.0', '1.5.0'),
   // 1.1.0: laser heights and a redrawn end, as its parts. 1.2.0: widths.
   fullStage('Bygdsiljum i Rally Sweden', BYGDSILJUM, true, '1.5.0', '1.4.0'),
   // 1.1.0: laser heights and redrawn stretches, as its parts. 1.2.0: widths.
