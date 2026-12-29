@@ -172,3 +172,12 @@ the GPU's own work: driving, today's 50 % kept 60 fps. The timing waits for each
 sending counts in full, and a GPU given little to do may lower its clock. Rows that save something here do so while driving
 too, but by how much, and whether a frame fits in 16.7 ms, only a drive with `?perf` shows. The table now says how long the
 processor was sending.
+
+Driven again with the sun's rays halved and the canvas's samples gone, `?perf`, the autopilot on Grinsbol:
+
+| | GPU | fps |
+| --- | --- | --- |
+| 50 %, `?taau` | 16.4 ms | 60 |
+| 75 %, today | 26.9 ms | 36 |
+
+One reading each, not at quite the same place (1154 and 1509 draw calls). 60 is the screen's limit, and 16.4 ms leaves little to spare.
