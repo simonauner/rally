@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { abs, Fn, float, getScreenPosition, getViewPosition, If, interleavedGradientNoise, length, max, min, mix, rtt, screenCoordinate, smoothstep, step, textureSize, uniform, uv, vec2, vec4 } from 'three/tsl';
 import { halfBlur } from '../quality';
+import type { Effects } from './effects';
 
 /** The shutter time (s): how far the camera travels while one picture is taken. */
 const SHUTTER = 1 / 60;
@@ -38,7 +39,7 @@ const wheelSize = uniform(new THREE.Vector2());
  * land on it are left out. Samples are offset per pixel, so the streaks show as fine noise rather than steps. Where
  * `sharp` gives 1 the picture is kept the same way (the rain, a streak already).
  */
-export function speedBlurred(picture: THREE.TextureNode, depth: THREE.TextureNode, camera: THREE.PerspectiveCamera, sharp?: (at: THREE.Node<'vec2'>) => THREE.Node<'float'>): THREE.Node<'vec4'> {
+export function speedBlurred(picture: THREE.TextureNode, depth: THREE.TextureNode, camera: THREE.PerspectiveCamera, sharp?: (at: THREE.Node<'vec2'>) => THREE.Node<'float'>, effects?: Effects): THREE.Node<'vec4'> {
   const projection = uniform(camera.projectionMatrix);
   const projectionInverse = uniform(camera.projectionMatrixInverse);
   const viewAt = (at: THREE.Node<'vec2'>) => getViewPosition(at, depth.sample(at).r, projectionInverse);
@@ -82,7 +83,9 @@ export function speedBlurred(picture: THREE.TextureNode, depth: THREE.TextureNod
     return out;
   })();
   if (!halfBlur) return streaked;
-  const half = rtt(streaked).setResolutionScale(0.5) as unknown as THREE.Node<'vec4'>;
+  const small = rtt(streaked).setResolutionScale(0.5);
+  effects?.set('speedBlur', (share) => small.setResolutionScale(0.5 * share));
+  const half = small as unknown as THREE.Node<'vec4'>;
   // What is kept is decided again at full size, or the car's outline would take streaks from the road beside it.
   const blur = kept(at, here).oneMinus();
   return vec4(own.rgb.mul(half.a.mul(blur).oneMinus()).add(half.rgb.mul(blur)), own.a);

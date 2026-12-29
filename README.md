@@ -27,6 +27,7 @@ slow, auto restores the previous resolution and waits before trying again.
 `?taau` in the address draws only the scene at the lower resolution and gathers it over the frames into a picture of the
 screen's size (`src/render/gathered.ts`), to compare with the above; see `docs/rendering/03-upscaling.md`.
 `?halvblur` works out only the speed blur at half size, as `?taau` also does.
+`?at=1500&taau&effekter` (dev server only, `src/effectTimes.ts`) times each of the picture's effects.
 On a slow Windows start screen a notice explains how to give the browser a laptop's discrete GPU (`src/gpuNotice.ts`).
 
 Phones and tablets get lighter graphics (`src/quality.ts`): two shadow cascades instead of three with half-size maps, no

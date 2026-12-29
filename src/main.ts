@@ -182,7 +182,10 @@ async function main() {
   const pipeline = new THREE.RenderPipeline(renderer, scenePass);
   // The sun's glow and rays cost a full-screen pass and 32 samples a pixel, so only where there is a sun to shine:
   // sunStrength is 0 at night and under cloud, rain and snowfall (applyLight, applyWeather).
-  const finish = (picture: THREE.Node<'vec4'>) => graded(sunStrength.value > 0 ? withSun(picture, scenePass.getTextureNode('depth').r) : picture);
+  const budget = new PictureBudget();
+  const timing = import.meta.env.DEV && query.has('effekter') && query.has('at') && !forceWebGL;
+  if (timing) budget.effects = new Map();
+  const finish = (picture: THREE.Node<'vec4'>) => graded(sunStrength.value > 0 ? withSun(picture, scenePass.getTextureNode('depth').r, budget.effects) : picture);
 
   // ?himmel=av lights the forest as open ground, to compare.
   const hemi = query.get('himmel') === 'av' ? new THREE.HemisphereLight() : new SkyLight();
@@ -675,10 +678,10 @@ async function main() {
   const fogLog = import.meta.env.DEV && query.has('fogPerf') && shadows && banks && !lite
     ? (await import('./fogPerf')).fogPerf(renderer, banks.settings, stage.def.name, model.make().name, weather)
     : null;
-  const budget = new PictureBudget();
   const picture = realPicture(scenePass, camera, sunStrength.value > 0 && cascade ? cascade : null, mirrors, water, banks, daylight, budget);
   pipeline.outputNode = finish(glow ? picture.add(bloom(scenePass.getTextureNode('emissive'), lampBloom, 0.5, 0)) : picture);
   pipeline.needsUpdate = true;
+  const effectTimer = timing ? (await import('./effectTimes')).effectTimes(renderer, budget.effects!) : null;
   const barriers = new Barriers(stage);
   const barrierMeshes = buildBarriers(barriers, stageGroup);
   scene.add(barrierMeshes.group);
@@ -1404,6 +1407,7 @@ async function main() {
   /** The car's box for the speed blur is measured once its wheels stand where they belong, after its first update. */
   let blurBoxed = false;
   renderer.setAnimationLoop((now: number) => {
+    if (effectTimer?.busy()) return;
     // rAF's timestamp can be earlier than performance.now() from when the loop was created.
     const frameDt = Math.max(0, Math.min(0.05, (now - last) / 1000));
     last = now;
@@ -1719,8 +1723,12 @@ async function main() {
     budget.update(reduced);
     const defer = fitShadows(reduced);
     aim();
+    // As at 90 km/h.
+    if (effectTimer) aimSpeedBlur(camera, car.pos, car.quat, tmpV.set(0, 0, 25).applyQuaternion(car.quat), carMesh.wheels);
     mirrorSurroundings(renderer, scene, sun, camera, tmpV.copy(car.pos).setY(car.pos.y + 0.6), carMesh.group, reflectionExclusions, defer);
+    effectTimer?.begin();
     pipeline.render();
+    effectTimer?.end();
     resolutionMonitor.drawn(now);
     finishSample?.();
     perf?.lap(t('rendering', 'render'));

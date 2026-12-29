@@ -11,6 +11,7 @@ import { followSceneScale } from '../resolution';
 import { gatheredPicture } from './gathered';
 import { canopy, sunDirection } from './lighting';
 import { speedBlurred } from './speedBlur';
+import type { Effects } from './effects';
 import { sunColor, sunStrength } from './sunRays';
 
 /**
@@ -41,6 +42,8 @@ export class PictureBudget {
   shafts?: ReturnType<typeof godrays>;
   /** The scene's share of the picture's size (resolution.ts), as three measures the effects' sizes against the picture. */
   scale = 1;
+  /** Set by the timing of the effects only. */
+  effects?: Effects;
 
   update(reduced: boolean) {
     if (this.occlusion) this.occlusion.resolutionScale = (reduced ? 0.42 : 0.5) * this.scale;
@@ -209,9 +212,19 @@ export function realPicture(scenePass: THREE.PassNode, camera: THREE.Perspective
   // In speed the road and verges near the camera streak past, the car left sharp; none in the lite mode. After the
   // gathering, which would take the streaks' noise for detail, and before the glare, so a streaked light glows as one.
   const sharp = (at: THREE.Node<'vec2'>) => step(STREAK_OVER, scenePass.getTextureNode('velocity').sample(at).b);
-  const smooth = lite ? gathered : speedBlurred((gathered as unknown as { getTextureNode(): THREE.TextureNode }).getTextureNode(), depth, camera, sharp); // three has it, its types don't
+  const smooth = lite ? gathered : speedBlurred((gathered as unknown as { getTextureNode(): THREE.TextureNode }).getTextureNode(), depth, camera, sharp, budget?.effects); // three has it, its types don't
   // What is brighter than white paper in the sun (the sky round the sun, glints, lamps) spills a little light around it.
   const glare = bloom(smooth, 0.3, 0.7, 1);
+  if (budget?.effects) {
+    const { effects } = budget;
+    const { scale } = budget;
+    effects.set('glare', (share) => glare.setResolutionScale(0.5 * share));
+    effects.set('occlusion', (share) => (occlusion.resolutionScale = 0.5 * scale * share));
+    const { shafts } = budget;
+    if (shafts) effects.set('shafts', (share) => (shafts.resolutionScale = 0.5 * scale * share));
+    // The scene and all that follows its size.
+    effects.set('scene', (share) => sized.forEach((set) => set(scale * share)));
+  }
   const corner = uv().sub(0.5).lengthSq();
   // In daylight preserve detail in shaded foliage. Compress only the bright end before
   // NeutralToneMapping rolls it off, keeping the hue of glints on paint and glass.
