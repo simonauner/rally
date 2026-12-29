@@ -157,4 +157,18 @@ With that timing, an ordinary frame 21.8 ms:
 
 About half the frame is in none of the rows. Left are the gathering, the last pass and the processor's own time between the first
 submit and the last. The last pass draws one full-screen quad to a canvas with four samples a pixel and a depth buffer
-(`antialias` in `src/main.ts`), which no longer smooths anything: the scene itself is drawn unsampled. `?nomsaa` leaves that out.
+(`antialias` in `src/main.ts`), which no longer smooths anything: the scene itself is drawn unsampled.
+
+| An ordinary frame | |
+| --- | --- |
+| as it was | 21.8 ms |
+| without the canvas's samples | 20.0 ms |
+| a canvas of half the side, the scene with it | 20.4 ms |
+
+The samples are gone from the whole game, with or without `?taau`; the picture is the same to the pixel.
+
+A quarter of the pixels hardly made the frame shorter, so this timing has a floor near 20 ms that no effect can get under. It is not
+the GPU's own work: driving, today's 50 % kept 60 fps. The timing waits for each frame before the next, so the processor's
+sending counts in full, and a GPU given little to do may lower its clock. Rows that save something here do so while driving
+too, but by how much, and whether a frame fits in 16.7 ms, only a drive with `?perf` shows. The table now says how long the
+processor was sending.

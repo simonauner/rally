@@ -38,7 +38,7 @@ Slow on some computer? `?perf` in the address shows a panel with the graphics ca
 split into CPU steps and GPU time, and the draw calls. A click copies it. The GPU figure samples the interval between
 WebGPU timestamp markers around the frame every nineteenth draw, including reflections and gaps between submissions.
 Overlapping passes count once. With the panel closed, only auto requests samples, and only while checking GPU pressure.
-The percentage is relative to the game's full pixel ratio. Each of `?nomsaa`, `?noshadows` and `?dpr=0.5`
+The percentage is relative to the game's full pixel ratio. Each of `?noshadows` and `?dpr=0.5`
 (render at half resolution) switches off one cost, to see how much it was. The menus drop these on the way back from a
 stage, so add them again. Example: `?perf&testbana&noshadows`.
 

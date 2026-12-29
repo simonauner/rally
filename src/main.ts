@@ -145,9 +145,10 @@ async function main() {
 
   const canvas = document.getElementById('view') as HTMLCanvasElement;
   // A laptop's discrete GPU over its integrated one; the browser may still pick by the OS's setting.
-  // ?perf shows where the frame time goes (perf.ts). ?nomsaa, ?noshadows and ?dpr=0.5 each switch off one cost, to see what it was.
+  // ?perf shows where the frame time goes (perf.ts). ?noshadows and ?dpr=0.5 each switch off one cost, to see what it was.
   // The GPU's own timing lets the automatic resolution (resolution.ts) tell a slow GPU from a capped frame rate.
-  const renderer = new THREE.WebGPURenderer({ canvas, antialias: !query.has('nomsaa'), forceWebGL, powerPreference: 'high-performance' });
+  // No samples on the canvas: it only ever gets the finished picture, smoothed over the frames (realPicture), and four of them cost 2 ms at 4K.
+  const renderer = new THREE.WebGPURenderer({ canvas, antialias: false, forceWebGL, powerPreference: 'high-performance' });
   try {
     const status = document.querySelector('#boot [role=status]');
     if (status) status.textContent = t('Förbereder grafiken…', 'Preparing graphics…');

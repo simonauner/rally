@@ -54,13 +54,17 @@ export function effectTimes(renderer: THREE.WebGPURenderer, effects: Effects, su
   const { queue } = (renderer.backend as unknown as { device: GPUDevice }).device;
   const submit = queue.submit.bind(queue);
   let first = 0;
+  let last = 0;
   queue.submit = (buffers) => {
     first ||= performance.now();
     submit(buffers);
+    last = performance.now();
   };
   const all = cases().filter(([, effect]) => !effect || effects.has(effect));
   const saved = all.map(() => [] as number[]);
   const ordinary: number[] = [];
+  /** How long the processor was still sending an ordinary frame: the GPU may stand waiting for it meanwhile. */
+  const sending: number[] = [];
   /** This round's cases in their order: another each round, so none always follows the same one. */
   let order = all.map((_, i) => i);
 
@@ -88,7 +92,7 @@ export function effectTimes(renderer: THREE.WebGPURenderer, effects: Effects, su
     const { width, height } = renderer.domElement;
     el.textContent = [
       done ? t('KLART – klicka för att kopiera', 'DONE – click to copy') : t(`Mäter… ${Math.round(((round * all.length + index) / (ROUNDS * all.length)) * 100)} %, rör inget`, `Timing… ${Math.round(((round * all.length + index) / (ROUNDS * all.length)) * 100)} %, leave it alone`),
-      `${width}×${height} · ${t('en vanlig bild', 'an ordinary frame')} ${ordinary.length ? median(ordinary).toFixed(1) : '–'} ms`,
+      `${width}×${height} · ${t('en vanlig bild', 'an ordinary frame')} ${ordinary.length ? median(ordinary).toFixed(1) : '–'} ms, ${t('varav processorn skickar', 'of which the processor is sending')} ${sending.length ? median(sending).toFixed(1) : '–'} ms`,
       ...(done ? all.map(([label], i) => `${label.padEnd(28)} ${median(saved[i]!).toFixed(1).padStart(6)} ms ${t('sparat', 'saved')}  (${Math.min(...saved[i]!).toFixed(1)} … ${Math.max(...saved[i]!).toFixed(1)})`) : []),
     ].join('\n');
   };
@@ -133,6 +137,7 @@ export function effectTimes(renderer: THREE.WebGPURenderer, effects: Effects, su
     end() {
       if (done) return;
       busy = true;
+      if (!changed && round > 0 && frame >= SETTLE) sending.push(last - first);
       void queue.onSubmittedWorkDone().then(() => {
         busy = false;
         next(performance.now() - first);
