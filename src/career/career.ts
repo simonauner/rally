@@ -2443,11 +2443,15 @@ export function restoreStock(career: CareerState, car: string): BuyResult {
   return Object.keys(owned.fitted).length ? withCar(career, car, { ...owned, fitted: {} }) : 'maxed';
 }
 
+/** Buys a car. What is written on the last bought car that has any of it (number, names, flags: Look.texts) is copied to it; it is free, unlike the rest of the look. */
 export function buyCar(career: CareerState, car: string): BuyResult {
   const price = devUnlock ? 0 : CAR_PRICES[car];
   if (price === undefined || career.garage[car]) return 'unknown';
   if (career.money < price) return 'poor';
-  return logged({ ...career, money: career.money - price, garage: { ...career.garage, [car]: { ...carWith(car, []), factoryPaints: true } } }, { kind: 'car', name: car, amount: -price });
+  // The garage is in the order the cars were bought.
+  const texts = Object.values(career.garage).filter((owned) => owned.look?.texts).at(-1)?.look?.texts;
+  const bought: OwnedCar = { ...carWith(car, []), factoryPaints: true, ...(texts && { look: { texts } }) };
+  return logged({ ...career, money: career.money - price, garage: { ...career.garage, [car]: bought } }, { kind: 'car', name: car, amount: -price });
 }
 
 /** Whether the driver is still to buy their first car: buying and selling one are both in the history, so a garage emptied by a sale is not. */

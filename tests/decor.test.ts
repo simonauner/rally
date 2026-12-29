@@ -10,7 +10,7 @@ import { buildLightBar, REMOVABLE_AERIAL, tailpipeStyle } from '../src/render/ca
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { isCareerState, type CareerState } from '../src/account/protocol';
 import { carClass } from '../src/career/carClass';
-import { applyUpgrades, CAR_PRICES, carWith, fittedLevels, isWorks, newCareer, salePrice } from '../src/career/career';
+import { applyUpgrades, buyCar, CAR_PRICES, carWith, fittedLevels, isWorks, newCareer, salePrice } from '../src/career/career';
 import { DECOR, DECOR_COLORS, DECOR_DEFAULTS, isStartNumber, wornDecor } from '../src/career/decor';
 import { DRESSING, mountsOf, PAINTWORK } from '../src/career/decorChoices';
 import { restoreLook, setLook } from '../src/career/garage';
@@ -287,6 +287,27 @@ for (const model of CARS) {
     assert.deepEqual(wornDecor({ ...c, garage: { [car]: { ...c.garage[car]!, look: { texts, items: { finish: 'finish-matte', towhooks: 'towhooks' } } } } }, car), worn);
   }
   console.log('OK   one car at a time, and the works cars with only number, names and flags');
+}
+
+// A new car takes over what is written on the last bought car that has any of it, and nothing that costs money.
+{
+  const LJUNG = 'Ljung 1600 S';
+  const NAMI = 'Nami 1.6 Roadster';
+  const WORKS = Object.keys(CAR_PRICES).find(isWorks)!;
+  const rich = (c: CareerState) => ({ ...c, money: 10_000_000 });
+  const first = ok(setLook(dressed(start(GL), GL), GL, { texts: { 'driver-flag': 'SE' } }));
+  const second = ok(buyCar(rich(first), KAZE));
+  assert.deepEqual([second.garage[KAZE]!.look, second.garage[KAZE]!.cosmetics], [{ texts: first.garage[GL]!.look!.texts }, undefined]);
+  const renamed = ok(setLook(second, KAZE, { texts: { driver: 'Li' } }));
+  assert.equal(second.garage[GL]!.look!.texts!.driver, 'Åsa Öström', 'the old car keeps its own');
+  const works = ok(buyCar(renamed, WORKS));
+  assert.deepEqual(works.garage[WORKS]!.look, renamed.garage[KAZE]!.look, 'a works car too');
+  const third = ok(buyCar(ok(setLook(works, WORKS, { texts: { driver: 'Bo' } })), LJUNG));
+  assert.equal(third.garage[LJUNG]!.look!.texts!.driver, 'Bo', 'from the newest, a works car');
+  const emptied = ok(restoreLook(third, LJUNG));
+  assert.equal(ok(buyCar(emptied, NAMI)).garage[NAMI]!.look!.texts!.driver, 'Bo', 'past a car with nothing on it');
+  assert.equal(ok(buyCar(rich(newCareer()), GL)).garage[GL]!.look, undefined, 'a first car has nothing to take over');
+  console.log('OK   a new car takes over number, names and flags from the last bought');
 }
 
 // 6. Every name has an English one.
