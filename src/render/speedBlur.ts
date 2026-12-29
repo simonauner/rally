@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
-import { abs, Fn, float, getScreenPosition, getViewPosition, If, interleavedGradientNoise, length, max, min, mix, screenCoordinate, step, uniform, uv, vec4 } from 'three/tsl';
+import { abs, Fn, float, getScreenPosition, getViewPosition, If, interleavedGradientNoise, length, max, min, mix, rtt, screenCoordinate, smoothstep, step, textureSize, uniform, uv, vec2, vec4 } from 'three/tsl';
+import { halfBlur } from '../quality';
 
 /** The shutter time (s): how far the camera travels while one picture is taken. */
 const SHUTTER = 1 / 60;
@@ -55,8 +56,9 @@ export function speedBlurred(picture: THREE.TextureNode, depth: THREE.TextureNod
   const here = viewAt(at);
   const own = picture.sample(at);
   // A uniform decides, so the GPU skips the samples where the car stands still (the countdown, a stop, the finish).
-  return Fn(() => {
-    const out = own.toVar();
+  // At half size it gives the streaks times how much they cover, and that cover: nothing where the car stands still.
+  const streaked = Fn(() => {
+    const out = (halfBlur ? vec4(0) : own).toVar();
     If(moving.greaterThan(0.5), () => {
       // Where this point was a shutter ago: the camera then stood `travel` further back, so the point lay that much further on.
       const motion = at.sub(getScreenPosition(here.add(travel), projection));
@@ -70,10 +72,20 @@ export function speedBlurred(picture: THREE.TextureNode, depth: THREE.TextureNod
         sum = sum.add(picture.sample(p).mul(w));
         weight = weight.add(w);
       }
-      out.assign(mix(sum.div(weight), own, kept(at, here)));
+      if (halfBlur) {
+        // Streaks of a pixel or two would only show the smaller size: there the picture stays as it is.
+        const pixels = length(span.mul(vec2(textureSize(picture) as unknown as THREE.Node<'vec2'>)));
+        const cover = kept(at, here).oneMinus().mul(smoothstep(1, 4, pixels));
+        out.assign(vec4(sum.div(weight).rgb.mul(cover), cover));
+      } else out.assign(mix(sum.div(weight), own, kept(at, here)));
     });
     return out;
   })();
+  if (!halfBlur) return streaked;
+  const half = rtt(streaked).setResolutionScale(0.5) as unknown as THREE.Node<'vec4'>;
+  // What is kept is decided again at full size, or the car's outline would take streaks from the road beside it.
+  const blur = kept(at, here).oneMinus();
+  return vec4(own.rgb.mul(half.a.mul(blur).oneMinus()).add(half.rgb.mul(blur)), own.a);
 }
 
 /**

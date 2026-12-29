@@ -7,7 +7,7 @@ Each has a plan of its own. A plan is a proposal until its status says otherwise
 | --- | --- | --- |
 | [01](01-corrected-mirror.md) Distance-corrected mirror | Reflections in paint and glass glide instead of jumping | Done |
 | [02](02-wind.md) Wind in the trees | Trees and bushes that move | Done |
-| [03](03-upscaling.md) Upscaling over time | A sharper picture on slow graphics cards | Built behind `?taau`, to be timed and driven |
+| [03](03-upscaling.md) Upscaling over time | A sharper picture on slow graphics cards | Built behind `?taau`; no gain when first timed, speed blur since halved, to be timed again |
 | [04](04-road-depth.md) Depth in the road | Stones that hide each other close to the camera | Thrown away: not seen while driving |
 | [05](05-pressed-tracks.md) Pressed tracks | Ruts the wheels leave in snow and mud | Dropped, not built |
 | [06](06-spray-and-wake.md) Spray and wake | Water, mud and dust that leave the tyres the right way and follow the car's air | Done |
