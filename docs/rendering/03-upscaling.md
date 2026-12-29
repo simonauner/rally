@@ -119,3 +119,22 @@ computer or a phone should confirm the time.
 `?etapp=Grinsbol&at=1500&taau&effekter` (dev server only, `src/effectTimes.ts`) times each effect on one still view, drawn as at
 90 km/h: it shrinks one at a time, with ordinary frames before each, and shows what every one of them saved beside a row that
 changes nothing. Shrink the blur or the glare further only if that shows it is worth it.
+
+Timed on the M5 Pro at 4608 × 2290, 50 %, an ordinary frame 22.0 ms:
+
+| | Saved | Range |
+| --- | --- | --- |
+| no change (noise) | 5.0 ms | -3.3 … 11.2 |
+| the scene, half the side | 6.5 ms | 4.6 … 11.0 |
+| glare, half the side | 0.4 ms | -2.2 … 2.0 |
+| glare off | 1.2 ms | 0.5 … 1.5 |
+| speed blur, half the side | 0.4 ms | -0.9 … 0.6 |
+| speed blur off | 0.8 ms | -0.1 … 1.3 |
+| sun rays off | 0.2 ms | -0.2 … 0.5 |
+| occlusion off | 1.8 ms | 1.0 … 3.4 |
+| shafts off | 0.5 ms | 0.1 … 0.6 |
+
+The row that changes nothing came first in each round and swung more than the others, so single figures are rough. But none of the
+effects is large any more, and all of them off together would save about 4.5 of 22 ms: the blur and the glare stay as they are.
+The timing now throws its first round away, compares with ordinary frames on both sides, shuffles the order, and also leaves out
+the shadow maps, the reflection, the trees and the grass.

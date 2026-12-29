@@ -681,7 +681,7 @@ async function main() {
   const picture = realPicture(scenePass, camera, sunStrength.value > 0 && cascade ? cascade : null, mirrors, water, banks, daylight, budget);
   pipeline.outputNode = finish(glow ? picture.add(bloom(scenePass.getTextureNode('emissive'), lampBloom, 0.5, 0)) : picture);
   pipeline.needsUpdate = true;
-  const effectTimer = timing ? (await import('./effectTimes')).effectTimes(renderer, budget.effects!) : null;
+  const effectTimer = timing ? (await import('./effectTimes')).effectTimes(renderer, budget.effects!, sun, stageGroup) : null;
   const barriers = new Barriers(stage);
   const barrierMeshes = buildBarriers(barriers, stageGroup);
   scene.add(barrierMeshes.group);
@@ -1725,8 +1725,8 @@ async function main() {
     aim();
     // As at 90 km/h.
     if (effectTimer) aimSpeedBlur(camera, car.pos, car.quat, tmpV.set(0, 0, 25).applyQuaternion(car.quat), carMesh.wheels);
-    mirrorSurroundings(renderer, scene, sun, camera, tmpV.copy(car.pos).setY(car.pos.y + 0.6), carMesh.group, reflectionExclusions, defer);
-    effectTimer?.begin();
+    const unmirrored = effectTimer?.begin();
+    mirrorSurroundings(renderer, scene, sun, camera, tmpV.copy(car.pos).setY(car.pos.y + 0.6), carMesh.group, reflectionExclusions, defer || unmirrored);
     pipeline.render();
     effectTimer?.end();
     resolutionMonitor.drawn(now);
