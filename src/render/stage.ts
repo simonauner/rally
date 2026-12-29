@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { abs, attribute, BRDF_Lambert, cameraPosition, cameraViewMatrix, color, cos, diffuseColor, float, luminance, materialColor, max, mix, mx_cell_noise_float, mx_noise_float, normalView, normalViewGeometry, normalWorldGeometry, positionLocal, positionView, positionViewDirection, positionWorld, reflect, sin, smoothstep, step, time, uniform, vec2, vec3, vec4, vertexColor } from 'three/tsl';
+import { abs, attribute, BRDF_Lambert, cameraPosition, cameraViewMatrix, color, cos, diffuseColor, float, If, luminance, materialColor, max, mix, mx_cell_noise_float, mx_noise_float, normalView, normalViewGeometry, normalWorldGeometry, positionLocal, positionView, positionViewDirection, positionWorld, reflect, sin, smoothstep, step, time, uniform, vec2, vec3, vec4, vertexColor } from 'three/tsl';
 import { DECK_EDGE, FENCE_OFFSET, isMeadow, STAGE_CORRIDOR, standHeight, START_S, STREAM_STRAIGHT, type Landmark, type Stage, type Stream } from '../physics/stage';
 import { bankExposure, type BankExposure } from './bankExposure';
 import { forestStand } from './forestStand';
@@ -22,7 +22,7 @@ import { outsideCabin, outsideCar } from './plantMask';
 import { CONIFER_SWAY, swayed, type Sway } from './wind';
 import { bumped, mirroredRoundCar, schlick, skyTone } from './lighting';
 import { stone, stoned } from './stones';
-import { photographed, photoSurfaces } from './photoSurfaces';
+import { photographed, photoSurfaces, takingTurns } from './photoSurfaces';
 import { ASPHALT_LUMPS, ASPHALT_POND_LEVEL, ASPHALT_RUT, GRAVEL_RIDGE, GRAVEL_RUT, LOOSE_BODY, LOOSE_RIDGE, LUMPS, PACKED_HALF, POND_LEVEL, RIDGE_HALF, SWELLS, TRACK_DRIFT, TRACK_MID, TWO_LANES, unpavedLaneMiddle } from './roadShape';
 import { mirrorAmount, mirrorLean } from './realLook';
 import { raining, slush, sunlit, wetness } from './weather';
@@ -1678,7 +1678,8 @@ function buildFineEdge(stage: Stage, keep: (s: number) => boolean, exposureAt: B
   if (run.length > 1) runs.push(run);
 
   const meshes: THREE.Mesh[] = [];
-  const mat = new FineEdgeMaterial(verge, winter, trackReach);
+  const unpaved = new FineEdgeMaterial(verge, winter, trackReach);
+  const paved = new FineEdgeMaterial(verge, winter, trackReach, false, true);
   const c = new THREE.Color();
   const snow = new THREE.Color(verge);
   const turf = new THREE.Color(stage.def.autumn ? AUTUMN_FLOOR.grass : FLOOR.grass);
@@ -1695,6 +1696,7 @@ function buildFineEdge(stage: Stage, keep: (s: number) => boolean, exposureAt: B
       const lanes: number[] = [];
       const wet: number[] = [];
       const idx: number[] = [];
+      let asphalt = false;
       chunk.forEach((row, r) => {
         const at = r0 + r;
         // The lip smoothed over 7 rows, so the earth's edge doesn't zigzag.
@@ -1746,8 +1748,8 @@ function buildFineEdge(stage: Stage, keep: (s: number) => boolean, exposureAt: B
           // and where FineEdgeMaterial draws the wheel tracks: on gravel 1 more, on a winter road's snow 2 more and on
           // asphalt -1 less how far each lane's pair of tracks lies from the middle (on a road wide enough for two lanes).
           // In one attribute: with it the mesh has WebGPU's limit of 8 vertex buffers.
-          const unpaved = paths?.spacing ?? unpavedLaneMiddle(row.hw);
-          const tracks = winter ? (hit.surface === 'snow' ? 2 + unpaved : 0) : hit.surface === 'gravel' ? 1 + unpaved : hit.surface === 'asphalt' ? -1 - (row.hw >= TWO_LANES / 2 ? row.hw / 2 : 0) : 0;
+          const pair = paths?.spacing ?? unpavedLaneMiddle(row.hw);
+          const tracks = winter ? (hit.surface === 'snow' ? 2 + pair : 0) : hit.surface === 'gravel' ? 1 + pair : hit.surface === 'asphalt' ? -1 - (row.hw >= TWO_LANES / 2 ? row.hw / 2 : 0) : 0;
           // The fourth: 0 where a paved road draws the asphalt and its lines along its own road, not the stage's.
           const edge = row.hw + stage.landingWidth(row.s, sd);
           const across = b < 0 ? f * edge : sd * (edge + b);
@@ -1755,6 +1757,7 @@ function buildFineEdge(stage: Stage, keep: (s: number) => boolean, exposureAt: B
           const definition = paths ? 1 - 0.68 * paths.crossing
             : hit.surface === 'gravel' && hit.way < 0 ? 1 - braking
             : hit.surface === 'asphalt' && linedByWay(stage, x, z) ? 0 : 1;
+          asphalt ||= tracks < 0;
           lanes.push(across - (paths?.middle ?? 0), row.s, tracks, definition);
           positions.push(x, row.y[k]!, z);
           wet.push(hit.d < hit.width / 2 ? ROAD_WATER : 0);
@@ -1786,7 +1789,7 @@ function buildFineEdge(stage: Stage, keep: (s: number) => boolean, exposureAt: B
       geo.setIndex(idx);
       geo.computeVertexNormals();
       geo.computeBoundingSphere();
-      const mesh = new THREE.Mesh(geo, mat);
+      const mesh = new THREE.Mesh(geo, asphalt ? paved : unpaved);
       mesh.receiveShadow = true;
       mesh.name = TILE_NAME;
       meshes.push(mesh);
@@ -2370,6 +2373,16 @@ class WetMaterial extends THREE.MeshToonNodeMaterial {
   }
 
   override setupOutput(builder: THREE.NodeBuilder, outputNode: THREE.Node<'vec4'>) {
+    // A dry road mirrors nothing, and what the water does costs as much to work out as the rest of the road.
+    const shown = outputNode.rgb.toVar();
+    If(wetness.greaterThan(0), () => {
+      shown.assign(this.underWater(shown));
+    });
+    return super.setupOutput(builder, vec4(shown, outputNode.a));
+  }
+
+  /** The ground's finished colour `dry`, but for the water on it: the pools, the wet film between them and the soaked mud round them. */
+  private underWater(dry: THREE.Node<'vec3'>): THREE.Node<'vec3'> {
     // Pools in two flat tones, as the rest is shaded: a shallow edge that half mirrors and a deep middle that fully does.
     const depth = this.depth();
     const pool = smoothstep(0.8, 0.83, depth).add(smoothstep(0.95, 0.98, depth)).mul(0.5);
@@ -2391,7 +2404,7 @@ class WetMaterial extends THREE.MeshToonNodeMaterial {
     // the film on the grit between the pools blurs what it shows.
     const way = reflect(positionWorld.sub(cameraPosition).normalize(), normalWorldGeometry.add(lean).normalize());
     const mirror = mirroredRoundCar(way, mix(FILM_BLUR, 0, pool)).add(skyTone.mul(rings.length()).mul(0.3));
-    return super.setupOutput(builder, vec4(mix(outputNode.rgb.mul(rim.oneMinus()), mirror, sheen), outputNode.a));
+    return mix(dry.mul(rim.oneMinus()), mirror, sheen);
   }
 }
 
@@ -2532,7 +2545,8 @@ function gravelDetail(): { tone: THREE.Node<'vec3'>; height: THREE.Node<'float'>
     const floor = floorDetail();
     return { tone: floor.tone.mul(hue), height: floor.height };
   }
-  const [packed, strewn] = [photographed('ground_grey', p, 1, 1.3), photographed('rock_ground_02', p, 3, 1.3)];
+  const turn = takingTurns(p);
+  const [packed, strewn] = [photographed('ground_grey', p, 1, 1.3, turn), photographed('rock_ground_02', p, 3, 1.3, turn)];
   const coarse = smoothstep(-0.3, 0.35, mx_noise_float(p.mul(0.09).add(14.9)).add(mx_noise_float(p.mul(0.6).add(2.2)).mul(0.5)));
   return { tone: mix(packed.tone, strewn.tone, coarse).mul(hue), height: mix(packed.height.mul(0.008), strewn.height.mul(0.04), coarse) };
 }
@@ -2746,9 +2760,10 @@ class PavedMaterial extends WetMaterial {
     this.glossNode = loose.oneMinus().mul(0.8).mul(wetness);
     this.asphaltNode = smoothstep(0.7, 0.3, loose);
     // The photographs the stage's own road has, of asphalt and of the stony ground along its edge.
-    const gravel = photoSurfaces ? photographed('rock_ground_02', xz, 3, 1.3).tone : vec3(coarse.add(1));
+    const turn = takingTurns(xz);
+    const gravel = photoSurfaces ? photographed('rock_ground_02', xz, 3, 1.3, turn).tone : vec3(coarse.add(1));
     const base = photoSurfaces
-      ? vertexColor().rgb.mul(tone).mul(patches.add(1)).mul(mix(vec3(luminance(photographed('asphalt_track', xz, 2, 1.2).tone)), gravel, loose))
+      ? vertexColor().rgb.mul(tone).mul(patches.add(1)).mul(mix(vec3(luminance(photographed('asphalt_track', xz, 2, 1.2, turn).tone)), gravel, loose))
       : vertexColor().rgb.mul(tone).mul(mix(grains, coarse, loose).add(patches).add(1));
     // The lines (lane.z: the centre line, lane.w: the edge line on the vertex's side), on its asphalt only.
     const lane = attribute('lane', 'vec4');
@@ -2777,12 +2792,16 @@ class PavedMaterial extends WetMaterial {
  * On a winter road the snowbank starts there instead, its face in blue shadow, with loose snow and lumps on the road.
  */
 class FineEdgeMaterial extends WetMaterial {
-  /** `frayed`: a road off the stage (buildUnpavedWays), whose verge ends ragged where `lip` (0 to 1 across it) reaches its rim. */
+  /**
+   * `frayed`: a road off the stage (buildUnpavedWays), whose verge ends ragged where `lip` (0 to 1 across it) reaches its rim.
+   * `paved`: some of what it is drawn on is asphalt. Without it the shader leaves the asphalt out: it reads a photograph less.
+   */
   constructor(
     private readonly verge: number,
     private readonly winter: boolean,
     private readonly reach: number,
     private readonly frayed = false,
+    private readonly paved = false,
   ) {
     super();
     if (winter) outsideCabin(this);
@@ -2792,9 +2811,9 @@ class FineEdgeMaterial extends WetMaterial {
     this.opacityNode = step(attribute('lip', 'float'), mx_noise_float(q.mul(0.9).add(7.3)).mul(0.25).add(mx_noise_float(q.mul(4)).mul(0.12)).add(0.6));
   }
 
-  /** The verge's colour (and with it the season) and the reach are baked into the shader, and three.js would otherwise reuse another's. */
+  /** The verge's colour (and with it the season), the reach and the paving are baked into the shader, and three.js would otherwise reuse another's. */
   override customProgramCacheKey(): string {
-    return `${super.customProgramCacheKey()}${this.verge}${this.frayed}${this.reach}`;
+    return `${super.customProgramCacheKey()}${this.verge}${this.frayed}${this.reach}${this.paved}`;
   }
 
   private snowShine?: SnowShine;
@@ -3006,16 +3025,18 @@ class FineEdgeMaterial extends WetMaterial {
     const detail = floorDetail();
     // The stones from photographs, in the pictures' own sizes, instead of drawn (the lite mode's): packed ground in the
     // wheel tracks, stony ground where the gravel lies loose and on the verge of either kind of road, and smooth asphalt.
-    const shot = photoSurfaces ? { tracks: photographed('ground_grey', p, 1, 1.3), strewn: photographed('rock_ground_02', p, 3, 1.3), asphalt: photographed('asphalt_track', p, 2, 1.2) } : null;
+    const turn = takingTurns(p);
+    const shot = photoSurfaces ? { tracks: photographed('ground_grey', p, 1, 1.3, turn), strewn: photographed('rock_ground_02', p, 3, 1.3, turn) } : null;
+    const tarmac = photoSurfaces && this.paved ? photographed('asphalt_track', p, 2, 1.2, turn) : null;
     const beyond = smoothstep(-0.36, 0.49, attribute('lip', 'float').add(fray.mul(1.35)));
     const bare = mix(color(this.verge), attribute('side', 'vec3'), beyond);
     const earth = bare.mul(shot ? mix(shot.strewn.tone, detail.tone, beyond) : detail.tone);
     // Gravel as on a forest road in summer: the wheels pack two pale, smooth tracks and throw the stones out of them, so
     // the gravel lies loose, coarser and darker, in a ridge between the tracks and along the road's edges.
     const gravel = lane.z.clamp(0, 1);
-    const asphalt = lane.z.negate().clamp(0, 1);
+    const asphalt = this.paved ? lane.z.negate().clamp(0, 1) : null;
     // Only on the road itself: the ground beside it is as light as gravel, and the far boost would burn it white.
-    this.asphaltNode = asphalt.mul(smoothstep(0.5, 0.1, this.offRoad()));
+    this.asphaltNode = asphalt?.mul(smoothstep(0.5, 0.1, this.offRoad()));
     const shoulder = smoothstep(-1.5, -0.5, edge.add(mx_noise_float(p.mul(0.9).add(7.3)).mul(0.4)));
     const loose = mix(max(shoulder, max(ridge.mul(LOOSE_RIDGE), LOOSE_BODY)), 0, packed).mul(gravel);
     // Break up the polished strips along their length. Reuse the grader's
@@ -3044,38 +3065,49 @@ class FineEdgeMaterial extends WetMaterial {
     const ruts = packed.mul(GRAVEL_RUT).add(ridge.mul(GRAVEL_RIDGE));
     const pebbles = shot ? mix(shot.tracks.height.mul(0.008), shot.strewn.height.mul(0.04), strewn) : mix(fine.g.mul(0.003), coarse.g.mul(0.03), loose);
     // Asphalt is smoother: shallow ruts worn by studded tyres, faint swells, and the grains of its stone.
-    const paving = packed.mul(ASPHALT_RUT).add(lumps.mul(ASPHALT_LUMPS)).add(shot ? shot.asphalt.height.mul(0.006) : fine.g.mul(0.0003));
+    const paving = packed.mul(ASPHALT_RUT).add(lumps.mul(ASPHALT_LUMPS)).add(tarmac ? tarmac.height.mul(0.006) : fine.g.mul(0.0003));
     // In rain only the tallest stones stand above the ponds. The shallow asphalt ruts' water is deep at a few millimetres.
-    const surface = lumps.add(ruts).add(pebbles).mul(gravel).add(paving.mul(asphalt));
-    const lit = swells.mul(0.35).add(ruts).mul(gravel).add(packed.mul(ASPHALT_RUT).add(swells.mul(0.03)).mul(asphalt));
-    this.pond(surface, lit, mix(POND_LEVEL, ASPHALT_POND_LEVEL, asphalt), mix(0.019, 0.004, asphalt), gravel.add(asphalt), mix(1, GRAVEL_RELIEF, gravel), pebbles.mul(gravel));
+    const loosely = lumps.add(ruts).add(pebbles).mul(gravel);
+    const surface = asphalt ? loosely.add(paving.mul(asphalt)) : loosely;
+    const swept = swells.mul(0.35).add(ruts).mul(gravel);
+    const lit = asphalt ? swept.add(packed.mul(ASPHALT_RUT).add(swells.mul(0.03)).mul(asphalt)) : swept;
+    const level = asphalt ? mix(POND_LEVEL, ASPHALT_POND_LEVEL, asphalt) : float(POND_LEVEL);
+    const deep = asphalt ? mix(0.019, 0.004, asphalt) : float(0.019);
+    const tracked = asphalt ? gravel.add(asphalt) : gravel;
+    this.pond(surface, lit, level, deep, tracked, mix(1, GRAVEL_RELIEF, gravel), pebbles.mul(gravel));
     this.heightNode = this.heightNode!.add((shot ? mix(shot.strewn.height.mul(0.04), detail.height, beyond) : detail.height).mul(this.offRoad()));
     // The packed tracks are smooth and shine wet, broken by their grit; the loose gravel only a little, between its stones.
     // Wet asphalt shines all over, most in the tracks the tyres have polished.
     const proud = shot ? mix(shot.tracks.height.mul(0.6), shot.strewn.height, strewn) : coarse.g.mul(loose).add(fine.g.mul(0.6));
     const gravelGloss = mix(0.12, 0.9, packed).mul(proud.oneMinus().max(0)).mul(gravel);
-    const asphaltGloss = mix(0.7, 0.95, packed).mul((shot ? shot.asphalt.height : fine.g).mul(0.3).oneMinus()).mul(asphalt);
-    this.glossNode = gravelGloss.mul(sheen).add(asphaltGloss.mul(sheen.mul(0.4).add(0.6))).mul(wetness).mul(this.offRoad().oneMinus());
+    const looseGloss = gravelGloss.mul(sheen);
+    const gloss = asphalt ? looseGloss.add(mix(0.7, 0.95, packed).mul((tarmac ? tarmac.height : fine.g).mul(0.3).oneMinus()).mul(asphalt).mul(sheen.mul(0.4).add(0.6))) : looseGloss;
+    this.glossNode = gloss.mul(wetness).mul(this.offRoad().oneMinus());
     const tone = mix(vec3(1, 1, 1), color(LOOSE_TONE), scatter);
     // The asphalt's stone grains, and its tracks polished a little darker, as buildTracks' ribbons were.
-    const grains = shot ? float(0) : fine.r.sub(STONES_MEAN).mul(0.12).mul(asphalt);
-    const polished = packed.mul(0.16).add(rubber.mul(0.36)).mul(asphalt).oneMinus()
+    const grains = shot || !asphalt ? float(0) : fine.r.sub(STONES_MEAN).mul(0.12).mul(asphalt);
+    const polished = (asphalt ? packed.mul(0.16).add(rubber.mul(0.36)).mul(asphalt).oneMinus() : float(1))
       .add(packed.mul(gravel).mul(0.09)).sub(scuff.mul(rake.mul(0.16).add(0.26)));
     const varied = mix(vec3(1, 1, 1), gravelHue(p, patch), gravel);
     const drawn = vertexColor().rgb.mul(tone).mul(polished).mul(varied).mul(streaks.add(stones).add(grains).add(patch.mul(0.05)).add(1));
     // The photographs' grain on the road's own colour. Of the asphalt's only its light and dark: its hue would brown the road.
-    const base = shot ? drawn.mul(mix(vec3(1, 1, 1), mix(shot.tracks.tone, shot.strewn.tone, strewn), gravel)).mul(mix(float(1), luminance(shot.asphalt.tone), asphalt)) : drawn;
+    const grained = shot ? drawn.mul(mix(vec3(1, 1, 1), mix(shot.tracks.tone, shot.strewn.tone, strewn), gravel)) : drawn;
+    const base = tarmac && asphalt ? grained.mul(mix(float(1), luminance(tarmac.tone), asphalt)) : grained;
     // Lines on asphalt wide enough for a shoulder, as on a paved road (PavedMaterial), except where a paved road draws its
     // own (lane.w). Half the road's width is twice the lane tracks' distance from the middle.
-    const wide = step(LANE + 0.3, lane.z.negate().sub(1).max(0).mul(2)).mul(lane.w);
-    const aged = base.mul(mix(vec3(1), asphaltTone(p), asphalt));
-    const road = paintLines(aged, p, roadLines(lane.x, lane.y, wide, wide).mul(asphalt));
+    const lined = (asphalt: THREE.Node<'float'>) => {
+      const wide = step(LANE + 0.3, lane.z.negate().sub(1).max(0).mul(2)).mul(lane.w);
+      const aged = base.mul(mix(vec3(1), asphaltTone(p), asphalt));
+      return paintLines(aged, p, roadLines(lane.x, lane.y, wide, wide).mul(asphalt));
+    };
+    const road = asphalt ? lined(asphalt) : base;
     // Fans of grit break up the tarmac boundary. On gravel the same strip is darker, loose earth.
     const gritHeight = shot ? shot.strewn.height : coarse.r;
     const bank = edge.add(fray.mul(1.6)).add(gritHeight.sub(0.5).mul(0.5));
     const dust = smoothstep(-0.74, 0.12, bank).mul(packed.oneMinus());
-    const grit = mix(road.mul(vec3(0.78, 0.69, 0.6)), earth, asphalt.mul(0.68));
-    const margin = mix(road, grit, dust.mul(gravel.add(asphalt)));
+    const soil = road.mul(vec3(0.78, 0.69, 0.6));
+    const grit = asphalt ? mix(soil, earth, asphalt.mul(0.68)) : soil;
+    const margin = mix(road, grit, dust.mul(tracked));
     // A few stones spilt onto the earth, close to the road.
     const spill = smoothstep(0.5, 0.6, mx_noise_float(p.mul(4))).mul(smoothstep(1, 0, edge));
     return mix(margin, mix(earth, margin, spill.mul(0.6)), this.offRoad());

@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { float, mix, mx_noise_float, smoothstep, texture, uniform, vec2, vec3 } from 'three/tsl';
+import { mix, mx_noise_float, smoothstep, uniform, vec2, vec3 } from 'three/tsl';
 import { lite } from '../quality';
 import { detailTexture } from './detailTexture';
 
@@ -13,41 +13,64 @@ export const photoSurfaces = !lite;
 /** The files' addresses. */
 const FILES = import.meta.glob<string>('../assets/surfaces/*.jpg', { eager: true, import: 'default' });
 
-/** A repeating picture of `name`, empty until its file has loaded; `loaded` is then called. */
-function picture(name: string, colour: boolean, loaded?: () => void): THREE.Texture {
-  const tex = new THREE.Texture();
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.anisotropy = 8;
-  if (colour) tex.colorSpace = THREE.SRGBColorSpace;
-  new THREE.ImageLoader().load(FILES[`../assets/surfaces/${name}_1k.jpg`]!, (image) => {
-    tex.image = image;
-    tex.needsUpdate = true;
-    loaded?.();
-  });
-  return tex;
+/** `tex`: the colour with the height in its alpha, so that the shader reads both at once. `mean`: the colour's mean. `shown`: 1 once the files have loaded. */
+interface Surface { tex: THREE.DataTexture; mean: THREE.UniformNode<'vec3', THREE.Vector3>; shown: THREE.UniformNode<'float', number> }
+
+const surfaces = new Map<string, Surface>();
+
+/** The file's pixels, bottom row first, as a texture made straight from the file has them. */
+async function pixels(file: string): Promise<ImageData> {
+  const image = await new THREE.ImageLoader().loadAsync(FILES[`../assets/surfaces/${file}_1k.jpg`]!);
+  const canvas = document.createElement('canvas');
+  [canvas.width, canvas.height] = [image.width, image.height];
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+  ctx.scale(1, -1);
+  ctx.drawImage(image, 0, -image.height);
+  return ctx.getImageData(0, 0, image.width, image.height);
 }
 
-const sets = new Map<string, { colour: THREE.Texture; height: THREE.Texture; shown: THREE.UniformNode<'float', number> }>();
+async function fill({ tex, mean, shown }: Surface, name: string) {
+  const [colour, height] = await Promise.all([pixels(`${name}_diff`), pixels(`${name}_disp`)]);
+  const { data } = colour;
+  const linear = Float32Array.from({ length: 256 }, (_, v) => THREE.MathUtils.clamp(new THREE.Color().setRGB(v / 255, 0, 0, THREE.SRGBColorSpace).r, 0, 1));
+  const sum = [0, 0, 0];
+  for (let i = 0; i < data.length; i += 4) {
+    for (let c = 0; c < 3; c++) sum[c]! += linear[data[i + c]!]!;
+    data[i + 3] = height.data[i]!;
+  }
+  mean.value.fromArray(sum).multiplyScalar(4 / data.length);
+  tex.image = { data: new Uint8Array(data.buffer), width: colour.width, height: colour.height };
+  tex.needsUpdate = true;
+  shown.value = 1;
+}
+
+function surface(name: string): Surface {
+  let made = surfaces.get(name);
+  if (!made) {
+    const tex = new THREE.DataTexture(null, 1, 1, THREE.RGBAFormat, THREE.UnsignedByteType, THREE.UVMapping, THREE.RepeatWrapping, THREE.RepeatWrapping, THREE.LinearFilter, THREE.LinearMipmapLinearFilter, 8, THREE.SRGBColorSpace);
+    tex.generateMipmaps = true;
+    surfaces.set(name, (made = { tex, mean: uniform(new THREE.Vector3(1, 1, 1)), shown: uniform(0) }));
+    void fill(made, name);
+  }
+  return made;
+}
+
+/** Which of a photographed surface's two layings shows at `p`, 0 to 1. */
+export const takingTurns = (p: THREE.Node<'vec2'>) => smoothstep(-0.12, 0.12, mx_noise_float(p.mul(0.23).add(17.3)));
 
 /**
  * The photographed surface `name` at `p` (world x, z), repeating every `size` m: `tone` to multiply a ground's own
  * colour by (the picture's colour over its mean, raised to `contrast`, so the ground keeps its colour and gets the
  * picture's grain), and
  * `height`, its relief from 0 to 1. Two layings of the picture, one turned a quarter and larger, take turns in patches
- * some metres across, so that neither's repeat shows down a straight road.
+ * some metres across, so that neither's repeat shows down a straight road; `turn` is takingTurns at `p`, worked out once
+ * for all the surfaces of a ground.
  */
-export function photographed(name: string, p: THREE.Node<'vec2'>, size: number, contrast: number): { tone: THREE.Node<'vec3'>; height: THREE.Node<'float'> } {
-  if (!sets.has(name)) {
-    const shown = uniform(0);
-    sets.set(name, { colour: picture(`${name}_diff`, true, () => (shown.value = 1)), height: picture(`${name}_disp`, false), shown });
-  }
-  const set = sets.get(name)!;
+export function photographed(name: string, p: THREE.Node<'vec2'>, size: number, contrast: number, turn: THREE.Node<'float'>): { tone: THREE.Node<'vec3'>; height: THREE.Node<'float'> } {
+  const { tex, mean, shown } = surface(name);
   const a = p.div(size);
   const b = vec2(p.y, p.x.negate()).div(size * 1.31).add(0.37);
-  const turn = smoothstep(-0.12, 0.12, mx_noise_float(p.mul(0.23).add(17.3)));
-  const colour = mix(detailTexture(set.colour, a).rgb, detailTexture(set.colour, b).rgb, turn);
-  // The smallest mipmap is the picture's mean.
-  const mean = texture(set.colour, a).level(float(20)).rgb.max(0.02);
+  const read = mix(detailTexture(tex, a), detailTexture(tex, b), turn).toVar();
   // The ground's own colour alone until the picture has loaded, not black.
-  return { tone: mix(vec3(1, 1, 1), colour.div(mean).pow(contrast), set.shown), height: mix(detailTexture(set.height, a).r, detailTexture(set.height, b).r, turn) };
+  return { tone: mix(vec3(1, 1, 1), read.rgb.div(mean.max(0.02)).pow(contrast), shown), height: read.a };
 }
