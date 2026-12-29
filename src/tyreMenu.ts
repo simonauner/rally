@@ -70,7 +70,7 @@ async function tyreMenu(stage: StageDef, weather: Weather, model: CarModel, care
   const labels = { off: t('Av', 'Off'), roof: t('Tak', 'Roof'), front: t('Front', 'Front') };
   let bar: LightBarMode = lostBar ? 'off' : stageLights(stage);
   /** The car behind the menu with the lights it will start with. */
-  const showLights = () => room?.lightBar(bar, startBeams(light, weather, !!params.lightBar && bar !== 'off'));
+  const showLights = () => room?.lightBar(bar, startBeams(light, weather, params.lightBar ? bar : 'off'));
   showLights();
   const barNote = () =>
     lostBar ? t('Köp en ny ramp i service.', 'Buy a replacement at service.')

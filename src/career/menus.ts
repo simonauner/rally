@@ -2086,10 +2086,11 @@ async function beforeLeg(
   // The row last chosen at service, so the highlight stays after a repair.
   let chosen: RepairPart | "all" | "go" | "back" | undefined;
   let countFrom = loadCareer().career.money;
+  // After the first stage the car is the one entered, whatever the garage has.
+  const spec = pausable ? loadChampionship()?.spec : undefined;
+  const model = (spec && raceModel(spec)) ?? ownedModels(loadCareer().career).find((m) => nameOf(m) === car)!;
+  const hasBar = model.make().lightBar;
   const start = async () => {
-    // After the first stage's start the car is the one entered, whatever the garage has.
-    const spec = pausable ? loadChampionship()?.spec : undefined;
-    const model = (spec && raceModel(spec)) ?? ownedModels(loadCareer().career).find((m) => nameOf(m) === car)!;
     const tyre = await pickTyre(nextStage!, weather, model, true, leg, def, room, spec?.parts, damage.lightBar === 1);
     if (!tyre) return null;
     room?.close();
@@ -2105,7 +2106,7 @@ async function beforeLeg(
     // The tent keeps the light of the stage just driven, but the car is made ready for the next one.
     if (nextStage) {
       const mount = stageLights(nextStage);
-      const fitted = mount !== "off" && damage.lightBar !== 1;
+      const fitted = hasBar && damage.lightBar !== 1 ? mount : "off";
       room?.lightBar(mount, startBeams(nextStage.light, weather, fitted));
     }
     // With the sponsors' discounts; 0 exactly when nothing is damaged.

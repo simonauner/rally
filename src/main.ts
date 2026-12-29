@@ -695,7 +695,7 @@ async function main() {
   const car = new Car(carParams, stage, await launchTune);
   car.params.lightBar = lightBar;
   car.lightMount = mount;
-  let beams: Beams = photoAt !== null && query.has('lampor') ? 'high' : startBeams(stage.def.light, weather, lightBar);
+  let beams: Beams = photoAt !== null && query.has('lampor') ? 'high' : startBeams(stage.def.light, weather, mount);
   // Neither assist is offered: the caster (set per frame from the steering source) is what makes keys drivable.
   car.assists.steerAssist = 0;
   car.assists.tc = false;
