@@ -4,6 +4,10 @@ import { onVolumeChange, volume } from './volume';
 import { LandingDetector, SUSPENSION_SECONDS, renderLanding } from './suspensionSound';
 import { AsphaltSound } from './asphaltSound';
 import { BodyNoise, SNOW_SECONDS, renderKnock, renderSnow } from './bodySound';
+import type { Stage } from './physics/stage';
+import { wetRoad } from './physics/weather';
+import { roadUnder } from './render/roadShape';
+import { gravelDetail, snowDetail } from './roadSound';
 import { GravelSound, gravelMix, gravelSlip } from './gravelSound';
 import { LANDING_DUCK, knockOverEngine, outputCeiling } from './soundMix';
 import { balance, placed, type SoundPart, type SoundView, ViewBus } from './soundView';
@@ -725,6 +729,10 @@ export class Sound {
   private asphalt!: AsphaltSound;
   stonesEnabled = true;
   private gravelGain!: GainNode;
+  private gravelTicks!: GainNode;
+  private sprayGain!: GainNode;
+  private spraySide!: StereoPannerNode;
+  private snowTone!: BiquadFilterNode;
   private spinGain!: GainNode;
   private turboOsc!: OscillatorNode;
   private turboGain!: GainNode;
@@ -828,11 +836,11 @@ export class Sound {
     this.body = this.view('body', this.master);
     const road = this.view('road', this.background);
     // Not placed(): in the middle a panner leaves a stereo source as loud as it was.
-    [this.gravelSide, this.spinSide, this.otherSide] = [0, 1, 2].map(() => {
+    [this.gravelSide, this.spinSide, this.otherSide, this.spraySide] = [0, 1, 2, 3].map(() => {
       const side = ctx.createStereoPanner();
       side.connect(road);
       return side;
-    }) as [StereoPannerNode, StereoPannerNode, StereoPannerNode];
+    }) as [StereoPannerNode, StereoPannerNode, StereoPannerNode, StereoPannerNode];
     this.stoneGain.connect(this.body);
     this.asphalt = new AsphaltSound(ctx, this.view('road', this.rest));
     this.master.gain.value = this.muted ? 0 : 0.5 * this.volume;
@@ -957,7 +965,10 @@ export class Sound {
     this.snowGain.gain.value = 0;
     // Against the underbody, but stepping back for the pace notes and the knocks.
     this.snowSide = ctx.createStereoPanner();
-    this.snowGain.connect(this.snowSide).connect(this.view('body', this.noteMix));
+    this.snowTone = ctx.createBiquadFilter();
+    this.snowTone.type = 'highshelf';
+    this.snowTone.frequency.value = 1800;
+    this.snowGain.connect(this.snowTone).connect(this.snowSide).connect(this.view('body', this.noteMix));
     if (this.snow) {
       const snow = ctx.createBufferSource();
       snow.buffer = ctx.createBuffer(2, ctx.sampleRate * SNOW_SECONDS, ctx.sampleRate);
@@ -992,7 +1003,12 @@ export class Sound {
     const [hiss, gravelGain] = this.noiseBranch(pink, 'lowpass', this.gravelSide);
     [hiss.frequency.value, hiss.Q.value] = GRAVEL.hiss as [number, number];
     this.gravelGain = gravelGain;
-    stones.connect(tick).connect(gravelGain);
+    this.gravelTicks = ctx.createGain();
+    stones.connect(tick).connect(this.gravelTicks).connect(gravelGain);
+    const [spray, sprayGain] = this.noiseBranch(pink, 'bandpass', this.spraySide);
+    spray.frequency.value = 3600;
+    spray.Q.value = 0.7;
+    this.sprayGain = sprayGain;
     const [spin, spinGain] = this.noiseBranch(pink, 'bandpass', this.spinSide);
     [spin.frequency.value, spin.Q.value] = GRAVEL.spin as [number, number];
     this.spinGain = spinGain;
@@ -1145,7 +1161,8 @@ export class Sound {
   }
 
   /** Called once per frame. */
-  update(car: Car, throttle: number, { onStartLine = false, shiftSound = true, box }: {
+  update(car: Car, throttle: number, { onStartLine = false, shiftSound = true, box, stage }: {
+    stage?: Stage;
     onStartLine?: boolean;
     shiftSound?: boolean;
     box?: ReturnType<typeof shiftProfile>;
@@ -1305,7 +1322,7 @@ export class Sound {
     this.turbo(es, car.params, dtn.rpm, dtn.shiftTimer > 0 ? 0 : thr, throttle, dtn.boost, dtn.gear, t, loud, dtn.shiftTimer > 0);
 
     this.asphalt.update(car);
-    this.stones.update(car, this.stonesEnabled);
+
 
     // Tyres on the rest: rolling noise by speed, slip sound by how much the wheels slide.
     let slip = 0;
@@ -1315,11 +1332,14 @@ export class Sound {
     let spin = 0;
     let snow = 0;
     let snowSlide = 0;
+    let snowRoll = 0, snowTreble = 0, gravelRoll = 0, grit = 0;
+    const wet = wetRoad(car.world.weather);
     let plough = 0;
     /** Left and right wheels' share of each sound, for its side. */
-    const sides = { gravel: [0, 0], spin: [0, 0], snow: [0, 0], other: [0, 0] };
+    const sides = { spray: [0, 0], gravel: [0, 0], spin: [0, 0], snow: [0, 0], other: [0, 0] };
     const count: Partial<Record<SurfaceId, number>> = {};
     for (const [i, w] of car.wheels.entries()) {
+      this.stones.density[i] = 1;
       if (!w.contact) continue;
       const side = car.params.wheels[i]!.left ? 0 : 1;
       contacts++;
@@ -1327,7 +1347,13 @@ export class Sound {
         gravel++;
         const slide = gravelSlip(w, car.speed, car.params.wheelRadius);
         spin += slide;
-        sides.gravel[side]!++;
+        const road = stage ? roadUnder(stage, w.contactW.x, w.contactW.z) : null;
+        const detail = gravelDetail(road, wet, slide);
+        this.stones.density[i] = detail.density;
+        grit += detail.density;
+        gravelRoll += detail.roll;
+        sides.gravel[side]! += detail.roll;
+        sides.spray[side]! += detail.spray;
         sides.spin[side]! += slide;
         continue;
       }
@@ -1335,7 +1361,12 @@ export class Sound {
         snow++;
         snowSlide += gravelSlip(w, car.speed, car.params.wheelRadius);
         plough += w.plough;
-        sides.snow[side]! += 1 + w.plough / 1000;
+        const road = stage && w.surface === 'snow' ? roadUnder(stage, w.contactW.x, w.contactW.z) : null;
+        const detail = snowDetail(road, car.world.weather === 'thaw');
+        snowRoll += detail.roll;
+        snowTreble += detail.treble;
+        sides.snow[side]! += detail.roll + w.plough / 1000;
+        sides.spray[side]! += detail.spray;
         continue;
       }
       if (w.surface === 'asphalt') {
@@ -1346,19 +1377,23 @@ export class Sound {
       count[w.surface] = (count[w.surface] ?? 0) + 1;
       slip += Math.min(1, Math.abs(w.kappa) * 2 + Math.abs(w.tanAlpha) * 2.5);
     }
+    this.stones.update(car, this.stonesEnabled);
     if (contacts === 0) {
-      for (const g of [this.rollGain, this.slipGain, this.gravelGain, this.spinGain, this.snowGain]) g.gain.setTargetAtTime(0, t, 0.08);
+      for (const g of [this.rollGain, this.slipGain, this.gravelGain, this.spinGain, this.snowGain, this.sprayGain]) g.gain.setTargetAtTime(0, t, 0.08);
       return;
     }
-    for (const [pan, [left, right]] of [[this.gravelSide, sides.gravel], [this.spinSide, sides.spin], [this.snowSide, sides.snow], [this.otherSide, sides.other]] as [StereoPannerNode, [number, number]][])
+    for (const [pan, [left, right]] of [[this.spraySide, sides.spray], [this.gravelSide, sides.gravel], [this.spinSide, sides.spin], [this.snowSide, sides.snow], [this.otherSide, sides.other]] as [StereoPannerNode, [number, number]][])
       if (left + right) pan.pan.setTargetAtTime(balance(left, right), t, 0.05);
     const speed = Math.min(1, car.speed / 40);
+    this.sprayGain.gain.setTargetAtTime(speed * (sides.spray[0]! + sides.spray[1]!) / 4 * 1.45, t, 0.045);
+    this.snowTone.gain.setTargetAtTime(snow && !plough ? snowTreble / snow : 0, t, 0.06);
+    this.gravelTicks.gain.setTargetAtTime(gravel ? Math.sqrt(grit / gravel) : 1, t, 0.04);
     const roadLevel = gravel ? gravelMix(car.speed, throttle, spin / gravel) : 1;
     this.stoneGain.gain.setTargetAtTime(roadLevel, t, 0.065);
-    this.gravelGain.gain.setTargetAtTime(speed * gravel / 4 * GRAVEL.level[0] * Math.sqrt(roadLevel), t, tau);
+    this.gravelGain.gain.setTargetAtTime(speed * gravelRoll / 4 * GRAVEL.level[0] * Math.sqrt(roadLevel), t, tau);
     this.spinGain.gain.setTargetAtTime(spin / 4 * GRAVEL.level[1], t, tau);
     const { roll, slide, bank, most } = SNOW_LEVEL;
-    this.snowGain.gain.setTargetAtTime(Math.min(most, speed * snow / 4 * roll + snowSlide / 4 * slide + plough / bank * SNOW_LEVEL.plough), t, tau);
+    this.snowGain.gain.setTargetAtTime(Math.min(most, speed * snowRoll / 4 * roll + snowSlide / 4 * slide + plough / bank * SNOW_LEVEL.plough), t, tau);
     // Keep the dominant other surface beside the actual shares of gravel, snow and asphalt.
     const other = contacts - gravel - snow - asphalt;
     if (!other) {

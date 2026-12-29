@@ -50,7 +50,7 @@ export class GravelWheel {
     this.gap = -Math.log(1 - random());
   }
 
-  step(w: Wheel, speed: number, radius: number, load: number, left: boolean, front: boolean, dt: number): Stone | undefined {
+  step(w: Wheel, speed: number, radius: number, load: number, left: boolean, front: boolean, dt: number, density = 1): Stone | undefined {
     if (!w.contact || w.surface !== 'gravel' || load <= 0) return;
     const slip = gravelSlip(w, speed, radius);
     const roll = Math.min(1, Math.max(0, speed - 0.6) / 39.4);
@@ -61,7 +61,7 @@ export class GravelWheel {
       this.density = 0.35 + 1.3 * this.random();
     }
     const weight = Math.sqrt(Math.min(1.6, load));
-    this.gap -= Math.min(10, roll * 4 + slip * 8) * weight * this.density * dt;
+    this.gap -= Math.min(10, roll * 4 + slip * 8) * weight * this.density * density * dt;
     if (this.gap > 0) return;
     this.gap -= Math.log(1 - this.random());
     const size = this.random();
@@ -135,6 +135,8 @@ export class GravelSound {
   private shower: GainNode;
   private showerSide: StereoPannerNode;
   private wheels: GravelWheel[];
+  // Cached per audio frame so the physics-rate stone generator needs no map lookups.
+  readonly density = [1, 1, 1, 1];
   /** Per kind of stone (Stone.kind), its variants. */
   private buffers: AudioBuffer[][];
   private slots: { gain: GainNode; pan: StereoPannerNode; until: number; source?: AudioBufferSourceNode }[] = [];
@@ -193,6 +195,7 @@ export class GravelSound {
   }
 
   reset() {
+    this.density.fill(1);
     for (const slot of this.slots) {
       slot.source?.stop();
       slot.source = undefined;
@@ -204,7 +207,7 @@ export class GravelSound {
   update(car: Car, on: boolean) {
     const t = this.ctx.currentTime;
     const sides = [0, 0];
-    if (on) car.wheels.forEach((w, i) => (sides[car.params.wheels[i]!.left ? 0 : 1]! += shovelled(w, car.speed, car.params.wheelRadius)));
+    if (on) car.wheels.forEach((w, i) => (sides[car.params.wheels[i]!.left ? 0 : 1]! += shovelled(w, car.speed, car.params.wheelRadius) * this.density[i]!));
     const [left, right] = sides as [number, number];
     if (left + right) this.showerSide.pan.setTargetAtTime(balance(left, right), t, 0.05);
     // Four wheels are twice as loud as one.
@@ -216,7 +219,7 @@ export class GravelSound {
     for (let i = 0; i < car.wheels.length; i++) {
       const w = car.wheels[i]!;
       const def = p.wheels[i]!;
-      const hit = this.wheels[i]!.step(w, car.speed, p.wheelRadius, 4 * w.fz / (p.mass * 9.81), def.left, def.front, dt);
+      const hit = this.wheels[i]!.step(w, car.speed, p.wheelRadius, 4 * w.fz / (p.mass * 9.81), def.left, def.front, dt, this.density[i]);
       if (!hit) continue;
       const now = this.ctx.currentTime;
       const slot = this.slots.find(s => s.until <= now);

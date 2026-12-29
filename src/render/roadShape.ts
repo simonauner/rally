@@ -68,23 +68,23 @@ function corner(X: number, Y: number, x: number, y: number): number {
   return (c & 1 ? -p : p) + 2 * (c & 2 ? -q : q);
 }
 
-/** What a wheel stands on: how loose the gravel is (0 = packed, 1 = all loose), and whether water stands there on a wet road. */
+/** What a wheel stands on: how loose the gravel or snow is (0 = packed, 1 = all loose), and whether water stands there on a wet road. */
 export interface RoadUnder {
   loose: number;
   pool: boolean;
 }
 
 /**
- * The road at world (x, z), on the stage's own road of gravel or asphalt; null anywhere else. The stones, which the
+ * The road at world (x, z), on the stage's own road of gravel, snow or asphalt; null anywhere else. The stones, which the
  * shader takes from photographs, are left out: a pool's edge is right to within a few centimetres.
  */
 export function roadUnder(stage: Stage, x: number, z: number): RoadUnder | null {
   const { s, d, width, surface, side } = stage.project(x, z);
   const hw = width / 2;
   const gravel = surface === 'gravel';
-  if (d > hw || (!gravel && surface !== 'asphalt')) return null;
+  if (d > hw || (!gravel && surface !== 'snow' && surface !== 'asphalt')) return null;
   const drift = TRACK_DRIFT.reduce((sum, [a, f, p]) => sum + a * Math.sin(s * f + p), 0);
-  const lane = gravel ? unpavedLaneMiddle(hw) : hw >= TWO_LANES / 2 ? hw / 2 : 0;
+  const lane = gravel || surface === 'snow' ? unpavedLaneMiddle(hw) : hw >= TWO_LANES / 2 ? hw / 2 : 0;
   const across = Math.abs(side * d - drift);
   const pair = Math.abs(across - lane);
   const track = Math.abs(pair - TRACK_MID);
@@ -92,6 +92,8 @@ export function roadUnder(stage: Stage, x: number, z: number): RoadUnder | null 
   const inner = lane - (2 * TRACK_MID - RIDGE_HALF[0]);
   const ridge = Math.max(1 - smooth(RIDGE_HALF[0], RIDGE_HALF[1], pair), 1 - smooth(inner, inner + RIDGE_HALF[1] - RIDGE_HALF[0], across));
   const lumps = roadNoise(x * 1.1 + 5.3, z * 1.1 + 5.3) * SWELLS + roadNoise(x * 3.7 + 1.9, z * 3.7 + 1.9) * LUMPS;
+  // Approximate the thaw hollows in FineEdgeMaterial without bank clods or junction streaks.
+  if (surface === 'snow') return { loose: 1 - packed, pool: -0.05 * packed + 0.04 * ridge + 0.4 * lumps < -0.06 };
   if (!gravel) return { loose: 0, pool: packed * ASPHALT_RUT + lumps * ASPHALT_LUMPS < ASPHALT_POND_LEVEL };
   const shoulder = smooth(-1.5, -0.5, d - hw + roadNoise(x * 0.9 + 7.3, z * 0.9 + 7.3) * 0.4);
   return {
