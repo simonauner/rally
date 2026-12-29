@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
-import { attribute, color, diffuseColor, float, fwidth, max, mix, mx_noise_float, positionWorld, reflectVector, smoothstep, time, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { attribute, color, diffuseColor, float, fwidth, max, mix, mx_noise_float, positionWorld, reflectVector, smoothstep, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { sceneTime } from './sceneTime';
 import { BRIDGE_SPAN, DECK_EDGE, HOUSE_SIZE, RAIL_REACH, RAIL_SPAN, STAGE_CORRIDOR, STREAM_STRAIGHT, type Crossing, type Prop, type Stage } from '../physics/stage';
 import type { Landscape } from './groundCache';
 import type { StageProfile } from './stageProfile';
@@ -184,7 +185,7 @@ class WaterMaterial extends THREE.MeshToonNodeMaterial {
     // Each ripple tilts the mirror a little: up and down more than to the sides, so what it shows breaks into streaks
     // across the view, the treeline's edge frays, and the sun's glints stretch into a path. Ice does not move, so it
     // has no ripples to streak what it shows; it only shows less of it (ICE_MIRROR), softly.
-    const wave = (shift: number) => mx_noise_float(vec3(positionWorld.xz.mul(1.3).add(shift), time.mul(0.8)));
+    const wave = (shift: number) => mx_noise_float(vec3(positionWorld.xz.mul(1.3).add(shift), sceneTime.mul(0.8)));
     const [aside, upwards] = this.frost ? [float(0), float(0)] : [wave(0).mul(0.03), wave(20).mul(0.08)];
     const wobble = this.frost ? vec3(0) : vec3(aside, upwards, wave(40).mul(0.03));
     const tilted = reflectVector.add(wobble).normalize();
@@ -201,7 +202,7 @@ class WaterMaterial extends THREE.MeshToonNodeMaterial {
     // A ripple's face turned towards the camera mirrors less, as water seen more steeply does, and shows the dark depth:
     // soft crests, a little longer across the wind (along x), drifting with it; fewer where the water is seen steeply, near
     // the camera, where they would be blotches rather than streaks.
-    const crest = mx_noise_float(vec3(positionWorld.x.mul(0.6), positionWorld.z.mul(1.5).add(time.mul(0.6)), time.mul(0.3)));
+    const crest = mx_noise_float(vec3(positionWorld.x.mul(0.6), positionWorld.z.mul(1.5).add(sceneTime.mul(0.6)), sceneTime.mul(0.3)));
     const facing = this.frost ? float(0) : crest.mul(0.5).add(0.5).mul(smoothstep(0.7, 0.25, reflectVector.y)).mul(0.35);
     const sheen = mix(float(this.frost ? ICE_MIRROR : MIRROR), 1, schlick(WATER_F0)).mul(facing.oneMinus()).clamp(0, this.frost ? ICE_MIRROR_MAX : 1).mul(wet);
     const toSun = tilted.dot(sunDirection).max(0);

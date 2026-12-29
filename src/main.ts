@@ -90,7 +90,8 @@ import type { FogPreview } from './fogTest';
 import { FogShadows } from './render/fogShadows';
 import { FogBanks } from './render/fogBanks';
 import { updatePlantMask } from './render/plantMask';
-import { blow, setWind } from './render/wind';
+import { advanceSceneTime } from './render/sceneTime';
+import { setWind } from './render/wind';
 import { applyWeather, followFog, Precipitation, wetness } from './render/weather';
 import { garageRoom, serviceTent } from './render/workshop';
 import { Lightning } from './render/lightning';
@@ -1481,7 +1482,7 @@ async function main() {
       if (sound.muted) codriver.stop();
     }
     if (controls.wasAction('ghost')) showGhost = !showGhost;
-    if (controls.wasAction('lightBar')) setBeams(nextBeams(beams, lightBar && car.lightBarDamage < LAMP_BROKEN));
+    if (slow && controls.wasAction('lightBar')) setBeams(nextBeams(beams, lightBar && car.lightBarDamage < LAMP_BROKEN));
     if (controls.wasAction('manual')) car.drivetrain.autoShift = !car.drivetrain.autoShift;
     const dtn = car.drivetrain;
     if (!dtn.autoShift) {
@@ -1575,7 +1576,7 @@ async function main() {
       }
     }
     // The finish window closed before this car got there (shown once its menu is closed, if open).
-    if (race?.over && !finishShown && !paused) {
+    if (race?.over && timer.state !== 'finished' && !finishShown && !paused) {
       finishShown = true;
       void showFinish();
     }
@@ -1614,15 +1615,20 @@ async function main() {
       carMesh.flame(sound.flame);
       sound.flame = 0;
     }
-    carMesh.update(frameDt * slow);
-    updatePlantMask(car, BODIES[model.body]);
-    if (!blurBoxed) speedBlurBox(carMesh.group, carMesh.wheels);
-    blurBoxed = true;
-    dust.update(car, stage, frameDt * slow, camera.position, carMesh);
-    marks.update(car, frameDt * slow);
-    sparks.update(frameDt * slow);
-    precipitation?.update(frameDt * slow, camera.position);
-    barrierMeshes.update();
+    // The finish camera keeps orbiting on frameDt. Freeze even effects that
+    // pick a new random value each frame, such as the exhaust flame.
+    const sceneDt = frameDt * slow;
+    if (slow) {
+      carMesh.update(sceneDt);
+      updatePlantMask(car, BODIES[model.body]);
+      if (!blurBoxed) speedBlurBox(carMesh.group, carMesh.wheels);
+      blurBoxed = true;
+      dust.update(car, stage, sceneDt, camera.position, carMesh);
+      marks.update(car, sceneDt);
+      sparks.update(sceneDt);
+      precipitation?.update(sceneDt, camera.position);
+      barrierMeshes.update();
+    }
     // The ghost waits at the start line before the start and disappears once you've finished.
     const ghost = rival?.ghost ?? best?.ghost;
     ghostMesh.visible =
@@ -1652,28 +1658,25 @@ async function main() {
     headlights?.update(car, carMesh.lampWarmth, carMesh.frontBeam, beams === 'low');
     // In reverse the pedals swap: the brake key is the throttle (Car.step).
     const reversing = car.drivetrain.gear < 0;
-    carMesh.setLamps(beams === 'low' ? 'dipped' : true, car.lamps, (reversing ? input.throttle : input.brake) > 0.05, reversing);
+    if (slow) carMesh.setLamps(beams === 'low' ? 'dipped' : true, car.lamps, (reversing ? input.throttle : input.brake) > 0.05, reversing);
     sun.target.position.copy(car.pos);
     hud.update(car, input, CAMERAS[camMode]!, settings.compactGauges);
     hud.showDrivingHud(!finishShown);
     if (!stage.def.loop) hud.updateTimer(timer, best, field, race?.leaderSplits ?? rival?.splits, rival);
     const along = stage.project(car.pos.x, car.pos.z).s;
     // What the paint and glass mirror follows the forest the car drives into and out of, over half a second.
-    canopy.value += ((+stage.wooded(along, 1, 6) + +stage.wooded(along, -1, 6)) / 2 - canopy.value) * Math.min(1, frameDt * 2);
+    canopy.value += ((+stage.wooded(along, 1, 6) + +stage.wooded(along, -1, 6)) / 2 - canopy.value) * Math.min(1, sceneDt * 2);
     // Meter sky visibility already computed for the road. No frame readback or extra pass.
     if (daylight && hemi instanceof SkyLight) {
       const target = 1 + 0.27 * (1 - THREE.MathUtils.smoothstep(hemi.roadSky(along), 0.32, 0.93));
-      daylight.value = THREE.MathUtils.damp(daylight.value, target, 1.8, frameDt);
+      daylight.value = THREE.MathUtils.damp(daylight.value, target, 1.8, sceneDt);
     }
     stones.update(along);
     leaves.update(along, car);
     const { near, loud } = crowdNear(spots, along);
     sound.crowd(loud);
-    if (crowd) {
-      crowd.cheer.value = near;
-      crowd.clock.value += frameDt * slow;
-    }
-    race?.update(car, along);
+    if (crowd) crowd.cheer.value = near;
+    race?.update(car, along, slow === 0);
     if (holdLeft && !finished) {
       // After the party's own banner, which shares the element.
       const banner = `<div class="small">${t(`Tillbaka på vägen om ${Math.ceil(holdLeft)}`, `Back on the road in ${Math.ceil(holdLeft)}`)}</div>`;
@@ -1689,13 +1692,13 @@ async function main() {
       const line = finished ? '' : progressLine([{ s: along, name: '', cls: 'me' }], stage.finish, timer.splitAt);
       if (leadersEl.innerHTML !== line) leadersEl.innerHTML = line;
     }
-    lightning?.update(frameDt, along);
-    turbines?.update(frameDt);
-    blow(frameDt * slow);
+    lightning?.update(sceneDt, along);
+    turbines?.update(sceneDt);
+    advanceSceneTime(sceneDt);
     const logging = timer.state === 'running' && !paused && !finishShown;
     fogLog?.begin(now, logging);
     if (banks) {
-      banks.update(frameDt * slow, headlights, carMesh, beams === 'low');
+      banks.update(sceneDt, headlights, carMesh, beams === 'low');
       if (!banks.enabled) followFog(layer, along);
     }
     if (input.throttle > 0 && !counting) rolling = true;

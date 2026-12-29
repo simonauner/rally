@@ -138,7 +138,7 @@ export class PartyRace {
   }
 
   /** Each frame: sends this car's position (and how far along the stage it is), moves the ghosts and shows the countdown. */
-  update(car: Car, along: number) {
+  update(car: Car, along: number, freezeGhosts: boolean) {
     const now = performance.now();
     if (!this.done && this.room.phase === 'racing' && now - this.lastPoseAt >= 1000 / POSE_HZ) {
       this.lastPoseAt = now;
@@ -151,9 +151,11 @@ export class PartyRace {
     }
     const at = now - DELAY_MS;
     for (const [id, g] of this.ghosts) {
-      const player = this.room.players.find((p) => p.id === id);
       const s = g.samples;
       if (s.length > SAMPLES) s.splice(0, s.length - SAMPLES);
+      // Hold the finish picture while the room's countdown and results stay live.
+      if (freezeGhosts) continue;
+      const player = this.room.players.find((p) => p.id === id);
       g.mesh.visible = !!player && player.times.length <= this.leg && s.length > 0 && now - s.at(-1)!.at < STALE_MS;
       if (!g.mesh.visible) continue;
       // The two positions around `at`; before the first or after the last, the nearest one.

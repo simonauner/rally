@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { abs, attribute, BRDF_Lambert, cameraPosition, cameraViewMatrix, color, cos, diffuseColor, float, If, luminance, materialColor, max, mix, mx_cell_noise_float, normalView, normalViewGeometry, normalWorldGeometry, positionLocal, positionView, positionViewDirection, positionWorld, reflect, sin, smoothstep, step, time, uniform, vec2, vec3, vec4, vertexColor } from 'three/tsl';
+import { abs, attribute, BRDF_Lambert, cameraPosition, cameraViewMatrix, color, cos, diffuseColor, float, If, luminance, materialColor, max, mix, mx_cell_noise_float, normalView, normalViewGeometry, normalWorldGeometry, positionLocal, positionView, positionViewDirection, positionWorld, reflect, sin, smoothstep, step, uniform, vec2, vec3, vec4, vertexColor } from 'three/tsl';
+import { sceneTime } from './sceneTime';
 import { DECK_EDGE, FENCE_OFFSET, isMeadow, STAGE_CORRIDOR, standHeight, START_S, STREAM_STRAIGHT, type Landmark, type Stage, type Stream } from '../physics/stage';
 import { bankExposure, type BankExposure } from './bankExposure';
 import { forestStand } from './forestStand';
@@ -2283,7 +2284,7 @@ const forestFloor = (stage: Stage, params: THREE.MeshToonMaterialParameters) => 
  */
 const rainRings = (p: THREE.Node<'vec2'>): THREE.Node<'vec2'> => {
   const cell = p.floor();
-  const turn = mx_cell_noise_float(cell).mul(7).add(time.mul(1.4));
+  const turn = mx_cell_noise_float(cell).mul(7).add(sceneTime.mul(1.4));
   const life = turn.fract();
   const nth = vec3(cell, turn.floor());
   const centre = vec2(mx_cell_noise_float(nth), mx_cell_noise_float(nth.add(31.7))).mul(0.3).add(0.35);

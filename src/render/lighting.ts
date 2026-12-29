@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
-import { cameraPosition, cos, cubeTexture, dot, faceDirection, float, Fn, fog, frameId, fwidth, interleavedGradientNoise, max, mix, mx_fractal_noise_float, normalView, positionLocal, positionView, positionViewDirection, positionWorld, rangeFogFactor, renderGroup, screenCoordinate, select, sin, smoothstep, time, uniform, uniformArray, vec2, vec3, vec4 } from 'three/tsl';
+import { cameraPosition, cos, cubeTexture, dot, faceDirection, float, Fn, fog, frameId, fwidth, interleavedGradientNoise, max, mix, mx_fractal_noise_float, normalView, positionLocal, positionView, positionViewDirection, positionWorld, rangeFogFactor, renderGroup, screenCoordinate, select, sin, smoothstep, uniform, uniformArray, vec2, vec3, vec4 } from 'three/tsl';
+import { sceneTime } from './sceneTime';
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
 import { LAMP_BROKEN, type Car } from '../physics/car';
 import { hashText } from '../physics/rng';
@@ -147,8 +148,8 @@ export function cloudySky(way: THREE.Node<'vec3'>): THREE.Node<'vec3'> {
   const up = way.y.max(0);
   const open = mix(haze, haze.mul(vec3(0.4, 0.58, 0.9)), up.pow(0.6).mul(cloudiness.oneMinus()));
   // The clouds lie on a flat layer overhead, so they crowd together towards the horizon.
-  const over = way.xz.div(up.add(0.18)).mul(0.55).add(time.mul(0.003));
-  const puff = mx_fractal_noise_float(vec3(over, time.mul(0.002)), 5, 2.1, 0.55);
+  const over = way.xz.div(up.add(0.18)).mul(0.55).add(sceneTime.mul(0.003));
+  const puff = mx_fractal_noise_float(vec3(over, sceneTime.mul(0.002)), 5, 2.1, 0.55);
   const cover = smoothstep(mix(0.0, -1.2, cloudiness), mix(0.5, -0.5, cloudiness), puff).mul(smoothstep(0.02, 0.2, way.y));
   // Lit white by the day and dark at night; thick ones are darker in the middle, and all of them glow towards the sun.
   const lit = mix(mix(haze, vec3(ambientLevel.min(1)), 0.85), haze, cloudiness).mul(smoothstep(0.2, 1.1, puff).mul(-0.28).add(1));

@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { cameraPosition, Fn, positionGeometry, positionLocal, positionPrevious, referenceAttribute, renderGroup, sin, smoothstep, uniform, vec2, vec3 } from 'three/tsl';
+import { sceneTime, previousSceneTime } from './sceneTime';
 import { SWAY_MARGIN } from './tiles';
 import { outsideCar } from './plantMask';
 import type { Weather } from '../physics/weather';
@@ -16,18 +17,9 @@ const STRENGTH: Record<Weather, number> = { clear: 0.3, wetClear: 0.3, overcast:
 
 // Once per pass, not once per tile.
 const strength = uniform(0).setGroup(renderGroup);
-const now = uniform(0).setGroup(renderGroup);
-/** The time of the frame before, for the motion the anti-aliasing follows. */
-const before = uniform(0).setGroup(renderGroup);
 
 /** Blows as the weather does, from half to one and a half times as hard by chance: no two stages alike. */
 export const setWind = (weather: Weather) => void (strength.value = STRENGTH[weather] * (0.5 + Math.random()));
-
-/** Once per drawn frame, before it is drawn. */
-export function blow(dt: number) {
-  before.value = now.value;
-  now.value += dt;
-}
 
 /** Where each plant stands, for its material to read: the last column of its matrix, in the buffer that is already there. */
 function rooted(mesh: THREE.InstancedMesh) {
@@ -73,8 +65,8 @@ function swaying(material: THREE.NodeMaterial, { height = 12, tremble = 0.12, fl
         : 0;
       return vec3(push.x, flutter, push.y);
     };
-    if ((builder as unknown as { needsPreviousData(): boolean }).needsPreviousData()) positionPrevious.addAssign(moved(before));
-    return positionLocal.add(moved(now));
+    if ((builder as unknown as { needsPreviousData(): boolean }).needsPreviousData()) positionPrevious.addAssign(moved(previousSceneTime));
+    return positionLocal.add(moved(sceneTime));
   })();
   // The far cascades are drawn every second and fourth frame: a moving shadow would step.
   material.castShadowPositionNode = positionLocal;
