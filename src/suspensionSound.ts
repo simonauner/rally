@@ -69,43 +69,50 @@ export class LandingDetector {
 
 export const SUSPENSION_SECONDS = 0.46;
 
-// One compression, not a series of separate knocks. The tyre makes contact
-// before the chassis takes the load.
-const LANDING = { rise: 0.032, decay: 0.098, weight: 1.22, bite: 0.49, settle: 0.37 };
-
-export function renderLanding(out: Float32Array, rate: number, random = Math.random) {
-  const { rise, decay, weight, bite, settle } = LANDING;
-  const scale = 0.92 + 0.16 * random();
-  const corner = (hz: number) => 1 - Math.exp(-2 * Math.PI * hz * scale / rate);
-  const a = corner(1450), b = corner(390), c = corner(155), d = corner(38);
-  let edge = 0, shell = 0, body = 0, floor = 0, peak = 0;
-  const travel = rise * (0.85 + 0.3 * random());
-  const release = decay * (0.9 + 0.2 * random());
-  const flex = travel + 0.022 + 0.021 * random();
+// The onboard landing at 2:47 has a broad bass swell with the body answering
+// around 200–300 and 500–700 Hz. A small bump takes up less travel, sooner.
+function compression(out: Float32Array, rate: number, random: () => number, landing: boolean) {
+  const scale = 0.9 + random() * 0.2;
+  const speed = (landing ? 1 : 1.24) * (0.9 + 0.2 * random());
+  const mode = (hz: number, q: number) => resonance(rate, hz * scale, q);
+  const tyre = mode(72, 1.6), floor = mode(238, 4), dash = mode(510, 7);
+  const shell = mode(680, 11), strut = mode(786, 12), grain = mode(1690, 3.3);
+  const drag = mode(37, 1.25);
+  let peak = 0;
   for (let i = 0; i < out.length; i++) {
-    const t = i / rate;
-    edge += a * (2 * random() - 1 - edge);
-    shell += b * (edge - shell);
-    body += c * (shell - body);
-    floor += d * (body - floor);
-
-    const load = Math.min(1, t / travel) * Math.exp(-Math.max(0, t - travel) / release);
-    const contact = Math.min(1, t / 0.008) * Math.exp(-t / 0.029);
-    // A heavily damped chassis response, broad enough to carry on small speakers.
-    const phase = 2 * Math.PI * scale * t;
-    const chassis = 0.42 * Math.sin(phase * 57) + 0.29 * Math.sin(phase * 91 + 0.6)
-      + 0.22 * Math.sin(phase * 152) + 0.16 * Math.sin(phase * 231);
-    const compression = weight * load * (chassis * Math.exp(-t / 0.068) + 5.2 * (body - floor));
-    const tyre = (shell - body) * (1.65 * contact + 1.4 * load);
-    // Brief creaks through the mounts, with no second low-frequency impact.
-    const strain = Math.exp(-Math.abs(t - flex) / 0.017) + 0.54 * Math.exp(-Math.abs(t - flex * 1.89) / 0.024);
-    const chatter = Math.exp(-Math.abs(t - flex - 0.018) / 0.004)
-      + 0.65 * Math.exp(-Math.abs(t - flex * 1.89 - 0.02) / 0.006);
-    const fittings = (edge - shell) * (bite * contact + settle * (strain + 1.8 * chatter))
-      + settle * chatter * (0.25 * Math.sin(phase * 615) + 0.16 * Math.sin(phase * 937));
-    const fade = Math.min(1, t / 0.003, (out.length - 1 - i) / (rate * 0.03));
-    out[i] = fade * Math.tanh(compression + tyre + fittings);
+    const t = speed * i / rate;
+    const x = 2 * random() - 1;
+    const load = Math.exp(-Math.abs(t - 0.091) / (t < 0.091 ? 0.038 : 0.064));
+    const flex = Math.min(1, t / 0.052) * Math.exp(-Math.max(0, t - 0.105) / 0.063);
+    const release = Math.exp(-Math.abs(t - 0.15) / 0.058);
+    const rough = Math.min(1.7, Math.abs(drag(x)) + 0.54);
+    const rumble = tyre(x) * load + 0.39 * floor(x) * release;
+    const scrape = (0.23 * dash(x) + 0.23 * shell(x) + 0.16 * strut(x) + 0.17 * grain(x)) * rough * flex;
+    out[i] = Math.tanh(0.45 * (rumble + scrape)) * Math.min(1, t / 0.016, (out.length - 1 - i) / (0.04 * rate));
     peak = Math.max(peak, Math.abs(out[i]!));
   }
   for (let i = 0; i < out.length; i++) out[i]! /= peak;
+}
+
+export function renderKnock(out: Float32Array, rate: number, random = Math.random) {
+  compression(out, rate, random, false);
+}
+
+export function renderLanding(out: Float32Array, rate: number, random = Math.random) {
+  compression(out, rate, random, true);
+}
+
+// Damped mode with the same noise power at different pitches and sample rates.
+function resonance(rate: number, hz: number, q: number) {
+  const w = 2 * Math.PI * hz / rate;
+  const r = Math.exp(-w / (2 * q));
+  const a = 2 * r * Math.cos(w), b = -r * r;
+  const gain = Math.sqrt(1 - r * r) * Math.sin(w) * 2;
+  let y = 0, z = 0;
+  return (x: number) => {
+    const next = a * y + b * z + x;
+    z = y;
+    y = next;
+    return y * gain;
+  };
 }

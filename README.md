@@ -332,8 +332,8 @@ IndexedDB, since localStorage is too small for one per stage (`src/records.ts`).
 The sound follows the camera (`src/soundView.ts`): each view has its own levels for the exhaust, intake, tyres, body, crowd and crashes,
 and left, right, nose and tail are heard where they are in the picture. Everything is tuned from the near chase camera, which changes nothing.
 `sound.html` (dev server only) plays each view. At the output a ceiling bends what would clip, and the rest
-steps back for a hard knock from the suspension (`src/soundMix.ts`). Snow against the underbody and the
-knocks of a wheel kicked in by a bump (`src/bodySound.ts`) are fitted to a film's sound.
+steps back for a hard knock from the suspension (`src/soundMix.ts`). Snow against the underbody and wheel kicks are handled in
+`src/bodySound.ts`. Bumps and landings share a compression sound (`src/suspensionSound.ts`).
 The whole sound is built behind the loading screen and waits, suspended, for the first key press or click, as browsers demand:
 building it takes tenths of a second, which is not to happen as the driver presses the throttle.
 

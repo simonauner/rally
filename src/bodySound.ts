@@ -1,4 +1,5 @@
 import type { Car } from './physics/car';
+export { renderKnock } from './suspensionSound';
 
 export interface Knock {
   strength: number;
@@ -12,8 +13,6 @@ export interface Knock {
  * Snow under the car: level from 63 Hz to 3 kHz, 9 dB down at 4–5 kHz, 17 at 8 kHz and 26 at 12.5 kHz. It is never
  * even: every band goes up and down by 2.5–4 dB (standard deviation) as the snow comes loose in patches.
  *
- * Knocks: the road's bumps through the suspension, 10 dB more at 40–150 Hz for a tenth of a second.
- *
  * Whatever sets it off, the body answers at the same pitches, loudest at 535 Hz: `MODES` (Hz, level).
  */
 const MODES = [[280, 0.35], [390, 0.3], [535, 1], [700, 0.4], [795, 0.28], [1075, 0.26], [1285, 0.24], [1480, 0.22], [1555, 0.2], [2150, 0.14], [2430, 0.12], [3015, 0.08]] as const;
@@ -26,9 +25,9 @@ function low(hz: number, rate: number) {
 }
 
 /** The body answering at its own pitches, each about as loud for white noise as its level in MODES. */
-function shell(rate: number, scale = 1) {
+function shell(rate: number) {
   const bank = MODES.map(([hz, level]) => {
-    const w = (2 * Math.PI * hz * scale) / rate;
+    const w = (2 * Math.PI * hz) / rate;
     // Q 14.
     const r = Math.exp(-w / 28);
     return { a: 2 * r * Math.cos(w), b: -r * r, gain: level * Math.sqrt(1 - r * r) * Math.sin(w) * 2, y: 0, z: 0 };
@@ -86,25 +85,6 @@ export function renderSnow(out: Float32Array, rate: number, random = Math.random
   }
   const gain = 0.1 / Math.sqrt(sum / out.length);
   for (let i = 0; i < out.length; i++) out[i]! *= gain;
-}
-
-/** A knock, its peak at 1. */
-export function renderKnock(out: Float32Array, rate: number, random = Math.random) {
-  const body = shell(rate, 0.95 + 0.1 * random());
-  const thud = [low(85, rate), low(85, rate)];
-  const floor = low(35, rate);
-  const [rise, fall] = [0.015 + 0.015 * random(), 0.05 + 0.02 * random()];
-  let peak = 0;
-  for (let i = 0; i < out.length; i++) {
-    const t = i / rate;
-    const swell = t < rise ? t / rise : Math.exp((rise - t) / fall);
-    const x = 2 * random() - 1;
-    const deep = thud.reduce((y, l) => l(y), x);
-    out[i] = 30 * (deep - floor(deep)) * swell + body(x * swell * 0.25);
-    out[i]! *= Math.min(1, t / 0.003, (out.length - 1 - i) / (rate * 0.03));
-    peak = Math.max(peak, Math.abs(out[i]!));
-  }
-  for (let i = 0; i < out.length; i++) out[i]! /= peak;
 }
 
 /** A wheel kicked in this fast (m/s) knocks; `full` is as loud as it gets. */

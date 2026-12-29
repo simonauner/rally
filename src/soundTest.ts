@@ -286,7 +286,7 @@ for (const [name, speed, load] of [
 }
 const knock = document.createElement('button');
 knock.textContent = 'Duns';
-knock.onclick = () => sound.playSuspension('knock', 0.2 + 0.3 * Math.random());
+knock.onclick = () => sound.playSuspension('knock', 0.4 + 0.6 * Math.random());
 $('suspension').append(knock);
 const snow = $('snow') as HTMLInputElement;
 const bank = $('bank') as HTMLInputElement;

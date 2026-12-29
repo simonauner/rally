@@ -97,7 +97,7 @@ export const CRASH = { full: 20000, least: 150, level: 9, lowpass: [10000, -9] a
 const ROAR = { lowpass: 700, level: [0.1, 0.3] };
 
 /** How loud a knock of full strength is beside a landing. */
-const KNOCK_LEVEL = 0.5;
+const KNOCK_LEVEL = 0.31;
 
 /** A sapling run down at 20 m/s or more. */
 const SAPLING_LEVEL = 1.5;
@@ -1107,7 +1107,7 @@ export class Sound {
       const landing = this.landings.step(car, dt, ground);
       if (landing) this.playSuspension('landing', landing);
       const knock = this.bodyNoise.step(car, dt);
-      if (knock) this.playSuspension('knock', knock.strength * KNOCK_LEVEL, knock.pan);
+      if (knock) this.playSuspension('knock', knock.strength, knock.pan);
     }
     this.stepGravel(car, dt);
   }
@@ -1121,7 +1121,7 @@ export class Sound {
     source.buffer = buffers[Math.floor(Math.random() * buffers.length)]!;
     source.playbackRate.value = 0.94 + Math.random() * 0.12;
     const gain = ctx.createGain();
-    gain.gain.value = strength * this.knockLevel;
+    gain.gain.value = strength * this.knockLevel * (kind === 'knock' ? KNOCK_LEVEL : 1);
     const t = ctx.currentTime;
     if (kind === 'landing') {
       this.rest.gain.setTargetAtTime(1 + (LANDING_DUCK - 1) * strength, t, 0.004);
