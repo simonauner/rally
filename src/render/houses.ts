@@ -1,10 +1,10 @@
 import * as THREE from 'three/webgpu';
-import { attribute, color, float, fract, fwidth, mix, normalViewGeometry, smoothstep, uv, vec2, vec3 } from 'three/tsl';
+import { attribute, color, float, fract, fwidth, mix, normalViewGeometry, reflectVector, smoothstep, uv, vec2, vec3 } from 'three/tsl';
 import { FARMS, HOUSE_TAGS } from '../physics/real/houseIds';
 import { hashText, rng } from '../physics/rng';
 import { HOUSE_SIZE, type Prop, type Stage } from '../physics/stage';
 import { groundNoise } from './groundNoise';
-import { bumped } from './lighting';
+import { bumped, schlick, skyAt } from './lighting';
 import { buildLusthus, LUSTHUS } from './lusthus';
 import { roadNoise } from './roadShape';
 
@@ -21,6 +21,8 @@ export interface HouseLook {
   /** Which of ROOFS, the same all over a farm. */
   roof: number;
   floors: number;
+  /** A timber barn with black edges to its roof and nothing white on it. */
+  plain: boolean;
   /** Where along the ridge the chimney stands (-1 to 1), for a house people live in. */
   chimney: number | null;
   /** The door's place among the front's windows (0–1). */
@@ -44,7 +46,9 @@ const PAINT = { falu: 0x8b2b1f, yellow: 0xd8b368, plaster: 0xe3dac6, timber: 0x8
 const WHITE = 0xf2efe6;
 const SNOW = 0xf1f4f6;
 const STONE = 0x85827b;
-const GLASS = 0x33404a;
+const GLASS = 0x1b2226;
+/** Tarred boards. */
+const BLACK = 0x25221f;
 const LAMP = 0xffc77a;
 const DOOR = 0x5a4636;
 const WOOD = 0x8b8078;
@@ -80,6 +84,7 @@ export function houseLook(p: Prop): HouseLook | null {
     yaw: front < 0 ? p.yaw + Math.PI : p.yaw,
     roof: seenRoof ?? roof,
     floors: p.kind === 'house' ? Math.min(2, levels ?? 1) : 1,
+    plain: facade === 'timber' && pick(p.id, 'trim')() < 0.5,
     chimney: dwelling ? pick(p.id, 'chimney')() * 1.1 - 0.55 : null,
     door: pick(p.id, 'door')(),
     // The pavilion is well kept, as in the photos of it.
@@ -88,8 +93,8 @@ export function houseLook(p: Prop): HouseLook | null {
   };
 }
 
-/** What a face is made of, for the lines on it: smooth, upright boards, ribbed sheet, roof tiles, wooden shingles or snow. */
-export enum Surface { smooth, boards, sheet, tiles, shingles, snow }
+/** What a face is made of, for the lines on it: smooth, upright boards, ribbed sheet, roof tiles, wooden shingles, snow or window glass. */
+export enum Surface { smooth, boards, sheet, tiles, shingles, snow, glass }
 
 /** A point in a building's own frame: x along it, y up from its place's height, z across it, its front at -z. */
 export type P3 = readonly [number, number, number];
@@ -206,13 +211,17 @@ export function buildHouses(stage: Stage, list: [Prop, HouseLook][]): THREE.Mesh
       face([place(l, y, out), place(r, y, out), place(r, y + h, out), place(l, y + h, out)], hex, surface, glow);
       if (out < 0.05) return;
       face([place(l, y + h, out), place(r, y + h, out), place(r, y + h, 0), place(l, y + h, 0)], hex);
+      face([place(l, y, 0), place(r, y, 0), place(r, y, out), place(l, y, out)], hex);
       face([place(l, y, 0), place(l, y, out), place(l, y + h, out), place(l, y + h, 0)], hex);
       face([place(r, y, out), place(r, y, 0), place(r, y + h, 0), place(r, y + h, out)], hex);
     };
-    /** A window's white frame with two panes, lit from inside in the dark. */
+    const trim = look.plain ? BLACK : WHITE;
+    /** A window: two panes set back in a frame, lit from inside in the dark. */
     const pane = (side: number, u: number, y: number, w: number, h: number) => {
-      panel(side, u, y, w, h, 0.06, WHITE);
-      for (const k of [-1, 1]) panel(side, u + (k * (w - 0.06)) / 4, y + 0.09, w / 2 - 0.12, h - 0.18, 0.1, dark ? LAMP : GLASS, Surface.smooth, dark ? 1 : 0);
+      const bar = 0.08;
+      panel(side, u, y + bar / 2, w - bar, h - bar, 0.015, dark ? LAMP : GLASS, dark ? Surface.smooth : Surface.glass, dark ? 1 : 0);
+      for (const k of [-1, 0, 1]) panel(side, u + (k * (w - bar)) / 2, y, k ? bar : bar * 0.7, h, k ? 0.07 : 0.055, trim);
+      for (const yy of [y, y + h - bar]) panel(side, u, yy, w, bar, 0.07, trim);
     };
 
     if (look.facade === 'lusthus') {
@@ -240,19 +249,19 @@ export function buildHouses(stage: Stage, list: [Prop, HouseLook][]): THREE.Mesh
     face([[-hx, foot, -hz], [-hx, foot, hz], [-hx, wall, hz], [-hx, wall + ridge, 0], [-hx, wall, -hz]], paint, skin);
     face([[hx, foot, hz], [hx, foot, -hz], [hx, wall, -hz], [hx, wall + ridge, 0], [hx, wall, hz]], paint, skin);
     for (const [side, w] of [[0, hx], [1, hx], [2, hz], [3, hz]] as const) panel(side, 0, foot, w * 2 + 0.08, plinth - foot, 0.05, STONE);
-    // White corners, but on plaster and sheet.
-    if (skin === Surface.boards) for (const x of [-1, 1]) for (const z of [-1, 1]) {
-      const [a, b] = [x * (hx - 0.1), z * (hz - 0.1)];
-      box(a - 0.15, a + 0.15, plinth, wall, b - 0.15, b + 0.15, WHITE);
+    // White boards at the corners, but on plaster, sheet and plain barns.
+    if (skin === Surface.boards && !look.plain) for (const x of [-1, 1]) for (const z of [-1, 1]) {
+      const [a, b] = [x * (hx - 0.04), z * (hz - 0.04)];
+      box(a - 0.08, a + 0.08, plinth, wall, b - 0.08, b + 0.08, WHITE);
     }
 
-    // The roof: two slabs from the ridge out past the eaves and gables, white boards along the gables of a painted house.
+    // The roof: two slabs from the ridge out past the eaves and gables, boards along the gables of a wooden one.
     const eave = 0.3;
     const thick = 0.12;
     const [rx, rz, low] = [hx + eave, hz + eave, wall - (ridge * eave) / hz];
     const cover = hall ? 0x777d7f : ROOFS[look.roof]!;
     const tiled = hall || look.roof === 2 ? Surface.sheet : Surface.tiles;
-    const edge = skin === Surface.boards ? WHITE : cover;
+    const edge = skin === Surface.boards ? trim : cover;
     for (const s of [-1, 1]) {
       const top = (x: number, z: 0 | 1, y = thick): P3 => [x * s, (z ? low : wall + ridge) + y, z * rz * s];
       if (!winter) face([top(-rx, 1), top(rx, 1), top(rx, 0), top(-rx, 0)], cover, tiled);
@@ -281,14 +290,14 @@ export function buildHouses(stage: Stage, list: [Prop, HouseLook][]): THREE.Mesh
         panel(0, u, level, w, h, 0.1, 0xd3d6d3, Surface.sheet);
       }
     } else if (farm) {
-      // Timber: a pair of plank doors in a white frame, a hatch to the loft in each gable, and small stable windows at the back.
+      // Timber: a pair of plank doors in a frame, a hatch to the loft in each gable, and small stable windows at the back.
       const w = Math.min(3.2, hx * 2 - 1);
       const h = Math.min(3.4, wall - level - 0.4);
       const u = (look.door - 0.5) * Math.max(0, hx * 2 - w - 3) * 0.6;
-      panel(0, u, level, w, h, 0.06, WHITE);
+      panel(0, u, level, w, h, 0.06, trim);
       for (const k of [-1, 1]) panel(0, u + (k * (w - 0.22)) / 4, level, w / 2 - 0.16, h - 0.16, 0.1, 0x6b2519, Surface.boards);
       if (ridge > 1.8) for (const side of [2, 3]) {
-        panel(side, 0, wall + 0.1, 1.2, 1.2, 0.06, WHITE);
+        panel(side, 0, wall + 0.1, 1.2, 1.2, 0.06, trim);
         panel(side, 0, wall + 0.18, 1.04, 1.04, 0.1, DOOR, Surface.boards);
       }
       const windows = Math.floor((hx * 2 - 3) / 4);
@@ -387,6 +396,9 @@ function houseMaterial(dark: boolean): THREE.MeshToonNodeMaterial {
   material.colorNode = mix(attribute('color', 'vec3'), color(WOOD), bare).mul(drawn.oneMinus()).mul(stains.add(planks).add(1));
   const lumps = groundNoise(p.mul(2.3).add(seed)).mul(0.02).add(groundNoise(p.mul(9)).mul(0.004)).mul(snowy);
   material.normalNode = bumped(normalViewGeometry, relief.add(lumps));
-  if (dark) material.emissiveNode = vec3(1, 0.456, 0.102).mul(1.6).mul(glow);
+  // By day the panes mirror the sky over a dark treeline, each a little askew as old glass is.
+  const way = reflectVector.add(groundNoise(p.mul(1.7).add(seed)).mul(0.12)).normalize();
+  const mirrored = skyAt(way).mul(smoothstep(0.02, 0.22, way.y).mul(0.85).add(0.15)).mul(schlick(0.12));
+  material.emissiveNode = dark ? vec3(1, 0.456, 0.102).mul(1.6).mul(glow) : mirrored.mul(on(Surface.glass));
   return material;
 }
