@@ -429,8 +429,12 @@ function placement(road: Road, at: number, jump: boolean, speed2: number): Line 
   // Check the exit after landing, or the whole blind section for a crest.
   const limit = Math.min(end, target + 40);
   const exit = Math.min(end, target + 10);
-  let through = exit;
-  if (!jump) {
+  let through: number;
+  if (jump) {
+    // A bend starting at touchdown can still look straight 10 m later.
+    // Follow it through the first 20 m before setting up for a later turn.
+    through = Math.min(end, target + 20);
+  } else {
     // The lip can be well before the summit. Follow the first significant
     // bend through the blind section before considering an outside setup.
     let summit = at;

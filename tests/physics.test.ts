@@ -1805,6 +1805,21 @@ for (const arrow of [0, 1] as const) {
   check('pacenotes: position for the landing before reading the distance',
     landing.speech.sv === 'hopp, håll vänster, femtio' && landing.label.en === 'jump · keep left · 50' &&
     callLine(35, true, -1, 100).speech.en === 'jump, keep right, fifty', landing.speech.sv);
+  // At 35 m/s the car lands at 118 m. The bend starts 3 m later and
+  // moves the road just 0.31 m sideways in the first 10 m after landing.
+  check('pacenotes: follow a bend starting just after touchdown in either direction',
+    callLine(35, true, 1, 121).speech.sv === 'hopp, håll vänster, femtio' &&
+    callLine(35, true, -1, 121).label.en === 'jump · keep right · 50', 'after touchdown');
+  const jumpCall = (name: string, from: number, kmh: number) => {
+    const road = new Stage(STAGES.find((d) => d.name === name)!);
+    const run = new NoteCaller(generateNotes(road, START_S, road.finish, true), () => 0.66, road);
+    run.seek(START_S + from);
+    return run.update(START_S + from, kmh / 3.6).find(n => n.kind === 'jump')?.speech.sv;
+  };
+  const trollberget = jumpCall('Trollberget baklänges', 590, 105);
+  const grinsbolJump = jumpCall('Grinsbol', 2055, 130);
+  check('pacenotes: follow the right at Trollberget and the left at Grinsbol after landing',
+    trollberget === 'hopp, håll höger' && grinsbolJump === 'hopp, håll vänster', `${trollberget}, ${grinsbolJump}`);
   check('pacenotes: prepare for a later left bend on the right, stay central on narrow roads',
     callLine(35, true, 1, 130).label.sv === 'hopp · håll höger · 50' &&
     callLine(35, true, 1, 130, 3.5).label.sv === 'hopp · håll mitten · 50', 'after landing');
