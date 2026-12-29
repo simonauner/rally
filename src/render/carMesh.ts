@@ -17,7 +17,7 @@ import { holdUp, nearCage, type Dented } from './cageHold';
 import { cageBalls, rollCage, type Ball } from './rollCage';
 import { kvarn240 } from './bodies/kvarn240';
 import { kvarn240Turbo } from './bodies/kvarn240Turbo';
-import { henryTurbo4x4 } from './bodies/henryTurbo4x4';
+import { henryTurbo4x4, mesaBeamTravel, mesaFrontDent, mesaFrontSupports } from './bodies/henryTurbo4x4';
 import { soraTurbo } from './bodies/soraTurbo';
 import { ljung1600 } from './bodies/ljung1600';
 import { corbeauGt } from './bodies/corbeauGt';
@@ -118,6 +118,8 @@ export class DeformablePart implements Dented {
   private bounds = new THREE.Box3();
   /** Dent strength per vertex, from smooth spatial noise: vertices at the same position (at a colour edge) get the same. */
   private noise: Float32Array;
+  /** Local travel before this part bottoms out on a backing beam. */
+  travel?: (x: number, y: number, max: number) => number;
 
   /** `side` (0..1) scales dents from hits straight from the side: a stiffer long side. `at` is the part's origin in the car. */
   constructor(
@@ -148,7 +150,7 @@ export class DeformablePart implements Dented {
     for (const { v } of this.near) for (const i of v) this.guarded[i] = 1;
   }
 
-  dent(local: THREE.Vector3, dir: THREE.Vector3, amount: number, radius: number) {
+  dent(local: THREE.Vector3, dir: THREE.Vector3, amount: number, radius: number, frontDent?: ReturnType<typeof mesaFrontDent>) {
     const r2 = radius * radius;
     // The whole part is out of the hit's reach.
     if (this.bounds.distanceToPoint(onPart.copy(local).sub(this.at)) ** 2 > r2 * 5) return;
@@ -161,13 +163,20 @@ export class DeformablePart implements Dented {
       const dz = this.orig[i * 3 + 2]! + this.at.z - local.z;
       const d2 = dx * dx + dy * dy + dz * dz;
       if (d2 > r2 * 5) continue;
-      const k = amount * Math.exp(-d2 / r2) * (0.7 + 0.6 * this.noise[i]!);
-      let x = this.disp[i * 3]! + dir.x * k;
-      let y = this.disp[i * 3 + 1]! + dir.y * k;
-      let z = this.disp[i * 3 + 2]! + dir.z * k;
+      if (frontDent) {
+        frontDent(onPart, dx + local.x, dy + local.y, dz + local.z, this.mesh.name);
+        onPart.multiplyScalar(amount);
+      } else {
+        const k = amount * Math.exp(-d2 / r2) * (0.7 + 0.6 * this.noise[i]!);
+        onPart.copy(dir).multiplyScalar(k);
+      }
+      let x = this.disp[i * 3]! + onPart.x;
+      let y = this.disp[i * 3 + 1]! + onPart.y;
+      let z = this.disp[i * 3 + 2]! + onPart.z;
       const len = Math.sqrt(x * x + y * y + z * z); // Math.hypot is several times as slow
-      if (len > MAX_DENT) {
-        const s = MAX_DENT / len;
+      const limit = this.travel?.(dx + local.x, dy + local.y, MAX_DENT) ?? MAX_DENT;
+      if (len > limit) {
+        const s = limit / len;
         x *= s;
         y *= s;
         z *= s;
@@ -1540,7 +1549,8 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, model: 
       const woven = !!carbon?.parts.includes(part);
       if (woven) weave(data, g);
       const panel = new DeformablePart(g, panelMaterial, PANEL_SIDE);
-      if (name === REMOVABLE_AERIAL) panel.mesh.name = name;
+      if (name === REMOVABLE_AERIAL || body === 'henryTurbo4x4') panel.mesh.name = name;
+      if (body === 'henryTurbo4x4' && name === 'body_bumper_front') panel.travel = mesaBeamTravel;
       if (name !== 'body') panel.mesh.add(shutLines(g, woven ? BLACK : paint, data.materials.indexOf('black')));
       separateWindows(panel.mesh, data.materials.indexOf('glass'), windows);
       panels.push(panel);
@@ -1719,6 +1729,7 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, model: 
     }
     const detail = new DeformablePart(g, material, PANEL_SIDE, new THREE.Vector3(...part.at));
     detail.mesh.name = name;
+    if (mesa && name === 'plate_front') detail.travel = mesaBeamTravel;
     if (name === 'wipers') wiperPart = detail;
     detail.mesh.position.set(...part.at);
     const glass = clearIndicator ? ['reverse'] : namiTail || brennerCorner || (b === soraRally && name.startsWith('blinker')) ? ['lens'] : indicator || castCorner ? ['amber'] : front || mesaCorner || (mesa && rear) ? [data.materials.includes('lens') ? 'lens' : 'lamp'] : rear ? REAR_GLASS : null;
@@ -2398,7 +2409,9 @@ export class CarMesh {
     this.reverseIn = ['taillight', 'reverse'].find((part) => built.bending.some(({ mesh }) => mesh.name === `${part}_L` && mesh.geometry.getAttribute('mat').array.some((m) => clear.includes(m))));
     this.parts = built.panels;
     const cage = cageBalls(rollCage(model.body, tier));
-    for (const p of this.parts) p.brace(cage);
+    const supports = model.body === 'henryTurbo4x4' ? cage.concat(mesaFrontSupports()) : cage;
+    // The wheel wells are part of the floor and surround the supports at rest.
+    for (const p of this.parts) p.brace(p.mesh.name === 'body_floor' ? cage : supports);
     this.parts.push(cabinDeck(b));
     this.parts.forEach((p) => this.group.add(p.mesh));
     this.detailGroup = built.details;
@@ -2655,10 +2668,12 @@ export class CarMesh {
       if (e.kind === 'object') this.lastHit = e.local.clone();
       const amount = Math.min(MAX_HIT, e.impulse * DENT_PER_NS);
       const radius = e.kind === 'ground' ? 0.5 : 0.75;
-      for (const part of this.parts) part.dent(e.local, e.normal, amount, radius);
+      const frontDent = this.model.body === 'henryTurbo4x4' && e.kind === 'object' && e.local.z > 1.45 && e.normal.z < -0.45
+        ? mesaFrontDent(e.local, e.normal) : undefined;
+      for (const part of this.parts) part.dent(e.local, e.normal, amount, radius, frontDent);
       for (const d of this.details) {
         if (d.loose) continue;
-        d.part.dent(e.local, e.normal, amount, radius);
+        d.part.dent(e.local, e.normal, amount, radius, frontDent);
         // The mud flap sits at the body's lower edge: measure only sideways and lengthways.
         const d2 = d.flap ? (d.home.x - e.local.x) ** 2 + (d.home.z - e.local.z) ** 2 : d.home.distanceToSquared(e.local);
         d.dent += amount * Math.exp(-d2 / (radius * radius));
