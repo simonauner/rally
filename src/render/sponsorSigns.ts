@@ -1,7 +1,7 @@
 /** Draws the sponsor boards beside the road at the start and finish; where they stand is in physics/signs.ts. */
 
 import * as THREE from 'three/webgpu';
-import type { Sponsor } from '../physics/params';
+import type { CarModel, Sponsor } from '../physics/params';
 import { FORMATS, TALL } from '../physics/signs';
 import type { Stage } from '../physics/stage';
 import { drawLogo } from './logos';
@@ -21,6 +21,28 @@ export const SPONSORS: Sponsor[] = [
   { name: 'Bergwerk', fg: '#ffffff', bg: '#d0141c' },
   { name: 'STJÄRNAN', fg: '#1a3e9a', bg: '#f0c419' },
 ];
+
+/** The works teams by the maker their cars' bodies are named after; Kvarn's, Ljungby's and Corbeau's are also on the boards. */
+const TEAMS: Record<string, Sponsor | undefined> = {
+  kvarn: SPONSORS[0],
+  ljung: SPONSORS[2],
+  corbeau: SPONSORS[3],
+  henry: { name: 'Henry Motorsport', fg: '#ffffff', bg: '#1d3f7a' },
+  sora: { name: 'Sora World Rally Team', fg: '#f2d22e', bg: '#1b4a9a' },
+  hoshi: { name: 'Hoshi Team Europe', fg: '#ffffff', bg: '#d0141c' },
+  volpe: { name: 'Volpe Squadra Corse', fg: '#ffffff', bg: '#14234f' },
+  brenner: { name: 'Brenner Rennsport', fg: '#1b1b1b', bg: '#c9cbcd' },
+  arashi: { name: 'Arashi Rally Team', fg: '#e8202a', bg: '#1b1b1b' },
+  kaze: { name: 'Kaze Racing', fg: '#d0141c', bg: '#ffffff' },
+  bayern: { name: 'Bayern Motorsport', fg: '#1b2f6e', bg: '#f2f2ee' },
+  nami: { name: 'Nami Rally Team', fg: '#ffffff', bg: '#2a7bbf' },
+};
+
+/** The maker's works team, by the maker the body is named after; a maker without a team has its name in plain letters. */
+export function team(body: CarModel['body']): Sponsor {
+  const maker = body.match(/^[a-z]+/)![0];
+  return TEAMS[maker] ?? { name: `${maker[0]!.toUpperCase()}${maker.slice(1)} Motorsport`, fg: '#ffffff', bg: '#1d3f7a' };
+}
 
 const PX_PER_M = 160;
 

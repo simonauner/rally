@@ -4,7 +4,9 @@
  */
 import * as THREE from 'three/webgpu';
 import { abs, attribute, fwidth, select, vec2 } from 'three/tsl';
-import type { CrewMember, Decor } from '../physics/params';
+import type { CarModel, CrewMember, Decor } from '../physics/params';
+import { windscreenLogo } from './logos';
+import { team } from './sponsorSigns';
 import { FLAGS } from './flags';
 import type { Mounts } from './mounts';
 import { detailTexture } from './detailTexture';
@@ -56,7 +58,7 @@ export interface GlassDecals {
 }
 
 /** The car's glass decals, or null if it has none. Whoever asks disposes of the texture. */
-export function glassDecals(decor: Decor, mounts: Mounts, maker: string): GlassDecals | null {
+export function glassDecals(decor: Decor, mounts: Mounts, body: CarModel['body']): GlassDecals | null {
   const crew = !!mounts.crew && (shown(decor.crew?.driver) || shown(decor.crew?.codriver));
   const strip = !!mounts.windscreen && decor.windscreen !== undefined;
   if (!crew && !strip) return null;
@@ -107,15 +109,7 @@ export function glassDecals(decor: Decor, mounts: Mounts, maker: string): GlassD
     c.translate(W / 2, ROW * 1.5);
     c.scale(W / STRIP, ROW / (2 * (y1 - y0)));
     c.scale(0.001, 0.001);
-    c.font = `900 95px "Arial Black", ${FONT}`;
-    c.textAlign = 'center';
-    c.letterSpacing = '30px';
-    c.fillStyle = ink(decor.windscreen!);
-    const says = [maker, decor.windscreenText].filter(Boolean).join(' · ').toUpperCase();
-    // In millimetres here: no wider than the narrowest glass.
-    const fit = Math.min(1, 1000 / c.measureText(says).width);
-    c.scale(fit, fit);
-    c.fillText(says, 15, 6);
+    windscreenLogo(c, team(body), ink(decor.windscreen!), css(decor.windscreen!), decor.windscreenText?.toUpperCase());
     c.restore();
   }
   const tex = new THREE.CanvasTexture(canvas);

@@ -15,7 +15,8 @@ import { applyLight, gradeSaturation, gradeTint, Headlights, LIGHTS, mirrorSurro
 import { motionOutput, realPicture } from './render/realLook';
 import { nameplate } from './render/logos';
 import { applyWeather } from './render/weather';
-import { dealerRoom, garageRoom, jackStands, type Room, team } from './render/workshop';
+import { dealerRoom, garageRoom, jackStands, type Room } from './render/workshop';
+import { team } from './render/sponsorSigns';
 import type { Light } from './physics/stage';
 import type { Beams } from './beams';
 import { lite, SHADOW_SIZE } from './quality';

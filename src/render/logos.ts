@@ -8,7 +8,9 @@ import { type Mark, signatures, kvarn, ljung, corbeau, drawWordmark } from './wo
 import type { Sponsor } from '../physics/params';
 
 type C = CanvasRenderingContext2D;
-type Logo = (c: C, sp: Sponsor) => number;
+type MakerLayout = (emblem: () => void, mark: Mark) => number;
+type LogoSpec = Sponsor & { layout?: MakerLayout };
+type Logo = (c: C, sp: LogoSpec) => number;
 
 const BLACK = '"Arial Black", "Helvetica Neue", Arial, sans-serif';
 const IMPACT = 'Impact, Haettenschweiler, "Arial Narrow", "Arial Black", sans-serif';
@@ -104,20 +106,17 @@ const octagon: Plate = (c, w, color) => poly(c, color, [24, 0, w - 24, 0, w, 24,
  */
 let stacked = false;
 
-/** The model's name while `nameplate` draws a car maker's logo: its emblem and name without the plate and the team's word, and the model under the name. */
-let model: string | null = null;
-
 const markWidth = (mark: Mark, cap: number) => mark.width * cap / 50;
 
 function teamMark(c: C, mark: Mark, x: number, y: number, cap: number, fg: string) {
   inset(c, x, y - cap / 2, cap / 50, () => drawWordmark(c, mark, fg));
 }
 
-function signedModel(c: C, fg: string, emblem: () => void, mark: Mark) {
+function signedModel(c: C, fg: string, model: string, emblem: () => void, mark: Mark) {
   inset(c, 0, 0, 1, emblem);
   c.canvas.classList.add('signed');
   inset(c, 120, 4, 1, () => drawWordmark(c, mark, fg));
-  const end = word(c, model!, 120, 23, '#f2c430', { face: '"Barlow Condensed", sans-serif', weight: 600, y: 83 });
+  const end = word(c, model, 120, 23, '#f2c430', { face: '"Barlow Condensed", sans-serif', weight: 600, y: 83 });
   return Math.max(120 + mark.width, end) + 4;
 }
 
@@ -617,7 +616,7 @@ const LOGOS: Record<string, Logo> = {
 const BOARD_LOGOS: Record<string, Logo> = {
   // The team — the Swedish car maker's spaced serif capitals and round emblem; a millstone. Only its own two colours,
   // so the workshop's gables can paint it grey on white.
-  'Kvarn Motorsport': (c, { fg, bg = '#1d3f7a' }) => {
+  'Kvarn Motorsport': (c, { layout, fg, bg = '#1d3f7a' }) => {
     const millstone = () => {
       ring(c, 50, 50, 36, 9, fg);
       disc(c, 50, 50, 8, fg);
@@ -626,7 +625,7 @@ const BOARD_LOGOS: Record<string, Logo> = {
         stroke(c, fg, 5, () => (c.moveTo(50 + 12 * Math.cos(a), 50 + 12 * Math.sin(a)), c.quadraticCurveTo(50 + 26 * Math.cos(a + 0.3), 50 + 26 * Math.sin(a + 0.3), 50 + 30 * Math.cos(a + 0.7), 50 + 30 * Math.sin(a + 0.7))));
       }
     };
-    if (model) return signedModel(c, fg, millstone, kvarn);
+    if (layout) return layout(millstone, kvarn);
     /** KVARN `cap` high from (x, y), a rule under it and MOTORSPORT as wide under that. */
     const name = (x: number, y: number, cap: number) => {
       const t = markWidth(kvarn, cap);
@@ -665,7 +664,7 @@ const BOARD_LOGOS: Record<string, Logo> = {
     return w;
   },
   // A car dealer — the red wordmark on cream; a sprig of heather.
-  'Ljungby Bil': (c, { fg, bg = '#f2f2ee' }) => {
+  'Ljungby Bil': (c, { layout, fg, bg = '#f2f2ee' }) => {
     const sprig = () => {
       box(c, 5, 10, 90, 80, 15, fg);
       c.save();
@@ -691,7 +690,7 @@ const BOARD_LOGOS: Record<string, Logo> = {
       }
       c.restore();
     };
-    if (model) return signedModel(c, fg, sprig, ljung);
+    if (layout) return layout(sprig, ljung);
     /** "BIL" reversed out of a box `h` high from (x, y). */
     const bilWidth = (h: number) => wordW(c, 'BIL', h * 0.65) + h * 0.54;
     const bil = (x: number, y: number, h: number) => {
@@ -716,7 +715,7 @@ const BOARD_LOGOS: Record<string, Logo> = {
     return w;
   },
   // A car maker's sport arm — the French maker's beast in a shield and its tricolour; a raven.
-  'Corbeau Sport': (c, { fg, bg = '#1d3f7a' }) => {
+  'Corbeau Sport': (c, { layout, fg, bg = '#1d3f7a' }) => {
     const shield = () => {
       fill(c, fg, () => (pts(c, [12, 8, 88, 8, 88, 50]), c.quadraticCurveTo(88, 82, 50, 96), c.quadraticCurveTo(12, 82, 12, 50), c.closePath()));
       // Keep a continuous border around the hooked bill and the neck feathers.
@@ -730,7 +729,7 @@ const BOARD_LOGOS: Record<string, Logo> = {
       });
       poly(c, fg, [43, 34, 60, 31, 51, 39]);
     };
-    if (model) return signedModel(c, fg, shield, corbeau);
+    if (layout) return layout(shield, corbeau);
     /** CORBEAU `cap` high from (x, y), with the tricolour and SPORT under it. */
     const name = (x: number, y: number, cap: number) => {
       teamMark(c, corbeau, x, y, cap, fg);
@@ -840,8 +839,8 @@ const BOARD_LOGOS: Record<string, Logo> = {
  * A works team's sign: its emblem (drawn in a 100 × 100 box) and the maker's name over the team's word, spread as wide.
  * Only the team's two colours, so the service tent's gables can paint it grey on white.
  */
-function team(c: C, { fg, bg = '#ffffff' }: Sponsor, emblem: () => void, name: keyof typeof signatures, sub: string, slant = 0) {
-  if (model) return signedModel(c, fg, emblem, signatures[name]);
+function team(c: C, { layout, fg, bg = '#ffffff' }: LogoSpec, emblem: () => void, name: keyof typeof signatures, sub: string, slant = 0) {
+  if (layout) return layout(emblem, signatures[name]);
   // Leave room for the signature's descending y above the team line.
   const cap = name === 'HENRY' ? 42 : 46;
   const t = markWidth(signatures[name], cap);
@@ -936,20 +935,47 @@ export const hasLogo = (name: string) => name in LOGOS || name in BOARD_LOGOS ||
 
 let probe: C | undefined;
 
+/** Single-line maker signature, centred on the windscreen. Dimensions in millimetres. */
+export function windscreenLogo(c: C, team: Sponsor, fg: string, bg: string, suffix?: string) {
+  const logo = BOARD_LOGOS[team.name] ?? TEAM_LOGOS[team.name];
+  const layout: MakerLayout = (emblem, mark) => {
+    // Leave room for the tail of Henry's handwritten y.
+    const script = mark === signatures.HENRY;
+    const cap = script ? 78 : 92;
+    const end = 158 + markWidth(mark, cap);
+    const width = end + (suffix ? 64 + wordW(c, suffix, 60) : 0);
+    const fit = Math.min(1, 1000 / width);
+    c.scale(fit, fit);
+    c.translate(-width / 2, 0);
+    inset(c, 0, -66, 1.32, emblem);
+    teamMark(c, mark, 158, script ? -10 : 0, cap, fg);
+    if (suffix) {
+      c.fillStyle = fg;
+      c.fillRect(end + 30, -40, 4, 80);
+      word(c, suffix, end + 64, 60, fg, { y: 0 });
+    }
+    return width;
+  };
+  if (logo) logo(c, { ...team, fg, bg, layout });
+  else drawLogo(c, { ...team, fg, bg }, 1000, 120);
+}
+
 /** The car `name` (the maker first) as its maker would sign it, in white and yellow on nothing; `team` is the maker's works team. */
 export function nameplate(team: Sponsor, name: string): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   const c = canvas.getContext('2d')!;
   const logo = BOARD_LOGOS[team.name] ?? TEAM_LOGOS[team.name] ?? plain;
-  const sp = { ...team, fg: '#ffffff', bg: '#15181b' };
-  model = name.slice(name.indexOf(' ') + 1);
+  const model = name.slice(name.indexOf(' ') + 1);
+  const sp: LogoSpec = {
+    ...team, fg: '#ffffff', bg: '#15181b',
+    layout: (emblem, mark) => signedModel(c, '#ffffff', model, emblem, mark),
+  };
   const K = 4;
   canvas.width = Math.ceil(logo(c, sp) * K);
   // Room for what hangs below the last line.
   canvas.height = 104 * K;
   c.scale(K, K);
   logo(c, sp);
-  model = null;
   canvas.setAttribute('role', 'img');
   canvas.setAttribute('aria-label', name);
   return canvas;
