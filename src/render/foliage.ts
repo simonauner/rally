@@ -419,13 +419,15 @@ export const FAR = 4;
  * cut out along their drawing, less strictly far off where the drawing blurs, and lit by the normals they were given
  * whichever side is seen, so a crown is lit as one rounded thing; the wood takes its bark.
  */
-export function carded(material: THREE.NodeMaterial, edge = false, bare = false): THREE.Node<'vec3'> {
+export function carded(material: THREE.NodeMaterial, edge = false, bare = false, winterBark = false): THREE.Node<'vec3'> {
   const kind = attribute('card', 'vec2').x;
   // One wrap per trunk keeps dark birch scars visible from the road. V follows local height even on tapered trunks.
   const wood = detailTexture(barkTexture(), vec2(uv().x, positionGeometry.y.mul(0.6)));
   material.side = THREE.DoubleSide;
   material.normalNode = normalViewGeometry;
-  const bark = vec3(mix(wood.r.mul(1.2), wood.g.mul(1.26), step(1.5, kind)));
+  const barkShade = winterBark ? wood.r.sub(0.55).mul(1.8).add(0.72).max(0.14)
+    .mul(mx_noise_float(positionGeometry.mul(vec3(5, 2.5, 5))).mul(0.4).add(1)) : wood.r.mul(1.2);
+  const bark = vec3(mix(barkShade, wood.g.mul(1.26), step(1.5, kind)));
   // Only the edge forest has solid, mottled crowns. Keep its noise out of the
   // detailed foliage shader and the alpha texture out of the edge forest.
   if (edge) {
@@ -456,8 +458,8 @@ export function carded(material: THREE.NodeMaterial, edge = false, bare = false)
 }
 
 /** The tree material for trees in their own colours: lit smoothly, cards and bark as `carded`. */
-export function cardMaterial(edge = false, bare = false): THREE.MeshLambertNodeMaterial {
+export function cardMaterial(edge = false, bare = false, winterBark = false): THREE.MeshLambertNodeMaterial {
   const material = new THREE.MeshLambertNodeMaterial({ vertexColors: true });
-  material.colorNode = carded(material, edge, bare);
+  material.colorNode = carded(material, edge, bare, winterBark);
   return material;
 }

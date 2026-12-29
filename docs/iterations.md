@@ -1,6 +1,6 @@
 # How the graphics have changed
 
-Twenty-five pictures, one per significant change in how the game is drawn; new features, stages and map content are left out. All
+Twenty-six pictures, one per significant change in how the game is drawn; new features, stages and map content are left out. All
 are taken with WebGPU. Unless a section says otherwise they are of the same place: the Sora 2.0 Turbo seen from behind and to the
 left, 1500 m into Grinsbol, by day with no rain. Only the game changes between those; the stage, the car, the camera and the window
 are the same. Dates are December 2026 unless stated.
@@ -194,6 +194,17 @@ A sliding tyre throws a dense, short-lived fan of grains out from the car, with 
 snow, and darker than the road on gravel. It used to go straight back under the bumper, in the road's own colour. Driven straight,
 gravel throws little. This 1280 × 720 WebGPU capture is a frame of the near chase camera on Åsjön, with the autopilot
 (`?autopilot&car=Sora&etapp=Åsjön&vader=mulet&dpr=1`) thrown into a slide by a script that pulled the handbrake.
+
+## 26. Tyre tracks and winter forest, 30 Dec
+
+![The Sora on the ploughed road at Näs](iterations/26-winter-tracks.jpg)
+
+Narrow polished prints run inside the packed ruts. An older set wanders across them and fades in patches.
+On wider roads each lane has its own pair. The plough leaves a rougher crest on the banks, with more bare
+twigs beyond them. Darker spruce and pine bark picks up the warm sunlight against the cool snow.
+The sun still comes from a different direction along each stage.
+
+This is the regular Näs stage at 1500 m, with the same Sora, camera and window as Grinsbol below.
 
 ## How the pictures were taken
 

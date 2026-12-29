@@ -417,7 +417,7 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
   ];
   for (const { some, fine, high } of stands) {
     if (!some.length) continue;
-    const spruces = new THREE.InstancedMesh(spruce(fine, winter, high), treeMaterial(), some.length);
+    const spruces = new THREE.InstancedMesh(spruce(fine, winter, high), treeMaterial(winter && fine), some.length);
     some.forEach((t, i) => {
       // The boughs reach out over the verge, but not over the road.
       const wide = Math.min(t.scale, (t.room - 0.3) / SPRUCE_REACH);
@@ -440,7 +440,7 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
   });
   const pines = all.filter((_, i) => species[i] === 'pine');
   split(pines).forEach((some, behind) => {
-    if (some.length) group.add(buildPines(some, pine(!behind, winter), !behind));
+    if (some.length) group.add(buildPines(some, pine(!behind, winter), !behind, winter));
   });
   profile?.lap('trees', group);
   // Low plants disappear into the ground colour at distance and in the car's blurred reflections.
@@ -463,7 +463,7 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
   const kinds: { geo: THREE.BufferGeometry; color: number; every: number; near: number; far: number; size: number[]; youngSpruce?: boolean; twigs?: boolean; clods?: boolean; tufts?: boolean; grass?: boolean; mossy?: boolean }[] = winter
     ? [
         { geo: snowLump(0.7, 0.5), color: SNOW_LUMP, every: 3, near: 2.8, far: 7, size: [0.6, 1.4] },
-        { geo: twigs(), twigs: true, color: BARE_BOUGHS, every: 2.5, near: 1.9, far: 6.8, size: [0.45, 1.65] },
+        { geo: twigs(), twigs: true, color: BARE_BOUGHS, every: 1.6, near: 1.8, far: 6.8, size: [0.45, 1.65] },
         { geo: snowLump(0.14, 0.8, true), clods: true, color: SNOW_LUMP, every: 0.8, near: 0.24, far: 0.62, size: [0.36, 1.3] },
         // Use the distant spruce geometry for knee-high to head-high growth.
         { geo: spruce(false, true), youngSpruce: true, color: 0xffffff, every: lite ? 5 : 1.35, near: 2.7, far: 8.5, size: [0.11, 0.36] },
@@ -998,9 +998,9 @@ function fellable(meshes: THREE.InstancedMesh[], trees: { fall: number }[]): THR
 }
 
 /** Pines in the shape `geo`, as tall as the spruces around them. */
-function buildPines(trees: Tree[], geo: THREE.BufferGeometry, fine: boolean): THREE.Group {
+function buildPines(trees: Tree[], geo: THREE.BufferGeometry, fine: boolean, winter: boolean): THREE.Group {
   const group = new THREE.Group();
-  const pines = new THREE.InstancedMesh(geo, treeMaterial(), trees.length);
+  const pines = new THREE.InstancedMesh(geo, treeMaterial(winter && fine), trees.length);
   const mat = new THREE.Matrix4();
   const scale = new THREE.Vector3();
   const q = new THREE.Quaternion();
@@ -1657,7 +1657,7 @@ function buildFineEdge(stage: Stage, keep: (s: number) => boolean, exposureAt: B
         inset = clear * (0.01 + 0.21 * cut) * smooth(0.7, 1, b) * (1 - smooth(1, 1.5, b));
         const broken = cellNoise(m, Math.round(b * 4) * side);
         const crest = smooth(0.75, 1.2, b) * (1 - smooth(1.4, 2.8, b));
-        lift = clear * (crest * (0.01 + pile + 0.21 * broken)
+        lift = clear * (crest * (0.01 + pile + 0.25 * broken)
           + (0.13 * broken - 0.07 * cut) * (1 - smooth(0, 0.5, Math.abs(b - 0.75))));
       }
       // The measured summer ditch is already part of heightAt, including its outer lip.
@@ -3007,7 +3007,20 @@ class FineEdgeMaterial extends WetMaterial {
         const crystals = smoothstep(0.72, 0.92, grain).mul(0.13).mul(dry).mul(snowy).mul(ice.oneMinus());
         this.snowShine = { crystals, ice: ice.mul(roadMask).mul(0.26) };
       }
-      const tracked = packedSnow.mul(snowy).mul(sheen.mul(0.14).sub(0.21)).add(1);
+      let tracked = packedSnow.mul(snowy).mul(sheen.mul(0.14).sub(0.21)).add(1);
+      {
+        // Narrow polished tyre prints inside the broader packed bed. A previous pair
+        // wanders across the fresh tracks, fading in and out along the road.
+        const streaks = groundNoise(vec2(lane.x.mul(15), lane.y.mul(1.7)));
+        const tread = smoothstep(0.06, 0.19, this.fromTrack().add(streaks.mul(0.065))).oneMinus();
+        const oldCentre = sin(lane.y.mul(0.073)).mul(0.37).add(sin(lane.y.mul(0.021)).mul(0.24));
+        const oldDist = abs(abs(lane.x.sub(oldCentre)).sub(this.pairs().laneMiddle).abs().sub(TRACK_MID));
+        const wear = patch.mul(0.65).add(0.45).clamp(0, 1);
+        const old = smoothstep(0.045, 0.17, oldDist).oneMinus().mul(wear);
+        const polish = max(tread, old).mul(snowy);
+        tracked = tracked.sub(polish.mul(streaks.mul(0.16).add(0.19))).add(streaks.mul(0.055).mul(snowy));
+        this.glossNode = this.glossNode.add(polish.mul(0.38).mul(dry).mul(roadMask));
+      }
       // Two-lane roads carry older, overlapping wheel paths. Keep the existing single
       // pair on narrow roads and fade the stains out before the loose bank and in thaw.
       // Above 7 m each lane centre is one quarter of the road width from the middle.

@@ -21,7 +21,7 @@ export const SPRUCE_REACH = 2.6;
  */
 const conifers = (winter: boolean) =>
   winter
-    ? { spruce: 0x35483a, spruceTop: TREE_SNOW, pine: 0x3f5340, pineTop: TREE_SNOW, bark: 0x4a382e, pineBark: 0x966448 }
+    ? { spruce: 0x35483a, spruceTop: TREE_SNOW, pine: 0x3f5340, pineTop: TREE_SNOW, bark: 0x514b4c, pineBark: 0x726159 }
     : { spruce: 0x516e4d, spruceTop: 0x67855d, pine: 0x465f41, pineTop: 0x748e62, bark: 0x6b4a32, pineBark: 0x83634e };
 
 /** A part of a tree in its own colour; `tint` parts also take the tree's colour (setColorAt), through `TintMaterial`. */
@@ -160,7 +160,7 @@ function distantStick(geo: THREE.BufferGeometry): number[] {
 export const towards = (yaw: number, pitch: number) => new THREE.Vector3(Math.sin(pitch) * Math.cos(yaw), Math.cos(pitch), Math.sin(pitch) * Math.sin(yaw));
 
 /** The material of trees in their own colours. */
-export const treeMaterial = (): THREE.Material => cardMaterial();
+export const treeMaterial = (winter = false): THREE.Material => cardMaterial(false, false, winter);
 
 /** A flat geometry of triangles `v` (three points each) with a place `uvs` in the foliage picture and a normal `normals` per point. */
 function cards(v: number[], uvs: number[], normals: number[]): THREE.BufferGeometry {
