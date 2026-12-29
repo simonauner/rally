@@ -1,3 +1,4 @@
+import { FLAP_SPRAY } from './mudflaps';
 import { attribute, cameraPosition, cameraViewMatrix, float, Fn, instancedDynamicBufferAttribute, mix, mx_noise_float, normalLocal, normalViewGeometry, normalWorld, positionLocal, positionWorld, smoothstep, step, vec2, vec3, vec4 } from 'three/tsl';
 import * as THREE from 'three/webgpu';
 import type { Car } from '../physics/car';
@@ -468,8 +469,10 @@ export class Dust {
       const own = st.mix && (st.mix.perSpeed || st.mix.perSlip) ? st.mix : undefined;
       // Flaps catch spray behind the wheel, but not tyre smoke or snow ploughed from a bank.
       const shielded = car.forwardSpeed > 0 && w.surface !== 'snowbank' && (w.surface !== 'asphalt' || wet) && mesh?.hasMudflap(i);
-      const sprayDt = shielded ? dt * 0.45 : dt;
-      this.debt[i]! += this.rate(st, car.speed, slipping ? slip : 0) * shareOn(st, road.loose) * sprayDt;
+      const sprayDt = shielded ? dt * FLAP_SPRAY : dt;
+      // Airborne dust still rises from dry ground behind a flap.
+      const dust = !wet && (w.surface === 'gravel' || w.surface === 'mud');
+      this.debt[i]! += this.rate(st, car.speed, slipping ? slip : 0) * shareOn(st, road.loose) * (dust ? dt : sprayDt);
       while (this.debt[i]! >= 1) {
         this.debt[i]! -= 1;
         this.spawn(own ? st : this.either(st), i, car, slipLong, shielded);

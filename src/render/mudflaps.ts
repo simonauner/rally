@@ -1,5 +1,8 @@
 import type { CarModel } from '../physics/params';
 
+/** Fraction of wheel spray that gets past a fitted flap. */
+export const FLAP_SPRAY = 0.45;
+
 /** Millimetres in body space. Each row follows the back wall of the wheel well
  * from the inner edge to the outer edge. The last row is the free lower edge. */
 type Row = [y: number, innerZ: number, outerZ?: number, bendScale?: number];

@@ -1,3 +1,4 @@
+import { FLAP_SPRAY } from './mudflaps';
 import * as THREE from 'three/webgpu';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -1774,6 +1775,8 @@ function wheelPiece(data: ModelData, g: THREE.BufferGeometry, lip: number, dirt:
 /** Dirt thrown up from the road: how far it has reached (0–1 of the way from the sills to the belt line, or from a rim's lip to its hub), its colour and how dark its spots are (0–1, DIRT). */
 interface Dirt {
   level: FloatUniform;
+  /** Deposits from each wheel in wheel order (front left, front right, rear left, rear right). */
+  spatter: THREE.UniformNode<'vec4', THREE.Vector4>;
   color: THREE.UniformNode<'color', THREE.Color>;
   dark: FloatUniform;
 }
@@ -1808,8 +1811,13 @@ function spatter(p: THREE.Node<'vec3'>, b: BodyShape, wheelZ: Range, dirt: Dirt)
   // The tail takes them well over the tail lights, up the boot lid; the sides a little over halfway up from the sills.
   const top = b.bottom + (b.belt - b.bottom) * 0.6;
   const tail = smoothstep(b.tail + 0.35, b.tail + 0.15, p.z).mul(smoothstep(b.belt + 0.25, b.bottom, p.y.add(ragged)));
-  const sides = max(fan(front, b.archY, front - wheelZ[1] - b.archR[1] + 0.3), fan(rear, b.archY, rear - b.tail + 0.2)).mul(smoothstep(top, top - 0.1, p.y));
-  const reach = max(sides, tail).mul(dirt.level);
+  const left = smoothstep(-0.3, 0.3, p.x);
+  const frontLevel = mix(dirt.spatter.y, dirt.spatter.x, left);
+  const rearLevel = mix(dirt.spatter.w, dirt.spatter.z, left);
+  const frontSpray = fan(front, b.archY, front - wheelZ[1] - b.archR[1] + 0.3).mul(frontLevel);
+  const rearSpray = fan(rear, b.archY, rear - b.tail + 0.2).mul(rearLevel);
+  const sides = max(frontSpray, rearSpray).mul(smoothstep(top, top - 0.1, p.y));
+  const reach = max(sides, tail.mul(rearLevel));
   // A layer starts once the reach passes `from`, then spreads and closes up over the rest of the way.
   const spots = (scale: number, shift: number, from: number, sparse: number, dense: number) => {
     const grown = reach.sub(from).div(1 - from).clamp(0, 1);
@@ -1925,7 +1933,8 @@ const POLISHED = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
 /** Wheel spray wraps around the exhaust. Dust settles evenly, mud and snow leave extra patches underneath. */
 function exhaustCover(dirt: Dirt, p: THREE.Node<'vec3'>, height: THREE.Node<'float'>) {
   const flecks = smoothstep(-0.15, 0.15, mx_noise_float(p.mul(55)).sub(height.sub(0.5).mul(0.4)));
-  const spray = dirt.level.mul(0.91).add(flecks.mul(dirt.level).mul(0.36)).saturate();
+  const rear = dirt.spatter.z.add(dirt.spatter.w).mul(0.5);
+  const spray = rear.mul(0.91).add(flecks.mul(rear).mul(0.36)).saturate();
   return mix(dirt.level, spray, dirt.dark);
 }
 
@@ -2366,9 +2375,10 @@ export class CarMesh {
   /** Where the car was last hit (not the ground), in car coordinates. */
   private lastHit?: THREE.Vector3;
   readonly rain: CarRain;
-  private dirt: Dirt = { level: uniform(0), color: uniform(new THREE.Color()), dark: uniform(1) };
+  private dirt: Dirt = { level: uniform(0), spatter: uniform(new THREE.Vector4(0, 0, 0, 0)), color: uniform(new THREE.Color()), dark: uniform(1) };
   /** The dirt gathered so far; `dirt.level` approaches 1 as it grows. */
   private dirtDepth = 0;
+  private spatterDepth = new THREE.Vector4(0, 0, 0, 0);
   /** The decal texture this car holds a use of (decalTexture), until dispose. */
   private decals: THREE.Texture | null;
   /** The same for its carbon fibre panels, if it has any. */
@@ -2915,7 +2925,18 @@ export class CarMesh {
     const kind = DIRT[wet ? 'wet' : 'dry'][surface];
     this.dirt.color.value.setHex(kind?.[1] ?? 0);
     this.dirt.dark.value = kind?.[2] ?? 1;
-    this.dirt.level.value = 1 - Math.exp(-depth);
+    this.spatterDepth.setScalar(0);
+    this.depositSpatter(depth, surface !== 'snowbank');
+  }
+
+  /** Keep existing spots when a flap comes off. Only new spray changes. */
+  private depositSpatter(add: number, shield: boolean) {
+    this.dirt.level.value = 1 - Math.exp(-this.dirtDepth);
+    for (let i = 0; i < 4; i++) {
+      const depth = this.spatterDepth.getComponent(i) + add * (shield && this.hasMudflap(i) ? FLAP_SPRAY : 1);
+      this.spatterDepth.setComponent(i, depth);
+      this.dirt.spatter.value.setComponent(i, 1 - Math.exp(-depth));
+    }
   }
 
   /** The road's dirt climbs up the body as the car drives, faster in the wet; a ford washes it off. */
@@ -2924,7 +2945,13 @@ export class CarMesh {
     const surface = car.wheels.find((w) => w.contact)?.surface;
     if (!surface) return;
     const metres = car.vel.length() * dt;
-    if (surface === 'water') this.dirtDepth *= Math.exp(-metres / WASH);
+    if (surface === 'water') {
+      const wash = Math.exp(-metres / WASH);
+      this.dirtDepth *= wash;
+      this.spatterDepth.multiplyScalar(wash);
+      this.depositSpatter(0, false);
+      return;
+    }
     const kind = DIRT[wetRoad(car.world.weather) ? 'wet' : 'dry'][surface];
     if (kind) {
       const add = metres * kind[0];
@@ -2935,8 +2962,8 @@ export class CarMesh {
         this.dirt.dark.value += ((kind[2] ?? 1) - this.dirt.dark.value) * share;
       }
       this.dirtDepth += add;
+      this.depositSpatter(add, car.forwardSpeed > 0 && surface !== 'snowbank');
     }
-    this.dirt.level.value = 1 - Math.exp(-this.dirtDepth);
   }
 
   /**
