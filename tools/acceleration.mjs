@@ -2,9 +2,11 @@
 // node tools/acceleration.mjs --out /tmp/after 'Sora II 2.0 Rally'
 // Supply --root /path/to/old/checkout for the other take. Both use this same score.
 // --references renders the full reference set, including exhaust variants.
+// For one named car, --trace path.json replays [rpm, pedal] pairs at 50 Hz
+// instead of the standard run. --loud 0.3 selects an exhaust blend for either mode.
 // No car arguments selects all the comparison cars. Output stays outside the repo.
 import { createRequire } from 'node:module';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve, join } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -12,7 +14,11 @@ import { build } from 'vite';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const { values, positionals } = parseArgs({
-  allowPositionals: true, options: { references: { type: 'boolean' }, root: { type: 'string' }, out: { type: 'string' } },
+  allowPositionals: true,
+  options: {
+    references: { type: 'boolean' }, root: { type: 'string' }, out: { type: 'string' },
+    trace: { type: 'string' }, loud: { type: 'string' },
+  },
 });
 const root = resolve(values.root ?? '.');
 const out = resolve(values.out ?? join(tmpdir(), 'rally-acceleration'));
@@ -40,7 +46,20 @@ const references = [
   { name: 'Corbeau 5 1.6 GTi', sport: 0.9 },
 ];
 if (values.references && positionals.length) throw Error('Choose --references or specify car names');
-const selected = values.references ? references : (positionals.length ? positionals : Object.keys(cars)).map(name => ({ name }));
+if ((values.trace !== undefined || values.loud !== undefined) && positionals.length !== 1)
+  throw Error('--trace and --loud require one named car');
+const loudness = Number(values.loud ?? 0);
+if (!(loudness >= 0 && loudness <= 1)) throw Error('Expected --loud between 0 and 1');
+const selected = values.references
+  ? references.flatMap(({ name, sport }) => sport ? [{ name }, { name, loud: sport }] : [{ name }])
+  : (positionals.length ? positionals : Object.keys(cars)).map(name => ({ name, loud: loudness }));
+let trace;
+if (values.trace !== undefined) {
+  trace = JSON.parse(readFileSync(values.trace, 'utf8'));
+  if (!Array.isArray(trace) || !trace.length || !trace.every(row => Array.isArray(row) && row.length === 2 &&
+    row.every(Number.isFinite) && row[0] > 0 && row[1] >= 0 && row[1] <= 1))
+    throw Error('Expected a non-empty array of [positive rpm, pedal from 0 to 1] pairs');
+}
 
 // Build in memory, including any optional local assets used by the selected revision.
 const entry = join(root, 'acceleration-entry.js');
@@ -66,10 +85,13 @@ const result = await build({
 const code = [result].flat()[0].output.find(x => x.isEntry).code;
 
 // A scripted rev sweep, not a timed performance run. No road or wind noise.
-async function render({ name, loud }) {
+async function render({ name, loud, trace }) {
   const { Sound, Car, CARS, FlatWorld, spoolBoost } = window.Rally;
-  const rate = 48000, fps = 50, seconds = 22;
-  const ctx = new OfflineAudioContext(2, seconds * rate, rate);
+  const rate = 48000, fps = 50;
+  // Warm up the filters and turbo before a matched window. Keep the fades outside it.
+  const pre = trace ? 25 : 0;
+  const frameCount = trace ? pre + trace.length + 10 : 22 * fps;
+  const ctx = new OfflineAudioContext(2, frameCount * (rate / fps), rate);
   window.AudioContext = function () { return ctx; };
   let seed = 1234;
   Math.random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
@@ -100,6 +122,14 @@ async function render({ name, loud }) {
   function step(frame) {
     // Reset each frame so a different number of effects can't desynchronise later noise.
     seed = 1000003 + frame * 7919;
+    if (trace) {
+      const [rpm, pedal] = trace[Math.max(0, Math.min(trace.length - 1, frame - pre))];
+      d.rpm = rpm;
+      d.gear = 3;
+      if (turbo) d.boost = spoolBoost(d.boost, turbo, rpm, pedal, 1 / fps);
+      sound.update(car, pedal, { onStartLine: false });
+      return;
+    }
     const t = frame / fps;
     const pedal = t < 2 || (t >= 12 && t < 14) ? 0 : 1;
     const onStartLine = t < 4.4;
@@ -140,7 +170,7 @@ async function render({ name, loud }) {
     if (!sound.bangBuffer || !sound.launchBuffer) throw Error('Missing local Hoshi reference clips');
   }
   const frames = [];
-  for (let i = 1; i < seconds * fps; i++) {
+  for (let i = 1; i < frameCount; i++) {
     frames.push(ctx.suspend(i / fps).then(() => { step(i); return ctx.resume(); }));
   }
   const [mix] = await Promise.all([ctx.startRendering(), ...frames]);
@@ -156,7 +186,9 @@ async function render({ name, loud }) {
     }
   }
   if (!(peak > 0.01 && peak <= 1)) throw Error('Bad output peak ' + peak);
-  const bytes = new Uint8Array(pcm.buffer);
+  const start = pre * (rate / fps) * 2;
+  const samples = trace ? pcm.subarray(start, start + trace.length * (rate / fps) * 2) : pcm;
+  const bytes = new Uint8Array(samples.buffer, samples.byteOffset, samples.byteLength);
   let binary = '';
   for (let i = 0; i < bytes.length; i += 32768) binary += String.fromCharCode(...bytes.subarray(i, i + 32768));
   return { pcm: btoa(binary), rate, peak };
@@ -165,13 +197,13 @@ async function render({ name, loud }) {
 mkdirSync(out, { recursive: true });
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
 try {
-  for (const { name, loud } of selected.flatMap(({ name, sport }) => sport ? [{ name }, { name, loud: sport }] : [{ name }])) {
+  for (const { name, loud } of selected) {
     const page = await browser.newPage();
     // A secure local origin for Web Audio without a running HTTP server.
     await page.route('http://localhost/**', route => route.fulfill({ contentType: 'text/html', body: '<html></html>' }));
     await page.goto('http://localhost/');
     await page.addScriptTag({ content: code });
-    const { pcm, rate, peak } = await page.evaluate(render, { name, loud });
+    const { pcm, rate, peak } = await page.evaluate(render, { name, loud, trace });
     await page.close();
     const data = Buffer.from(pcm, 'base64');
     const header = Buffer.alloc(44);
@@ -187,7 +219,7 @@ try {
     header.writeUInt16LE(16, 34);
     header.write('data', 36);
     header.writeUInt32LE(data.length, 40);
-    const file = join(out, (cars[name] ?? name.replace(/[^a-z0-9]/gi, '-')) + (loud ? '-sport.wav' : '.wav'));
+    const file = join(out, (cars[name] ?? name.replace(/[^a-z0-9]/gi, '-')) + (loud ? '-sport' : '') + (trace ? '-trace.wav' : '.wav'));
     writeFileSync(file, Buffer.concat([header, data]));
     console.log(file, 'peak', peak.toFixed(3));
   }

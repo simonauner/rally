@@ -1,0 +1,4 @@
+interface:
+  display_name: "Återskapa motorljud"
+  short_description: "Isolera, analysera och syntetisera biljud från inspelningar"
+  default_prompt: "Använd $rally-audio för att jämföra bilen med mina ljudklipp, justera syntesen och göra en standardiserad före- och efterjämförelse."
