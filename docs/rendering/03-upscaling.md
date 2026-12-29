@@ -69,7 +69,8 @@ FSR 1 only sharpens what is there: the picture looks crisper, but is hardly near
 Left before it is kept:
 
 - The time on a slower computer or a phone, at the same *frame time*, not the same share. On an M5 Pro it gains (below).
-- A drive at 50 and 75 %: shimmer in leaves, trails after rain, dust and sparks, the car's outline in the speed blur, `auto`'s steps.
+- `auto`'s steps while driving. Driven at 50 % on 29 Dec: no shimmer, trails or jagged outline, and no difference seen from 75 %
+  today, so it is chosen for its time.
 - A phone, and rain, night, fog, winter and `?lite` on a real graphics card.
 - Then `?taau` goes: either it is always on, or it and `gathered.ts` are thrown away.
 
@@ -105,3 +106,16 @@ doubled, is left out):
 The same setting differs by 4 ms between runs, so `?halvblur` shows no gain on today's scaling. `?taau` at 50 % is now under both
 runs at 75 %, by 15–26 %, where it cost the same before the blur was halved. One run each: the drive decides now, and a slower
 computer or a phone should confirm the time.
+
+### What else runs at the canvas's size
+
+- **The sun's rays** (`src/render/sunRays.ts`) read 32 samples for each pixel of the canvas, also with the sun behind the camera,
+  where they add nothing. With `?taau` they are worked out at half the size and skipped while the sun is out of sight. In a still
+  they look the same: the light they spread is still added at full size, and only the spreading is small.
+- **The glare** (three's bloom) already works at half the size. Its first step takes the speed blur's whole expression as its input,
+  so today's scaling works the blur out twice. With `?taau` it reads the small one.
+- The gathering itself and the last pass must run at the canvas's size.
+
+`?etapp=Grinsbol&at=1500&taau&effekter` (dev server only, `src/effectTimes.ts`) times each effect on one still view, drawn as at
+90 km/h: it shrinks one at a time, with ordinary frames before each, and shows what every one of them saved beside a row that
+changes nothing. Shrink the blur or the glare further only if that shows it is worth it.

@@ -1,8 +1,9 @@
 import * as THREE from 'three/webgpu';
-import { float, int, mix, renderGroup, screenSize, smoothstep, step, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, float, If, int, mix, renderGroup, rtt, screenSize, smoothstep, step, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
 import { radialBlur } from 'three/addons/tsl/display/radialBlur.js';
-import { lite } from '../quality';
+import { lite, upscale } from '../quality';
 import { ungraded } from './lighting';
+import type { Effects } from './effects';
 
 /**
  * How strongly the sun shines into the picture, from the light (applyLight) and then the weather (applyWeather). This and
@@ -24,16 +25,33 @@ const fwd = new THREE.Vector3();
  * The sun against the sky in `picture`, only where the sky shows (`depth` at the far plane): a disc, the brightest thing
  * in the picture and nearly white against its warm glow, or a low sun reads as the moon. Its light is blurred out from it,
  * so it falls in shafts between the crowns and around the car.
+ * With `upscale` the rays are worked out at half the picture's size, soft as they are, and skipped while the sun is out of sight.
  * shortcut: screen-space only, so a sun outside the picture throws no shafts; switch to the shadow map's godrays if that shows.
  */
-export function withSun(picture: THREE.Node<'vec4'>, depth: THREE.Node<'float'>): THREE.Node<'vec4'> {
+export function withSun(picture: THREE.Node<'vec4'>, depth: THREE.Node<'float'>, effects?: Effects): THREE.Node<'vec4'> {
   if (lite) return picture;
   const d = uv().sub(sunUv).mul(vec2(screenSize.x.div(screenSize.y), 1)).length();
   const sky = step(0.99999, depth);
   const disc = mix(sunColor, vec3(1), 0.3).mul(smoothstep(DISC, DISC * 0.85, d));
   const glow = sunColor.mul(smoothstep(0.3, 0, d).pow(3).mul(0.7));
   const light = disc.add(glow).mul(sky.mul(sunStrength).mul(sunShown));
-  const rays = radialBlur(vec4(light, 1), { center: sunUv, weight: float(0.9), decay: float(0.96), count: int(32), exposure: float(5) }) as THREE.Node<'vec4'>;
+  const spread = (from: THREE.Node<'vec4'>) => radialBlur(from, { center: sunUv, weight: float(0.9), decay: float(0.96), count: int(32), exposure: float(5) }) as THREE.Node<'vec4'>;
+  let rays: THREE.Node<'vec4'>;
+  if (upscale) {
+    const source = rtt(vec4(light, 1)).setResolutionScale(0.5);
+    const spreadOut = rtt(
+      Fn(() => {
+        const out = vec4(0).toVar();
+        If(sunShown.greaterThan(0), () => {
+          // Less the light itself, which is added at full size below.
+          out.assign(spread(source as unknown as THREE.Node<'vec4'>).sub(source as unknown as THREE.Node<'vec4'>));
+        });
+        return out;
+      })(),
+    ).setResolutionScale(0.5);
+    effects?.set('sunRays', (share) => [source, spreadOut].forEach((r) => r.setResolutionScale(0.5 * share)));
+    rays = (spreadOut as unknown as THREE.Node<'vec4'>).add(vec4(light, 1));
+  } else rays = spread(vec4(light, 1));
   // Ungraded, so a cold grade doesn't turn it grey; no rim, which would be a dark ring against the glow. Over 1, so the
   // tone mapping rolls it off nearly white above the day's haze and glow, which would otherwise outshine it as a dark disc.
   const face = ungraded(vec3(1, 0.9, 0.62)).mul(4);
