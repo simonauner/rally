@@ -820,12 +820,14 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
     };
     // Capture on window: runs before the game's own listeners.
     addEventListener('keydown', onKey, true);
-    // A mouse wheel turns the row of tabs.
+    // A mouse wheel turns the row of tabs; where the row has no further to go it scrolls the page, as the sponsors' cards.
     if (opts.hero && !opts.carView)
       itemsEl?.addEventListener('wheel', (e) => {
         if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
-        e.preventDefault();
-        ((e.target as Element).closest('.tabs') ?? itemsEl).scrollLeft += e.deltaY;
+        const row = (e.target as Element).closest('.tabs') ?? itemsEl;
+        const was = row.scrollLeft;
+        row.scrollLeft += e.deltaY;
+        if (row.scrollLeft !== was) e.preventDefault();
       }, { passive: false });
     void opts.until?.then((v) => done(v));
     buttons.forEach((b, i) => {
