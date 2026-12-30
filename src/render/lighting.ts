@@ -442,6 +442,23 @@ export function graded(picture: THREE.Node<'vec4'>): THREE.Node<'vec4'> {
   return vec4(mix(luma, picture.rgb, gradeSaturation).mul(gradeTint), picture.a);
 }
 
+/** Luminance at which the night's black still takes half of what is there: it keeps the unlit sky and forest black. */
+const NIGHT_BLACK = 0.001;
+
+/**
+ * A graded night picture, made ready for NeutralToneMapping. That takes nearly all of a dark colour's weakest channel off
+ * all three, which by day only clears a slight haze but at night leaves what the headlights reach beside the road several
+ * times too dark and in glaring colours: grey bark turns rust red. What it will take is added here first.
+ */
+export function nightTones(picture: THREE.Node<'vec4'>): THREE.Node<'vec4'> {
+  const rgb = picture.rgb.max(0);
+  const luma = dot(rgb, LUMA);
+  const dark = rgb.mul(luma.div(luma.add(NIGHT_BLACK))).toVar();
+  // The inverse of its toe: it takes x - 6.25x² where the weakest channel x is under 0.08, and 0.04 above that.
+  const weakest = dark.r.min(dark.g).min(dark.b).min(0.04);
+  return vec4(dark.add(weakest.sqrt().mul(0.4).sub(weakest)), picture.a);
+}
+
 export function applyLight(scene: THREE.Scene, hemi: THREE.HemisphereLight, sun: THREE.DirectionalLight, preset: LightPreset) {
   forestDay.value = 0;
   gradeTint.value.setRGB(preset.grade[0], preset.grade[1], preset.grade[2]);

@@ -85,7 +85,7 @@ import { stageSteps } from './render/stage';
 import { tileCuller } from './render/tiles';
 import { prepareStagePipelines } from './render/stagePipelines';
 import { buildTurbines, TURBINE_FAR, turbinesOf } from './render/turbines';
-import { applyLight, BAR_REACH, canopy, cascadedShadows, forestDay, graded, Headlights, LIGHTS, stageLight, mirrorless, mirrorSurroundings, shaftLight, SUN_OFF, sunwardSky } from './render/lighting';
+import { applyLight, BAR_REACH, canopy, cascadedShadows, forestDay, graded, Headlights, LIGHTS, stageLight, mirrorless, mirrorSurroundings, nightTones, shaftLight, SUN_OFF, sunwardSky } from './render/lighting';
 import { mirrorOutput, motionOutput, realLighting, PictureBudget, realPicture } from './render/realLook';
 import { placeSun, sunStrength, withSun } from './render/sunRays';
 import { aimSpeedBlur, speedBlurBox } from './render/speedBlur';
@@ -696,7 +696,8 @@ async function main() {
     ? (await import('./fogPerf')).fogPerf(renderer, banks.settings, stage.def.name, model.make().name, weather)
     : null;
   const picture = realPicture(scenePass, camera, sunStrength.value > 0 && cascade ? cascade : null, mirrors, water, banks, daylight, budget);
-  pipeline.outputNode = finish(glow ? picture.add(bloom(scenePass.getTextureNode('emissive'), lampBloom, 0.5, 0)) : picture);
+  const finished = finish(glow ? picture.add(bloom(scenePass.getTextureNode('emissive'), lampBloom, 0.5, 0)) : picture);
+  pipeline.outputNode = stage.def.light === 'night' ? nightTones(finished) : finished;
   pipeline.needsUpdate = true;
   const effectTimer = timing ? (await import('./effectTimes')).effectTimes(renderer, budget.effects!, sun, stageGroup) : null;
   const barriers = new Barriers(stage);
