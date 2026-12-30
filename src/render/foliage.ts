@@ -3,6 +3,7 @@ import { attribute, cameraProjectionMatrixInverse, mix, mx_noise_float, normalVi
 import { SHADOW_SIZE } from '../quality';
 import { rng } from '../physics/rng';
 import { detailTexture } from './detailTexture';
+import { LowLighting } from './lighting';
 
 /**
  * The foliage: flat cards that carry a drawn bough or spray of leaves, cut out along the drawing. One picture holds every drawing, in cells side by side.
@@ -133,6 +134,7 @@ export function groundPlantMaterial(grass = false) {
   const coords = grass ? varying(uv().add(referenceAttribute('userData.grassOffset', 'vec2') as unknown as THREE.Node<'vec2'>)) : uv();
   const blade = detailTexture(foliageTexture(), coords);
   mat.normalNode = normalViewGeometry;
+  mat.setupLightingModel = () => new LowLighting();
   mat.maskNode = blade.a.greaterThan(mix(0.45, 0.33, smoothstep(25, 70, positionView.z.negate())));
   mat.colorNode = blade.rgb.mul(1.9);
   return mat;

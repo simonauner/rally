@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { cameraPosition, cos, cubeTexture, dot, faceDirection, float, Fn, fog, frameId, fwidth, interleavedGradientNoise, max, mix, mx_fractal_noise_float, normalView, positionLocal, positionView, positionViewDirection, positionWorld, rangeFogFactor, renderGroup, screenCoordinate, select, sin, smoothstep, uniform, uniformArray, vec2, vec3, vec4 } from 'three/tsl';
+import { BRDF_Lambert, cameraPosition, cos, cubeTexture, diffuseColor, dot, faceDirection, float, Fn, fog, frameId, fwidth, interleavedGradientNoise, max, mix, mx_fractal_noise_float, normalView, positionLocal, positionView, positionViewDirection, positionWorld, rangeFogFactor, renderGroup, screenCoordinate, select, sin, smoothstep, uniform, uniformArray, vec2, vec3, vec4 } from 'three/tsl';
 import { sceneTime } from './sceneTime';
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
 import { LAMP_BROKEN, type Car } from '../physics/car';
@@ -552,6 +552,26 @@ export function shaftLight(sun: THREE.DirectionalLight, camera: THREE.Perspectiv
   if (!csm.lights.length) csm._init({ camera, renderer });
   // The cascade's own light doesn't say what kind it is, which the shafts ask.
   return Object.create(csm.lights[1]!, { isDirectionalLight: { value: true } }) as THREE.DirectionalLight;
+}
+
+/** How much of a lamp's light what lies low gets, however low the lamp shines: as the gravel (GroundLighting, stage.ts). */
+const LOW_SHARE = 0.7;
+
+/**
+ * For fallen leaves and low plants, whose normals point up so that the sun and the sky light them as the ground. The
+ * headlights graze the ground, so by those normals they would get next to nothing and stand black on a lit verge.
+ */
+export class LowLighting extends THREE.PhongLightingModel {
+  constructor() {
+    super(false);
+  }
+
+  override direct(data: THREE.LightingModelDirectInput, builder: THREE.NodeBuilder) {
+    const { light } = data.lightNode as unknown as { light?: THREE.Light };
+    if (light instanceof THREE.DirectionalLight) return super.direct(data, builder);
+    const lit = (data.lightColor as THREE.Node<'vec3'>).mul(LOW_SHARE);
+    (data.reflectedLight.directDiffuse as THREE.Node<'vec3'>).addAssign(lit.mul(BRDF_Lambert({ diffuseColor: diffuseColor.rgb }) as unknown as THREE.Node<'vec3'>));
+  }
 }
 
 /** Lamp positions in the car's local coordinates (x = left). */

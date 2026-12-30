@@ -1,9 +1,10 @@
 import * as THREE from 'three/webgpu';
-import { attribute, BRDF_Lambert, cos, diffuseColor, exp, mix, positionGeometry, sin, smoothstep, uniform, vec3 } from 'three/tsl';
+import { attribute, cos, exp, mix, positionGeometry, sin, smoothstep, uniform, vec3 } from 'three/tsl';
 import type { Car } from '../physics/car';
 import { rng } from '../physics/rng';
 import type { Stage } from '../physics/stage';
 import { lite } from '../quality';
+import { LowLighting } from './lighting';
 import { AUTUMN_LEAVES, DECIDUOUS, WET_DARK } from './stage';
 import { wetness } from './weather';
 
@@ -20,26 +21,6 @@ const TAIL = 2.2;
 /** Seconds after the tail has passed at which a leaf is highest, and how high (m) behind a fast car. */
 const RISE = 0.2;
 const HEIGHT = 0.7;
-
-/** How much of a lamp's light a leaf gets, however low it shines: as the gravel (GroundLighting, stage.ts). */
-const LAMP_SHARE = 0.7;
-
-/**
- * Lit as everything else by the sun and the sky. By its own flat normal a leaf would get next to nothing of the
- * headlights, which graze the road, and lie black on lit gravel.
- */
-class LeafLighting extends THREE.PhongLightingModel {
-  constructor() {
-    super(false);
-  }
-
-  override direct(data: THREE.LightingModelDirectInput, builder: THREE.NodeBuilder) {
-    const { light } = data.lightNode as unknown as { light?: THREE.Light };
-    if (light instanceof THREE.DirectionalLight) return super.direct(data, builder);
-    const lit = (data.lightColor as THREE.Node<'vec3'>).mul(LAMP_SHARE);
-    (data.reflectedLight.directDiffuse as THREE.Node<'vec3'>).addAssign(lit.mul(BRDF_Lambert({ diffuseColor: diffuseColor.rgb }) as unknown as THREE.Node<'vec3'>));
-  }
-}
 
 /**
  * Fallen leaves along a road through broadleaved forest: in drifts by the edges, with tails combed out over the lane,
@@ -114,7 +95,7 @@ export class RoadLeaves {
     geometry.setAttribute('place', this.place).setAttribute('tone', this.tone);
     geometry.instanceCount = 0;
     const material = new THREE.MeshToonNodeMaterial({ side: THREE.DoubleSide });
-    material.setupLightingModel = () => new LeafLighting();
+    material.setupLightingModel = () => new LowLighting();
     const place = attribute('place', 'vec4');
     const seed = place.w;
     /** A number 0–1 of the leaf's own, a different one for each `k`. */
