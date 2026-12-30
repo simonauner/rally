@@ -17,7 +17,6 @@ import { championshipById } from './championship';
 import { removeBuild, restoreLook, saveBuild } from './garage';
 import { buildChange, carText, change, hasChoice, isDriven, LOOKS, moved, partPlaces, preview, priceOf, settingsOf, values, type Choice, type Place, type Stat } from './garageChoices';
 import { BUILD_NAMES, buildAbout, BUY_AND_FIT, CANCEL, FIT_FREE, FITTED, inChampionship, RACING, LOCKED, ORIGINAL, OWNED, RESTORE, STAT_NAMES, TABS } from './garageTexts';
-import { showLogbook } from './logbookMenu';
 import { writeText } from './identityMenu';
 import { buildDiffHtml, card, cardOrNone, cash, commit, countUp, line, list, modelIn, nameOf, nextReward, PAGE, percent, poor, priceHtml } from './menuParts';
 import { mainSponsor, rateOf } from './sponsors';
@@ -112,7 +111,6 @@ export async function workshop(owned: CarModel, room: Showroom, only?: 'paint'):
     else if (kind === 'dressing') await dressing(what);
     else if (kind === 'build') await build(what);
     else if (kind === 'save') await saveAs();
-    else if (kind === 'history') await showLogbook(car, room, show);
     else if (kind === 'service') await service();
     else if (kind === 'copy') {
       // Without https there is no clipboard, and the browser may refuse.
@@ -160,7 +158,6 @@ export async function workshop(owned: CarModel, room: Showroom, only?: 'paint'):
         ? []
         : [{ label: RESTORE, detail: t('alla delar · gratis', 'every part · free'), value: 'stock', denied: () => racing() && RACING, confirm: () => t('Ta av alla delar? Du äger dem fortfarande.', 'Take every part off? You still own them.'), answers: [RESTORE, CANCEL] as [string, string] }]),
       { label: t('Service', 'Service'), detail: `${decimal(metres / 1000)} km`, value: 'service' },
-      { label: t('Bilens historia', 'Car history'), value: 'history' },
       { label: t('Kopiera bildata', 'Copy car data'), detail: t('som text', 'as text'), value: 'copy' },
       ...(offer ? [{ label: t('Sälj bil', 'Sell car'), detail: formatMoney(offer), value: 'sell' }] : []),
     ];

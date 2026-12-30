@@ -12,7 +12,7 @@ import { STAGE_LENGTHS } from '../physics/real/lengths';
 import { FULL_STAGES } from '../physics/stage';
 import { covers, mainSponsor, partners, rateOf, type Company, type Expense } from './sponsors';
 import { carLevel, LEVEL_PAINTS, LEVEL_RIMS, levelLock, NO_STATS, OLD_LEVEL_PAINTS, saleLevel } from './levels';
-import { CAR_PAINTS, VICTORY_PAINT, type Paint } from './paints';
+import { CAR_PAINTS, type Paint } from './paints';
 
 /**
  * Starting money, without a car. Enough for one of the cheap cars at the dealer:
@@ -2265,8 +2265,7 @@ export function migrateCareer(career: CareerState | OldCareerState): CareerState
     for (const [name, book] of Object.entries(logbooks)) {
       const car = currentCarName(name);
       if (car === name) continue;
-      const latest = logbooks[car] ?? book;
-      logbooks[car] = { ...book, ...latest, victories: { ...book.victories, ...latest.victories } };
+      logbooks[car] ??= book;
       delete logbooks[name];
     }
   }
@@ -2577,16 +2576,13 @@ export function paintOffers(career: CareerState, car: string): PaintOffer[] {
       ...LEVEL_PAINTS.map((paint) => ({ paint, level: paint.level, price: 0 })),
     ].sort((a, b) => a.level - b.level),
   ];
-  const offers: PaintOffer[] = all.flatMap(({ paint: { name, color, metallic }, level, price, retired }) => {
+  return all.flatMap(({ paint: { name, color, metallic }, level, price, retired }) => {
     const bought = ownsPaint(career, car, color);
     if (retired && !bought) return [];
     const locked = bought ? undefined : levelLock(career, car, level);
     const owned = bought || (!locked && level > 1 && !price);
     return [{ name, color, ...(metallic && { metallic }), owned, locked, quote: bought || !price ? { list: 0, price: 0 } : quote(career, car, { paint: true }, paintPrice(car, { price })) }];
   });
-  if ((career.cars?.[car]?.wins ?? 0) >= VICTORY_PAINT.wins)
-    offers.push({ ...VICTORY_PAINT, owned: true, locked: undefined, quote: { list: 0, price: 0 } });
-  return offers;
 }
 
 /**

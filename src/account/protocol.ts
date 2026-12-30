@@ -7,7 +7,7 @@
  * (or the recovery key, recoveryKey.ts) can read and write the account.
  */
 
-import { isLogbook, validHonours, type Logbook, type WinningBuild } from './logbook';
+import { isLogbook, type Logbook } from './logbook';
 import { isRivalHistory, type RivalHistory } from './rivalHistory';
 
 /** 128 random bits, base64url. Account ids have the same shape. */
@@ -337,22 +337,14 @@ const isBuild = (b: Build, owned: string[]) =>
   new Set(Object.values(b.fitted)).size === Object.keys(b.fitted).length &&
   (b.settings === undefined || isRecord(b.settings, 100, isId, (n) => Number.isInteger(n) && (n as number) >= 0 && (n as number) < 10));
 
-function isLook(l: Look, cosmetics?: string[]): boolean {
+function isLook(l: Look, cosmetics: string[]): boolean {
   return (
     typeof l === 'object' &&
     l !== null &&
-    (l.items === undefined || isRecord(l.items, 40, isId, (id) => cosmetics ? cosmetics.includes(id as string) : isId(id))) &&
+    (l.items === undefined || isRecord(l.items, 40, isId, (id) => cosmetics.includes(id as string))) &&
     (l.colors === undefined || isRecord(l.colors, 40, isId, isColor)) &&
     (l.texts === undefined || isRecord(l.texts, 40, isId, isText))
   );
-}
-
-function isWinningBuild(b: WinningBuild) {
-  return !!b && typeof b === 'object' && str(b.event, false) && isLevels(b.parts) && count(b.wins) &&
-    [b.paint, b.rims].every(c => c === undefined || isColor(c)) &&
-    (b.sponsorLivery === undefined || typeof b.sponsorLivery === 'boolean') && validHonours(b.honours) &&
-    Array.isArray(b.sponsors) && b.sponsors.length <= 20 && b.sponsors.every(n => str(n, false)) &&
-    (b.look === undefined || isLook(b.look));
 }
 
 /** What a car has in both formats. */
@@ -422,7 +414,7 @@ function isCareer<Car>(value: unknown, isCar: (car: Car) => boolean): value is o
     return false;
   if (c.driver !== undefined && !isDriverName(c.driver)) return false;
   if (c.weeklyPaid !== undefined && !(Number.isInteger(c.weeklyPaid) && c.weeklyPaid >= 0)) return false;
-  if (c.logbooks !== undefined && !isRecord(c.logbooks, 100, car => str(car, false), b => isLogbook(b, isText, isWinningBuild))) return false;
+  if (c.logbooks !== undefined && !isRecord(c.logbooks, 100, car => str(car, false), isLogbook)) return false;
   if (c.rivalHistory !== undefined && !isRivalHistory(c.rivalHistory)) return false;
   if (c.settledAttempts !== undefined && !(Array.isArray(c.settledAttempts) && c.settledAttempts.length <= 32 && c.settledAttempts.every(k => typeof k === 'string' && /^[a-z0-9-]{1,80}$/.test(k)))) return false;
   if (c.cars !== undefined && !isRecord(c.cars, 100, (car) => str(car, false), isCarStats)) return false;

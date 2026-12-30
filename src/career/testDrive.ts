@@ -2,7 +2,7 @@
 import type { SelectorView } from '../carSelect';
 import type { CareerState } from '../account/protocol';
 import { CARS, type CarModel } from '../physics/params';
-import { applyUpgrades, fittedLevels, levelsOf, UPGRADES, type Levels, type Tier } from './career';
+import { applyUpgrades, levelsOf, UPGRADES, type Tier } from './career';
 import { carUnlocked } from './championship';
 
 export type DealerOrigin = { page: 'dealer' } | { page: 'ladder'; car: string } | { page: 'champ'; id: string; tier: Tier };
@@ -21,8 +21,8 @@ export function factoryLoan(factory: CarModel) {
 }
 
 /** The catalogue names go through tn() at display time. */
-export function equipment(career: CareerState, car: string) {
-  const parts = career.garage[car] ? fittedLevels(career, car) : levelsOf(car, { fitted: {} });
+export function equipment(car: string) {
+  const parts = levelsOf(car, { fitted: {} });
   return UPGRADES.filter((part) => parts[part.id]).map((part) => part.name);
 }
 
@@ -31,24 +31,6 @@ export function loanModel(career: CareerState, car: string): CarModel | null {
   const factory = CARS.find((m) => m.make().name === car);
   if (!factory || career.garage[car] || !carUnlocked(career, car)) return null;
   return factoryLoan(factory).model;
-}
-
-type DealerDrive = { model: CarModel; garage: false } | { model: CarModel; garage: true; parts: Levels };
-
-/** A change of ownership invalidates a comparison.
- * The showroom supplies the look of a garage car from the same career snapshot. */
-export function dealerDrive(career: CareerState, view: DealerReturn): DealerDrive | null {
-  const candidate = loanModel(career, view.car);
-  if (!candidate) return null;
-  if (!view.driveReference) return { model: candidate, garage: false };
-  const car = view.compare;
-  if (!car || car === view.car || !!career.garage[car] !== view.compareOwned) return null;
-  if (view.compareOwned) {
-    const model = CARS.find((m) => m.make().name === car);
-    return model ? { model, garage: true, parts: fittedLevels(career, car) } : null;
-  }
-  const model = loanModel(career, car);
-  return model ? { model, garage: false } : null;
 }
 
 /** Navigation stores only the showroom view. A return from an invitation may also reopen this page. */

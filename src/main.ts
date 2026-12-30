@@ -327,7 +327,7 @@ async function main() {
   let choice: MainChoice = query.has('testbana') ? 'test' : query.has('karriar') ? 'career' : query.has('party') && syncAvailable ? 'party' : namedStage ? 'stage' : 'controls';
   let returning = takeDealerReturn();
   if (returning) choice = 'career';
-  let testDrive: 'garage' | 'factory' | undefined;
+  let testDrive = false;
   /** ?karriar=<kr>: back from a championship; the cash counts up with the prize money. */
   let gained = Number(query.get('karriar')) || 0;
   // If you reload the page the cash shouldn't count up again.
@@ -498,7 +498,7 @@ async function main() {
       if (launch && 'loan' in launch) {
         model = launch.model;
         choice = 'test';
-        testDrive = launch.setup;
+        testDrive = true;
         weather = 'clear';
         rememberDealer(launch.loan, location.pathname + (forceWebGL ? '?webgl' : ''));
         break;
@@ -1345,8 +1345,7 @@ async function main() {
       // In a party the clock keeps going (the others are driving), so there is no restart either.
       const over = race ? ('running' as const) : ('paused' as const);
       const pauseTitle = race ? t('Meny', 'Menu') : t('Paus', 'Paused');
-      const setup = testDrive === 'garage' ? t('Din bil', 'Your car') : t('Fabriksutförande', 'Factory spec');
-      const pauseSubtitle = testDrive ? t(`Provkörning · ${car.params.name} · ${setup}`, `Test drive · ${car.params.name} · ${setup}`) : race ? t('Klockan går medan du är här.', 'The clock keeps running while you are here.') : undefined;
+      const pauseSubtitle = testDrive ? t(`Provkörning · ${car.params.name}`, `Test drive · ${car.params.name}`) : race ? t('Klockan går medan du är här.', 'The clock keeps running while you are here.') : undefined;
       // The test track is a loop, not a stage.
       const onTestTrack = stageDef === TEST_TRACK;
       type Pause = 'dealer' | 'resume' | 'restart' | 'settings' | 'controls' | 'menu' | 'abort' | 'retire' | 'leave';

@@ -16,8 +16,6 @@ export interface Paint {
 const plain = (name: string, color: number): Paint => ({ name, color });
 const metallic = (name: string, color: number): Paint => ({ name, color, metallic: true });
 
-export const VICTORY_PAINT = { name: 'Segerblå', color: 0x173965, metallic: true, wins: 25 } as const;
-
 /**
  * By car: `own` are the factory's, the first of them the car's original (the same as in CARS), and `earned` the rest by the
  * level that opens each. A car whose counterpart came in few colours has none at some levels. A colour is saved by its
@@ -74,5 +72,5 @@ export const CAR_PAINTS: Record<string, { own: [Paint, ...Paint[]]; earned: Reco
 /** Whether the car's paint is a metallic of the factory's; without a colour, whether its original is. */
 export function isMetallic(car: string, color: number | undefined = CARS.find((m) => m.make().name === car)?.paint): boolean {
   const paints = CAR_PAINTS[car];
-  return !!paints && [VICTORY_PAINT, ...paints.own, ...Object.values(paints.earned)].some((p) => p.color === color && p.metallic);
+  return !!paints && [...paints.own, ...Object.values(paints.earned)].some((p) => p.color === color && p.metallic);
 }

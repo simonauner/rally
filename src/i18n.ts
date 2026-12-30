@@ -236,7 +236,6 @@ export const EN_NAMES: Record<string, string> = {
   // Paints earned by a car's level.
   Grafit: 'Graphite',
   Silverpil: 'Silver arrow',
-  Segerblå: 'Victory blue',
   Mästarpurpur: 'Champion purple',
   Veteranlack: 'Veteran paint',
   'Vita fälgar': 'White rims',

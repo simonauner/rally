@@ -55,107 +55,25 @@ export interface GlassDecals {
   /** Which of the two there are. */
   crew: boolean;
   strip: boolean;
-  plaqueY?: number;
-}
-
-/** Gold stars for individual titles, then one star and the total. The ten-win crest shares the row. */
-function honours(c: CanvasRenderingContext2D, d: Decor, height: number) {
-  const centre = ROW - height / 2;
-  const r = height * 0.41;
-  c.save();
-  c.translate(W / 2, centre);
-  c.fillStyle = '#ffdb69';
-  c.strokeStyle = '#412307';
-  c.lineWidth = 3;
-  const wins = d.victories ?? 0;
-  const stars = wins > 5 ? 1 : wins;
-  const span = (stars + (wins > 5 ? 2 : 0) + (d.jubilee ? 2 : 0)) * r * 2.45;
-  c.translate(-span / 2, 0);
-  c.textAlign = 'center';
-  c.font = `900 ${r * 1.65}px ${FONT}`;
-  if (d.jubilee) {
-    c.save();
-    c.translate(2.45 * r, 0);
-    c.scale(1.3, 1);
-    c.beginPath();
-    c.moveTo(-1.5 * r, -r);
-    c.lineTo(1.5 * r, -r);
-    c.lineTo(r, r * 0.5);
-    c.lineTo(0, r);
-    c.lineTo(-r, r * 0.5);
-    c.closePath();
-    c.stroke();
-    c.fill();
-    c.fillStyle = '#142545';
-    c.fillText('10', 0, -0.07 * r);
-    c.restore();
-    c.translate(4.9 * r, 0);
-  }
-  for (let i = 0; i < stars; i++) {
-    c.beginPath();
-    for (let k = 0; k < 10; k++) {
-      const a = k * Math.PI / 5;
-      const radius = k % 2 ? r * 0.45 : r;
-      c.lineTo(1.22 * r + radius * Math.sin(a), -radius * Math.cos(a));
-    }
-    c.closePath();
-    c.stroke();
-    c.fill();
-    c.translate(2.45 * r, 0);
-  }
-  if (wins > 5) {
-    c.strokeText(String(wins), 2.3 * r, 0, 4.5 * r);
-    c.fillText(String(wins), 2.3 * r, 0, 4.5 * r);
-  }
-  c.restore();
-}
-
-/** A small brass plate at the foot of the passenger side of the windscreen. */
-function cockpitPlate(c: CanvasRenderingContext2D) {
-  c.save();
-  c.translate(0, ROW * 2);
-  const gold = c.createLinearGradient(0, 0, W, ROW);
-  gold.addColorStop(0, '#9d6821');
-  gold.addColorStop(0.45, '#ffe4a0');
-  gold.addColorStop(1, '#b47c32');
-  c.fillStyle = gold;
-  c.fillRect(0, 0, W, ROW);
-  c.fillStyle = '#141516';
-  c.fillRect(12, 12, W - 24, ROW - 24);
-  c.fillStyle = gold;
-  for (const x of [54, W - 54]) {
-    c.beginPath();
-    c.arc(x, ROW / 2, 15, 0, 2 * Math.PI);
-    c.fill();
-  }
-  c.font = `italic 900 142px ${FONT}`;
-  c.textAlign = 'center';
-  c.fillText('V  ★  V', W / 2, ROW * 0.54);
-  c.restore();
 }
 
 /** The car's glass decals, or null if it has none. Whoever asks disposes of the texture. */
-export function glassDecals(decor: Decor, mounts: Mounts, body: CarModel['body'], belt: number): GlassDecals | null {
-  const awards = !!(decor.victories || decor.jubilee);
-  const crew = !!mounts.crew && (awards || shown(decor.crew?.driver) || shown(decor.crew?.codriver));
+export function glassDecals(decor: Decor, mounts: Mounts, body: CarModel['body']): GlassDecals | null {
+  const crew = !!mounts.crew && (shown(decor.crew?.driver) || shown(decor.crew?.codriver));
   const strip = !!mounts.windscreen && decor.windscreen !== undefined;
-  if (!crew && !strip && !decor.cockpitPlaque) return null;
+  if (!crew && !strip) return null;
   const canvas = document.createElement('canvas');
   canvas.width = W;
-  canvas.height = (decor.cockpitPlaque ? 3 : 2) * ROW;
+  canvas.height = 2 * ROW;
   const c = canvas.getContext('2d')!;
   c.textBaseline = 'middle';
   if (crew) {
     const { z, y } = mounts.crew!;
     // Drawn in metres, stretched over the whole of its half.
     const [w, h] = [z[1] - z[0], y[1] - y[0]];
-    const lines = decor.crew ? [decor.crew.driver, decor.crew.codriver].filter(shown) : [];
-    const reserve = awards ? (lines.length > 1 ? 0.22 : 0.4) : 0;
-    if (awards) honours(c, decor, ROW * reserve);
     c.save();
     c.scale(W / w, ROW / h);
-    // Keep the full crew lettering width with two lines on the smallest windows.
-    if (reserve) c.scale(1, 1 - reserve);
+    const lines = [decor.crew!.driver, decor.crew!.codriver].filter(shown);
     lines.forEach((m, i) => {
       const mid = (h * (i + 0.5)) / lines.length;
       const flag = m.flag !== undefined && Object.hasOwn(FLAGS, m.flag) ? FLAGS[m.flag] : undefined;
@@ -194,18 +112,17 @@ export function glassDecals(decor: Decor, mounts: Mounts, body: CarModel['body']
     windscreenLogo(c, team(body), ink(decor.windscreen!), css(decor.windscreen!), decor.windscreenText?.toUpperCase());
     c.restore();
   }
-  if (decor.cockpitPlaque) cockpitPlate(c);
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.flipY = false;
   tex.anisotropy = 8;
   // The edges are blended with what is under them, not with the canvas' own black.
   tex.premultiplyAlpha = true;
-  return { tex, mounts, crew, strip, plaqueY: decor.cockpitPlaque ? belt + 0.085 : undefined };
+  return { tex, mounts, crew, strip };
 }
 
 /** The decals' colour (times how much they cover) and how much they cover, at the rest position `p` of a panel labelled with its panes (labelPanes in carMesh.ts). */
-export function onGlass({ tex, mounts, crew, strip, plaqueY }: GlassDecals, p: THREE.Node<'vec3'>): THREE.Node<'vec4'> {
+export function onGlass({ tex, mounts, crew, strip }: GlassDecals, p: THREE.Node<'vec3'>): THREE.Node<'vec4'> {
   const pane = attribute('pane', 'float');
   const is = (i: number) => abs(pane.sub(i)).lessThan(0.5);
   let uv = vec2(0, 0) as THREE.Node<'vec2'>;
@@ -227,13 +144,6 @@ export function onGlass({ tex, mounts, crew, strip, plaqueY }: GlassDecals, p: T
     uv = select(is(1), at, uv) as THREE.Node<'vec2'>;
     // The foot fades over a pixel, or it is jagged. Multiplied, as WGSL allows no fwidth inside a branch.
     cover = cover.add(select(is(1), 1, 0).mul(y.sub(y0).div(fwidth(y)).add(0.5).clamp(0, 1)));
-  }
-  if (plaqueY !== undefined) {
-    const u = p.x.add(0.4).div(0.16);
-    const v = p.y.sub(plaqueY).div(0.03).oneMinus();
-    const plate = is(1).and(u.greaterThan(0)).and(u.lessThan(1)).and(v.greaterThan(0)).and(v.lessThan(1));
-    uv = select(plate, vec2(u, v.add(2).div(3)), vec2(uv.x, uv.y.mul(2 / 3)));
-    cover = select(plate, 1, cover);
   }
   return detailTexture(tex, uv).mul(cover) as THREE.Node<'vec4'>;
 }

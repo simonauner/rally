@@ -136,12 +136,13 @@ import {
   takeUnlocks,
 } from "./store";
 import { byLine, cash, commit, countUp, list, modelIn, nameOf, nextReward, ownedModels, percent, raceModel, poor, priceHtml } from "./menuParts";
+import { showLogbook } from "./logbookMenu";
 import { workshop } from "./garageMenu";
 import { builtTiers, entryTiers, raceSpec } from "./carClass";
 import { classOf, classMove } from "./classChoice";
 import { suggestClass, tellMoved } from "./classMenu";
 import type { RaceSpec } from "./garage";
-import { dealerDrive, equipment, factoryLoan, loanModel, type DealerOrigin, type DealerReturn } from "./testDrive";
+import { equipment, factoryLoan, loanModel, type DealerOrigin, type DealerReturn } from "./testDrive";
 
 /** What a car can now wear for the levels it climbed. A works car only gets the rims. */
 function earned({ car, from, level }: Extract<Award, { kind: "level" }>) {
@@ -272,7 +273,7 @@ const buyMessage = (
       ? done
       : "";
 
-type TestDrive = { loan: DealerReturn; model: CarModel; setup: "garage" | "factory" };
+type TestDrive = { loan: DealerReturn; model: CarModel };
 
 /** What to drive: car, stage, (for championships) the progress, and the weather and tyres. */
 interface Launch {
@@ -1299,9 +1300,11 @@ async function garage(pick: Pick, show?: string) {
   const cars = ownedModels(loadCareer().career);
   await pick(cars, {
     title: "Garage",
+    garage: true,
     initial: cars.find((m) => nameOf(m) === show),
     compare: cars,
     subtitle: () => cash(formatMoney(loadCareer().career.money)),
+    history: (m) => showLogbook(loadCareer().career, nameOf(m)),
     action: { label: t("Verkstad", "Workshop"), run: (m, room) => workshop(m, room) },
     stock: (m) => CARS.find((c) => nameOf(c) === nameOf(m))!,
     detail: (m) => {
@@ -1328,7 +1331,6 @@ function levelPlaque(career: CareerState, car: string) {
     .filter(([, n]) => n)
     .map(([m, n]) => `${n} ${tn(m)}`);
   const facts = [
-    career.logbooks?.[car]?.nickname,
     `${decimal(s.m / 1000)} km`,
     s.stages && `${s.stages} ${t("etapper", s.stages === 1 ? "stage" : "stages")}`,
     medals.length && medals.join(", "),
@@ -1343,7 +1345,7 @@ function levelPlaque(career: CareerState, car: string) {
 }
 
 /**
- * The dealer: the same turntable as the car picker, with owned cars to compare against. Opens on the first of the cars in `show`.
+ * The dealer: the same turntable as the car picker. Opens on the first of the cars in `show`.
  * A car unlocked but not looked at yet has a Ny badge after its name; the ones seen here lose it when the dealer is left.
  */
 /**
@@ -1390,8 +1392,7 @@ async function dealer(pick: Pick, show: string[] = [], origin: DealerOrigin = { 
       initial: forSale.find((m) => resume ? nameOf(m) === resume.car : show.includes(nameOf(m))),
       testDrive: {
         resume,
-        owned: (m) => !!career.garage[nameOf(m)],
-        parts: (m) => list(equipment(career, nameOf(m))),
+        parts: (m) => list(equipment(nameOf(m))),
         start: (m, view) => { loan = { ...view, car: nameOf(m), origin }; },
       },
       badge: (m) => (fresh.includes(nameOf(m)) && carUnlocked(career, nameOf(m)) ? t("Ny", "New") : undefined),
@@ -1404,7 +1405,6 @@ async function dealer(pick: Pick, show: string[] = [], origin: DealerOrigin = { 
         const caption = left < 0 ? t("Saknas", "Short by") : t("Kvar efter köp", "Remaining after purchase");
         return { price: formatMoney(price), balance: `${caption} ${formatMoney(Math.abs(left))}`, short: left < 0 };
       },
-      compare: [...ownedModels(career), ...forSale.filter((m) => carUnlocked(career, nameOf(m)))],
       locked: (m) => !carUnlocked(career, nameOf(m)),
       lockedLabel: (m) => tierHint(career, tierOf(nameOf(m))),
       action: {
@@ -1467,12 +1467,10 @@ async function dealer(pick: Pick, show: string[] = [], origin: DealerOrigin = { 
     });
     returning = undefined;
     if (loan) {
-      const current = loadCareer().career;
-      const selection = dealerDrive(current, loan);
-      if (!selection) continue;
-      const model = selection.garage ? modelIn(selection.model, () => current, () => selection.parts) : selection.model;
+      const model = loanModel(loadCareer().career, loan.car);
+      if (!model) continue;
       saveNew("cars", fresh.filter((car) => !seen.has(car)));
-      return { loan, model, setup: selection.garage ? "garage" : "factory" };
+      return { loan, model };
     }
     // After a purchase the dealer is shown again without the bought car; after the first one, or on the way onward, back to the career.
     if (!bought || first || next) {

@@ -1246,10 +1246,6 @@ export interface CrewMember {
 
 /** What the player has put on the car's outside besides paint, rims and panels (docs/garage/10.md). Only looks: nothing here reaches the physics. */
 export interface Decor {
-  /** Optional victory marks, independent of the crew lettering and works livery. */
-  victories?: number;
-  jubilee?: boolean;
-  cockpitPlaque?: boolean;
   /** As written, with its leading zeros; without it the car has its model's own number. */
   number?: string;
   crew?: { driver: CrewMember; codriver: CrewMember };

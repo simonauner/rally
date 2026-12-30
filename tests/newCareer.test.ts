@@ -5,7 +5,7 @@
  */
 
 import { deepStrictEqual } from 'node:assert/strict';
-import { dealerDrive, equipment, factoryLoan, loanModel, type DealerReturn } from '../src/career/testDrive';
+import { equipment, factoryLoan, loanModel } from '../src/career/testDrive';
 import { CARS } from '../src/physics/params';
 import type { CareerState } from '../src/account/protocol';
 import { canEnter, carClass, CLASS_LIMITS, HP_LIMITS, CLASS_RULES } from '../src/career/carClass';
@@ -177,35 +177,13 @@ function silver(career: CareerState, car: string, n: number, tier: Tier = classO
     const bought = done(buyCar({ ...unlocked, money: CAR_PRICES[name]! }, name));
     const loan = loanModel(unlocked, name)!;
     deepStrictEqual(factoryLoan(factory).parts, fittedLevels(bought, name), name);
-    deepStrictEqual(equipment(unlocked, name), equipment(bought, name), name);
+    deepStrictEqual(equipment(name), UPGRADES.filter(u => fittedLevels(bought, name)[u.id]).map(u => u.name), name);
     deepStrictEqual(loan.make(), applyUpgrades(factory.make(), fittedLevels(bought, name)), name);
     loan.make().mass = 0;
     deepStrictEqual(loan.make(), applyUpgrades(factory.make(), fittedLevels(bought, name)), name);
   }
   deepStrictEqual(unlocked, before);
   console.log(`OK   dealer: isolated factory loans match all ${CARS.length} purchases`);
-}
-
-// 7. A reference can be a second candidate or an actual build. A change of ownership invalidates the choice.
-{
-  const fresh = newCareer();
-  const view: DealerReturn = {
-    car: LJUNG, compare: GL, driveReference: true, compareOwned: false,
-    origin: { page: 'dealer' }, details: false, top: 0, cardTop: 0,
-  };
-  const factory = dealerDrive(fresh, view)!;
-  check('dealer comparison: same track for two candidates', !factory.garage && factory.model.make().name === GL && dealerDrive(fresh, { ...view, driveReference: false })?.model.make().name === LJUNG, 'selected model and reference');
-  const owner = done(buyUpgrade(done(buyCar(fresh, GL)), GL, 'airfilter'));
-  const saved = structuredClone(owner);
-  const ownView = { ...view, compareOwned: true };
-  const build = dealerDrive(owner, ownView)!;
-  check('dealer comparison: garage equipment', build.garage && build.model.make().name === GL && !!build.parts?.airfilter && equipment(owner, GL).length === 1, 'fitted air filter');
-  if (build.garage) deepStrictEqual(build.parts, fittedLevels(owner, GL));
-  check('dealer comparison: reject stale or ineligible models', !dealerDrive(fresh, ownView) && !dealerDrive(owner, view)
-    && !dealerDrive(fresh, { ...view, compare: 'Kaze 1.8 R' }) && !dealerDrive(fresh, { ...view, car: 'Kaze 1.8 R' })
-    && !dealerDrive(fresh, { ...view, compare: LJUNG }) && !dealerDrive(fresh, { ...view, compare: undefined }),
-    'sold, bought, locked, self, missing');
-  deepStrictEqual(owner, saved);
 }
 
 if (failures) {
