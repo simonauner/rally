@@ -3,7 +3,7 @@ import { attribute, cameraProjectionMatrixInverse, mix, mx_noise_float, normalVi
 import { SHADOW_SIZE } from '../quality';
 import { rng } from '../physics/rng';
 import { detailTexture } from './detailTexture';
-import { LowLighting } from './lighting';
+import { crownLighting, lowLighting } from './lighting';
 
 /**
  * The foliage: flat cards that carry a drawn bough or spray of leaves, cut out along the drawing. One picture holds every drawing, in cells side by side.
@@ -134,7 +134,7 @@ export function groundPlantMaterial(grass = false) {
   const coords = grass ? varying(uv().add(referenceAttribute('userData.grassOffset', 'vec2') as unknown as THREE.Node<'vec2'>)) : uv();
   const blade = detailTexture(foliageTexture(), coords);
   mat.normalNode = normalViewGeometry;
-  mat.setupLightingModel = () => new LowLighting();
+  mat.setupLightingModel = lowLighting;
   mat.maskNode = blade.a.greaterThan(mix(0.45, 0.33, smoothstep(25, 70, positionView.z.negate())));
   mat.colorNode = blade.rgb.mul(1.9);
   return mat;
@@ -441,6 +441,7 @@ export function carded(material: THREE.NodeMaterial, edge = false, bare = false,
     return select(isFar, mottled, select(kind.greaterThan(2.5), vec3(1), bark));
   }
   const isCard = kind.greaterThan(0.5).and(kind.lessThan(1.5));
+  material.setupLightingModel = () => crownLighting(isCard);
   const leaf = detailTexture(bare ? twigTexture() : foliageTexture(), uv());
   // Far off a bough is a few pixels wide and its drawing blurs to half clear, so a lower cut keeps the crowns whole. No noise in it
   // (hashed alpha testing): the anti-aliasing can't smooth it in motion, and the treetops sparkled against the sky.

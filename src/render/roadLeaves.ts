@@ -4,7 +4,7 @@ import type { Car } from '../physics/car';
 import { rng } from '../physics/rng';
 import type { Stage } from '../physics/stage';
 import { lite } from '../quality';
-import { LowLighting } from './lighting';
+import { lowLighting } from './lighting';
 import { AUTUMN_LEAVES, DECIDUOUS, WET_DARK } from './stage';
 import { wetness } from './weather';
 
@@ -95,7 +95,7 @@ export class RoadLeaves {
     geometry.setAttribute('place', this.place).setAttribute('tone', this.tone);
     geometry.instanceCount = 0;
     const material = new THREE.MeshToonNodeMaterial({ side: THREE.DoubleSide });
-    material.setupLightingModel = () => new LowLighting();
+    material.setupLightingModel = lowLighting;
     const place = attribute('place', 'vec4');
     const seed = place.w;
     /** A number 0–1 of the leaf's own, a different one for each `k`. */

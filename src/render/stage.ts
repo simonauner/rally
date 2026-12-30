@@ -21,7 +21,7 @@ import { buildCrestSigns, buildTestSigns } from './testSigns';
 import { BIRCH_WOOD, cardMaterial, drawnTile, grassOffsets, groundPlantMaterial } from './foliage';
 import { outsideCabin, outsideCar } from './plantMask';
 import { CONIFER_SWAY, swayed, type Sway } from './wind';
-import { bumped, LowLighting, mirroredRoundCar, schlick, skyTone } from './lighting';
+import { bumped, lowLighting, mirroredRoundCar, schlick, skyTone } from './lighting';
 import { stone, stoned } from './stones';
 import { photographed, photoSurfaces, takingTurns } from './photoSurfaces';
 import { ASPHALT_LUMPS, ASPHALT_POND_LEVEL, ASPHALT_RUT, GRAVEL_RIDGE, GRAVEL_RUT, LOOSE_BODY, LOOSE_RIDGE, LUMPS, PACKED_HALF, POND_LEVEL, RIDGE_HALF, SWELLS, TRACK_DRIFT, TRACK_MID, TWO_LANES, unpavedLaneMiddle } from './roadShape';
@@ -700,7 +700,7 @@ function tuft(r: () => number, blades: number, h0: number, dh: number, half: num
 function tuftMaterial() {
   const mat = new THREE.MeshLambertNodeMaterial({ vertexColors: true, side: THREE.DoubleSide });
   mat.normalNode = normalViewGeometry;
-  mat.setupLightingModel = () => new LowLighting();
+  mat.setupLightingModel = lowLighting;
   return mat;
 }
 

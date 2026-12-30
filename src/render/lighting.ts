@@ -554,25 +554,40 @@ export function shaftLight(sun: THREE.DirectionalLight, camera: THREE.Perspectiv
   return Object.create(csm.lights[1]!, { isDirectionalLight: { value: true } }) as THREE.DirectionalLight;
 }
 
-/** How much of a lamp's light what lies low gets, however low the lamp shines: as the gravel (GroundLighting, stage.ts). */
-const LOW_SHARE = 0.7;
-
-/**
- * For fallen leaves and low plants, whose normals point up so that the sun and the sky light them as the ground. The
- * headlights graze the ground, so by those normals they would get next to nothing and stand black on a lit verge.
- */
-export class LowLighting extends THREE.PhongLightingModel {
-  constructor() {
+/** Lit as everything else by the sun and the sky, but by a lamp with `share` of its light, given how far the surface faces it (the cosine, -1 to 1). */
+class LampLighting extends THREE.PhongLightingModel {
+  constructor(private readonly share: (facing: THREE.Node<'float'>) => THREE.Node<'float'>) {
     super(false);
   }
 
   override direct(data: THREE.LightingModelDirectInput, builder: THREE.NodeBuilder) {
     const { light } = data.lightNode as unknown as { light?: THREE.Light };
     if (light instanceof THREE.DirectionalLight) return super.direct(data, builder);
-    const lit = (data.lightColor as THREE.Node<'vec3'>).mul(LOW_SHARE);
+    const lit = (data.lightColor as THREE.Node<'vec3'>).mul(this.share(normalView.dot(data.lightDirection as THREE.Node<'vec3'>)));
     (data.reflectedLight.directDiffuse as THREE.Node<'vec3'>).addAssign(lit.mul(BRDF_Lambert({ diffuseColor: diffuseColor.rgb }) as unknown as THREE.Node<'vec3'>));
   }
 }
+
+/**
+ * For fallen leaves and low plants, whose normals point up so that the sun and the sky light them as the ground. The
+ * headlights graze the ground, so by those normals they would get next to nothing and stand black on a lit verge.
+ * They get as much as the gravel, however low the lamp shines (GroundLighting, stage.ts).
+ */
+export const lowLighting = () => new LampLighting(() => float(0.7));
+
+/** How much of a lamp's light needles and leaves get at most by `crownLighting`, where they face it. */
+const CROWN_SHARE = 0.8;
+
+/**
+ * For trees of cards (trees.ts), `isCard` where the needles and leaves are. A spruce's boughs are lit as facing mostly
+ * up, for the sun, which left them nearly black in the headlights. Needles and twigs throw light back from every side,
+ * so those turned from the lamp get some too, but less, which keeps the crown's shape. The wood is lit as it stands.
+ */
+export const crownLighting = (isCard: THREE.Node<'bool'>) =>
+  new LampLighting((facing) => {
+    const plain = facing.clamp();
+    return select(isCard, plain.max(facing.mul(0.5).add(0.5).mul(CROWN_SHARE)), plain);
+  });
 
 /** Lamp positions in the car's local coordinates (x = left). */
 const LAMP_POS = [
