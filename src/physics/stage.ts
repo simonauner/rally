@@ -259,6 +259,8 @@ export interface StageDef {
   points: StagePoint[];
   /** The roads on the map around the stage, including those it runs on. */
   ways?: Way[];
+  /** Junction distance (m) where the barrier alone closes the road straight on. */
+  barrierOnlyAt?: number;
   /** Real buildings from the map data; without them the farms get made-up houses. */
   houses?: House[];
   /** Ruins (real/ruins.ts), in the stage's coordinates. */
@@ -1126,7 +1128,8 @@ export class Stage extends World {
       const { across, halfWidth } = shape(x, z, dx, dz);
       if (straight) {
         const [fx, fz] = [Math.sin(across), Math.cos(across)];
-        const n = Math.ceil((2 * halfWidth) / BALE_SPACING);
+        const barrierOnly = def.barrierOnlyAt !== undefined && Math.abs(junction - def.barrierOnlyAt) < 5;
+        const n = barrierOnly ? 0 : Math.ceil((2 * halfWidth) / BALE_SPACING);
         for (let k = 0; k < n; k++) {
           const off = (k - (n - 1) / 2) * BALE_SPACING;
           const [bx, bz] = [x + fx * BALE_RADIUS + fz * off, z + fz * BALE_RADIUS - fx * off];
@@ -2313,6 +2316,9 @@ export const [STAGE_ASJON, STAGE_ALTARLIDEN, STAGE_BERGTJARNEN, STAGE_TORPET, ST
   '1.9.0',
   '1.7.0',
 ) as [StageDef, StageDef, StageDef, StageDef, StageDef];
+// Leave space to land sideways after the last jump.
+STAGE_ASJON.barrierOnlyAt = 5057;
+STAGE_ASJON.version = '1.10.0';
 
 /**
  * Bäck from Rally Sweden in three parts (see back.ts). The last part is run at dusk, like the afternoon loop.

@@ -1847,6 +1847,10 @@ for (const arrow of [0, 1] as const) {
   check('pacenotes: Lindås turns left before the summit', overCrest === 'krön, håll vänster, lätt vänster', overCrest);
   // Åsjön: the first crest and the stronger lip 32 m later share one call.
   const asjon = new Stage(STAGE_ASJON);
+  const closures = asjon.barriers.filter((b) => Math.abs(b.s - 5057) < 5);
+  check('Åsjön: one barrier without bales after the last jump',
+    closures.length === 1 && !asjon.props.some((p) => p.kind === 'bale' && Math.hypot(p.x - closures[0]!.x, p.z - closures[0]!.z) < 9),
+    '5057 m');
   const live = generateNotes(asjon, START_S, asjon.finish, true);
   const run = new NoteCaller(live, () => 0.66);
   run.seek(1350);
