@@ -13,13 +13,14 @@ import { carLevel, levelProgress, levelRewards, levelSales, statsOf } from "./le
 import { visibleCarbon } from "./panels";
 import { wornRim } from "./rims";
 import { rateOf, type Company } from "./sponsors";
+import { rememberBuilds } from "./logbook";
 import { loadCareer, saveCareer } from "./store";
 
 export const nameOf = (m: CarModel) => m.make().name;
 
 /** Saves a changed career and syncs it with the account. */
 export function commit(career: CareerState) {
-  saveCareer(career);
+  saveCareer(rememberBuilds(career));
   void syncNow();
 }
 

@@ -11,7 +11,8 @@ import { adjustUpgrade, fittedLevels, levelOf, settingOf, upgradesFor, type Leve
 import { loadCareer, saveCareer } from './career/store';
 import { syncNow } from './account/sync';
 import { showStagePage, stageLook, stagePreviewHtml, stageTitle } from './stageMenu';
-import type { ChampionshipDef } from './career/championship';
+import type { ChampionshipDef, ChampionshipProgress } from './career/championship';
+import { entryList } from './career/rivalView';
 import type { Showroom } from './carSelect';
 
 /** ?vader=soligt|mulet|regn|dimma|snöfall|tö (the Swedish names in either language), or wetClear|wetOvercast, forces a weather for debugging. */
@@ -55,7 +56,7 @@ export async function pickTyre(...args: Parameters<typeof tyreMenu>): Promise<Ty
   return tyre;
 }
 
-async function tyreMenu(stage: StageDef, weather: Weather, model: CarModel, career = false, leg = 0, rally?: ChampionshipDef | null, room?: Showroom | null, frozen?: Levels, lostBar = false): Promise<TyreType | null> {
+async function tyreMenu(stage: StageDef, weather: Weather, model: CarModel, career = false, leg = 0, rally?: ChampionshipDef | null, room?: Showroom | null, frozen?: Levels, lostBar = false, entry?: ChampionshipProgress | null): Promise<TyreType | null> {
   const params = model.make();
   const car = career ? params.name : undefined;
   const grip = (t: TyreType, s: SurfaceId) => gripOf(t, s, weather) * params.gripScale;
@@ -77,7 +78,8 @@ async function tyreMenu(stage: StageDef, weather: Weather, model: CarModel, care
       : bar === 'front' ? t('Sitter fram och kan skadas vid en frontkrock.', 'Mounted at the front. Vulnerable to frontal impacts.')
       : bar === 'roof' ? t('Sitter på taket och kan skadas om bilen välter.', 'Mounted on the roof. Vulnerable in a rollover.')
       : t('Kör utan extraljus.', 'Drive without auxiliary lights.');
-  let initial: 'start' | 'tyre' | 'lightBar' | Upgrade = 'start';
+  type Choice = 'start' | 'tyre' | 'lightBar' | 'field' | Upgrade;
+  let initial: Choice = 'start';
   for (;;) {
     let direction = 1;
     const career = loadCareer().career;
@@ -88,7 +90,8 @@ async function tyreMenu(stage: StageDef, weather: Weather, model: CarModel, care
     const note = `${weather === 'clear' || weather === 'overcast' ? '' : `<div class="note-line">${weather === 'fog' || weather === 'snowfall' ? t('Sikten är kort.', 'Visibility is short.') : weather === 'thaw' ? t('Blött slask på snön: dubbarna når inte ner och biter sämre.', 'Wet slush on the snow: the studs cannot reach down and bite less.') : weather !== 'rain' ? t('Vägen är våt efter regnet och lite halare än vanligt.', 'The road is wet after the rain and a little more slippery than usual.') : t('Vägen är halare än vanligt.', 'The road is more slippery than usual.')}</div>`}`;
     // The stage's card stays at the left on the tyre list too, so the page only changes at the right.
     const head = { title: stageTitle(stage, rally ?? undefined, rally ? leg : -1), card: stagePreviewHtml(stage, true, weather) + note };
-    const pick: 'start' | 'tyre' | 'lightBar' | Upgrade | null = await showStagePage<'start' | 'tyre' | 'lightBar' | Upgrade | null>(stage, {
+    const field = entry?.rivals?.length ? entryList(entry, career.rivalHistory) : null;
+    const pick: Choice | null = await showStagePage<Choice | null>(stage, {
       // In a championship the stage's card, whose chip says which leg it is.
       ...head,
       room,
@@ -97,6 +100,7 @@ async function tyreMenu(stage: StageDef, weather: Weather, model: CarModel, care
       items: [
         { label: t('Starta etappen', 'Start the stage'), value: 'start' },
         { label: tn('Däck'), detail: tn(TYRE_NAMES[tyre]), note: [tyre === best ? t('rekommenderas', 'recommended') : '', gripText(tyre), ...tyreParts].filter(Boolean).join(' · '), value: 'tyre' },
+        ...(field ? [{ label: `<span class="entry-setup">${t('Startlista', 'Start list')}</span>`, note: field.note, value: 'field' as const }] : []),
         ...parts.map((u) => {
           const s = u.settings![settingOf(u, levels[u.id]!)]!;
           return { label: tn(u.name), detail: s.name, note: s.effect, value: u, ...(frozen && { locked: true, denied: () => frozenText() }) };
@@ -129,7 +133,16 @@ async function tyreMenu(stage: StageDef, weather: Weather, model: CarModel, care
     if (pick === null) return null;
     if (pick === 'start') return tyre;
     initial = pick;
-    if (pick === 'tyre') {
+    if (pick === 'field') {
+      await showStagePage(stage, {
+        title: t('Startlista', 'Start list'),
+        subtitle: rally ? tn(rally.name) : undefined,
+        card: field!.html,
+        room,
+        items: [backItem(0)],
+        cancel: 0,
+      });
+    } else if (pick === 'tyre') {
       const chosen = await showStagePage<TyreType | null>(stage, {
         ...head,
         room,

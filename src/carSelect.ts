@@ -142,6 +142,13 @@ const barsHtml = (s: CarSpecs, ref?: { name: string; specs: CarSpecs }) =>
 /** Folds .more out and in on small screens (index.html). */
 const DETAILS = '<span class="details" data-details role="button"></span>';
 
+export interface SelectorView {
+  compare?: string;
+  top: number;
+  details: boolean;
+  cardTop: number;
+}
+
 export interface PickOptions {
   title?: string;
   /** Re-read every time the menu is shown, e.g. the cash that changes after a purchase. */
@@ -176,6 +183,11 @@ export interface PickOptions {
   room?: Showroom;
   /** At the car dealer instead of in the player's workshop. */
   dealer?: boolean;
+  /** A free drive is distinct from the purchase action and never asks for payment. */
+  testDrive?: {
+    resume?: SelectorView;
+    start: (car: CarModel, view: SelectorView) => void;
+  };
   /** The car shown first; otherwise the first one that isn't locked. */
   initial?: CarModel;
   /** A small label after the car's name, e.g. Ny on a car just unlocked at the dealer. */
@@ -1012,8 +1024,11 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
   const others = () => (opts.compare ?? []).filter((o) => o !== cars[current]);
   const locked = (m: CarModel) => opts.locked?.(m) ?? false;
   let current = Math.max(0, cars.findIndex((m) => (opts.initial ? m === opts.initial : !locked(m))));
-  /** The car outlined under the bars: none until Jämför is pressed, then kept while browsing. */
-  let reference: CarModel | undefined;
+  const drive = opts.testDrive;
+  const scroll = { top: drive?.resume?.top ?? 0 };
+  /** The comparison stays while browsing and across a trip to the track. */
+  const compared = drive?.resume?.compare;
+  let reference = compared ? others().find((m) => m.make().name === compared) : undefined;
   /** Not under its own bars, when the garage is browsed to it. */
   const outlined = () => (reference === cars[current] ? undefined : reference);
   const extraOf = (list: CarModel[], m: CarModel, detail = '') => [list.length > 1 ? `${list.indexOf(m) + 1}/${list.length}` : '', detail].filter(Boolean).join(' · ');
@@ -1097,6 +1112,8 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
     if (room.state() === 'failed') return t('Försök igen', 'Try again');
     return `${label} · ${offer.price}<span class="note${offer.short ? ' behind' : ''}">${offer.balance}</span>`;
   };
+  const driveLabel = t('Provkör gratis', 'Free test drive');
+  const driveDetail = (m: CarModel) => locked(m) ? undefined : t('Fabriksutförande', 'Factory spec');
   /** An only car to compare with is named at once, as there is no other to choose. */
   const compareRow = () => {
     const list = others();
@@ -1112,6 +1129,11 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
     if (others().length) {
       const { label, detail } = compareRow();
       buttons[0]!.innerHTML = `<span>${label}</span>${detail ? `<small>${detail}</small>` : ''}`;
+    }
+    if (drive) {
+      const test = [...buttons].at(-2);
+      test?.classList.toggle('locked', locked(m));
+      if (test) test.innerHTML = `<span>${driveLabel}${locked(m) ? LOCK_ICON : ''}</span>${locked(m) ? '' : `<small>${driveDetail(m)}</small>`}`;
     }
     // The last choice; Tillbaka is beside the heading.
     const btn = [...buttons].at(-1);
@@ -1152,8 +1174,8 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
   };
   menu.addEventListener('click', click);
 
-  let pick: 'pick' | 'compare' | 'back' | 'specs';
-  let focus: typeof pick = 'pick';
+  let pick: 'pick' | 'compare' | 'back' | 'specs' | 'drive';
+  let focus: typeof pick = drive?.resume ? 'drive' : 'pick';
   /** Which way the Jämför row goes: on with Enter, either way with ← → and its arrows. */
   let compareStep: 1 | -1 = 1;
   for (;;) {
@@ -1169,13 +1191,27 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
       items: [
         ...(others().length ? [{ ...compareRow(), step: (d: 1 | -1) => (compareStep = d), value: 'compare' as const }] : []),
         { label: specifications, value: 'specs' },
+        ...(drive ? [{ label: driveLabel, detail: driveDetail(cars[current]!), value: 'drive' as const, locked: locked(cars[current]!), denied: () => locked(cars[current]!) ? pickLabel(cars[current]!) : waiting() }] : []),
         { label: actionLabel(cars[current]!), value: 'pick', locked: locked(cars[current]!), denied: () => (locked(cars[current]!) ? pickLabel(cars[current]!) : waiting()) || (opts.action?.denied?.(cars[current]!) ?? false), confirm: opts.action?.confirm && (() => opts.action!.confirm!(cars[current]!)) },
         backItem('back'),
       ],
       initial: focus,
+      scroll: drive && scroll,
       still: focus === 'compare',
       cancel: 'back',
     });
+    // The card itself can scroll separately from the choices, and folds on narrow screens.
+    const card = menu.querySelector<HTMLElement>('.body');
+    const panel = card?.closest('.panel');
+    let cardTop = 0;
+    if (drive && card) {
+      if (focus === 'drive' && drive.resume) {
+        panel?.classList.toggle('open', drive.resume.details);
+        card.scrollTop = drive.resume.cardTop;
+      }
+      cardTop = card.scrollTop;
+      card.onscroll = () => { cardTop = card.scrollTop; };
+    }
     browsing = true;
     pick = await page;
     browsing = false;
@@ -1200,6 +1236,10 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
       reference = !ref ? list[0] : list.length > 1 ? list[(list.indexOf(ref) + compareStep + list.length) % list.length] : undefined;
       compareStep = 1;
       continue;
+    }
+    if (pick === 'drive') {
+      drive!.start(cars[current]!, { compare: outlined()?.make().name, top: scroll.top, details: !!panel?.classList.contains('open'), cardTop });
+      break;
     }
     if (pick === 'back' || !opts.action) break;
     // The car you browsed to, not the one shown when the menu opened.

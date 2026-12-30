@@ -6,6 +6,7 @@
 import { CAREER_KEY, isCareerState, isOldCareerState, OLD_CAREER_KEY, type CareerState, type OldCareerState } from '../account/protocol';
 import { devProfile } from '../dev';
 import { currentCarName, migrateCareer, newCareer, TIERS } from './career';
+import { settledAttempt } from './logbook';
 import { freezeRace } from './garage';
 import { isProgress, type ChampionshipProgress, type Unlocks } from './championship';
 
@@ -80,6 +81,11 @@ export function loadChampionship(): ChampionshipProgress | null {
   try {
     const p: unknown = JSON.parse(localStorage.getItem(CHAMPIONSHIP_KEY) ?? 'null');
     if (!isProgress(p)) return null;
+    // A reload between the two writes at the finish must not bring a settled race back.
+    if (settledAttempt(loadCareer().career, p)) {
+      saveChampionship(null);
+      return null;
+    }
     const car = currentCarName(p.car);
     if (p.spec) return { ...p, car, spec: { ...p.spec, car } };
     // From before the car was frozen: it goes on in the model's own class, where its field was drawn, with the parts it has now.

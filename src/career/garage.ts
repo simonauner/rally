@@ -4,6 +4,7 @@
  * career. The catalogues of cosmetics live with what draws them. How it all fits together is in docs/garage/02.md.
  */
 
+import { accountFor } from './ledger';
 import { isCareerState, type CareerState, type Look, type OwnedCar } from '../account/protocol';
 import { CAR_PRICES, clash, currentCarName, fittedLevels, isWorks, logged, quote, tierOf, TIERS, upgradesFor, type BuyResult, type Levels, type Quote, type Tier } from './career';
 import { carLevel, LEVEL_DECOR, saleLevel } from './levels';
@@ -41,9 +42,9 @@ export function buyCosmetic(career: CareerState, car: string, item: Cosmetic): B
   if (!owned || isWorks(car)) return 'unknown';
   if (ownsCosmetic(career, car, item.id)) return 'maxed';
   if (carLevel(career.cars?.[car]) < saleLevel(item.id)) return 'unknown';
-  const { price } = cosmeticQuote(career, car, item);
+  const { price, list } = cosmeticQuote(career, car, item);
   if (career.money < price) return 'poor';
-  const paid = logged({ ...career, money: career.money - price }, { kind: 'upgrade', name: item.name, car, amount: -price });
+  const paid = logged({ ...accountFor(career, car, 'cosmetics', price, list - price), money: career.money - price }, { kind: 'upgrade', name: item.name, car, amount: -price });
   return changed(paid, car, { ...owned, cosmetics: [...(owned.cosmetics ?? []), item.id], look: { ...owned.look, items: { ...owned.look?.items, [item.slot]: item.id } } });
 }
 

@@ -3,6 +3,7 @@
  * store.ts and synced with the account. All functions return a new state.
  */
 
+import { accountFor, prizeEntry, purchase } from './ledger';
 import { devUnlock } from '../dev';
 import { CAREER_VERSION, MAX_HISTORY, type Build, type CareerState, type HistoryEntry, type OldCareerState, type OwnedCar } from '../account/protocol';
 import { locale, t } from '../i18n';
@@ -2314,7 +2315,7 @@ export function applyUpgrades(params: CarParams, upgrades: Levels): CarParams {
 
 /** Adds a row to the history; the oldest drop off when it is full. */
 export function logged(career: CareerState, entry: Omit<HistoryEntry, 'at'>, at = Date.now()): CareerState {
-  return { ...career, history: [...(career.history ?? []), { ...entry, at }].slice(-MAX_HISTORY) };
+  return { ...prizeEntry(career, entry), history: [...(career.history ?? []), { ...entry, at }].slice(-MAX_HISTORY) };
 }
 
 /** What something costs with the driver's sponsor deals, and who gives the discount. */
@@ -2417,7 +2418,7 @@ export function buyUpgrade(career: CareerState, car: string, upgradeId: string):
   if (career.money < offer.price) return 'poor';
   const owned = career.garage[car]!;
   const next = withCar({ ...career, money: career.money - offer.price }, car, { ...owned, owned: [...owned.owned, ...offer.buy.map((b) => b.part.id)], fitted: offer.fitted });
-  return offer.buy.reduce((c, { part, quote: { price } }) => logged(c, { kind: 'upgrade', name: part.name, car, amount: -price }), next);
+  return offer.buy.reduce((c, { part, quote: { price } }) => logged(c, { kind: 'upgrade', name: part.name, car, amount: -price }), accountFor(next, car, 'parts', offer.price, offer.list - offer.price));
 }
 
 /** Puts an owned part back on the car, for free; what is in its place comes off and stays owned. */
@@ -2451,7 +2452,8 @@ export function buyCar(career: CareerState, car: string): BuyResult {
   // The garage is in the order the cars were bought.
   const texts = Object.values(career.garage).filter((owned) => owned.look?.texts).at(-1)?.look?.texts;
   const bought: OwnedCar = { ...carWith(car, []), factoryPaints: true, ...(texts && { look: { texts } }) };
-  return logged({ ...career, money: career.money - price, garage: { ...career.garage, [car]: bought } }, { kind: 'car', name: car, amount: -price });
+  const at = Date.now();
+  return logged({ ...purchase(career, car, price, at), money: career.money - price, garage: { ...career.garage, [car]: bought } }, { kind: 'car', name: car, amount: -price }, at);
 }
 
 /** Whether the driver is still to buy their first car: buying and selling one are both in the history, so a garage emptied by a sale is not. */
@@ -2489,7 +2491,8 @@ export function serviceBill(career: CareerState, car: string, metres: number, pr
 export function settleService(career: CareerState, car: string, bill: ReturnType<typeof serviceBill>) {
   const owned = career.garage[car];
   if (!owned || devUnlock) return career;
-  const next = { ...career, garage: { ...career.garage, [car]: { ...owned, metres: bill.end } } };
+  const paid = accountFor(career, car, 'service', bill.cost, bill.saved.reduce((sum, item) => sum + item.amount, 0));
+  const next = { ...paid, garage: { ...career.garage, [car]: { ...owned, metres: bill.end } } };
   return bill.cost ? logged({ ...next, money: next.money - bill.cost }, { kind: 'upgrade', name: 'Service', car, amount: -bill.cost }) : next;
 }
 
@@ -2588,7 +2591,7 @@ export function buyPaint(career: CareerState, car: string, color: number | null)
   if (career.money < price) return 'poor';
   const painted = { ...career, money: career.money - price, garage: { ...career.garage, [car]: { ...rest, paint: color, cosmetics: [...(owned.cosmetics ?? []), paintId(color)] } } };
   // Logged as an upgrade so older clients, which only know the existing kinds, still accept the history. The free one is no expense.
-  return price ? logged(painted, { kind: 'upgrade', name: `Lack: ${offer.name}`, car, amount: -price }) : painted;
+  return price ? logged(accountFor(painted, car, 'cosmetics', price, offer.quote.list - price), { kind: 'upgrade', name: `Lack: ${offer.name}`, car, amount: -price }) : painted;
 }
 
 /** Fits the car with level rims (LEVEL_RIMS) once it has reached their level, free; `color` null goes back to the factory rims. */

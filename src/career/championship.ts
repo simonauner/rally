@@ -286,6 +286,7 @@ export interface CarDamage {
 }
 
 export interface ChampionshipProgress {
+  attemptId?: string;
   id: string;
   /** The car's name (CarParams.name). */
   car: string;
@@ -400,9 +401,10 @@ function championshipWeather(p: ChampionshipProgress): Weather[] {
 export const legWeather = (p: ChampionshipProgress, leg = p.leg): Weather => championshipWeather(p)[leg]!;
 
 /** A new championship with a random field of rivals, in the class of the car as entered (`spec`), or without one in the model's own. */
-export function newProgress(def: ChampionshipDef, car: string, seed: number, difficulty: Difficulty = 'easy', spec?: RaceSpec): ChampionshipProgress {
+export function newProgress(def: ChampionshipDef, car: string, seed: number, difficulty: Difficulty = 'easy', spec?: RaceSpec, history?: CareerState['rivalHistory']): ChampionshipProgress {
   const d = DIFFICULTY_PACE[difficulty];
-  return { id: def.id, car, ...(spec && { spec }), leg: 0, times: [], damage: null, seed, rivals: newRivals(seed, fieldPace(def, spec?.tier ?? tierOf(car)) * d), difficulty: d };
+  const tier = spec?.tier ?? tierOf(car);
+  return { id: def.id, car, ...(spec && { spec }), leg: 0, times: [], damage: null, seed, rivals: newRivals(seed, fieldPace(def, tier) * d, tier, history), difficulty: d };
 }
 
 /**
@@ -413,7 +415,7 @@ export function raceRivals(p: ChampionshipProgress, time: number): ChampionshipP
   const def = championshipById(p.id)!;
   const seed = p.seed ?? p.times.length * 1000 + Math.round(time * 100);
   const pace = fieldPace(def, raceTier(p)) * (p.difficulty ?? 1);
-  let rivals = p.rivals ?? newRivals(seed, pace);
+  let rivals = p.rivals ?? newRivals(seed, pace, raceTier(p));
   const times = [...p.times, time];
   const slowdown = legSlowdown({ ...p, seed });
   for (let leg = p.rivals ? p.leg : 0; leg <= p.leg; leg++) rivals = raceLeg(rivals, def.legs, leg, times.slice(0, leg + 1), seed, slowdown, pace - 0.015);
@@ -503,6 +505,7 @@ export function isProgress(value: unknown): value is ChampionshipProgress {
   if (p.spec !== undefined && !(isRaceSpec(p.spec) && currentCarName(p.spec.car) === currentCarName(p.car))) return false;
   if (!Array.isArray(p.times) || p.times.length !== p.leg || !p.times.every((t) => Number.isFinite(t) && t > 0)) return false;
   if (p.rivals !== undefined && !(Array.isArray(p.rivals) && p.rivals.every((v) => isRival(v) && v.times.length === p.leg))) return false;
+  if (p.attemptId !== undefined && !(typeof p.attemptId === 'string' && /^[a-z0-9-]{1,60}$/.test(p.attemptId))) return false;
   if (p.seed !== undefined && !Number.isFinite(p.seed)) return false;
   if (p.difficulty !== undefined && !Object.values(DIFFICULTY_PACE).includes(p.difficulty as never)) return false;
   if (p.repairs !== undefined && !(Number.isInteger(p.repairs) && p.repairs >= 0)) return false;

@@ -7,6 +7,9 @@
  * (or the recovery key, recoveryKey.ts) can read and write the account.
  */
 
+import { isLogbook, type Logbook } from './logbook';
+import { isRivalHistory, type RivalHistory } from './rivalHistory';
+
 /** 128 random bits, base64url. Account ids have the same shape. */
 const TOKEN = /^[A-Za-z0-9_-]{22}$/;
 
@@ -199,6 +202,10 @@ export interface CareerState {
    * before it was kept, which get it from the history (statsFromHistory in career/achievements.ts).
    */
   cars?: Record<string, CarStats>;
+  logbooks?: Record<string, Logbook>;
+  rivalHistory?: RivalHistory;
+  /** Recent settled entries, to survive interruption between saving a career and clearing local progress. */
+  settledAttempts?: string[];
   /** Unlocked achievements (Achievement.id in career/achievements.ts) → when (ms since 1970). */
   achievements?: Record<string, number>;
   /** Lifetime counters that are not per car (COUNTS in career/achievements.ts, e.g. weekly challenges taken part in). */
@@ -407,6 +414,9 @@ function isCareer<Car>(value: unknown, isCar: (car: Car) => boolean): value is o
     return false;
   if (c.driver !== undefined && !isDriverName(c.driver)) return false;
   if (c.weeklyPaid !== undefined && !(Number.isInteger(c.weeklyPaid) && c.weeklyPaid >= 0)) return false;
+  if (c.logbooks !== undefined && !isRecord(c.logbooks, 100, car => str(car, false), isLogbook)) return false;
+  if (c.rivalHistory !== undefined && !isRivalHistory(c.rivalHistory)) return false;
+  if (c.settledAttempts !== undefined && !(Array.isArray(c.settledAttempts) && c.settledAttempts.length <= 32 && c.settledAttempts.every(k => typeof k === 'string' && /^[a-z0-9-]{1,80}$/.test(k)))) return false;
   if (c.cars !== undefined && !isRecord(c.cars, 100, (car) => str(car, false), isCarStats)) return false;
   if (c.achievements !== undefined && !isRecord(c.achievements, 200, (id) => ID.test(id), (at) => Number.isInteger(at) && (at as number) >= 0)) return false;
   if (c.counts !== undefined && !isRecord(c.counts, 50, (id) => ID.test(id), count)) return false;

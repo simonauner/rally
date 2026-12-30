@@ -1,0 +1,45 @@
+import type { RivalHistory, RivalMeeting } from '../account/rivalHistory';
+import { t, tn } from '../i18n';
+import { gapSeconds } from './drama';
+import { championshipById, startOrder, type ChampionshipProgress } from './championship';
+import { rivalId } from './rivals';
+
+/** Follow the closest previous duel in this field, from the start list to the results. */
+function opponent(p: ChampionshipProgress, history?: RivalHistory) {
+  if (!history) return;
+  return p.rivals?.flatMap(v => {
+    const id = rivalId(v);
+    return id && history[id] ? [{ id, name: v.name, meeting: history[id]! }] : [];
+  }).sort((a, b) => Math.abs(a.meeting.gap) - Math.abs(b.meeting.gap))[0];
+}
+
+function gapText(gap: number) {
+  if (!gap) return t('samma tid', 'level on time');
+  const seconds = gapSeconds(Math.abs(gap));
+  return t(`${seconds} s ${gap > 0 ? 'före dig' : 'efter dig'}`, `${seconds} s ${gap > 0 ? 'ahead of you' : 'behind you'}`);
+}
+
+const record = (m: RivalMeeting) => `${m.wins}–${m.losses}${m.ties ? t(` · oavgjorda: ${m.ties}`, ` · ties: ${m.ties}`) : ''}`;
+
+export function entryList(p: ChampionshipProgress, history?: RivalHistory) {
+  const match = opponent(p, history);
+  const event = match && championshipById(match.meeting.event);
+  const note = match && t(`${match.name} var ${match.meeting.gap ? gapText(match.meeting.gap) : 'jämnsnabb med dig'} senast.`,
+    `${match.name} finished ${gapText(match.meeting.gap)} last time.`);
+  const previous = match ? `<div class="section"><h2>${t('Senaste mötet', 'Last meeting')} · ${event ? tn(event.name) + ' · ' : ''}${t('Klass', 'Class')} ${match.meeting.tier}</h2>
+    ${note} <b>${t('Inbördes möten', 'Your record')} ${record(match.meeting)}</b></div>` : '';
+  const rows = startOrder(p).map((name, i) => {
+    const player = name === 'Du';
+    const car = player ? p.car : p.rivals?.find(v => v.name === name)?.car;
+    return `<tr${player ? ' class="you"' : ''}><th>${i + 1}. ${player ? tn(name) : name}</th><td>${car ?? '–'}</td></tr>`;
+  });
+  return { note, html: `${previous}<table class="specs standings entry-list">${rows.join('')}</table>` };
+}
+
+export function rematchHeadline(p: ChampionshipProgress, before?: RivalHistory, after?: RivalHistory): string {
+  const match = opponent(p, before);
+  const result = match && after?.[match.id];
+  if (!match || !result) return '';
+  const revenge = match.meeting.gap > 0 && result.gap < 0;
+  return `${revenge ? t('Revansch! ', 'Revenge! ') : ''}${match.name} · ${gapText(result.gap)} · ${record(result)}`;
+}

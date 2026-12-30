@@ -4,10 +4,13 @@
  * docs/garage/12.md. Single stages only, without the level money, achievements and daily bonus that come on top.
  */
 
+import { deepStrictEqual } from 'node:assert/strict';
+import { loanModel } from '../src/career/testDrive';
+import { CARS } from '../src/physics/params';
 import type { CareerState } from '../src/account/protocol';
 import { canEnter, carClass, CLASS_LIMITS, HP_LIMITS, CLASS_RULES } from '../src/career/carClass';
 import { applyUpgrades, buyCar, buyUpgrade, CAR_PRICES, carWith, fittedLevels, isWorks, migrateCareer, newCareer, prizeFor, quote, restoreStock, salePrice, serviceBill, settleService, stageTargets, tierOf, UPGRADES, upgradesFor, type Levels, type Tier } from '../src/career/career';
-import { carUnlocked, championshipPrize, CHAMPIONSHIPS } from '../src/career/championship';
+import { carUnlocked, championshipPrize, CHAMPIONSHIPS, TIER_WINS, withWin } from '../src/career/championship';
 import { classOf, maxPoints, classMove, settled, suggestFitted, takeFitted } from '../src/career/classChoice';
 import { STAGE_LENGTHS } from '../src/physics/real/lengths';
 import { factory } from './classBuilds';
@@ -157,6 +160,28 @@ function silver(career: CareerState, car: string, n: number, tier: Tier = classO
   const shown = quote(career, GL, { part: tyres }, tyres.price);
   const bought = done(buyUpgrade(career, GL, 'rallytyres'));
   check('sponsor: the price shown is the price paid', shown.price < tyres.price && career.money - bought.money === shown.price && salePrice(bought, GL) === Math.round(0.65 * CAR_PRICES[GL]! + 0.25 * tyres.price), `${tyres.price} → ${shown.price} kr, resale on the list price`);
+}
+
+// 6. A driver may borrow even an unaffordable car, with exactly the equipment delivered on purchase.
+{
+  const empty = { ...newCareer(), money: 0 };
+  const owns = done(buyCar(newCareer(), GL));
+  check('dealer: access follows class and ownership', !!loanModel(empty, LJUNG) && !loanModel(empty, 'Kaze 1.8 R') && !loanModel(empty, 'unknown') && !loanModel(owns, GL), 'unaffordable, locked, absent, already owned');
+  let unlocked = empty;
+  for (const tier of [1, 2, 3] as const) {
+    for (const event of CHAMPIONSHIPS.slice(0, TIER_WINS)) unlocked = withWin(unlocked, event, tier);
+  }
+  const before = structuredClone(unlocked);
+  for (const factory of CARS) {
+    const name = factory.make().name;
+    const bought = done(buyCar({ ...unlocked, money: CAR_PRICES[name]! }, name));
+    const loan = loanModel(unlocked, name)!;
+    deepStrictEqual(loan.make(), applyUpgrades(factory.make(), fittedLevels(bought, name)), name);
+    loan.make().mass = 0;
+    deepStrictEqual(loan.make(), applyUpgrades(factory.make(), fittedLevels(bought, name)), name);
+  }
+  deepStrictEqual(unlocked, before);
+  console.log(`OK   dealer: isolated factory loans match all ${CARS.length} purchases`);
 }
 
 if (failures) {

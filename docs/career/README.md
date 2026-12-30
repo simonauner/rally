@@ -2,14 +2,14 @@
 
 A driver should remember a close finish, recognise a rival, miss an old car and know what the next one feels like before saving for it. Keep the route through the classes free. A player can keep building a starter car, return to a lower class to finance a new build, or chase trophies after the credits.
 
-This is the dispatch board. All boxes are open. Give an agent one linked brief and a slice letter. Each slice should leave a playable game. Mark the slice here when integrated and record the commit, checks and any remaining work in its brief. Numbers identify the original ideas, not their order of delivery.
+This is the dispatch board. A checked box means slice A is integrated. Slice B has its own checklist in each brief. Give an agent one linked brief and a slice letter. Each slice should leave a playable game. Mark the slice here when integrated and record the checks and any remaining work in its brief. Numbers identify the original ideas, not their order of delivery.
 
 | Wave | Brief | First playable result | Integration dependency |
 |---|---|---|---|
-| 1 | [5A · Dealer test drives](05a-test-drives.md) | [ ] Try an unaffordable car and return to it | Independent, start here |
-| 1 | [4 · Championship drama](04-drama.md) | [ ] Know what the final stage will take | Independent |
-| 1 | [2 · Car memories](02-memories.md) | [ ] Open a car's history | Owns shared finish facts |
-| 1 | [1 · Returning rivals](01-rivals.md) | [ ] Meet a previous opponent again | Agree finish facts with 2 |
+| 1 | [5A · Dealer test drives](05a-test-drives.md) | [x] Try an unaffordable car and return to it | Independent, start here |
+| 1 | [4 · Championship drama](04-drama.md) | [x] Know what the final stage will take | Independent |
+| 1 | [2 · Car memories](02-memories.md) | [x] Open a car's history | Owns shared finish facts |
+| 1 | [1 · Returning rivals](01-rivals.md) | [x] Meet a previous opponent again | Agree finish facts with 2 |
 | 2 | [3 · Invitations](03-invitations.md) | [ ] Earn a factory test | 5A for loan cars, 2 for settlement |
 | 2 | [5B · Buying a car](05b-purchase.md) | [ ] Save for a favourite and take delivery | Integrate after 5A |
 | 2 | [6 · Championship character](06-championships.md) | [ ] Recognise a rally from its entry and rules | Owns event rules |

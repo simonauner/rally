@@ -61,6 +61,7 @@ import { pickCar, type PickOptions, type Showroom, showroom } from './carSelect'
 import { awaitsFirstCar, currentCarName, fittedLevels, formatMoney, levelsOf, TIERS } from './career/career';
 import { raceSpec } from './career/carClass';
 import { runBuild, type RaceSpec } from './career/garage';
+import type { DealerReturn } from './career/testDrive';
 import { awardPrize, careerMenu, championshipLegDone, confirmAbort, holdNotices, ongoingLeg, placingHtml, posBadge, recordOutside, releaseNotices, resumeChampionship, standingsHtml } from './career/menus';
 import { ownedModels } from './career/menuParts';
 import { standings } from './career/rivals';
@@ -323,6 +324,13 @@ async function main() {
   const autopilotOn = import.meta.env.DEV && query.has('autopilot');
   /** ?party=<code>: a shared link to a party room, or back in one after a reload. */
   let choice: MainChoice = query.has('testbana') ? 'test' : query.has('karriar') ? 'career' : query.has('party') && syncAvailable ? 'party' : namedStage ? 'stage' : 'controls';
+  // The navigation entry carries only the dealer's view, never a playable car or an entitlement.
+  let returning: DealerReturn | undefined = history.state?.dealer;
+  if (returning) {
+    history.replaceState(null, '');
+    choice = 'career';
+  }
+  let testDrive = false;
   /** ?karriar=<kr>: back from a championship; the cash counts up with the prize money. */
   let gained = Number(query.get('karriar')) || 0;
   // If you reload the page the cash shouldn't count up again.
@@ -486,9 +494,18 @@ async function main() {
     // Free driving picks a stage with the picture behind it.
     if (choice !== 'career' && choice !== 'resume' && choice !== 'stage') hideScenery();
     if (choice === 'career' || choice === 'resume') {
-      const launch = await careerMenu(careerPick, careerShowCar, garagePhotos(renderer), gained, choice === 'resume');
+      const launch = await careerMenu(careerPick, careerShowCar, garagePhotos(renderer), gained, choice === 'resume', returning);
+      returning = undefined;
       hideScenery();
       gained = 0;
+      if (launch && 'loan' in launch) {
+        model = launch.model;
+        choice = 'test';
+        testDrive = true;
+        weather = 'clear';
+        history.replaceState({ dealer: launch.loan }, '', location.pathname + (forceWebGL ? '?webgl' : ''));
+        break;
+      }
       if (launch) {
         ({ model, spec: entered, stage: stageDef, championship: champ, weather, tyre } = launch);
         careerMode = !champ;
@@ -944,7 +961,7 @@ async function main() {
     car.wingLost = carMesh.wingLost();
   }
   // The tuning panel changes grip and brakes and repairs the car, so it is left out when something is competed for.
-  if (!careerMode && !champ && !weekly && !party) {
+  if (!careerMode && !champ && !weekly && !party && !testDrive) {
     createGui(car, places, {
       teleport: (name) => place(spawns[name]!, true),
       repair,
@@ -1329,10 +1346,10 @@ async function main() {
       // In a party the clock keeps going (the others are driving), so there is no restart either.
       const over = race ? ('running' as const) : ('paused' as const);
       const pauseTitle = race ? t('Meny', 'Menu') : t('Paus', 'Paused');
-      const pauseSubtitle = race ? t('Klockan går medan du är här.', 'The clock keeps running while you are here.') : undefined;
+      const pauseSubtitle = testDrive ? t(`Provkörning · ${car.params.name}`, `Test drive · ${car.params.name}`) : race ? t('Klockan går medan du är här.', 'The clock keeps running while you are here.') : undefined;
       // The test track is a loop, not a stage.
       const onTestTrack = stageDef === TEST_TRACK;
-      type Pause = 'resume' | 'restart' | 'settings' | 'controls' | 'menu' | 'abort' | 'retire' | 'leave';
+      type Pause = 'dealer' | 'resume' | 'restart' | 'settings' | 'controls' | 'menu' | 'abort' | 'retire' | 'leave';
       const pauseItems: Pick<MenuOptions<Pause>, 'items' | 'cancel'> = {
         items: [
           { label: t('Fortsätt', 'Resume'), value: 'resume' },
@@ -1344,6 +1361,7 @@ async function main() {
                 { label: t('Bryt etappen', 'Retire from the stage'), value: 'retire' as const, confirm: () => t('Bryta etappen?', 'Retire from the stage?') },
                 { label: t('Lämna rummet', 'Leave the room'), value: 'leave' as const, confirm: () => t('Lämna rummet?', 'Leave the room?') },
               ]
+            : testDrive ? [{ label: t('Tillbaka till bilhandlaren', 'Back to the dealer'), value: 'dealer' as const }]
             : [champ ? { label: t('Avbryt mästerskapet', 'Retire from the championship'), value: 'abort' as const } : { label: t('Huvudmeny', 'Main menu'), value: 'menu' as const, confirm: () => (onTestTrack ? t('Lämna testbanan för huvudmenyn?', 'Leave the test track for the main menu?') : t('Lämna etappen för huvudmenyn?', 'Leave the stage for the main menu?')) }]),
         ],
         cancel: 'resume',
@@ -1366,6 +1384,7 @@ async function main() {
         await showControls(onPage);
         continue;
       }
+      if (c === 'dealer') return location.reload();
       if (c === 'menu') return goToMainMenu();
       if (c === 'abort') {
         if (await confirmAbort((choices) => showStagePage(stageDef, { ...page, ...choices }))) return goToCareer();

@@ -180,7 +180,7 @@
       #garage-lights { position: fixed; right: 12px; top: 12px; z-index: 2001; display: flex; gap: 2px; }
       /* A stage's map covers the car. */
       /* Out of a full-screen page's title, at the top right. Only on those pages, where the car is what is looked at: not over a question or a receipt in the room. */
-      body:not(:has(#menu.hero)) #garage-lights, body:has(#menu.pair) #garage-lights, body:has(#menu .stagemap) #garage-lights { display: none; }
+      body:not(:has(#menu.hero)) #garage-lights, body:has(#menu.pair) #garage-lights, body:has(#menu .stagemap, #menu .entry-list) #garage-lights { display: none; }
       /* Where the car will stand (carSelect.ts), left of its card, while it loads or when it couldn't be. */
       #car-status { position: fixed; left: 30%; top: 50%; z-index: 2001; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 14px; padding: 10px 16px; font-size: var(--fs-m); font-weight: 700; color: var(--text); background: var(--card); }
       #car-status button { padding: 6px 14px; font: inherit; color: var(--on-pick); border: none; background: var(--pick); transform: var(--skew); cursor: pointer; }
@@ -194,7 +194,7 @@
       body.car-changing #menu:has(.garage-card) .items > .selected::after { content: ''; position: absolute; inset: 0; padding: 3px; pointer-events: none; transform: none; background: conic-gradient(from var(--run), currentColor 22%, transparent 0); mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); animation: car-changing-run 1.6s linear infinite; }
       @keyframes car-changing-run { to { --run: 360deg; } }
       @media (prefers-reduced-motion: reduce) { body.car-changing #menu:has(.garage-card) .items > .selected::after { background: currentColor; animation: none; } }
-      #car-status:empty, body:not(:has(#menu.hero)) #car-status, body:has(#menu.pair) #car-status { display: none; }
+      body:has(#menu .entry-list, #menu .entry-setup) #car-status, #car-status:empty, body:not(:has(#menu.hero)) #car-status, body:has(#menu.pair) #car-status { display: none; }
       @media (max-width: 899px), (max-aspect-ratio: 4/3) { #car-status { left: 50%; top: 35%; } }
       #garage-lights button { padding: 8px 14px; color: var(--text); font: inherit; font-weight: 700; border: none; background: var(--card); transform: var(--skew); cursor: pointer; }
       #garage-lights button[aria-checked='true'] { color: var(--on-pick); background: var(--pick); }
@@ -431,6 +431,9 @@
       /* A championship's final result and its numbers (career/menus.ts): both on the right, their tables side by side when there is room, so nothing scrolls. */
       body.final-results #menu.side.hero .panel { align-items: flex-end; }
       body.final-results #menu.side.hero .panel > .body { width: min(760px, calc(60 * var(--uvw))); }
+      @media (max-aspect-ratio: 1/1) {
+        body.final-results #menu.side.hero .panel > .body:has(.rematch) { width: 100%; max-width: none; }
+      }
       @media (min-width: 1100px) {
         body.final-results #menu .panel > .body { display: grid; grid-template-columns: 1fr auto; column-gap: 24px; }
         body.final-results #menu .panel > .body > :not(.section) { grid-column: 1 / -1; }
@@ -887,6 +890,14 @@
       @media (prefers-reduced-motion: reduce) { #menu .stagemap.real::after, #menu .stagemap .banks > g { animation: none; } #menu .stagemap .land { transition: none; } }
       #menu .stagemap.real > .credit { position: relative; padding: 4px 10px; background: #000b; }
       #menu .body:has(> .stagemap.real) .facts > div { background: #000c; }
+      /* Keep the start and final-stage menus clear of the stage card, even on a narrow phone. */
+      @media (max-width: 899px) and (min-aspect-ratio: 1/1) {
+        #menu.side.hero.carview .panel:has(.decider, .entry-setup) > .body { max-width: calc(50 * var(--uvw)); }
+      }
+      @media (max-aspect-ratio: 1/1) {
+        #menu.side.hero.carview .panel:has(.decider, .entry-setup) > .body { max-width: none; }
+        #menu.carview .panel:has(.decider, .entry-setup) > .items { position: static; flex: none; width: 100%; margin: 12px 0 0; max-height: calc(35 * var(--udvh)); }
+      }
       /* The car picker on a narrow or tall screen: the panel at the bottom with only the car's name and the choices, so the car shows above it; .details folds out the rest (carSelect.ts). */
       #menu .details { display: none; }
       @media (max-width: 899px), (max-aspect-ratio: 4/3) {
@@ -956,6 +967,11 @@
       #menu .car-specs th { padding: 6px 14px 6px 0; font: 600 var(--fs-xs)/1.2 var(--display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-secondary); vertical-align: baseline; }
       #menu .car-specs td { padding: 5px 0; font: 600 var(--fs-m)/1.2 var(--display); vertical-align: baseline; }
       #menu .car-specs tr + tr > * { border-top: 1px solid #ffffff14; }
+      /* Leave room for the dealer's test drive alongside the comparison and purchase on short displays. */
+      @media (min-width: 900px) and (aspect-ratio > 4/3) and (max-height: 800px) {
+        #menu .panel:has(.car-cash) .bars :is(th, td) { padding-block: 2px; }
+        #menu .panel:has(.car-cash) .bars + .car-specs :is(th, td) { padding-block: 3px; }
+      }
       #menu .trophy { display: inline-block; width: 20px; height: 20px; margin-right: 6px; vertical-align: middle; text-align: right; font-size: var(--fs-s); line-height: 20px; }
       /* The career's trophy cabinet (career/menus.ts): a compartment per championship, dark so its name is legible over any picture. */
       #menu .trophy-cabinet .chip { margin: 2px 0 8px; font-size: var(--fs-s); }

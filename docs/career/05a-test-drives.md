@@ -4,10 +4,19 @@ Make a decision with the wheel in hand. A new driver can choose between starters
 
 ## A · From the dealer to the track and back
 
-- [ ] Trace dealer(), AfterPurchase and the Classes entry in src/career/menus.ts through the car picker to src/main.ts. Check today's general test-track car selection first. Reuse TEST_TRACK and its controls. Preserve direct test-track access and owned builds.
-- [ ] Offer a free, repeatable drive on a released, unlocked, unowned car, even with insufficient funds. Keep the price, balance, class lock and purchase action clear. Explain the factory specification. Start without a second car picker. Leave locked-car access in the existing general picker unchanged.
-- [ ] Pass a typed loan selection through every caller, including the first-car guide and dealer opened from a championship. Resolve from the released catalogue with standard parts and works equipment. Never temporarily add a car to the garage.
-- [ ] Offer restart and return to dealer from pause. Restore the same model, comparison, scroll, focus and onward destination. Revalidate funds, ownership and unlocks on return. A stale selection falls back to the list. Only an explicit purchase confirmation can spend money.
+- [x] Trace dealer(), AfterPurchase and the Classes entry in src/career/menus.ts through the car picker to src/main.ts. Check today's general test-track car selection first. Reuse TEST_TRACK and its controls. Preserve direct test-track access and owned builds.
+- [x] Offer a free, repeatable drive on a released, unlocked, unowned car, even with insufficient funds. Keep the price, balance, class lock and purchase action clear. Explain the factory specification. Start without a second car picker. Leave locked-car access in the existing general picker unchanged.
+- [x] Pass a typed loan selection through every caller, including the first-car guide and dealer opened from a championship. Resolve from the released catalogue with standard parts and works equipment. Never temporarily add a car to the garage.
+- [x] Offer restart and return to dealer from pause. Restore the same model, comparison, scroll, focus and onward destination. Revalidate funds, ownership and unlocks on return. A stale selection falls back to the list. Only an explicit purchase confirmation can spend money.
+
+### Slice A handoff
+
+The dealer passes a typed return view from `src/carSelect.ts` through `src/career/menus.ts` to `src/main.ts`. The current browser history entry remembers the model, comparison, scroll, expanded details and origin. Leaving the track reloads the game as other driving modes do. Reload during a drive returns to the dealer too. The dealer refreshes price, eligibility and ownership. The general test track keeps its existing car selection. The loan uses `src/career/testDrive.ts` and the normal factory equipment rules, with the tuning panel disabled. Short desktop displays use tighter specification rows in `index.html`.
+
+- Typecheck and `tests/newCareer.test.ts` passed. Tests compare fresh purchases with all catalogue loans and check the locked, unowned, owned, unaffordable and missing cases.
+- Chrome WebGPU with synthetic careers and no unlock override: first-car guide, locked refusal, restart, pause return, Classes to an unaffordable works car with a comparison, and championship class selection through a dealer visit and reload. Saved career and records matched before and after the trips. Swedish and English layouts inspected at 1280×720 and 390×844, including restored expanded details and scroll.
+- Also drove a loan during a simulated disconnect with a separate saved championship. After reconnection and returning to the dealer, the career, championship and records were unchanged.
+- Remaining manual coverage includes physical controllers, a touch device, network loss during reload and a crash with a separate championship in progress. No prices or class thresholds changed.
 
 ## B · Compare and reuse
 
