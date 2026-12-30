@@ -665,10 +665,13 @@ export class Stage extends World {
     return 0;
   }
 
+  override readonly packedSnow: boolean;
+
   constructor(def: StageDef) {
     super();
     this.boxes.length = 0;
     this.def = def;
+    this.packedSnow = !!def.winter;
     const pts = def.points;
     // A loop's last point repeats the first; the closed curve gets the same segments without it, but smooth through the joint.
     const curve = new CatmullRomCurve3(
@@ -1202,12 +1205,13 @@ export class Stage extends World {
         cells.add((Math.floor((p.x + lx * off) / TREE_SPACING) + W / 2) * W + Math.floor((p.z + lz * off) / TREE_SPACING) + W / 2);
       }
     }
+    const treeEdge = this.packedSnow ? BANK_WALL_AT + BANK_WALL_THICKNESS : TREE_EDGE;
     for (const cell of cells) {
       const r = rng(mix(cell));
       const x = (Math.floor(cell / W) - W / 2 + 0.15 + r() * 0.7) * TREE_SPACING;
       const z = ((cell % W) - W / 2 + 0.15 + r() * 0.7) * TREE_SPACING;
       const { d, width, s, side } = this.roadAt(x, z, STAGE_CORRIDOR);
-      if (d < width / 2 + TREE_EDGE || d > STAGE_CORRIDOR - 2 || !this.wooded(s, side, d - width / 2) || this.clearAt(x, z) > 0 || r() > this.forestAt(x, z, s, d)) continue;
+      if (d < width / 2 + treeEdge || d > STAGE_CORRIDOR - 2 || !this.wooded(s, side, d - width / 2) || this.clearAt(x, z) > 0 || r() > this.forestAt(x, z, s, d)) continue;
       const thick = 0.7 + r() * 0.9;
       // Where the laser data gives the height of the tallest trees, most trees are a little lower; young
       // forest is slim too, but old forest grows taller, not wider.
@@ -1766,7 +1770,13 @@ export class Stage extends World {
       const crossing = smooth(0, FINE_EDGE, stageD - stageHw) * smooth(-FINE_EDGE, FINE_EDGE, stageD - stageHw - roads.out);
       const snow = this.def.winter ? edge : 0;
       const road = plane + (roadY + (real! - roadY) * smooth(stageHw + 1.5, stageHw + FINE_SPUR_TO, stageD) - plane) * crossing;
-      if (this.def.winter) ground = Math.min(ground, road + FINE_SNOW_RISE * Math.max(0, out - FINE_SNOW_FROM));
+      if (this.def.winter) {
+        const cut = road + FINE_SNOW_RISE * Math.max(0, out - FINE_SNOW_FROM);
+        // Round the crest where a steep cut meets the surveyed hillside.
+        // Leave the road and the ploughed bank itself untouched.
+        const overlap = Math.max(0, 1 - Math.abs(ground - cut));
+        ground = Math.min(ground, cut) - 0.25 * overlap * overlap * smooth(FINE_SNOW_TO, FINE_SNOW_TO + 1, out);
+      }
       const ease = this.def.winter ? smooth(FINE_SNOW_FROM, FINE_SNOW_TO, out) : smooth(0, FINE_EDGE, out);
       h += (road + (ground - road) * ease + snow - h) * fineW;
     }
@@ -2321,6 +2331,32 @@ STAGE_NAS.landings = NAS_LANDINGS;
 STAGE_RICKLEAN.version = '1.9.0';
 STAGE_RICKLEAN.landings = RICKLEAN_LANDINGS;
 
+/** Keep the mapped centre line and wider junctions. Narrow the matching OSM ways too,
+ * since they otherwise set a lower bound on the width of the road. */
+function ploughWinterRoad(def: StageDef) {
+  const width = (w: number) => w >= 8 ? w - 1.5 : Math.max(4.6, w - 2.0);
+  // The same bend should be equally wide in either direction. A reverse run
+  // ends at the original start, followed by a separate braking runout.
+  const reverse = def.forestParts?.[0]?.reverseEnd !== undefined;
+  const step = (a: StagePoint, b: StagePoint) => Math.hypot(a.x - b.x, a.z - b.z);
+  let distance = 0;
+  if (reverse) {
+    for (let i = 1; i < def.points.length - RUNOUT_EXTRA / 20; i++) distance += step(def.points[i - 1]!, def.points[i]!);
+  }
+  const points = def.points.map((p, i, road) => {
+    const prev = road[i - 1];
+    if (prev) distance += (reverse ? -1 : 1) * step(prev, p);
+    const drift = 0.32 * Math.sin(distance / 61) + 0.18 * Math.sin(distance / 23);
+    return { ...p, width: width(p.width) + 0.25 + drift };
+  });
+  const ways = def.ways?.map(w => ({ ...w, width: Math.min(w.width, width(w.width) - 0.25) }));
+  def.points = points;
+  def.ways = ways;
+  // Rebuild cached winter terrain while retaining existing records.
+  const [major, minor] = def.version.split('.');
+  def.version = `${major}.${Number(minor) + 1}.0`;
+}
+
 const ROYAL = 'i Royal Rally of Scandinavia';
 
 /** Värmskog in three parts (see real/varmskog.ts). The last part is run at dusk. */
@@ -2802,6 +2838,8 @@ export const STAGES: StageDef[] = [
 
 // Profiles are measured along the actual driven line, including reversed runs and joins.
 for (const def of [...STAGES, ...FULL_STAGES]) {
+  // Apply once after assembling full stages and creating reversed versions.
+  if (def.winter) ploughWinterRoad(def);
   const profile = ROAD_PROFILES[def.name];
   if (profile) def.profile = profile;
 }

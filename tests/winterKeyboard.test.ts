@@ -127,7 +127,8 @@ for (const tyre of ['studded', 'gravel', 'tarmac'] as const) {
   car.params.tyre = tyre;
   applyWinterKeyboardDefaults(trial.def, car, { softKeyThrottle: false });
   assert.equal(car.slush, undefined);
-  assert.equal(car.surfaceGrip('snow'), gripOf(tyre, 'snow', 'thaw') * car.params.gripScale);
+  const packed = tyre === 'studded' ? 1.25 : 1;
+  assert.equal(car.surfaceGrip('snow'), gripOf(tyre, 'snow', 'thaw') * (car.params.gripScale * packed));
 }
 trial.weather = 'clear';
 const dry = new Car(kvarn240Turbo(), trial);

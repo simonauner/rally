@@ -59,6 +59,8 @@ export class World {
   readonly trunks: Trunk[] = [];
   /** Weather changes grip per surface, see WEATHER_GRIP. */
   weather: Weather = 'clear';
+  /** Firm packed running surface with soft, yielding plough banks. */
+  readonly packedSnow: boolean = false;
 
   heightAt(x: number, z: number): number {
     // Gentle hills, but flat at the start so acceleration tests stay clean.

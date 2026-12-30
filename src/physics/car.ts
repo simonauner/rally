@@ -137,6 +137,7 @@ const brakeFade = (temp: number, fadeTemp: number) => Math.min(1, Math.max(0.3, 
 const V_MIN = 1.5;
 /** Torque (Nm) a wheel loses to its bearings: all that is left of rolling resistance in the wheel itself. */
 const BEARING_FRICTION = 2;
+const packedStuds = { ...TYRE_SURFACES.studded.snow, peakTanSlipAngle: 0.175 };
 /**
  * The ploughed banks beside a winter road: a spring and damper per wheel that push the car back towards the road, up to a
  * strength (N per wheel). A glancing hit stays under it and the car slides along the bank like a fence; a harder one asks for
@@ -152,6 +153,7 @@ const BANK_FRICTION = 0.25;
  * stands still in it back out. A tail sliding into it is stopped like by a fence, while a straight hit carries through.
  * Every BANK_HIT Ns of its push dents the car.
  */
+const BANK_SOFT_LIP = 0.3;
 const BANK_HARD_AT = 1.2;
 const BANK_HARD_RAMP = 0.5;
 const BANK_HARD_DAMPING = 8000;
@@ -225,6 +227,8 @@ export class Car {
   /** The share of the throttle the traction control lets through. */
   tcFactor = 1;
   slush?: SlushKeyboard;
+  private handbrakeTime = 0;
+  appliedHandbrake = 0;
   assistedThrottle = 0;
   private lastSlip = 0;
   private slipGrowth = 0;
@@ -295,6 +299,7 @@ export class Car {
       w.previousStroke = undefined;
     }
     this.slush?.reset();
+    this.handbrakeTime = this.appliedHandbrake = 0;
     this.steerAngle = 0;
     this.lastSlip = this.slipGrowth = this.spinCut = 0;
     this.tcFactor = 1;
@@ -424,19 +429,28 @@ export class Car {
     return this.params.tyre === 'snow' && this.world.weather === 'thaw';
   }
 
+  private packedRoad(surface: SurfaceId) {
+    const tyre = this.params.tyre;
+    return surface === 'snow' && (this.slushPhysics || (this.world.packedSnow && (tyre === 'snow' || tyre === 'studded')));
+  }
+
+  private tyreSurface(surface: SurfaceId) {
+    const tyre = this.params.tyre;
+    if (this.packedRoad(surface)) return tyre === 'studded' ? packedStuds : slushTyre;
+    return TYRE_SURFACES[tyre][surface];
+  }
+
   surfaceGrip(surface: SurfaceId) {
     const { tyre, gripScale } = this.params;
-    const weather = this.world.weather;
-    if (surface === 'snow' && this.slushPhysics) {
-      // Packed-road grip, then the 0.90 thaw multiplier instead of 0.80.
-      return gripOf(tyre, surface, weather) * (gripScale * 1.25) * slushGripFactor;
-    }
-    return gripOf(tyre, surface, weather) * gripScale;
+    const mu = gripOf(tyre, surface, this.world.weather);
+    if (!this.packedRoad(surface)) return mu * gripScale;
+    // Slush already includes the packed base. Apply it only once.
+    return mu * (gripScale * 1.25) * (this.slushPhysics ? slushGripFactor : 1);
   }
 
   step(dt: number, input: Input) {
     const driverThrottle = input.throttle;
-    const slush = this.slush?.active(this) ? this.slush : undefined;
+    const slush = this.slush?.active(this);
     if (this.slush) input = this.slush.pedal(this, input, dt);
     const p = this.params;
     const R = p.wheelRadius;
@@ -658,9 +672,10 @@ export class Car {
 
     const frontKeys = p.frontShare === 1 && this.assists.spinLimit > 0 && !this.assists.tc && !reversing;
     const handbraking = input.handbrake > 0.1;
-    if (this.slush) this.slush.handbrakeTime = slush && handbraking ? this.slush.handbrakeTime + dt : 0;
-    const pull = slushKeys ? 0.4 + 0.6 * Math.min(1, Math.max(0, (slush.handbrakeTime - 0.25) / 0.25)) : 1;
-    const appliedHandbrake = input.handbrake * pull;
+    this.handbrakeTime = handbraking ? this.handbrakeTime + dt : 0;
+    const softPull = slushKeys || (this.world.packedSnow && input.keySteer && this.forwardSpeed > 4);
+    const pull = softPull ? 0.4 + 0.6 * Math.min(1, Math.max(0, (this.handbrakeTime - 0.25) / 0.25)) : 1;
+    this.appliedHandbrake = input.handbrake * pull;
     // Keep second through a handbrake turn, including the gap between the brake and handbrake.
     if (!frontKeys || !dtn.autoShift || dtn.gear !== 2) this.holdSecondTime = 0;
     else if (handbraking) this.holdSecondTime = 2.4;
@@ -699,7 +714,7 @@ export class Car {
       let worst = 0;
       for (const i of driven) {
         const w = wheels[i]!;
-        const sp = TYRE_SURFACES[p.tyre][w.surface];
+        const sp = this.tyreSurface(w.surface);
         const sx = w.kappa / sp.peakSlipRatio;
         if (sx > 0.3) worst = Math.max(worst, Math.hypot(sx, w.tanAlpha / sp.peakTanSlipAngle) - 0.95);
       }
@@ -826,7 +841,7 @@ export class Car {
 
       const foot = brakePedal * p.brake.total * fade * (def.front ? p.brake.bias / 2 : (1 - p.brake.bias) / 2);
       let brake = foot;
-      if (!def.front) brake += appliedHandbrake * p.brake.handbrake / 2;
+      if (!def.front) brake += this.appliedHandbrake * p.brake.handbrake / 2;
       // The handbrake is meant to lock the rear wheels, so it turns the ABS off there but not on the front: braking into a
       // handbrake turn would otherwise lock the front wheels, which then steer nothing, and an automatic gearbox would
       // read them as standing still and shift down to first, where the engine holds them sliding for a second more.
@@ -881,13 +896,14 @@ export class Car {
       const vy = _vP.dot(_lw);
       const den = Math.max(Math.abs(vx), V_MIN);
       const roadSlush = surf === 'snow' && this.slushPhysics;
-      const sp = roadSlush ? slushTyre : TYRE_SURFACES[p.tyre][surf];
+      const packed = this.packedRoad(surf);
+      const sp = this.tyreSurface(surf);
       const mu = this.surfaceGrip(surf) * (1 - 0.15 * w.damage);
       const tanA = vy / den;
 
       // Apply the same longitudinal forces to the wheel and the body.
-      const brakeGrip = roadSlush && input.handbrake < 0.1 && !reversing && vx > 0
-        ? (1 + 0.12 * brakePedal) * (1 + 0.20 * brakePedal) : 1;
+      const brakeGrip = packed && input.handbrake < 0.1 && !reversing && vx > 0
+        ? (1 + 0.12 * brakePedal) * (roadSlush ? 1 + 0.20 * brakePedal : 1) : 1;
       const driveGrip = roadSlush && isDriven && !reversing && brakePedal === 0 && !handbraking ? 1.10 : 1;
       const fxAt = (om: number) => {
         const kappa = (om * R - vx) / den;
@@ -910,7 +926,9 @@ export class Car {
       const kappa = (om * R - vx) / den;
       tyreForce(kappa, tanA, fz, sp, mu, den, out);
       out.fx *= out.fx < 0 ? brakeGrip : driveGrip;
-      let fy = roadSlush ? out.fy * (def.front ? 1.05 : 1.075) : out.fy;
+      let fy = out.fy;
+      if (packed && def.front) fy *= 1.05;
+      if (roadSlush && !def.front) fy *= 1.075;
       const maxFy = ((fz / G) * Math.abs(vy)) / dt * 0.5;
       if (Math.abs(fy) > maxFy) fy = Math.sign(fy) * maxFy;
       w.fx = out.fx;
@@ -928,10 +946,17 @@ export class Car {
       const pen = this.world.bankWall(w.contactW.x, w.contactW.z, _bn);
       w.plough = 0;
       let hard = 0;
-      if (pen > 0) {
+      // The soft lip gives way to the tyre up to 10 cm beyond the road edge.
+      // Keep the hard core and the outer boundary at their original positions.
+      const softDepth = Math.max(0, this.world.packedSnow ? pen - BANK_SOFT_LIP : pen);
+      if (softDepth > 0) {
         const vIn = Math.max(0, -_vP.dot(_bn));
         hard = Math.min(1, Math.max(0, (pen - BANK_HARD_AT) / BANK_HARD_RAMP)) * Math.min(BANK_HARD_STRENGTH, BANK_HARD_DAMPING * vIn);
-        const f = Math.min(BANK_STRENGTH, BANK_STIFFNESS * pen + BANK_DAMPING * vIn) + hard;
+        // Absorb inward motion without storing much energy to kick the car back across the road.
+        const soft = this.world.packedSnow
+          ? Math.min(3000, 2400 * vIn) * Math.min(1, softDepth / 0.25) + Math.min(150, 500 * softDepth)
+          : Math.min(BANK_STRENGTH, BANK_STIFFNESS * pen + BANK_DAMPING * vIn);
+        const f = soft + hard;
         // At the height of the centre of mass: the bank meets the body's side, and a push at ground level would trip the car over it.
         this.addForceAt(_bf.copy(_bn).multiplyScalar(f), _bp.copy(w.contactW).setY(this.pos.y));
         _vP.addScaledVector(_bn, -_vP.dot(_bn));
@@ -942,7 +967,12 @@ export class Car {
         _vP.copy(this.vel).y = 0;
         const v = _vP.length();
         if (v > 1e-3) {
-          w.plough = Math.min(pen, BANK_PLOUGH_DEPTH) * fz * (BANK_PLOUGH_Q * v * v + BANK_PLOUGH_V * v + BANK_PLOUGH_C * Math.min(1, v));
+          // Loose powder offers little drag. Reach the original 1.5 multiplier
+          // smoothly at the hard core, without changing lateral support or damage.
+          const t = Math.min(1, softDepth / (BANK_HARD_AT - BANK_SOFT_LIP));
+          const bite = 0.2 + 1.3 * t * t * (3 - 2 * t);
+          const ploughDepth = Math.min(this.world.packedSnow ? softDepth * bite : pen, BANK_PLOUGH_DEPTH);
+          w.plough = ploughDepth * fz * (BANK_PLOUGH_Q * v * v + BANK_PLOUGH_V * v + BANK_PLOUGH_C * Math.min(1, v));
           this.force.addScaledVector(_vP, -w.plough / v);
         }
       }

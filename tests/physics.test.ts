@@ -6,7 +6,7 @@ import { Drivetrain, splitDiff } from '../src/physics/drivetrain';
 import { applyUpgrades, tierOf, UPGRADES } from '../src/career/career';
 import { Barriers } from '../src/physics/barriers';
 import { fogLayer, rollWeather, type Weather } from '../src/physics/weather';
-import { bestTyre, CORRIDOR_WALL, FULL_STAGES, hazardSize, isMeadow, surfaceShares, START_S, Stage, STAGE_ASJON, STAGE_GRINSBOL, smoothLine, STAGES, type Hazard } from '../src/physics/stage';
+import { bestTyre, STAGE_NAS, CORRIDOR_WALL, FULL_STAGES, hazardSize, isMeadow, surfaceShares, START_S, Stage, STAGE_ASJON, STAGE_GRINSBOL, smoothLine, STAGES, type Hazard } from '../src/physics/stage';
 import { lightAt } from '../src/physics/lightAt';
 import { STAGE_MYRKULLA, STAGE_SKOGSBERG } from './stages';
 import { driveAlongRoad } from '../src/physics/autopilot';
@@ -1979,6 +1979,85 @@ for (const arrow of [0, 1] as const) {
   check('tyre advice per stage', ok, advice.join(', '));
   const thaw = STAGES.every((d) => bestTyre(d, 'thaw') === (d.winter ? 'snow' : bestTyre(d)));
   check('tyre advice in thaw', thaw && bestTyre(STAGE_ASJON) === 'studded' && bestTyre(STAGE_ASJON, 'thaw') === 'snow', `${STAGE_ASJON.name}: ${bestTyre(STAGE_ASJON)} clear, ${bestTyre(STAGE_ASJON, 'thaw')} thaw`);
+}
+
+// Packed snow changes grip only for winter tyres on the packed road. A shallow graze
+// should leave the car in control, without kicking it across the narrow lane.
+{
+  const trial = new Stage(STAGE_NAS);
+  const original = new FlatWorld('snow');
+  for (const tyre of ['studded', 'snow', 'gravel', 'tarmac'] as const) {
+    const car = makeCar(trial, tyre);
+    const base = makeCar(original, tyre);
+    const ratio = car.surfaceGrip('snow') / base.surfaceGrip('snow');
+    const winter = tyre === 'studded' || tyre === 'snow';
+    check(`Näs grip: ${tyre}`, (winter ? ratio > 1.15 && ratio < 1.35 : ratio === 1) &&
+      car.surfaceGrip('snowbank') === base.surfaceGrip('snowbank'), String(ratio));
+  }
+  const warnings = generateNotes(trial, START_S, trial.finish).filter(n => n.kind === 'warning');
+  check('Näs keeps the timber landings', trial.timberStacks.length === 12 && warnings.length === 3,
+    `${trial.timberStacks.length} stacks, ${warnings.length} warnings`);
+  const sora = (world: World) => {
+    const c = new Car(CARS.find(m => m.body === 'soraRally')!.make(), world);
+    c.params.tyre = 'studded';
+    c.assists.steerAssist = 0;
+    c.assists.tc = false;
+    return c;
+  };
+  const pose = trial.poseAt(435);
+  const pull = sora(trial);
+  pull.reset(pose.x, pose.z, pose.heading, 25);
+  run(pull, 0.15, () => ({ ...idle, keySteer: true, handbrake: 1 }));
+  const tap = pull.appliedHandbrake;
+  run(pull, 0.4, () => ({ ...idle, keySteer: true, handbrake: 1 }));
+  const held = pull.appliedHandbrake;
+  pull.reset(pose.x, pose.z, pose.heading, 25);
+  pull.step(DT, { ...idle, handbrake: 1 });
+  check('Packed snow softens a keyboard tap and preserves a held or analogue handbrake',
+    tap === 0.4 && held === 1 && pull.appliedHandbrake === 1, `${tap} / ${held} / ${pull.appliedHandbrake}`);
+  const braking = sora(trial);
+  const straight = pose;
+  braking.reset(straight.x, straight.z, straight.heading, 140 / 3.6);
+  let distance = Infinity;
+  run(braking, 3, () => ({ ...idle, brake: 1 }), () => {
+    if (braking.forwardSpeed <= 80 / 3.6 && distance === Infinity)
+      distance = Math.hypot(braking.pos.x - straight.x, braking.pos.z - straight.z);
+  });
+  check('Näs braking from 140 to 80 km/h', distance > 53 && distance < 60, `${distance.toFixed(1)} m`);
+  // Drive parallel to a straight bank so the depth, not the bend, sets the drag.
+  const exitSpeed = (depth: number) => {
+    const lane = new FlatWorld('snow');
+    Object.assign(lane, { packedSnow: true });
+    lane.bankWall = (x, _z, normal) => {
+      normal.set(-1, 0, 0);
+      return Math.max(0, x - 2.4);
+    };
+    const c = sora(lane);
+    c.reset(2.7 - c.params.trackFront / 2 + depth, 0, 0, 120 / 3.6);
+    run(c, 1, () => idle);
+    return c.speed * 3.6;
+  };
+  const skim = exitSpeed(0.2);
+  const middle = exitSpeed(0.45);
+  const deep = exitSpeed(0.8);
+  const core = exitSpeed(1);
+  check('Näs powder skims, deep snow still slows',
+    skim > 111 && skim < 115 && middle > 98 && middle < 103 && deep > 73 && deep < 80 && core > 66 && core < 70,
+    `${skim} / ${middle} / ${deep} / ${core} km/h`);
+  const widths = trial.widths.slice(START_S, trial.finish).sort();
+  const median = widths[Math.floor(widths.length / 2)]!;
+  check('Näs ploughed width', Math.abs(median - 5.2) < 0.05, String(median));
+  const car = makeCar(trial, 'studded');
+  const p = pose;
+  car.reset(p.x, p.z, p.heading + 0.06, 22);
+  let touched = false;
+  let crossed = false;
+  run(car, 2, () => idle, () => {
+    const h = trial.project(car.pos.x, car.pos.z);
+    if (car.wheels.some(w => w.plough > 0)) touched = true;
+    if (touched && h.side < 0 && h.d > 1) crossed = true;
+  });
+  check('Näs graze stays on the same side', touched && !crossed && car.speed > 10, `contact ${touched}, crossed ${crossed}, speed ${car.speed}`);
 }
 
 // 15. Snowbanks: a ploughed bank lets a car in easily, but the further in it gets the more it ploughs. A graze slides along it and

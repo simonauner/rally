@@ -242,8 +242,10 @@ aside like the fields' bales. The co-driver doesn't warn of them. The obstacle e
 one, a click on the map beside it jumps there, and Enter saves the file and reloads the page where the camera was. A stage whose obstacles change goes up a minor
 version; its records still apply.
 
-The winter stages are lined with snowbanks instead of a ditch: drive into them and the wheels dig in, the car
-is braked hard and takes mild damage. Every car always has its low beam and tail lights on. High beam is on from the start at night, and at dusk and
+Winter roads are ploughed narrower than the mapped width, with room at junctions and timber landings.
+Studded and friction tyres grip the packed snow better and bite harder under the foot brake. A short handbrake
+tap on the keyboard builds up to full force over half a second. A wheel skimming the soft edge of a bank loses
+little speed. Drag increases with depth until the hard core resists the impact and can dent the car. Every car always has its low beam and tail lights on. High beam is on from the start at night, and at dusk and
 dawn in rain, with the light bar if it is fitted; L switches (`src/beams.ts`). The beams light the road at dusk, dawn and night (`light` on
 the stage), in rain and fog, and with a light bar fitted; on other days only the lenses are lit. A hard frontal hit breaks the lamp on that side,
 and a broken lamp gives no light (`Car.lamps`). A lamp's glass is drawn from where in its field each point sits

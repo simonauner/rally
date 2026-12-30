@@ -7,11 +7,9 @@ export const slushTyre = { ...TYRE_SURFACES.snow.snow, peakTanSlipAngle: 0.17 };
 
 export class SlushKeyboard {
   cap = 1;
-  handbrakeTime = 0;
 
   reset() {
     this.cap = 1;
-    this.handbrakeTime = 0;
   }
 
   active(car: Car) {
