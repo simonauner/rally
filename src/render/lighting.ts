@@ -455,8 +455,12 @@ export function nightTones(picture: THREE.Node<'vec4'>): THREE.Node<'vec4'> {
   const luma = dot(rgb, LUMA);
   const dark = rgb.mul(luma.div(luma.add(NIGHT_BLACK))).toVar();
   // The inverse of its toe: it takes x - 6.25x² where the weakest channel x is under 0.08, and 0.04 above that.
-  const weakest = dark.r.min(dark.g).min(dark.b).min(0.04);
-  return vec4(dark.add(weakest.sqrt().mul(0.4).sub(weakest)), picture.a);
+  const least = dark.r.min(dark.g).min(dark.b);
+  const weakest = least.min(0.04);
+  // Not where the colour is meant to be glaring: the tail lights and their glow on the road would go pink.
+  const peak = dark.r.max(dark.g).max(dark.b);
+  const dull = smoothstep(0.65, 0.82, peak.sub(least).div(peak.max(1e-5))).oneMinus();
+  return vec4(dark.add(weakest.sqrt().mul(0.4).sub(weakest).mul(dull)), picture.a);
 }
 
 export function applyLight(scene: THREE.Scene, hemi: THREE.HemisphereLight, sun: THREE.DirectionalLight, preset: LightPreset) {

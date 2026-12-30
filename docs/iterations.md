@@ -1,6 +1,6 @@
 # How the graphics have changed
 
-Twenty-six pictures, one per significant change in how the game is drawn; new features, stages and map content are left out. All
+Twenty-seven pictures, one per significant change in how the game is drawn; new features, stages and map content are left out. All
 are taken with WebGPU. Unless a section says otherwise they are of the same place: the Sora 2.0 Turbo seen from behind and to the
 left, 1500 m into Grinsbol, by day with no rain. Only the game changes between those; the stage, the car, the camera and the window
 are the same. Dates are December 2026 unless stated.
@@ -205,6 +205,15 @@ twigs beyond them. Darker spruce and pine bark picks up the warm sunlight agains
 The sun still comes from a different direction along each stage.
 
 This is the regular Näs stage at 1500 m, with the same Sora, camera and window as Grinsbol below.
+
+## 27. The forest in the headlights, 30 Dec
+
+![The Sora on Grinsbol at night](iterations/27-night-forest.jpg)
+
+The headlights light the needles, the grass and brush on the verges and the fallen leaves, which used to stand nearly black, since
+they are shaded as facing up. Dark colours keep their light and their greys at night: bark was rust red and spruces emerald. Fitted to
+photographs of a gravel road in low and high beam. The leaves, plants and trees are lit so at dawn and dusk too.
+Taken with WebGPU drawn in software, at the address below with `&ljus=night&taau=0`.
 
 ## How the pictures were taken
 
