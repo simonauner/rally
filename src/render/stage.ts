@@ -390,6 +390,7 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
     gate.position.set(p.x, y, p.z);
     gate.rotation.y = p.heading;
     gate.traverse((o) => (o.castShadow = true));
+    if (stage.def.light && stage.def.light !== 'day') floodlights(gate, hw, !!stage.def.winter);
     group.add(gate);
   });
 
@@ -2342,6 +2343,29 @@ const rainRings = (p: THREE.Node<'vec2'>): THREE.Node<'vec2'> => {
   return out.div(far.add(0.02)).mul(wave).mul(smoothstep(1, 0.4, life)).mul(smoothstep(0, 0.1, life));
 };
 
+/** Work lights on short arms ahead of the uprights, angled across the approach to the line. */
+function floodlights(gate: THREE.Group, halfWidth: number, snow: boolean) {
+  const metal = new THREE.MeshToonMaterial({ color: 0x34383d });
+  const glass = new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 4.4, 3.5) });
+  for (const side of [-1, 1]) {
+    const x = side * halfWidth;
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.1, 0.86), metal);
+    arm.position.set(x, 4.95, -0.43);
+    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.44, 0.16), metal);
+    lamp.position.set(x, 4.95, -0.94);
+    const face = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.36, 0.02), glass);
+    face.position.z = 0.085;
+    lamp.add(face);
+
+    const beam = new THREE.SpotLight(0xffebcc, snow ? 38 : 72, 26, 1.18, 0.8);
+    beam.userData.floodlight = true;
+    beam.target.position.set(-side * 1.5, 0, -3);
+    lamp.lookAt(beam.target.position);
+    beam.position.copy(lamp.position).addScaledVector(lamp.getWorldDirection(new THREE.Vector3()), 0.1);
+    gate.add(arm, lamp, beam, beam.target);
+  }
+}
+
 /** The start's and the finish's gantry. */
 const GATE_COLORS = [0x2e7d32, 0xc62828];
 /** How wide the start and finish lines are along the road (m). */
@@ -2651,8 +2675,9 @@ class StreakLighting extends THREE.PhongLightingModel {
   }
 
   override direct(data: THREE.LightingModelDirectInput, builder: THREE.NodeBuilder) {
-    const lamp = !((data.lightNode as unknown as { light?: THREE.Light }).light instanceof THREE.DirectionalLight);
-    super.direct(lamp ? { ...data, lightColor: (data.lightColor as THREE.Node<'vec3'>).mul(asphaltLamp(normalViewGeometry.dot(data.lightDirection as THREE.Node<'vec3'>), this.asphalt)) } : data, builder);
+    const source = (data.lightNode as unknown as { light?: THREE.Light }).light;
+    const lamp = !(source instanceof THREE.DirectionalLight);
+    super.direct(lamp && !source?.userData.floodlight ? { ...data, lightColor: (data.lightColor as THREE.Node<'vec3'>).mul(asphaltLamp(normalViewGeometry.dot(data.lightDirection as THREE.Node<'vec3'>), this.asphalt)) } : data, builder);
     if (lamp) wetStreak(data, this.gloss);
   }
 }
@@ -2674,7 +2699,8 @@ class GroundLighting extends THREE.LightingModel {
 
   override direct(data: THREE.LightingModelDirectInput) {
     const toLight = data.lightDirection as THREE.Node<'vec3'>;
-    const sun = (data.lightNode as unknown as { light?: THREE.Light }).light instanceof THREE.DirectionalLight;
+    const source = (data.lightNode as unknown as { light?: THREE.Light }).light;
+    const sun = source instanceof THREE.DirectionalLight;
     const normal = sun || !this.lampNormal ? normalView : this.lampNormal;
     const flat = normalViewGeometry.dot(toLight);
     const toon = mix(0.7, 1, smoothstep(0.38, 0.42, flat));
@@ -2682,7 +2708,8 @@ class GroundLighting extends THREE.LightingModel {
     const band = sun || !this.asphalt ? toon : mix(toon, flat.clamp(), this.asphalt);
     const relief = normal.dot(toLight).sub(flat).div(flat.max(0.3)).add(1).clamp(0.2, 1.8);
     const lit = (data.lightColor as THREE.Node<'vec3'>).mul(band.mul(relief));
-    const light = sun || !this.asphalt ? lit : lit.mul(asphaltLamp(flat, this.asphalt));
+    // Overhead floodlights need none of the boost for low car headlights.
+    const light = sun || source?.userData.floodlight || !this.asphalt ? lit : lit.mul(asphaltLamp(flat, this.asphalt));
     (data.reflectedLight.directDiffuse as THREE.Node<'vec3'>).addAssign(light.mul(lambert()));
     if (sun && this.snow) {
       // Only direct light reaches the facets. The shadow map also masks the glints.
