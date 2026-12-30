@@ -3,7 +3,7 @@ import { hasStands } from './forestStand';
 import type { StageDef } from '../physics/stage';
 
 // Bump when the grid, its colours or the stored attributes change independently of stage versions.
-const FORMAT = 4;
+const FORMAT = 6;
 const LIMIT = 200 * 1024 * 1024;
 const MAX_AGE = 14 * 86_400_000;
 // The winter grid bakes in the colour of the snowbank. Keep the other seasons' cache keys intact.

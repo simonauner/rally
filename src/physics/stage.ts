@@ -341,7 +341,7 @@ const CLEAR_CELL = 64;
 /** Beyond this distance from the road the terrain is just filler. */
 export const STAGE_CORRIDOR = 45;
 /** The coarse scenery inside the corridor sinks this far, so it passes under the corridor's edge without poking through. */
-const RING_SINK = 2.5;
+export const RING_SINK = 2.5;
 /** How far either side of a junction the stage's turn there is measured (m), and the least turn (rad) that closes the road straight on with bales. */
 export const JUNCTION_LOOK = 15;
 export const JUNCTION_TURN = 0.5;

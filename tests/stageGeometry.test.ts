@@ -1,12 +1,13 @@
 /**
  * Every stage as it is drawn (render/stage.ts) has only finite numbers in its geometry: one NaN vertex blackens blocks
- * of what the car's paint mirrors. And no side road's asphalt lies over the stage's gravel. Not the full stages, which are the same roads joined. The stages are built in worker threads; `npm run test:geometry -- 2/4` builds only
+ * of what the car's paint mirrors. The ground has no gaps where the corridor meets the ring. And no side road's asphalt lies over the stage's gravel. Not the full stages, which are the same roads joined. The stages are built in worker threads; `npm run test:geometry -- 2/4` builds only
  * the second of four parts, and CI runs the parts as parallel jobs.
  */
 import { availableParallelism } from 'node:os';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
 import type { BufferAttribute, InstancedMesh } from 'three';
 import { createServer } from 'vite';
+import type { Landscape } from '../src/render/groundCache';
 
 if (isMainThread) {
   const { STAGE_LENGTHS } = await import('../src/physics/real/lengths');
@@ -37,14 +38,44 @@ if (isMainThread) {
   const vite = await createServer({ configFile: false, appType: 'custom', logLevel: 'error', optimizeDeps: { noDiscovery: true }, server: { middlewareMode: true, ws: false, watch: null } });
   const { Stage, STAGES } = (await vite.ssrLoadModule('/src/physics/stage.ts')) as typeof import('../src/physics/stage');
   const { loadGround } = (await vite.ssrLoadModule('/src/physics/loadGround.ts')) as typeof import('../src/physics/loadGround');
-  const { buildStage } = (await vite.ssrLoadModule('/src/render/stage.ts')) as typeof import('../src/render/stage');
+  const { SKIRT, stageSteps } = (await vite.ssrLoadModule('/src/render/stage.ts')) as typeof import('../src/render/stage');
   const bad: string[] = [];
   for (const name of workerData as string[]) {
     const def = STAGES.find((d) => d.name === name)!;
     await loadGround(def.ground);
     const stage = new Stage(def);
     let seen = 0;
-    buildStage(stage).traverse((o) => {
+    const landscape = { ground: [] } as Landscape;
+    const steps = stageSteps(stage, undefined, undefined, null, landscape);
+    let built = steps.next();
+    while (!built.done) built = steps.next();
+    // Under the corridor's outer edge the coarse ring lies no deeper than the skirt reaches, or one sees the sky there.
+    const { positions, idx } = landscape.ring!;
+    const cells = new Map<string, number>();
+    const cell = (x: number, z: number) => `${Math.floor((x - positions[0]!) / 10 + 1e-6)},${Math.floor((z - positions[2]!) / 10 + 1e-6)}`;
+    for (let q = 0; q < idx.length; q += 6) cells.set(cell(positions[idx[q]! * 3]!, positions[idx[q]! * 3 + 2]!), q);
+    let deepest = 0;
+    let at = 0;
+    for (const { attributes: { position: p } } of landscape.ground) {
+      const tops = new Map<string, number>();
+      for (let v = 0; v < p!.count; v++) {
+        const [x, z] = [p!.getX(v), p!.getZ(v)];
+        const top = tops.get(`${x},${z}`);
+        // The skirt's lower vertices are the ones with another right above.
+        if (top === undefined) {
+          tops.set(`${x},${z}`, p!.getY(v));
+          continue;
+        }
+        const q = cells.get(cell(x, z));
+        const [a, d, b, , , e] = q === undefined ? [] : [...idx.subarray(q, q + 6)];
+        const [u, w] = q === undefined ? [0, 0] : [(x - positions[a! * 3]!) / 10, (z - positions[a! * 3 + 2]!) / 10];
+        const y = (k: number | undefined) => positions[k! * 3 + 1]!;
+        const ring = q === undefined ? -Infinity : u + w <= 1 ? y(a) + (y(b) - y(a)) * u + (y(d) - y(a)) * w : y(e) + (y(d) - y(e)) * (1 - u) + (y(b) - y(e)) * (1 - w);
+        if (top - ring > deepest) [deepest, at] = [top - ring, stage.project(x, z).s];
+      }
+    }
+    if (deepest > SKIRT) bad.push(`${name}: a gap ${deepest.toFixed(1)} m deep in the ground at the corridor's edge, about ${Math.round(at)} m along the stage`);
+    built.value.traverse((o) => {
       const { geometry, instanceMatrix } = o as InstancedMesh;
       if (!geometry) return;
       // The paved roads (buildPavedWays): one that ends at a gravel stage must stop at its edge, not run on over it.

@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { abs, attribute, BRDF_Lambert, cameraPosition, cameraViewMatrix, color, cos, diffuseColor, float, If, luminance, materialColor, max, mix, mx_cell_noise_float, normalView, normalViewGeometry, normalWorldGeometry, positionLocal, positionView, positionViewDirection, positionWorld, reflect, sin, smoothstep, step, uniform, vec2, vec3, vec4, vertexColor } from 'three/tsl';
 import { sceneTime } from './sceneTime';
-import { DECK_EDGE, FENCE_OFFSET, isMeadow, STAGE_CORRIDOR, standHeight, START_S, STREAM_STRAIGHT, type Landmark, type Stage, type Stream } from '../physics/stage';
+import { DECK_EDGE, FENCE_OFFSET, isMeadow, RING_SINK, STAGE_CORRIDOR, standHeight, START_S, STREAM_STRAIGHT, type Landmark, type Stage, type Stream } from '../physics/stage';
 import { bankExposure, type BankExposure } from './bankExposure';
 import { forestStand } from './forestStand';
 import type { Landscape, RingData } from './groundCache';
@@ -97,6 +97,8 @@ const TILE_BLOCKS = 8;
 /** The coarse scenery terrain beyond the corridor reaches this far from the road, about where the day fog is thick. */
 const RING = 400;
 const RING_STEP = 10;
+/** How far the corridor's outer edge is folded straight down (m), to below the ring sunk under it: else one looks in under the edge from lower ground, at the sky. */
+export const SKIRT = 6;
 /** The ground beyond the ring reaches this far past the stage's extent, beyond the camera's far plane (1500 m). */
 const OUTER = 1600;
 const OUTER_STEP = 50;
@@ -268,6 +270,8 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
     }
     const own: number[] = [];
     const ring: number[] = [];
+    // The edges (from, to) where the corridor ends, with the ground on their left.
+    const rim: number[] = [];
     for (let lj = 0; lj + 1 < W; lj++) {
       for (let li = 0; li + 1 < W; li++) {
         const a = index[lj * W + li]!;
@@ -278,9 +282,23 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
         // A quad in the fine rows' hole isn't drawn, but still evens out the normals around it, as the ring does.
         const drawn = li && lj && li <= T && lj <= T && !(inHole[a] && inHole[b] && inHole[d] && inHole[e]);
         (drawn ? own : ring).push(a, d, b, b, d, e);
+        if (!drawn) continue;
+        for (const [p, q, ni, nj] of [[a, d, li - 1, lj], [d, e, li, lj + 1], [e, b, li + 1, lj], [b, a, li, lj - 1]] as const) {
+          const v = nj * W + ni;
+          if (index[v]! < 0 || index[v + 1]! < 0 || index[v + W]! < 0 || index[v + W + 1]! < 0) rim.push(p, q);
+        }
       }
     }
     if (!own.length) continue;
+    // The skirt's lower vertices, each a copy of the one above it.
+    const above = [...new Set(rim)];
+    const below = new Map(above.map((v, n) => [v, positions.length / 3 + n]));
+    for (const v of above) {
+      positions.push(positions[v * 3]!, positions[v * 3 + 1]! - SKIRT, positions[v * 3 + 2]!);
+      colors.push(colors[v * 3]!, colors[v * 3 + 1]!, colors[v * 3 + 2]!);
+      wet.push(wet[v]!);
+      if (coarseGravel) gravel.push(gravel[v]!);
+    }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
@@ -288,6 +306,13 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
     if (coarseGravel) geo.setAttribute('gravel', new THREE.Float32BufferAttribute(gravel, 1));
     geo.setIndex(own.concat(ring));
     geo.computeVertexNormals();
+    // Lit as the ground above it, so the skirt shows no wall.
+    const normals = geo.getAttribute('normal');
+    for (const [v, w] of below) normals.setXYZ(w, normals.getX(v), normals.getY(v), normals.getZ(v));
+    for (let n = 0; n < rim.length; n += 2) {
+      const [p, q] = [rim[n]!, rim[n + 1]!];
+      own.push(q, p, below.get(p)!, q, below.get(p)!, below.get(q)!);
+    }
     geo.setIndex(own);
     geo.computeBoundingSphere();
     groundTiles.push(geo);
@@ -1324,7 +1349,8 @@ function makeRing(stage: Stage, x0: number, z0: number, nx: number, nz: number, 
       if (d > ring + RING_STEP || !keep(near[v]!)) continue; // near[v] is a road sample, one per metre
       const x = x0 + i * RING_STEP;
       const z = z0 + j * RING_STEP;
-      const { y, a, wooded: w } = heightOut(x, z, near[v]!, d);
+      const { y: out, a, wooded: w } = heightOut(x, z, near[v]!, d);
+      const y = d <= STAGE_CORRIDOR ? Math.min(stage.heightAt(x, z), bed(x, z)) : out;
       wooded[v] = w ? 1 : 0;
       floor(x, z, near[v]!, c);
       if (!stage.def.winter && a && a.lm.kind !== 'lake') c.lerp(area.setHex((stage.def.autumn ? AUTUMN_AREA : AREA)[areaKey(a.lm)]!), a.t);
@@ -1333,16 +1359,36 @@ function makeRing(stage: Stage, x0: number, z0: number, nx: number, nz: number, 
       index[v] = positions.length / 3 - 1;
     }
   }
+  // How far each vertex inside the corridor is sunk: only as much as keeps the ring's triangles under its finer ground, so
+  // that no step shows where the corridor ends.
+  const sink = new Float32Array((nx + 1) * (nz + 1));
   const idx: number[] = [];
   for (let j = 0; j < nz; j++) {
     for (let i = 0; i < nx; i++) {
       const v = j * (nx + 1) + i;
       const q = [v, v + 1, v + nx + 1, v + nx + 2];
-      if (q.some((u) => index[u]! < 0) || q.every((u) => dist[u]! <= STAGE_CORRIDOR)) continue;
+      if (q.some((u) => index[u]! < 0) || q.every((u) => dist[u]! <= STAGE_CORRIDOR - RING_STEP)) continue;
+      const inside = q.filter((u) => dist[u]! <= STAGE_CORRIDOR);
+      let open = inside.length < 4;
+      for (let n = inside.length ? 0 : 25; n < 25; n++) {
+        const [fx, fz] = [(n % 5) / 4, Math.floor(n / 5) / 4];
+        const [x, z] = [x0 + (i + fx) * RING_STEP, z0 + (j + fz) * RING_STEP];
+        const { d } = stage.project(x, z);
+        // The corridor can end between four corners that all lie inside it: within a sample's reach and a grid cell of here.
+        if (d > STAGE_CORRIDOR - 3) open = true;
+        if (d > STAGE_CORRIDOR) continue;
+        const share = fx + fz <= 1 ? [1 - fx - fz, fx, fz, 0] : [0, 1 - fz, 1 - fx, fx + fz - 1];
+        const y = q.reduce((sum, u, k) => sum + share[k]! * positions[index[u]! * 3 + 1]!, 0);
+        const held = q.reduce((sum, u, k) => sum + (dist[u]! <= STAGE_CORRIDOR ? share[k]! : 0), 0);
+        const need = Math.min(RING_SINK, (y - stage.heightAt(x, z) + 0.1) / Math.max(held, 0.25));
+        for (const u of inside) sink[u] = Math.max(sink[u]!, need);
+      }
+      if (!open) continue;
       const [a, b, d, e] = q.map((u) => index[u]!) as [number, number, number, number];
       idx.push(a, d, b, b, d, e);
     }
   }
+  sink.forEach((s, v) => s && (positions[index[v]! * 3 + 1] -= s));
   profile?.lap('ringGround', group);
   // The forest goes on beyond the corridor: graphics-only cones (no collision, no shadows) on the wooded ring,
   // in tiles so the ones behind the camera are culled.
