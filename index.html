@@ -500,8 +500,11 @@
       #menu.carview .panel > .aside .body { max-width: none; margin: 0; padding: 0; background: none; backdrop-filter: none; }
       #menu.carview .panel > .keyhint { order: 3; margin-top: auto; }
       /* The garage's pages about a car (garageMenu.ts): a card under the choices says what the highlighted one does and costs. The two share the column's height. */
-      /* --lift: on a low screen the column goes up beside the cash and the tabs, at most to right under the heading's line and the light picker. */
-      #menu.crumbed { --lift: clamp(0px, 1000px - 100 * var(--udvh), 92px); }
+      /* On low screens the column can use the space beside the tabs and cash, never the title row with Back. */
+      #menu.crumbed { --tab-space: 46px; --cash-space: 0px; --lift: clamp(0px, 1000px - 100 * var(--udvh), var(--tab-space) + var(--cash-space)); }
+      #menu.crumbed:has(.subtitle > .cash) { --cash-space: 36px; }
+      #menu.crumbed .panel > .subtitle { min-height: var(--cash-space); }
+      #menu.crumbed .panel > .page-tabs { min-height: calc(var(--tab-space) - 12px); }
       #menu.carview.crumbed .panel > .items { flex: 0 99 auto; min-height: 96px; margin-top: calc(10px - var(--lift)); }
       /* The choices that led here stand to the left of the column, level with its first row. The empty tabs keep the column where it is on the page with tabs. */
       #menu.crumbed .page-tabs[aria-hidden] { visibility: hidden; }
@@ -586,7 +589,7 @@
       @media (max-height: 480px) and (min-aspect-ratio: 4/3) {
         #menu.crumbed { --lift: 0px; }
         #menu.crumbed .page-tabs[aria-hidden] { display: none; }
-        #menu.crumbed .crumbs { order: 0; height: auto; margin: -4px 0 6px; }
+        #menu.crumbed .crumbs { order: 0; height: auto; margin: 6px 0; }
         #menu.crumbed .crumbs > button { width: auto; max-width: calc(24 * var(--uvw)); padding: 6px 12px; font-size: var(--fs-s); }
         #menu.carview.orbit .panel > .items { max-height: none; flex: 1 1 0; }
         #menu.carview .panel > .aside:has(.garage-card) { position: absolute; left: max(16px, calc(4 * var(--uvw))); top: calc(100% - 100 * var(--udvh) + 155px); width: calc(38 * var(--uvw)); max-height: calc(100 * var(--udvh) - 165px); }
