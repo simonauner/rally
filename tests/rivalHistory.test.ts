@@ -3,7 +3,7 @@ import { isCareerState } from '../src/account/protocol';
 import { isRivalHistory } from '../src/account/rivalHistory';
 import { newCareer, tierOf } from '../src/career/career';
 import { afterLeg, CHAMPIONSHIPS, isProgress, newProgress, raceRivals, startOrder } from '../src/career/championship';
-import { newRivals, recordRivalMeetings, RIVAL_COUNT, rivalId, standings } from '../src/career/rivals';
+import { newRivals, raceLeg, recordRivalMeetings, RIVAL_COUNT, rivalId, stagePace, stageTraits, standings } from '../src/career/rivals';
 import { entryList, rematchHeadline } from '../src/career/rivalView';
 
 const start = newCareer();
@@ -24,7 +24,15 @@ const resumed = JSON.parse(JSON.stringify(driven));
 assert(isProgress(resumed));
 assert.deepEqual(raceRivals(driven, 126), raceRivals(resumed, 126));
 const legacy = afterLeg(raceRivals(old, 111), 111, damage, true);
-assert.deepEqual(standings(raceRivals(driven, 126).rivals!, [111, 126]), standings(raceRivals(legacy, 126).rivals!, [111, 126]));
+// The exact times in this save predate driving styles. IDs alone must not opt in an old field.
+const previousField = { ...first, rivals: newRivals(42, def.pace, 1, undefined, true) };
+const interim = afterLeg(raceRivals(previousField, 111), 111, damage, true);
+const prior = raceRivals(interim, 126).rivals!;
+assert.deepEqual(prior.map(v => v.times), [[197.9,180.69],[204.2,188.83],[208.97,192.39],[211.34,198.96],[214.21,201.38],[222.95,203.37],[230.71,209.4]]);
+assert.deepEqual(standings(prior, [111, 126]), standings(raceRivals(legacy, 126).rivals!, [111, 126]));
+assert(!isProgress({ ...first, rivals: [{ ...first.rivals![0], style: 'unknown' }] }));
+assert.match(entryList(first).html, /Snabb men chansar/);
+assert.doesNotMatch(entryList(previousField).html, /Snabb men chansar/);
 
 const majken = { name: 'Majken Mittdiph', pace: 0.9, times: [91.60] };
 const other = { ...majken, name: 'Tore Turbohm', times: [110] };
@@ -76,10 +84,43 @@ for (let seed = 0; seed < 100; seed++) {
   for (const d of CHAMPIONSHIPS) {
     const run = (withHistory: boolean) => {
       const p = newProgress(d, car, seed, 'medium', undefined, withHistory ? history : undefined);
-      return raceRivals(p, 94).rivals!.map(v => [v.pace, ...v.times]);
+      const entrants = p.rivals!;
+      const raced = raceRivals(p, 94).rivals!;
+      const control = raceRivals({ ...p, rivals: entrants.map(v => ({ ...v, style: undefined })) }, 94).rivals!;
+      // A specialist can change only their own stage time. The seed still determines
+      // every other time and the next pace draws in both fields.
+      raced.forEach((v, i) => {
+        if (!v.style) assert.deepEqual(v.times, control[i]!.times);
+        assert.equal(v.pace, control[i]!.pace);
+      });
+      return control.map(v => [v.pace, ...v.times]);
     };
     assert.deepEqual(run(true), run(false), d.name);
   }
 }
 assert(seen.size > RIVAL_COUNT * 2 && missed && cars.size >= 2);
-console.log('Rivals: seeded returns, promotion, absences, legacy standings, history, ties and rematch. Pace unchanged in', 100 * CHAMPIONSHIPS.length, 'fields.');
+// Real geometry and snow cover, including mixed-direction and complete stages.
+assert.deepEqual(stageTraits('Åsjön'), { snow: true, technical: false });
+assert.deepEqual(stageTraits('Grinsbol'), { snow: false, technical: true });
+assert.equal(stageTraits('Stor-Jangen baklänges').technical, true);
+assert.equal(stageTraits('Grinsbol–Åsterud').technical, false);
+assert.equal(stageTraits('Åsjön–Trollberget').snow, true);
+assert.equal(stageTraits('Unknown').technical, false);
+const specialists = Array.from({ length: 60 }, (_, i) => newRivals(i, 1, 3)).flat();
+const snow = specialists.find(v => v.style === 'snow')!;
+const twists = specialists.find(v => v.style === 'technical')!;
+const upper = specialists.find(v => v.style === 'upper')!;
+assert(stagePace(snow, 'Åsjön') < snow.pace && stagePace(snow, 'Grinsbol') === snow.pace);
+assert(stagePace(twists, 'Grinsbol') < twists.pace && stagePace(twists, 'Åsjön') === twists.pace);
+assert(stagePace(upper, 'Grinsbol') < upper.pace);
+assert(Array.from({ length: 60 }, (_, i) => newRivals(i, 1, 2)).flat().every(r => r.style !== 'upper'));
+const drivers = ['steady', 'attack'].map(style => specialists.find(v => v.style === style)!);
+const sample = (style?: typeof snow.style) => {
+  const values = Array.from({ length: 1000 }, (_, seed) =>
+    raceLeg([{ ...snow, style, pace: 1 }], ['Grinsbol'], 0, [180], seed)[0]!.times[0]!).sort((a,b) => a - b);
+  return { median: values[500]!, range: values[950]! - values[50]! };
+};
+const ordinary = sample();
+const [steady, attack] = drivers.map(v => sample(v.style));
+assert(steady!.range < ordinary.range && attack!.range > ordinary.range && attack!.median < ordinary.median);
+console.log('Rivals: seeded returns, promotion, absences, legacy standings, history, ties and rematch. Style-independent adaptation in', 100 * CHAMPIONSHIPS.length, 'fields.');

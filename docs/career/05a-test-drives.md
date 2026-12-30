@@ -20,8 +20,16 @@ The dealer passes a typed return view from `src/carSelect.ts` through `src/caree
 
 ## B · Compare and reuse
 
-- [ ] Let the driver try the next candidate from the comparison, or drive their actual garage build as a reference under the same conditions. Label both configurations. Show factory parts and the amount still needed. Coordinate with 5B.
-- [ ] Expose loan specification and return handling to 3. Keep the free drive untimed and unlimited. Only an earned invitation may supply its own stage, target and reward. Never mix loan results into regular races.
+- [x] Let the driver try the next candidate from the comparison, or drive their actual garage build as a reference under the same conditions. Label both configurations. Show factory parts and the amount still needed. Coordinate with 5B.
+- [x] Expose loan specification and return handling to 3. Keep the free drive untimed and unlimited. Only an earned invitation may supply its own stage, target and reward. Never mix loan results into regular races.
+
+### Slice B handoff
+
+The dealer's Compare row goes through garage builds, other unlocked factory cars and back to no comparison. Try the outlined reference using its own button. The primary action still drives the displayed factory car. Specifications lists both configurations, fitted equipment and the price difference to the current balance. Works cars use their as-delivered parts in the comparison and on track. The ordinary garage picker keeps its existing comparison behaviour.
+
+- For 3, resolve the released model in `CARS` after checking the earned offer, then take `factoryLoan(model)` from `src/career/testDrive.ts`. It supplies the car, parts and model. Keep the invitation's timing, conditions and awards in its own mode. Use `rememberDealer` for a return to the dealer. `takeDealerReturn` consumes the view once. No race data is accepted from that view.
+- For 5B, reuse the dealer offer balance and `equipment(career, car)`. Map the equipment names through `tn` when rendering. No separate favourite or shakedown state was introduced here.
+- Checked Swedish and English layouts on Chrome WebGPU, including 1280×720 and 390×844. Tested a new driver trying the second starter and a works car shopper driving their modified reference. Both returns restored the original comparison and reference focus with identical saved career and records. Keyboard cycling and the expanded specifications were also checked. `tests/newCareer.test.ts` covers both choices, factory equipment and stale ownership.
 
 ## Prove it
 

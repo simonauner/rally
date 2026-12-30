@@ -7,6 +7,8 @@ import type { StageTimer } from './physics/timing';
 import { START_S } from './physics/stage';
 import type { StageRecord } from './account/protocol';
 import { DrivingHelp } from './drivingHelp';
+import { gapSeconds } from './career/drama';
+import { splitFraction, type splitCue } from './career/splitCue';
 
 const WHEEL_NAMES = t(['VF', 'HF', 'VB', 'HB'], ['FL', 'FR', 'RL', 'RR']);
 
@@ -289,7 +291,7 @@ export class Hud {
    * or in a party the leader's splits.
    */
   /** `rival` is a ghost from the leaderboard being raced; the splits are then compared with its. */
-  updateTimer(timer: StageTimer, best: StageRecord | null, field: RoadTime[] = [], splitRef = best?.splits ?? [], rival?: { name: string; time: number } | null) {
+  updateTimer(timer: StageTimer, best: StageRecord | null, field: RoadTime[] = [], splitRef = best?.splits ?? [], rival?: { name: string; time: number } | null, cue?: ReturnType<typeof splitCue>) {
     const splits = timer.splits.map((t, i) => `<div class="split">M${i + 1} ${formatTime(t)}${formatDelta(t, splitRef[i])}</div>`).join('');
     let html: string;
     if (timer.state === 'ready') {
@@ -298,7 +300,11 @@ export class Hud {
       const lines = [best ? `${t('Bästa', 'Best')} ${formatTime(best.time)}` : '', rival ? `Ghost: ${rival.name.replace(/[<>&"]/g, '')} ${formatTime(rival.time)}` : ''];
       html = `${lines.filter(Boolean).join('<br/>')}${fieldHtml(timer, best, field)}`;
     } else if (timer.state === 'running') {
-      html = `<div class="clock">${formatTime(timer.time)}</div>${splits}${fieldHtml(timer, best, field)}`;
+      // Temporarily use the road board's space so that the estimate never crowds the pace notes.
+      const board = cue
+        ? `<div class="field"><div>${t('Totalt · uppskattning', 'Overall · estimate')}</div><div class="me">${cue.title} · ${gapSeconds(Math.abs(cue.gap))} s</div>${cue.trend}</div>`
+        : fieldHtml(timer, best, field);
+      html = `<div class="clock">${formatTime(timer.time)}</div>${splits}${board}`;
     } else {
       // The result with comparisons is shown on the finish screen.
       html = `<div class="clock">${t('Mål', 'Finish')} ${formatTime(timer.time)}</div>${fieldHtml(timer, best, field)}`;
@@ -726,14 +732,14 @@ function fieldHtml(timer: StageTimer, best: StageRecord | null, field: RoadTime[
   const k = timer.splits.length - 1;
   if (!done && k < 0) return `<div class="field">${field.length} ${t('förare före dig på vägen', field.length === 1 ? 'driver ahead of you on the road' : 'drivers ahead of you on the road')}</div>`;
   // The opponents only have a finish time; the split is taken as the same share of it as in your record.
-  const frac = done ? 1 : best?.splits[k] && best.time ? best.splits[k]! / best.time : (k + 1) / (timer.splitAt.length + 1);
+  const frac = done ? 1 : splitFraction(best, k, timer.splitAt.length);
   const mine = done ? timer.time : timer.splits[k]!;
-  const rows = [...field.map((f) => ({ name: f.name, t: f.time * frac })), { name: 'Du', t: mine }].sort((a, b) => a.t - b.t);
+  const rows = [{ name: 'Du', t: mine }, ...field.map((f) => ({ name: f.name, t: f.time * frac }))].sort((a, b) => a.t - b.t);
   const rival = rows.find((r) => r.name !== 'Du')!.t;
   const html = rows
     .map((r, i) => (r.name === 'Du' ? `<div class="me">${i + 1}. ${tn(r.name)} ${formatTime(r.t)}${formatDelta(r.t, rival)}</div>` : `<div>${i + 1}. ${r.name} ${formatTime(r.t)}</div>`))
     .join('');
-  return `<div class="field"><div>${done ? t('Mål', 'Finish') : `M${k + 1}`}</div>${html}</div>`;
+  return `<div class="field"><div>${done ? t('Mål', 'Finish') : `M${k + 1} · ${t('uppskattning', 'estimate')}`}</div>${html}</div>`;
 }
 
 function formatDelta(t: number, ref: number | undefined) {

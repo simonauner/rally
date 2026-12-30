@@ -2,6 +2,8 @@
 
 A strong driver should recognise progress and occasionally value third place. A high win rate in completed races alone cannot establish that Hard is too easy.
 
+See [the paired style benchmark](01-rivals.md#measurements-for-elite) for the initial distribution by surface, and rerun it before comparing changes to difficulty.
+
 ## A · Measure before changing behaviour
 
 - [ ] Start with five consecutive Hard championships in class 3. Record field seed, frozen build, stage conditions, pace and gaps per leg, mistakes, retirements, lead changes and final margins. Compare other drivers, classes, stock and improved builds. Use local playtest data with permission.

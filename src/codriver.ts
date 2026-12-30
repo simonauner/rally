@@ -51,6 +51,7 @@ export class CoDriver {
   get queuedSeconds() {
     return Math.max(0, (this.busyUntil - performance.now()) / 1000);
   }
+  private split?: SpeechSynthesisUtterance;
 
   constructor(change: (active: boolean) => void) {
     this.focus = new NoteFocus(change);
@@ -67,6 +68,7 @@ export class CoDriver {
   }
 
   say(notes: PaceNote[]) {
+    if (this.split) this.stop(); // A safety call always preempts an optional update.
     if (!settings.voice || this.missingVoice) return;
     const voice = chosenVoice();
     // Without a voice the browser reads with its default voice in the wrong language. Better silent.
@@ -84,9 +86,24 @@ export class CoDriver {
     call.addEventListener('error', done);
   }
 
+  /** Never queue an outdated estimate, or interrupt a pace note or the voice preview. */
+  reportSplit(text: Record<Lang, string>) {
+    if (!settings.voice || this.missingVoice || this.queuedSeconds > 0 || speechSynthesis.speaking || speechSynthesis.pending || speechSynthesis.paused) return;
+    const voice = chosenVoice();
+    if (!voice || !voice.lang.toLowerCase().startsWith(lang)) return;
+    const u = speak(voice, text, this.focus);
+    if (!u) return;
+    this.split = u;
+    const clear = () => { if (this.split === u) this.split = undefined; };
+    u.addEventListener('end', clear);
+    u.addEventListener('error', clear);
+    setTimeout(() => { if (this.split === u) this.stop(); }, 2500);
+  }
+
   /** Silences anything queued, e.g. on restart. */
   stop() {
     this.busyUntil = 0;
+    this.split = undefined;
     this.focus.stop();
     if ('speechSynthesis' in window) speechSynthesis.cancel();
   }

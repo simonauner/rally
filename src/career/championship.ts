@@ -415,7 +415,7 @@ export function raceRivals(p: ChampionshipProgress, time: number): ChampionshipP
   const def = championshipById(p.id)!;
   const seed = p.seed ?? p.times.length * 1000 + Math.round(time * 100);
   const pace = fieldPace(def, raceTier(p)) * (p.difficulty ?? 1);
-  let rivals = p.rivals ?? newRivals(seed, pace, raceTier(p));
+  let rivals = p.rivals ?? newRivals(seed, pace, raceTier(p), undefined, true);
   const times = [...p.times, time];
   const slowdown = legSlowdown({ ...p, seed });
   for (let leg = p.rivals ? p.leg : 0; leg <= p.leg; leg++) rivals = raceLeg(rivals, def.legs, leg, times.slice(0, leg + 1), seed, slowdown, pace - 0.015);

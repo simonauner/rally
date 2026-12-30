@@ -1,11 +1,13 @@
+import type { Showroom } from '../carSelect';
 import type { CareerState } from '../account/protocol';
+import { memories, nameCar } from './memoryMenu';
 import { decimal, locale, t, tn } from '../i18n';
 import { backItem, showMenu } from '../menu';
 import { DIFFICULTY_LABEL } from '../settings';
 import { formatMoney, isWorks, TIERS } from './career';
 import { championshipById, DIFFICULTIES } from './championship';
 import { gapSeconds } from './drama';
-import { loadChampionship } from './store';
+import { loadCareer, loadChampionship } from './store';
 import { bookOf } from './ledger';
 import { carLevel, statsOf } from './levels';
 import { horsepower } from './logbook';
@@ -14,7 +16,7 @@ const row = (label: string, value: string | number) => `<tr><th>${label}</th><td
 const note = (text: string) => `<div class="note-line">${text}</div>`;
 const table = (rows: string[]) => `<table class="specs">${rows.join('')}</table>`;
 
-export async function showLogbook(c: CareerState, car: string) {
+function historyPages(c: CareerState, car: string) {
   const b = bookOf(c, car);
   const s = statsOf(c, car);
   const active = loadChampionship();
@@ -57,14 +59,29 @@ export async function showLogbook(c: CareerState, car: string) {
     ...(b.earlierUpgrades ? [row(t('Äldre köp · delar och utseende', 'Earlier parts and appearance'), paid(b.earlierUpgrades))] : []),
     row(t('Sparat med sponsorer', 'Sponsor savings'), paid(money.saved)),
   ]) + note(t('Kostnaderna visas efter rabatt.', 'Costs already include discounts.'));
-  const pages = [overview, results, finances];
+  return [overview, results, finances].map(page => page + partial);
+}
+
+export async function showLogbook(car: string, room: Showroom, show: (c?: CareerState) => void) {
   const labels = [t('Bilen', 'Car'), t('Resultat', 'Results'), t('Ekonomi', 'Finances')];
   let page = 0;
   while (page >= 0) {
-    page = await showMenu<number>({
-      title: t('Bilens historia', 'Car history'), subtitle: car,
+    const c = loadCareer().career;
+    const nickname = c.logbooks?.[car]?.nickname;
+    const choice = await showMenu<number>({
+      title: t('Bilens historia', 'Car history'), subtitle: nickname ? nickname + ' · ' + car : car,
       tabs: labels.map((label, value) => ({ label, value, on: value === page })),
-      body: pages[page]! + partial, items: [backItem(-1)], cancel: -1,
+      body: historyPages(c, car)[page],
+      items: [
+        ...(page === 0 ? [
+          { label: t('Minnen', 'Memories'), value: -2 },
+          { label: t('Smeknamn', 'Nickname'), detail: nickname, value: -3 },
+        ] : []),
+        backItem(-1),
+      ], cancel: -1,
     });
+    if (choice === -2) await memories(car, room, show);
+    else if (choice === -3) await nameCar(car);
+    else page = choice;
   }
 }

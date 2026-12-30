@@ -8,12 +8,15 @@ import { mix, rng } from '../physics/rng';
 import type { CareerState } from '../account/protocol';
 import type { RivalHistory } from '../account/rivalHistory';
 import { CARS } from '../physics/params';
+import { stageByName, surfaceShares } from '../physics/stage';
 import { STAGE_TARGETS, tierOf, type Tier } from './career';
 
 export interface Rival {
   /** Old fields retain their original names, times and pace, even without IDs or cars. */
   id?: string;
   car?: string;
+  /** Frozen at entry. Missing in older fields, which keep their original times. */
+  style?: 'snow' | 'steady' | 'attack' | 'technical' | 'upper';
   name: string;
   /** Pace as a fraction of the gold time. */
   pace: number;
@@ -71,8 +74,12 @@ function fieldCars(tier: Tier) {
   return carsByTier.get(tier)!;
 }
 
-/** Keep the original seed's pace draws intact. History changes the drivers and cars only. */
-export function newRivals(seed: number, base = 0.985, tier: Tier = 1, history?: RivalHistory): Rival[] {
+const styles: Record<string, Rival['style']> = {
+  r04: 'steady', r05: 'attack', r07: 'snow', r10: 'technical', r19: 'upper',
+};
+
+/** Keep the original seed's pace draws intact. Each speciality is applied separately on the stage. */
+export function newRivals(seed: number, base = 0.985, tier: Tier = 1, history?: RivalHistory, legacy = false): Rival[] {
   const r = rng(seed);
   const original = new Set<string>();
   while (original.size < RIVAL_COUNT) original.add(pick(ids, r));
@@ -80,6 +87,7 @@ export function newRivals(seed: number, base = 0.985, tier: Tier = 1, history?: 
   const field = history ? returningField(history, draw) : [...original];
   return field.map((id, i) => ({
     id, name: DRIVERS[id]!, car: pick(fieldCars(tier), draw),
+    ...(!legacy && styles[id] && (styles[id] !== 'upper' || tier >= 3) && { style: styles[id] }),
     pace: base + i * 0.022 + r() * 0.015, times: [],
   }));
 }
@@ -108,10 +116,57 @@ export function recordRivalMeetings(career: CareerState, event: { id: string; ti
 
 const goldTime = (stage: string) => STAGE_TARGETS[stage]?.[0] ?? 100;
 
-/** A rival's time on a stage: the pace plus noise, and sometimes a mistake. */
-function legTime(stage: string, pace: number, r: () => number): number {
-  const mistake = r() < 0.1 ? 4 + r() * 14 : 0;
-  return Math.round((goldTime(stage) * pace * (1 + gauss(r) * 0.012) + mistake) * 100) / 100;
+const traits = new Map<string, { snow: boolean; technical: boolean }>();
+
+/** Absolute heading change per kilometre counts left and right bends alike.
+ * 5 radians/km selects roughly the curviest quarter of the current routes. */
+export function stageTraits(name: string) {
+  const cached = traits.get(name);
+  if (cached) return cached;
+  const def = stageByName(name);
+  if (!def) return { snow: false, technical: false };
+  let metres = 0, radians = 0;
+  let previous: number | undefined;
+  for (let i = 1; i < def.points.length; i++) {
+    const a = def.points[i - 1]!, b = def.points[i]!;
+    const dx = b.x - a.x, dz = b.z - a.z;
+    if (!dx && !dz) continue;
+    metres += Math.hypot(dx, dz);
+    const heading = Math.atan2(dx, dz);
+    if (previous !== undefined) {
+      const turn = Math.abs(heading - previous);
+      radians += Math.min(turn, 2 * Math.PI - turn);
+    }
+    previous = heading;
+  }
+  const value = { snow: (surfaceShares(def).snow ?? 0) >= 0.5, technical: metres > 0 && radians * 1000 >= 5 * metres };
+  traits.set(name, value);
+  return value;
+}
+
+/** Forecast shared with the decider. Class, difficulty and previous adaptation are already in pace. */
+export function stagePace(v: Rival, stage: string): number {
+  switch (v.style) {
+    case 'snow': return stageTraits(stage).snow ? v.pace * 0.985 : v.pace;
+    case 'technical': return stageTraits(stage).technical ? v.pace * 0.985 : v.pace;
+    case 'upper': return v.pace * 0.99;
+    case 'attack': return v.pace * 0.988;
+    default: return v.pace;
+  }
+}
+
+/** Draw exactly as before for all drivers. Changing one driver's risk must not shift
+ * the random sequence for the next driver or the adaptation after the finish. */
+function legTime(stage: string, v: Rival, slowdown: number, r: () => number): number {
+  const risk = r();
+  const loss = risk < 0.1 ? r() : 0;
+  let mistake = risk < 0.1 ? 4 + loss * 14 : 0;
+  if (v.style === 'steady') mistake = risk < 0.04 ? 4 + loss * 8 : 0;
+  // The extra tenth of the risk draw is uniform on [0.1, 0.2) when it fires.
+  if (v.style === 'attack') mistake = risk < 0.2 ? 8 + (risk < 0.1 ? loss : (risk - 0.1) * 10) * 16 : 0;
+  const noise = gauss(r) * (v.style === 'steady' ? 0.005 : 0.012);
+  const pace = stagePace(v, stage) * slowdown;
+  return Math.round((goldTime(stage) * pace * (1 + noise) + mistake) * 100) / 100;
 }
 
 /**
@@ -123,12 +178,12 @@ function legTime(stage: string, pace: number, r: () => number): number {
 export function raceLeg(rivals: Rival[], legs: string[], leg: number, playerTimes: number[], seed: number, slowdown: number[] = [], floor = 0.97): Rival[] {
   const r = rng(mix(seed + 7919 * (leg + 1)));
   // Weather slows everyone down; the player's pace is computed without the weather, so a rainy run doesn't look slow.
-  const raced = rivals.map((v) => ({ ...v, times: [...v.times.slice(0, leg), legTime(legs[leg]!, v.pace * (slowdown[leg] ?? 1), r)] }));
+  const raced = rivals.map((v) => ({ ...v, times: [...v.times.slice(0, leg), legTime(legs[leg]!, v, slowdown[leg] ?? 1, r)] }));
   const playerPace = playerTimes.reduce((sum, t, i) => sum + t / (slowdown[i] ?? 1), 0) / playerTimes.reduce((sum, _, i) => sum + goldTime(legs[i]!), 0);
   const best = Math.min(...raced.map((v) => v.pace));
   if (playerPace >= best) return raced;
   const top = [...raced].sort((a, b) => a.pace - b.pace).slice(0, 3);
-  const chasers = r() < 0.5 ? 1 : 2;
+  const chasers = Math.min(top.length, r() < 0.5 ? 1 : 2);
   for (let k = 0; k < chasers; k++) {
     const v = top.splice(Math.floor(r() * top.length), 1)[0]!;
     v.pace = Math.min(v.pace, Math.max(floor, playerPace * (0.99 + r() * 0.04)));
@@ -158,6 +213,7 @@ export function isRival(v: unknown): v is Rival {
   const x = v as Rival;
   return typeof x === 'object' && x !== null && typeof x.name === 'string' && !x.name.includes('<') &&
     (x.id === undefined || (typeof x.id === 'string' && Object.hasOwn(DRIVERS, x.id))) &&
+    (x.style === undefined || (x.id !== undefined && styles[x.id] === x.style)) &&
     (x.car === undefined || (typeof x.car === 'string' && x.car.length <= 60 && !x.car.includes('<'))) &&
     Number.isFinite(x.pace) && x.pace > 0.3 && x.pace < 3 && Array.isArray(x.times) && x.times.every((t) => Number.isFinite(t) && t > 0);
 }

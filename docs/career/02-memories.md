@@ -18,8 +18,15 @@ An old car should tell its own story even after the player changes class. Start 
 
 ## B · Personal touches
 
-- [ ] Support a bounded optional nickname independent of the model ID. Save a small number of milestone builds with paint, parts, wheels and decor. Preview past looks without fitting or purchasing anything. Handle renamed and retired parts.
-- [ ] Prototype window victory marks, a cockpit plaque, a jubilee emblem and a 25-win finish. Reuse levels and cosmetics. Respect works liveries, visibility, existing decals and player choice.
+- [x] Support a bounded optional nickname independent of the model ID. Save a small number of milestone builds with paint, parts, wheels and decor. Preview past looks without fitting or purchasing anything. Handle renamed and retired parts.
+- [x] Prototype window victory marks, a cockpit plaque, a jubilee emblem and a 25-win finish. Reuse levels and cosmetics. Respect works liveries, visibility, existing decals and player choice.
+
+### Slice B handoff
+
+- In the workshop open Car history, then Nickname or Memories. The optional name uses the existing 24-character text rules. Clear it to go back to the model name. The model key stays the same through sale and repurchase.
+- `src/career/memories.ts` and `memoryMenu.ts` preview the first recorded win in each class. The four slots per model store parts frozen at entry and appearance at settlement, including sponsor names. Old results have no snapshots. The next win fills an empty slot. Model migrations carry the book along. Stable part IDs survive display name changes, discontinued parts still work while defined and the preview reports missing parts.
+- `decor.ts` and `src/render/glassDecals.ts` share the existing window texture. The driver can opt into stars at one win, a brass plaque at five and a crest at ten. After five stars the glass shows one star and the total. At 25 wins road cars earn Victory blue metallic in the paint menu. Works and sponsor paint rules still apply. Existing wins count.
+- `tests/logbook.test.ts` exercises names, unlocks, preview isolation, validation, migration and four populated slots per model. The isolated `?profil=minnen` profile has two winning builds and 25 titles on one car. Checked the menu, name edit, window marks with crew, plaque and preview in WebGPU in both languages and at phone width. Assess readability on more body shapes during playtesting.
 
 ## Prove it
 

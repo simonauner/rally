@@ -5,6 +5,7 @@
 
 import type { CareerState } from '../account/protocol';
 import { CARS, type CrewMember, type Decor } from '../physics/params';
+import { eligible } from './memories';
 import { isWorks } from './career';
 import type { Cosmetic } from './garage';
 import { LEVEL_DECOR, LEVEL_KM, LEVEL_RIMS } from './levels';
@@ -57,11 +58,15 @@ const GOLD = 0xc9a227;
 /** The colour now on the stripes, the flaps or the strip. */
 export const decorColor = (career: CareerState, car: string, slot: ColorSlot) => career.garage[car]?.look?.colors?.[slot] ?? DECOR_DEFAULTS[slot];
 
-/** What the car wears (CarModel.decor). In a main sponsor's livery (`sponsored`) the sponsor decides the paint, so the player's finish and stripes wait until the deal ends. A works car wears only its number and its crew. */
+/** What the car wears (CarModel.decor). In a main sponsor's livery (`sponsored`) the sponsor decides the paint, so the player's finish and stripes wait until the deal ends. A works car wears only its number, crew and optional victory marks. */
 export function wornDecor(career: CareerState, car: string, sponsored = false): Decor {
   const { look = {}, rims } = career.garage[car] ?? {};
   const on = (slot: DecorSlot) => [...soldIn(slot), ...LEVEL_DECOR.filter((x) => x.slot === slot)].find((item) => item.id === look.items?.[slot])?.id;
   const decor: Decor = {};
+  const honours = career.logbooks?.[car]?.honours;
+  if (honours?.stars && eligible(career, car, 'stars')) decor.victories = career.cars![car]!.wins;
+  if (honours?.badge && eligible(career, car, 'badge')) decor.jubilee = true;
+  if (honours?.plaque && eligible(career, car, 'plaque')) decor.cockpitPlaque = true;
   const { number, driver, codriver, 'driver-flag': flag, 'codriver-flag': coflag } = look.texts ?? {};
   // Not isText's to say: a save can hold any text there.
   if (number && isStartNumber(number)) decor.number = number;

@@ -4,6 +4,8 @@ A driver should remember a close finish, recognise a rival, miss an old car and 
 
 This is the dispatch board. A checked box means slice A is integrated. Slice B has its own checklist in each brief. Give an agent one linked brief and a slice letter. Each slice should leave a playable game. Mark the slice here when integrated and record the checks and any remaining work in its brief. Numbers identify the original ideas, not their order of delivery.
 
+Wave 1 also has slice B integrated across all four briefs. See each handoff for the comparison drive, final-stage estimates, winning builds and rival styles. The remaining playtests are listed there.
+
 | Wave | Brief | First playable result | Integration dependency |
 |---|---|---|---|
 | 1 | [5A · Dealer test drives](05a-test-drives.md) | [x] Try an unaffordable car and return to it | Independent, start here |

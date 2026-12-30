@@ -2,7 +2,7 @@ import type { RivalHistory, RivalMeeting } from '../account/rivalHistory';
 import { t, tn } from '../i18n';
 import { gapSeconds } from './drama';
 import { championshipById, startOrder, type ChampionshipProgress } from './championship';
-import { rivalId } from './rivals';
+import { rivalId, type Rival } from './rivals';
 
 /** Follow the closest previous duel in this field, from the start list to the results. */
 function opponent(p: ChampionshipProgress, history?: RivalHistory) {
@@ -21,6 +21,16 @@ function gapText(gap: number) {
 
 const record = (m: RivalMeeting) => `${m.wins}–${m.losses}${m.ties ? t(` · oavgjorda: ${m.ties}`, ` · ties: ${m.ties}`) : ''}`;
 
+function drivingStyle(style: Rival['style']) {
+  switch (style) {
+    case 'snow': return t('Snöspecialist', 'Snow specialist');
+    case 'technical': return t('Snabb på krokiga vägar', 'Strong on twisting roads');
+    case 'steady': return t('Jämn och säker', 'Consistent and careful');
+    case 'attack': return t('Snabb men chansar', 'Fast but takes risks');
+    case 'upper': return t('Stark i klass 3 och 4', 'Strong in classes 3 and 4');
+  }
+}
+
 export function entryList(p: ChampionshipProgress, history?: RivalHistory) {
   const match = opponent(p, history);
   const event = match && championshipById(match.meeting.event);
@@ -30,8 +40,10 @@ export function entryList(p: ChampionshipProgress, history?: RivalHistory) {
     ${note} <b>${t('Inbördes möten', 'Your record')} ${record(match.meeting)}</b></div>` : '';
   const rows = startOrder(p).map((name, i) => {
     const player = name === 'Du';
-    const car = player ? p.car : p.rivals?.find(v => v.name === name)?.car;
-    return `<tr${player ? ' class="you"' : ''}><th>${i + 1}. ${player ? tn(name) : name}</th><td>${car ?? '–'}</td></tr>`;
+    const rival = p.rivals?.find(v => v.name === name);
+    const style = drivingStyle(rival?.style);
+    const car = player ? p.car : rival?.car;
+    return `<tr${player ? ' class="you"' : ''}><th>${i + 1}. ${player ? tn(name) : name}${style ? `<br><small>${style}</small>` : ''}</th><td>${car ?? '–'}</td></tr>`;
   });
   return { note, html: `${previous}<table class="specs standings entry-list">${rows.join('')}</table>` };
 }

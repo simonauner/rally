@@ -1,8 +1,8 @@
 /** The decider compares cumulative times at full precision. standings puts the player first on a tie. */
 import { decimal, ordinal, t } from '../i18n';
-import { standings, type Rival } from './rivals';
+import { stagePace, standings, type Rival } from './rivals';
 
-export function decider(rivals: Rival[] | undefined, times: number[], km: number, reference?: number, best?: number) {
+export function decider(rivals: Rival[] | undefined, times: number[], km: number, reference?: number, best?: number, stage = '') {
   if (!times.length || !rivals?.length || rivals.some((r) => r.times.length < times.length)) return null;
   const table = standings(rivals, times);
   const index = table.findIndex((s) => s.player);
@@ -19,7 +19,7 @@ export function decider(rivals: Rival[] | undefined, times: number[], km: number
     .filter((i) => i >= 0 && i < table.length && i !== index && i + 1 !== target.place)
     .map(compare);
   // Estimate from known pace and weather only. Never sample the actual final leg.
-  const pace = rivals.find((r) => r.name === target.name)!.pace;
+  const pace = stagePace(rivals.find((r) => r.name === target.name)!, stage);
   const estimate = reference ? reference * pace - target.gap : 0;
   const comparison = estimate > 0 && best ? { estimate, best } : undefined;
   return { place: index + 1, target, nearby, comparison };

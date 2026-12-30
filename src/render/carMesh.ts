@@ -2417,7 +2417,7 @@ export class CarMesh {
     const panels = (model.carbon?.() ?? []).flatMap((panel) => carbonPart(data, panel) ?? []);
     // Without the stripes: they are paint, and end where the weave shows.
     if (panels.length) this.carbonDecals = decalTexture(b, wheelZ, DECAL_KEY, number, model.sponsors?.() ?? [], model.livery?.());
-    this.glass = glassDecals(decor, mounts, model.body);
+    this.glass = glassDecals(decor, mounts, model.body, b.belt);
     const tier = tierOf(car.params.name);
     const built = buildModel(data, rimData, rimOf(model) === model.body ? 0 : (RIM_OUT[rimOf(model)] ?? 0), model, b, wheelZ, c, this.feeds, this.tailGlow, this.brakeGlow, this.stopGlow, this.reverseGlow, decals, this.carbonDecals ? { parts: panels, decals: this.carbonDecals } : undefined, tier >= 2, !!car.params.roofWing, car.params.fitted ?? [], this.dirt, this.rain, this.cracks, model.rims === undefined ? undefined : new THREE.Color(model.rims), decor, this.glass, extraParts(data, mounts, decor), mounts);
     const clear = CLEAR.map((name) => data.materials.indexOf(name));

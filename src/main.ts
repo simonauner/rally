@@ -61,10 +61,11 @@ import { pickCar, type PickOptions, type Showroom, showroom } from './carSelect'
 import { awaitsFirstCar, currentCarName, fittedLevels, formatMoney, levelsOf, TIERS } from './career/career';
 import { raceSpec } from './career/carClass';
 import { runBuild, type RaceSpec } from './career/garage';
-import type { DealerReturn } from './career/testDrive';
+import { rememberDealer, takeDealerReturn } from './career/testDrive';
 import { awardPrize, careerMenu, championshipLegDone, confirmAbort, holdNotices, ongoingLeg, placingHtml, posBadge, recordOutside, releaseNotices, resumeChampionship, standingsHtml } from './career/menus';
 import { ownedModels } from './career/menuParts';
 import { standings } from './career/rivals';
+import { clearForSplit, splitCue, splitTargets } from './career/splitCue';
 import { loadCareer } from './career/store';
 import { applyWinterKeyboardDefaults, gravelKeyboardSteering } from './schoolSteering';
 import { driveLog } from './driveLog';
@@ -324,13 +325,9 @@ async function main() {
   const autopilotOn = import.meta.env.DEV && query.has('autopilot');
   /** ?party=<code>: a shared link to a party room, or back in one after a reload. */
   let choice: MainChoice = query.has('testbana') ? 'test' : query.has('karriar') ? 'career' : query.has('party') && syncAvailable ? 'party' : namedStage ? 'stage' : 'controls';
-  // The navigation entry carries only the dealer's view, never a playable car or an entitlement.
-  let returning: DealerReturn | undefined = history.state?.dealer;
-  if (returning) {
-    history.replaceState(null, '');
-    choice = 'career';
-  }
-  let testDrive = false;
+  let returning = takeDealerReturn();
+  if (returning) choice = 'career';
+  let testDrive: 'garage' | 'factory' | undefined;
   /** ?karriar=<kr>: back from a championship; the cash counts up with the prize money. */
   let gained = Number(query.get('karriar')) || 0;
   // If you reload the page the cash shouldn't count up again.
@@ -501,9 +498,9 @@ async function main() {
       if (launch && 'loan' in launch) {
         model = launch.model;
         choice = 'test';
-        testDrive = true;
+        testDrive = launch.setup;
         weather = 'clear';
-        history.replaceState({ dealer: launch.loan }, '', location.pathname + (forceWebGL ? '?webgl' : ''));
+        rememberDealer(launch.loan, location.pathname + (forceWebGL ? '?webgl' : ''));
         break;
       }
       if (launch) {
@@ -802,6 +799,8 @@ async function main() {
   const timer = new StageTimer(START_S, stage.finish);
   /** The drivers starting before you in the championship, and their times on the stage. */
   const field = champ ? aheadOnRoad(champ) : [];
+  const targets = champ && splitTargets(champ, weather, field, best, timer.splitAt.length);
+  let seenSplit = 0;
   /** The best time before the latest run, to show the difference at the finish. */
   let previousBest: StageRecord | null = null;
   let resultSaved = false;
@@ -1346,7 +1345,8 @@ async function main() {
       // In a party the clock keeps going (the others are driving), so there is no restart either.
       const over = race ? ('running' as const) : ('paused' as const);
       const pauseTitle = race ? t('Meny', 'Menu') : t('Paus', 'Paused');
-      const pauseSubtitle = testDrive ? t(`Provkörning · ${car.params.name}`, `Test drive · ${car.params.name}`) : race ? t('Klockan går medan du är här.', 'The clock keeps running while you are here.') : undefined;
+      const setup = testDrive === 'garage' ? t('Din bil', 'Your car') : t('Fabriksutförande', 'Factory spec');
+      const pauseSubtitle = testDrive ? t(`Provkörning · ${car.params.name} · ${setup}`, `Test drive · ${car.params.name} · ${setup}`) : race ? t('Klockan går medan du är här.', 'The clock keeps running while you are here.') : undefined;
       // The test track is a loop, not a stage.
       const onTestTrack = stageDef === TEST_TRACK;
       type Pause = 'dealer' | 'resume' | 'restart' | 'settings' | 'controls' | 'menu' | 'abort' | 'retire' | 'leave';
@@ -1690,7 +1690,8 @@ async function main() {
     sun.target.position.copy(car.pos);
     hud.update(car, input, CAMERAS[camMode]!, settings.compactGauges);
     hud.showDrivingHud(!finishShown);
-    if (!stage.def.loop) hud.updateTimer(timer, best, field, race?.leaderSplits ?? rival?.splits, rival);
+    const cue = targets && settings.splitMode !== 'off' ? splitCue(targets, timer) : undefined;
+    if (!stage.def.loop) hud.updateTimer(timer, best, field, race?.leaderSplits ?? rival?.splits, rival, cue);
     const along = stage.project(car.pos.x, car.pos.z).s;
     // What the paint and glass mirror follows the forest the car drives into and out of, over half a second.
     canopy.value += ((+stage.wooded(along, 1, 6) + +stage.wooded(along, -1, 6)) / 2 - canopy.value) * Math.min(1, sceneDt * 2);
@@ -1740,6 +1741,11 @@ async function main() {
     }
     const called = rolling ? caller.update(along, car.speed, codriver.queuedSeconds) : [];
     if (called.length && !sound.muted) codriver.say(called);
+    if (timer.splits.length !== seenSplit) {
+      seenSplit = timer.splits.length;
+      if (cue && settings.splitMode === 'voice' && !sound.muted && !paused && !called.length &&
+          !caller.active(along).length && clearForSplit(caller.notes, along, car.speed, gripAt)) codriver.reportSplit(cue.speech);
+    }
     // From GO until the start line, where the clock used to say it.
     const atStart = !stage.def.loop && !counting && timer.state === 'ready';
     hud.updateNotes(finished || retired ? [] : caller.active(along), settings.voice && codriver.missingVoice, atStart);

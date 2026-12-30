@@ -6,6 +6,7 @@ import { applyUpgrades, fittedLevels, type serviceBill } from './career';
 import { championshipById, championshipKm, difficultyOf, raceTier, type ChampionshipDef, type ChampionshipProgress } from './championship';
 import type { FinishStory } from './drama';
 import { bookOf, withBook } from './ledger';
+import { captureVictory } from './memories';
 import { recordRivalMeetings } from './rivals';
 
 const factory = new Map(CARS.map(m => { const p = m.make(); return [p.name, p]; }));
@@ -58,6 +59,10 @@ export function recordFinish(c: CareerState, facts: ReturnType<typeof finishFact
   b.longest = Math.max(b.longest, b.streak);
   if (place === 1) {
     b.firstWin ??= event;
+    if (!b.victories?.[tier]) {
+      const build = captureVictory(c, car, event, facts.spec?.parts);
+      if (build) b.victories = { ...b.victories, [tier]: build };
+    }
     const key = tier + '-' + difficulty;
     if (!b.firstWins[key]) b.firstWins = { ...b.firstWins, [key]: event };
     const value = Math.abs(margin);

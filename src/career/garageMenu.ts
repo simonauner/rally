@@ -112,7 +112,7 @@ export async function workshop(owned: CarModel, room: Showroom, only?: 'paint'):
     else if (kind === 'dressing') await dressing(what);
     else if (kind === 'build') await build(what);
     else if (kind === 'save') await saveAs();
-    else if (kind === 'history') await showLogbook(career, car);
+    else if (kind === 'history') await showLogbook(car, room, show);
     else if (kind === 'service') await service();
     else if (kind === 'copy') {
       // Without https there is no clipboard, and the browser may refuse.

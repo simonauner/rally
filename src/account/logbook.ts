@@ -1,5 +1,29 @@
+import type { Look } from './protocol';
+
+/** Appearance on the day, plus the mechanical parts frozen at entry. Never an inventory. */
+export interface WinningBuild {
+  event: string;
+  parts: Record<string, number>;
+  paint?: number;
+  rims?: number;
+  look?: Look;
+  sponsorLivery?: boolean;
+  sponsors: string[];
+  wins: number;
+  honours?: Honours;
+}
+
+export interface Honours {
+  stars?: boolean;
+  plaque?: boolean;
+  badge?: boolean;
+}
+
 /** Per model, retained across sales. Event names use the same untranslated names as history. */
 export interface Logbook {
+  nickname?: string;
+  honours?: Honours;
+  victories?: Partial<Record<1 | 2 | 3 | 4, WinningBuild>>;
   partial?: boolean;
   /** Older receipts did not distinguish parts from appearance purchases. */
   earlierUpgrades?: number;
@@ -26,9 +50,17 @@ interface RecordMark {
 const name = (s: unknown) => typeof s === 'string' && s.length > 0 && s.length <= 40 && !s.includes('<');
 const count = (n: number) => Number.isSafeInteger(n) && n >= 0;
 
-export function isLogbook(value: unknown): value is Logbook {
+export function validHonours(h: Honours | undefined) {
+  return h === undefined || (!!h && typeof h === 'object' && !Array.isArray(h) &&
+    Object.entries(h).every(([key, enabled]) => ['stars', 'plaque', 'badge'].includes(key) && typeof enabled === 'boolean'));
+}
+
+export function isLogbook(value: unknown, text: (v: unknown) => boolean, validBuild: (v: WinningBuild) => boolean): value is Logbook {
   const b = value as Logbook;
   return !!b && typeof b === 'object' &&
+    (b.nickname === undefined || (text(b.nickname) && !!b.nickname.trim())) && validHonours(b.honours) &&
+    (b.victories === undefined || (!!b.victories && typeof b.victories === 'object' && !Array.isArray(b.victories) &&
+      Object.entries(b.victories).every(([tier, build]) => /^[1-4]$/.test(tier) && validBuild(build)))) &&
     [b.partial, b.firstCar].every(v => v === undefined || typeof v === 'boolean') &&
     (b.earlierUpgrades === undefined || count(b.earlierUpgrades)) &&
     (b.bought === undefined || (count(b.bought) && b.bought <= 8.64e15)) &&

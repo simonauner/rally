@@ -17,6 +17,9 @@ const SOUND_KEY = 'rally.sound';
 const MENU_SOUND_KEY = 'rally.menusound';
 const DIFFICULTY_KEY = 'rally.difficulty';
 const GAUGES_KEY = 'rally.gauges';
+const SPLIT_KEY = 'rally.championshipSplits';
+const SPLIT_MODES = ['off', 'hud', 'voice'] as const;
+type SplitMode = typeof SPLIT_MODES[number];
 const WHEEL_KEY = 'rally.wheel';
 const TOUCH_KEY = 'rally.touch';
 const TOUCH_STEER_KEY = 'rally.touchsteer';
@@ -45,6 +48,8 @@ function write(key: string, value: string) {
 let codriver = read(VOICE_KEY) ?? 'on';
 let sound = read(SOUND_KEY);
 let menuSound = read(MENU_SOUND_KEY) !== 'off';
+const savedSplit = read(SPLIT_KEY);
+let splitMode: SplitMode = SPLIT_MODES.find(mode => mode === savedSplit) ?? 'hud';
 // Classic when nothing is saved: a player from before the choice keeps the gauges they know (new ones get compact, showWelcome).
 let compact = read(GAUGES_KEY) === 'compact';
 let wheel = read(WHEEL_KEY) === 'on';
@@ -61,6 +66,13 @@ const DIFFICULTIES: Difficulty[] = ['easy', 'medium', 'hard'];
 export const DIFFICULTY_LABEL: Record<Difficulty, string> = { easy: t('lätt', 'easy'), medium: t('medel', 'medium'), hard: t('svår', 'hard') };
 
 export const settings = {
+  get splitMode(): SplitMode {
+    return splitMode;
+  },
+  set splitMode(mode: SplitMode) {
+    splitMode = mode;
+    write(SPLIT_KEY, mode);
+  },
   get compactGauges() {
     return compact;
   },
@@ -257,7 +269,7 @@ async function showVolumes(show: ShowMenu) {
 
 /** The settings menu, from both the main and pause menus; `mainMenu` adds what would throw away a run in progress. `show` draws it on a page of its own (the pause menu's stage). */
 export async function showSettings(mainMenu: boolean, show: ShowMenu = showMenu) {
-  type Row = 'levels' | 'gauges' | 'sound' | 'menuSound' | 'voice' | 'difficulty' | 'wheel' | 'touch' | 'resolution' | 'language' | 'back';
+  type Row = 'levels' | 'splitMode' | 'gauges' | 'sound' | 'menuSound' | 'voice' | 'difficulty' | 'wheel' | 'touch' | 'resolution' | 'language' | 'back';
   let c: Row | undefined;
   // Which way the chosen row steps: ← and its ‹ give -1, → and › 1, Enter and a click on the row 0 (on/off flips, the rest go forward).
   let dir: -1 | 0 | 1 = 0;
@@ -284,6 +296,8 @@ export async function showSettings(mainMenu: boolean, show: ShowMenu = showMenu)
         { label: t('Menyljud', 'Menu sounds'), detail: onOff(settings.menuSound, !settings.sound), value: 'menuSound', step },
         { label: t('Kartläsarens röst', 'Co-driver voice'), detail: voiceIds.length === 2 ? onOff(voiceId !== 'off') : stepValue(voiceLabel), note: t('Noterna visas på skärmen ändå.', 'The notes are shown on screen anyway.'), value: 'voice', step },
         { label: t('Motståndare', 'Opponents'), detail: stepValue(DIFFICULTY_LABEL[settings.difficulty]), note: t('Gäller mästerskap som startas efter ändringen.', 'Applies to championships started after the change.'), value: 'difficulty', step },
+        { label: t('Sista etappen', 'Final stage'), detail: stepValue(settings.splitMode === 'off' ? t('av', 'off') : settings.splitMode === 'hud' ? t('bild', 'HUD') : t('bild och röst', 'HUD and voice')),
+          note: t('Uppskattat läge i mästerskapet vid mellantiderna. Kartläsaren kan ge besked mellan noterna.', 'Estimate of the championship standings at each split. The co-driver can call it between notes.'), value: 'splitMode', step },
         { label: t('Instrument', 'Gauges'), detail: stepValue(settings.compactGauges ? t('kompakt', 'compact') : t('klassisk', 'classic')), value: 'gauges', step },
         { label: t('Ratt', 'Steering wheel'), detail: onOff(settings.wheel), step, note: t('Styr du med ratt håller du själv framhjulen när du släpper den. Med tangenter och handkontroll vrider de in i sladden.', 'With a steering wheel you hold the front wheels yourself when you let go. With keys and a gamepad they turn into the slide.'), value: 'wheel' },
         ...(touchCapable()
@@ -325,6 +339,7 @@ export async function showSettings(mainMenu: boolean, show: ShowMenu = showMenu)
     if (c === 'levels') await showVolumes(show);
     else if (c === 'language') await switchLanguage(lang === 'sv' ? 'en' : 'sv');
     else if (c === 'difficulty') settings.difficulty = next(DIFFICULTIES, settings.difficulty);
+    else if (c === 'splitMode') settings.splitMode = next(SPLIT_MODES, settings.splitMode);
     else if (c === 'gauges') settings.compactGauges = flip(settings.compactGauges);
     else if (c === 'wheel') settings.wheel = flip(settings.wheel);
     else if (c === 'touch') {

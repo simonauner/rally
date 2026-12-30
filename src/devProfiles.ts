@@ -8,6 +8,9 @@ import type { CareerState } from './account/protocol';
 import { catchUp, championshipEvent, recordChampionship, recordRun } from './career/achievements';
 import { carWith, isWorks, localDay, logged, newCareer, serviceBill, stageTargets, tierOf, upgradesFor, type Tier } from './career/career';
 import { CHAMPIONSHIPS, championshipKm, championshipPrize, withFinish, withWin, type CarDamage, type Difficulty } from './career/championship';
+import { bookOf, withBook } from './career/ledger';
+import { captureVictory } from './career/memories';
+import { VICTORY_PAINT } from './career/paints';
 import { careerStoreKey, keyFor } from './career/store';
 import { devProfile, setDevProfile } from './dev';
 import { t } from './i18n';
@@ -21,12 +24,13 @@ interface Profile {
   /** The cars and how many of their parts are fitted, the cheapest first. */
   cars: Record<string, 'none' | 'half' | 'all'>;
   /** The first championships won in a class, all in one car. */
-  wins?: { car: string; count: number; difficulty?: Difficulty }[];
+  wins?: { car: string; count: number; tier?: Tier; difficulty?: Difficulty }[];
   deals?: string[];
   /** The offers that wait; without them they are drawn for when the career opens. */
   offers?: string[];
 }
 
+const LJUNG = 'Ljung 1600 S';
 const GL = 'Kvarn 240 GL';
 const KAZE = 'Kaze 1.8 R';
 const SORA = 'Sora 2.0 Turbo';
@@ -43,6 +47,7 @@ export const PROFILES: Profile[] = [
   { id: '8-segrar', name: t('8 segrar', '8 wins'), about: t('Tre bilar i klass 1 och 2. Avtal med fyra sponsorer, fler hör av sig.', 'Three cars in classes 1 and 2. Deals with four sponsors, more call.'), money: 120_000, cars: { [GL]: 'all', [KAZE]: 'half', 'Bayern 3 Sport': 'none' }, wins: [{ car: GL, count: 5 }, { car: KAZE, count: 3 }], deals: ['STOPPA', 'Andas Filter', 'BRUMM', 'Lyktglas'] },
   { id: '15-segrar', name: t('15 segrar', '15 wins'), about: t('Klass 4 öppen, med en fabriksbil i garaget. Huvudsponsorn att välja, avtal med fem sponsorer.', 'Class 4 open, with a works car in the garage. The main sponsor to choose, deals with five sponsors.'), money: 300_000, cars: { [GL]: 'all', [KAZE]: 'all', [SORA]: 'half', [HOSHI]: 'none' }, wins: [{ car: GL, count: 5 }, { car: KAZE, count: 5 }, { car: SORA, count: 5 }], deals: ['STOPPA', 'VäxelVerket', 'Andas Filter', 'Kulörverket', 'Lyktglas'] },
   { id: 'utokat', name: t('Utökat avtal', 'Extended deal'), about: t('8 segrar. STOPPA och Kolvex vill utöka samarbetet, Lyktglas vill synas på bilen.', '8 wins. STOPPA and Kolvex want to extend their deals, Lyktglas its name on the car.'), money: 120_000, cars: { [GL]: 'half', [KAZE]: 'half' }, wins: [{ car: GL, count: 5 }, { car: KAZE, count: 3 }], deals: ['STOPPA', 'Kolvex'], offers: ['STOPPA', 'Kolvex', 'Lyktglas'] },
+  { id: 'minnen', name: t('Minnen', 'Memories'), about: t('En Ljung med 25 segrar, segertecken och två tidigare byggen.', 'A Ljung with 25 wins, victory marks and two past builds.'), money: 120_000, cars: { [LJUNG]: 'all' }, wins: [{ car: LJUNG, count: 18 }, { car: LJUNG, count: 7, tier: 2 }] },
   { id: 'allt', name: t('Allt vunnet på lätt', 'Everything won on easy'), about: t('Alla bilar, fullbyggda, och alla mästerskap i alla klasser. Inga avtal än.', 'Every car, fully built, and every championship in every class. No deals yet.'), money: 5_000_000, cars: Object.fromEntries(ALL.map((car) => [car, 'all'])), wins: [GL, KAZE, SORA, HOSHI].map((car) => ({ car, count: CHAMPIONSHIPS.length })) },
 ];
 
@@ -56,21 +61,32 @@ export function buildProfile(p: Profile, now = Date.now()): CareerState {
     const fitted = parts.slice(0, share === 'all' ? parts.length : share === 'half' ? Math.round(parts.length / 2) : 0);
     c = { ...c, garage: { ...c.garage, [car]: { ...carWith(car, fitted.map((u) => u.id)), factoryPaints: true } } };
   }
-  const wins = (p.wins ?? []).flatMap(({ car, count, difficulty = 'easy' as const }) => CHAMPIONSHIPS.slice(0, count).map((def) => ({ car, def, difficulty })));
-  wins.forEach(({ car, def, difficulty }, i) => {
-    const tier: Tier = tierOf(car);
+  const wins = (p.wins ?? []).flatMap(({ car, count, tier = tierOf(car), difficulty = 'easy' as const }) => CHAMPIONSHIPS.slice(0, count).map((def) => ({ car, def, difficulty, tier })));
+  wins.forEach(({ car, def, difficulty, tier }, i) => {
     // Silver times all the way.
     const times = def.legs.map((leg) => stageTargets(leg, tier)![1]);
     const total = times.reduce((a, b) => a + b, 0);
-    def.legs.forEach((stage, leg) => (c = recordRun(c, { mode: 'championship', stage, car, time: times[leg]!, before: null, after: WHOLE })));
-    c = recordChampionship(c, championshipEvent(c, def, car, 1, difficulty, times, true, 0));
+    def.legs.forEach((stage, leg) => (c = recordRun(c, { mode: 'championship', stage, car, tier, time: times[leg]!, before: null, after: WHOLE })));
+    c = recordChampionship(c, { ...championshipEvent(c, def, car, 1, difficulty, times, true, 0), tier });
     c = withWin(withFinish(c, def, 1, total, car), def, tier, difficulty);
     const { end } = serviceBill(c, car, championshipKm(def) * 1000, 0);
     c = { ...c, garage: { ...c.garage, [car]: { ...c.garage[car]!, metres: end } } };
     // An hour apart, the last one an hour ago.
     const { prize } = championshipPrize(def, tier, 1, difficulty);
-    c = logged(c, { kind: 'championship', name: def.name, car, place: 1, of: 8, time: total, difficulty, amount: prize }, now - (wins.length - i) * 3_600_000);
+    c = logged(c, { kind: 'championship', name: def.name, car, tier, place: 1, of: 8, time: total, difficulty, amount: prize }, now - (wins.length - i) * 3_600_000);
   });
+  if (p.id === 'minnen') {
+    const b = bookOf(c, LJUNG);
+    const first = captureVictory(c, LJUNG, CHAMPIONSHIPS[0]!.name, {})!;
+    const second = captureVictory(c, LJUNG, CHAMPIONSHIPS[0]!.name)!;
+    c = withBook(c, LJUNG, { ...b, nickname: 'Blåbäret', honours: { stars: true, badge: true, plaque: true },
+      victories: {
+        1: { ...first, wins: 0 },
+        2: { ...second, wins: 18, paint: 0xc8141c, look: { texts: { number: '18' } }, honours: { stars: true } },
+      },
+    });
+    c.garage[LJUNG] = { ...c.garage[LJUNG]!, paint: VICTORY_PAINT.color, classSeen: 2, look: { texts: { number: '25', driver: 'A. Lind', codriver: 'S. Alm' } } };
+  }
   // The levels and achievements are met, but their money is not wanted: the profile says how much there is.
   c = { ...catchUp(c, now).career, money: p.money };
   return p.deals ? { ...c, sponsors: { deals: p.deals.map((name) => ({ name, since: 0 })), called: p.deals, wins: p.offers ? wins.length : p.deals.length, ...(p.offers && { offers: p.offers }) } } : c;

@@ -141,7 +141,7 @@ import { builtTiers, entryTiers, raceSpec } from "./carClass";
 import { classOf, classMove } from "./classChoice";
 import { suggestClass, tellMoved } from "./classMenu";
 import type { RaceSpec } from "./garage";
-import { loanModel, type DealerOrigin, type DealerReturn } from "./testDrive";
+import { dealerDrive, equipment, factoryLoan, loanModel, type DealerOrigin, type DealerReturn } from "./testDrive";
 
 /** What a car can now wear for the levels it climbed. A works car only gets the rims. */
 function earned({ car, from, level }: Extract<Award, { kind: "level" }>) {
@@ -272,7 +272,7 @@ const buyMessage = (
       ? done
       : "";
 
-type TestDrive = { loan: DealerReturn; model: CarModel };
+type TestDrive = { loan: DealerReturn; model: CarModel; setup: "garage" | "factory" };
 
 /** What to drive: car, stage, (for championships) the progress, and the weather and tyres. */
 interface Launch {
@@ -1328,6 +1328,7 @@ function levelPlaque(career: CareerState, car: string) {
     .filter(([, n]) => n)
     .map(([m, n]) => `${n} ${tn(m)}`);
   const facts = [
+    career.logbooks?.[car]?.nickname,
     `${decimal(s.m / 1000)} km`,
     s.stages && `${s.stages} ${t("etapper", s.stages === 1 ? "stage" : "stages")}`,
     medals.length && medals.join(", "),
@@ -1359,7 +1360,7 @@ async function dealer(pick: Pick, show: string[] = [], origin: DealerOrigin = { 
     const career = loadCareer().career;
     const first = Object.keys(career.garage).length === 0;
     // The cars that can be bought first, so the arrows don't pass locked ones between them; each group in the ladder's order.
-    const forSale = CARS.filter((m) => !career.garage[nameOf(m)]).sort(
+    const forSale = CARS.filter((m) => !career.garage[nameOf(m)]).map((m) => factoryLoan(m).model).sort(
       (a, b) => Number(!carUnlocked(career, nameOf(a))) - Number(!carUnlocked(career, nameOf(b))),
     );
     if (!forSale.length) {
@@ -1389,6 +1390,8 @@ async function dealer(pick: Pick, show: string[] = [], origin: DealerOrigin = { 
       initial: forSale.find((m) => resume ? nameOf(m) === resume.car : show.includes(nameOf(m))),
       testDrive: {
         resume,
+        owned: (m) => !!career.garage[nameOf(m)],
+        parts: (m) => list(equipment(career, nameOf(m))),
         start: (m, view) => { loan = { ...view, car: nameOf(m), origin }; },
       },
       badge: (m) => (fresh.includes(nameOf(m)) && carUnlocked(career, nameOf(m)) ? t("Ny", "New") : undefined),
@@ -1401,7 +1404,7 @@ async function dealer(pick: Pick, show: string[] = [], origin: DealerOrigin = { 
         const caption = left < 0 ? t("Saknas", "Short by") : t("Kvar efter köp", "Remaining after purchase");
         return { price: formatMoney(price), balance: `${caption} ${formatMoney(Math.abs(left))}`, short: left < 0 };
       },
-      compare: ownedModels(career),
+      compare: [...ownedModels(career), ...forSale.filter((m) => carUnlocked(career, nameOf(m)))],
       locked: (m) => !carUnlocked(career, nameOf(m)),
       lockedLabel: (m) => tierHint(career, tierOf(nameOf(m))),
       action: {
@@ -1464,10 +1467,12 @@ async function dealer(pick: Pick, show: string[] = [], origin: DealerOrigin = { 
     });
     returning = undefined;
     if (loan) {
-      const model = loanModel(loadCareer().career, loan.car);
-      if (!model) continue;
+      const current = loadCareer().career;
+      const selection = dealerDrive(current, loan);
+      if (!selection) continue;
+      const model = selection.garage ? modelIn(selection.model, () => current, () => selection.parts) : selection.model;
       saveNew("cars", fresh.filter((car) => !seen.has(car)));
-      return { loan, model };
+      return { loan, model, setup: selection.garage ? "garage" : "factory" };
     }
     // After a purchase the dealer is shown again without the bought car; after the first one, or on the way onward, back to the career.
     if (!bought || first || next) {
@@ -1877,7 +1882,7 @@ function deciderHtml(p: ChampionshipProgress, stage: StageDef, weather: Weather)
   const best = loadRecord(stage, raceTier(p))?.time;
   const km = (STAGE_LENGTHS[stage.name] ?? 0) / 1000;
   const gold = STAGE_TARGETS[stage.name]?.[0];
-  const battle = decider(p.rivals, p.times, km, gold && gold * WEATHER_SLOWDOWN[weather], best);
+  const battle = decider(p.rivals, p.times, km, gold && gold * WEATHER_SLOWDOWN[weather], best, stage.name);
   if (!battle) return "";
   const { place, target, nearby, comparison } = battle;
   const title = place === 1 ? t("Försvara ledningen", "Defend the lead")
