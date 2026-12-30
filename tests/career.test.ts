@@ -626,9 +626,11 @@ const OLD = { money: START_MONEY };
   const picks = () =>
     Array.from({ length: 1000 }, (_, i) => {
       const c = weeklyChallenge(week - 3 + i);
-      return { week: c.week, stage: c.stage.name, car: c.model.make().name };
+      return { week: c.week, stage: c.stage.name, car: c.model.make().name, light: c.stage.light, weather: c.weather };
     });
   const before = picks();
+  const restricted = before.filter((c) => c.week >= 2973);
+  check('weekly: no night, fog or slush from 2026-12-28', restricted.every((c) => c.light !== 'night' && c.weather !== 'fog' && c.weather !== 'thaw'), `${restricted.length} weeks`);
   const from = week + 20;
   const [newStage, newCar] = ['Ny etapp', 'Ny bil'];
   STAGES.splice(5, 0, { ...STAGES[0]!, name: newStage });
@@ -650,7 +652,7 @@ const OLD = { money: START_MONEY };
     original.join() === '54,8' ? `${Object.keys(JOINED).length} joined since` : `${original[0]} stages and ${original[1]} cars without a week: add each new one to JOINED in src/career/weekly.ts, with the week after it is released`,
   );
   const times = (names: string[], pickOf: (x: (typeof before)[number]) => string) => names.map((n) => before.filter((x) => pickOf(x) === n).length);
-  const stageTimes = times(STAGES.map((s) => s.name), (x) => x.stage);
+  const stageTimes = times(STAGES.filter((s) => s.light !== 'night').map((s) => s.name), (x) => x.stage);
   const carTimes = times(CARS.map((m) => m.make().name).filter((n) => JOINED[n] !== Infinity), (x) => x.car); // an unreleased car is never drawn
   check('weekly: all are drawn about as often', Math.min(...stageTimes) >= 5 && Math.max(...stageTimes) <= 40 && Math.min(...carTimes) >= 50 && Math.max(...carTimes) <= 135, `stages ${Math.min(...stageTimes)}–${Math.max(...stageTimes)} of 1000 weeks, cars ${Math.min(...carTimes)}–${Math.max(...carTimes)}`);
   check('weekly: weeks run Monday to Monday UTC', weekOf(Date.UTC(2026, 10, 30)) === weekOf(Date.UTC(2026, 11, 6, 23, 59)) && weekOf(Date.UTC(2026, 11, 7)) === week + 1 && weekEnd(week) === Date.UTC(2026, 11, 7), `week ${week}`);

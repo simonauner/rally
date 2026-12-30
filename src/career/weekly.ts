@@ -27,6 +27,8 @@ export interface WeeklyChallenge {
 const NAMED_WEEK = 2970;
 /** From this week (2026-12-28) it can also be overcast or have wet roads outside winter; the weeks before keep their clear weather. */
 const CLOUDED_WEEK = 2973;
+/** From 2026-12-28, exclude night stages, fog and thaw. Earlier results keep their original conditions. */
+const RESTRICTED_WEEK = 2973;
 
 /**
  * The stages and cars added since 2026-12-01, by name, each with the first week it can be drawn: the week after its
@@ -90,7 +92,8 @@ function draw<T>(list: T[], week: number, name: (x: T) => string): T {
 /** The week's challenge; the week number alone decides it, so every player gets the same. */
 export function weeklyChallenge(week: number): WeeklyChallenge {
   const joined = (name: string) => (JOINED[name] ?? 0) <= week;
-  const stages = STAGES.filter((s) => joined(s.name));
+  const restricted = week >= RESTRICTED_WEEK;
+  const stages = STAGES.filter((s) => joined(s.name) && (!restricted || s.light !== 'night'));
   const cars = CARS.filter((m) => joined(m.make().name));
   const named = week >= NAMED_WEEK;
   const r = rng(named ? mix(week * 7919 + 13) : week * 7919 + 13);
@@ -102,6 +105,7 @@ export function weeklyChallenge(week: number): WeeklyChallenge {
   const placed = PLACED_CARS[Math.floor(forCar * 11)] ?? PLACED_CARS[0];
   const model = named ? draw(cars, week, (m) => DRAWN_AS[m.make().name] ?? m.make().name) : CARS.find((m) => m.make().name === currentCarName(placed))!;
   const weather = rollWeather(stage, r());
+  if (restricted && (weather === 'fog' || weather === 'thaw')) return { week, stage, model, weather: 'overcast' };
   const kept = week >= CLOUDED_WEEK || stage.winter || weather === 'rain' || weather === 'fog';
   return { week, stage, model, weather: kept ? weather : 'clear' };
 }
