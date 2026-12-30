@@ -122,6 +122,8 @@ the driving camera and the HUD back). The car stays parked until you touch a ped
 For frame pacing on the local dev server, open `?perflogs&etapp=Grinsbol&ljus=day&vader=clear`.
 Each drive writes `drive-logs/perf-<UTC time>.ndjson` in batches of 90 frames. Pause to flush the last batch.
 Run `node tools/perfLogs.mjs` to summarize the newest file by 100 m section, or pass a log path.
+The report requires timed driving. Use `--until=1700` for a common cutoff and `--json` for details.
+See [repeatable WebGPU drives](docs/rendering/07-baseline.md#repeat) for `?autopilot=steady` and the optional Chrome runner.
 Frame times follow the animation clock. CPU phases measure callback work, and GPU samples refer to the original
 frame by timestamp. The logger keeps the normal sampling policy. F1 requests extra samples and can affect timing.
 Only some browsers expose heap size and long tasks. A heap drop is a clue, not a GC duration. Use a Chrome

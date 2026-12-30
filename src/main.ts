@@ -23,7 +23,7 @@ import { slowGpuNotice } from './gpuNotice';
 import { confetti } from './confetti';
 import { account, boardLeads, resetAccount, restore, startSync, syncAvailable, syncNow, syncStatus } from './account/sync';
 import { recoveryKey, secretFromKey } from './account/recoveryKey';
-import { ProfileDriver } from './physics/autopilot';
+import { ProfileDriver, SORA_PROFILES } from './physics/autopilot';
 import { Barriers } from './physics/barriers';
 import { BRAKE_AMBIENT, Car, keySpinLimit, LAMP_BROKEN, LOOSE_CASTER } from './physics/car';
 import { CARS, type CarModel } from './physics/params';
@@ -81,6 +81,7 @@ import { groundCache } from './render/groundCache';
 import { StageProfile } from './render/stageProfile';
 import { stageSteps } from './render/stage';
 import { tileCuller } from './render/tiles';
+import { prepareStagePipelines } from './render/stagePipelines';
 import { buildTurbines, TURBINE_FAR, turbinesOf } from './render/turbines';
 import { applyLight, BAR_REACH, canopy, cascadedShadows, forestDay, graded, Headlights, LIGHTS, stageLight, mirrorless, mirrorSurroundings, shaftLight, SUN_OFF, sunwardSky } from './render/lighting';
 import { mirrorOutput, motionOutput, realLighting, PictureBudget, realPicture } from './render/realLook';
@@ -794,7 +795,11 @@ async function main() {
   const caller = new NoteCaller(stage.def.loop ? [] : generateNotes(stage, START_S, stage.finish, true), gripAt, stage);
   const codriver = new CoDriver(active => sound.focusNotes(active));
   /** Nothing it drives is saved, synced or paid. */
-  const autopilot = autopilotOn ? new ProfileDriver(stage, car) : null;
+  // Leave braking and cornering margin when comparing the same drive in different weather.
+  const steady = import.meta.env.DEV && query.get('autopilot') === 'steady';
+  const autopilot = autopilotOn ? new ProfileDriver(stage, car, steady
+    ? { ...SORA_PROFILES.Grinsbol!, mu: 0.47, brake: 3.1 }
+    : undefined) : null;
   // With the assists it was tuned with (the physics tests' car), which the player's car drives without.
   if (autopilot) Object.assign(car.assists, { steerAssist: 1, tc: true });
   // The whole special stages record at 10 Hz, so a slow 25 km run still fits the account's value limit.
@@ -1408,8 +1413,12 @@ async function main() {
   let last = performance.now();
   /** The car's box for the speed blur is measured once its wheels stand where they belong, after its first update. */
   let blurBoxed = false;
+  // The first reflection precedes the scene pass. Its shadow uniforms can still have a
+  // different layout, so prepare the driving variants on the second frame under the cover.
+  const queue = (renderer.backend as unknown as { device?: GPUDevice }).device?.queue;
+  let warmup: 'initial' | 'prepare' | 'waiting' | 'done' = queue ? 'initial' : 'done';
   renderer.setAnimationLoop((now: number) => {
-    if (effectTimer?.busy()) return;
+    if (warmup === 'waiting' || effectTimer?.busy()) return;
     // rAF's timestamp can be earlier than performance.now() from when the loop was created.
     const frameDt = Math.max(0, Math.min(0.05, (now - last) / 1000));
     last = now;
@@ -1730,8 +1739,13 @@ async function main() {
     // As at 90 km/h.
     if (effectTimer) aimSpeedBlur(camera, car.pos, car.quat, tmpV.set(0, 0, 25).applyQuaternion(car.quat), carMesh.wheels);
     const unmirrored = effectTimer?.begin();
-    mirrorSurroundings(renderer, scene, sun, camera, tmpV.copy(car.pos).setY(car.pos.y + 0.6), carMesh.group, reflectionExclusions, defer || unmirrored);
-    pipeline.render();
+    const restoreStage = warmup === 'prepare' ? prepareStagePipelines(stageGroup) : undefined;
+    try {
+      mirrorSurroundings(renderer, scene, sun, camera, tmpV.copy(car.pos).setY(car.pos.y + 0.6), carMesh.group, reflectionExclusions, defer || unmirrored);
+      pipeline.render();
+    } finally {
+      restoreStage?.();
+    }
     effectTimer?.end();
     resolutionMonitor.drawn(now);
     finishSample?.();
@@ -1739,7 +1753,19 @@ async function main() {
     trace?.end(along, car.speed, camMode, logging, reduced, !!finishSample);
     perf?.end();
     fogLog?.end(logging, along, car.speed, CAMERAS[camMode]!);
-    // The first frame is drawn: on the start line.
+    if (warmup === 'initial') {
+      warmup = 'prepare';
+      return;
+    }
+    if (warmup === 'prepare' && queue) {
+      // Submission can return while the driver is still compiling. Keep the loading screen
+      // and the party's ready signal back until the GPU has finished this one frame.
+      warmup = 'waiting';
+      const resume = () => { warmup = 'done'; };
+      void queue.onSubmittedWorkDone().then(resume, resume);
+      return;
+    }
+    // The start line and stage pipelines are ready.
     if (hideLoading) race?.ready();
     const firstFrame = !!hideLoading;
     if (firstFrame && profile) {

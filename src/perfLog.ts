@@ -18,7 +18,9 @@ export function perfLog(renderer: WebGPURenderer, stage: string, car: string, we
       .catch((error) => console.warn('Performance log unavailable', error));
   };
   const write = (value: unknown) => post(JSON.stringify(value) + '\n');
-  write({ version: 1, stage, car, weather, resolution: resolution(), pixelRatio: devicePixelRatio,
+  const query = new URLSearchParams(location.search);
+  write({ autopilot: query.get('autopilot'), lightOverride: query.get('ljus'), dprOverride: query.get('dpr'),
+    viewport: [innerWidth, innerHeight], version: 1, stage, car, weather, resolution: resolution(), pixelRatio: devicePixelRatio,
     backend: renderer.backend.constructor.name, timeOrigin: performance.timeOrigin, columns });
   console.info('Performance log: drive-logs/' + file);
 

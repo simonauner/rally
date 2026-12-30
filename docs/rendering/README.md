@@ -14,6 +14,10 @@ Each has a plan of its own. A plan is a proposal until its status says otherwise
 
 05 was dropped on 04's result: the speed blur streaks the road nearest the car, which hides small relief there while driving.
 
+## Driving performance
+
+[07. Stable 60 fps while driving](07-frame-time.md) covers measurement, Auto, forest detail and frame spikes. [Driving baseline](07-baseline.md) complete. [Stage pipeline warm-up](07-pipelines.md) implemented and measured.
+
 ## Tried and thrown away
 
 Measured on 25 December 2026. Don't try these again without a new reason.
