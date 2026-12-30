@@ -98,8 +98,9 @@ A junction is where two ways share a map node, or where the route turns from one
 Each stretch of a way that is off the route and touches the route's road gets one closure:
 
 - a barrier where the stretch clears the route's road by 2 m and both of the barrier's ends lie off it, square to the route's edge;
-- straight on (the road the route ran along and leaves, or a road carrying on from the route's incoming direction): a barrier
-  square across the way, where both its ends are off the route's road, with bales in front.
+- where the route turns more than 0.5 radians and the side road continues within 0.7 radians of the incoming direction,
+  a barrier square across the side road with bales in front. The turn is measured from 15 m before to 15 m after the
+  junction. The side road's direction is measured towards a point 80 m out or its end if shorter.
 
 A stretch that touches the route at both ends and is shorter than 30 m (`WAY_LOOP`) is a stub of a road the route rounds a
 corner on, and gets none. Nor does a stretch that never gets clear of the route's road.

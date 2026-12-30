@@ -259,8 +259,6 @@ export interface StageDef {
   points: StagePoint[];
   /** The roads on the map around the stage, including those it runs on. */
   ways?: Way[];
-  /** Junction distance (m) where the barrier alone closes the road straight on. */
-  barrierOnlyAt?: number;
   /** Real buildings from the map data; without them the farms get made-up houses. */
   houses?: House[];
   /** Ruins (real/ruins.ts), in the stage's coordinates. */
@@ -1085,9 +1083,7 @@ export class Stage extends World {
       const before = this.poseAt(junction - JUNCTION_LOOK).heading, after = this.poseAt(junction + JUNCTION_LOOK).heading;
       const angle = (h: number) => Math.abs(Math.atan2(Math.sin(h - before), Math.cos(h - before)));
       const lead = p.find((q) => Math.hypot(q.x - p[0]!.x, q.z - p[0]!.z) >= JUNCTION_AHEAD_AT) ?? p[p.length - 1]!;
-      // The road the stage ran along and leaves here is the road straight on, however it bends farther on.
-      const leaves = this.wayAlong[way]!.some(([, b]) => Math.abs(b - junction) < WAY_TURN && b < this.length - 1);
-      const straight = leaves || (angle(after) > JUNCTION_TURN && angle(Math.atan2(lead.x - p[0]!.x, lead.z - p[0]!.z)) < JUNCTION_AHEAD);
+      const straight = angle(after) > JUNCTION_TURN && angle(Math.atan2(lead.x - p[0]!.x, lead.z - p[0]!.z)) < JUNCTION_AHEAD;
       const off = (x: number, z: number) => {
         const h = this.project(x, z);
         return h.d >= h.width / 2 + 0.5;
@@ -1128,8 +1124,7 @@ export class Stage extends World {
       const { across, halfWidth } = shape(x, z, dx, dz);
       if (straight) {
         const [fx, fz] = [Math.sin(across), Math.cos(across)];
-        const barrierOnly = def.barrierOnlyAt !== undefined && Math.abs(junction - def.barrierOnlyAt) < 5;
-        const n = barrierOnly ? 0 : Math.ceil((2 * halfWidth) / BALE_SPACING);
+        const n = Math.ceil((2 * halfWidth) / BALE_SPACING);
         for (let k = 0; k < n; k++) {
           const off = (k - (n - 1) / 2) * BALE_SPACING;
           const [bx, bz] = [x + fx * BALE_RADIUS + fz * off, z + fz * BALE_RADIUS - fx * off];
@@ -2316,9 +2311,6 @@ export const [STAGE_ASJON, STAGE_ALTARLIDEN, STAGE_BERGTJARNEN, STAGE_TORPET, ST
   '1.9.0',
   '1.7.0',
 ) as [StageDef, StageDef, StageDef, StageDef, StageDef];
-// Leave space to land sideways after the last jump.
-STAGE_ASJON.barrierOnlyAt = 5057;
-STAGE_ASJON.version = '1.10.0';
 
 /**
  * Bäck from Rally Sweden in three parts (see back.ts). The last part is run at dusk, like the afternoon loop.
@@ -2358,9 +2350,6 @@ function ploughWinterRoad(def: StageDef) {
   const ways = def.ways?.map(w => ({ ...w, width: Math.min(w.width, width(w.width) - 0.25) }));
   def.points = points;
   def.ways = ways;
-  // Rebuild cached winter terrain while retaining existing records.
-  const [major, minor] = def.version.split('.');
-  def.version = `${major}.${Number(minor) + 1}.0`;
 }
 
 const ROYAL = 'i Royal Rally of Scandinavia';
@@ -2846,6 +2835,10 @@ export const STAGES: StageDef[] = [
 for (const def of [...STAGES, ...FULL_STAGES]) {
   // Apply once after assembling full stages and creating reversed versions.
   if (def.winter) ploughWinterRoad(def);
+  // One minor version for angle-based closures on all routes, plus the earlier winter ploughing.
+  // Keep recordsSince unchanged so existing times still count.
+  const [major, minor] = def.version.split('.');
+  def.version = `${major}.${Number(minor) + 1 + (def.winter ? 1 : 0)}.0`;
   const profile = ROAD_PROFILES[def.name];
   if (profile) def.profile = profile;
 }
