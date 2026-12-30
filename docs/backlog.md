@@ -4,6 +4,8 @@ What is left from plans that are otherwise done, and what was decided against. N
 
 ## Plans still open
 
+- **Career progression:** [dispatch board and agent briefs](career/README.md), including test drives before purchase.
+
 - **Upscaling over time:** [rendering/03](rendering/03-upscaling.md).
 - **Own stages as ways:** phase 3 in [road-network.md](road-network.md). Own stages are still saved as spurs and turned into ways as they load.
 - **Garage:** the proposals in [garage/12.md](garage/12.md#proposals-not-built).
