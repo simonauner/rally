@@ -27,12 +27,12 @@ const renderer = {
 } as unknown as WebGPURenderer;
 followSceneScale((scale) => { scene = scale; });
 const monitor = watchResolution(renderer, null, () => { notices++; });
-function run(frames: number, dt: number, gpu: number | null, driving = true) {
+function run(frames: number, dt: number, gpu: number | null, driving = true, driver = monitor) {
   for (let i = 0; i < frames; i++) {
     now += dt;
     info.render.calls++;
-    if (driving) monitor.drawn();
-    if (gpu !== null && i % 19 === 0) monitor.sample(gpu);
+    if (driving) driver.drawn();
+    if (gpu !== null && i % 19 === 0) driver.sample(gpu);
     tick(now);
   }
 }
@@ -65,10 +65,18 @@ assert.equal(dpr * scene, 1.25);
 assert.equal(autoScale(), 1, 'a fixed benchmark cannot change auto');
 
 // The next page starts where the last one ended, by pixels rather than by share when the screen is another.
-assert.equal(startScale(null, 1e7), 1);
+const retina = 4608 * 2290;
+assert.equal(startScale(null, retina), 0.56);
+assert.equal(startScale(null, 3840 * 2160), 0.64);
+assert.equal(startScale(null, 2560 * 1440), 1);
+assert.equal(startScale(null, 1920 * 1080), 1);
+assert.equal(startScale(Infinity, retina), 0.56);
+assert.equal(startScale(-1, retina), 0.56);
+assert.equal(startScale(retina, retina), 1, 'a proven budget can exceed the first-use budget');
+assert.equal(startScale(0.64 ** 2 * retina, retina), 0.64);
 for (const scale of [1, 0.8, 0.512, 0.25]) assert.equal(startScale(Math.round(scale * scale * 1e7), 1e7), scale);
 assert.equal(startScale(0.512 ** 2 * 1e7, 2e6), 1, 'a small screen is not held down by a large one');
-assert.equal(startScale(6e6, 1e7), 0.64);
+assert.equal(startScale(6e6, 1e7), 0.72);
 assert.equal(startScale(1e4, 1e7), 0.25);
 stored.set('rally.autoPixels', String(0.512 ** 2 * 1920 * 1080));
 watchResolution(renderer, null);
@@ -134,4 +142,24 @@ stable(2, 11);
 assert.equal(recovering.scale, 0.33);
 stable(4, 16.8);
 assert.equal(recovering.scale, 0.33, 'stay conservative at higher scales');
+
+// A fresh high-DPI display keeps the full output through a mild slowdown.
+stored.clear();
+Object.assign(globalThis, { innerWidth: 2304, innerHeight: 1145 });
+const retinaMonitor = watchResolution(renderer, null);
+assert.equal(scene, 0.56);
+assert.equal(dpr, 2);
+assert.equal(retinaMonitor.reducedEffects(), true);
+assert.equal(resolutionPressure(17.4, 16, 3).slow, true);
+assert.equal(resolutionPressure(17.4, 8, 3).slow, false);
+assert.equal(resolutionPressure(17.4, 16, 1).slow, false);
+assert.equal(resolutionPressure(12, 16, 3).slow, false);
+run(410, 16.67, 10, true, retinaMonitor);
+assert.equal(scene, 0.64, 'try the next step after six calm seconds');
+assert.equal(retinaMonitor.reducedEffects(), false);
+run(85, 19, 17, true, retinaMonitor);
+assert.equal(scene, 0.56, 'restore the starting scale after an unsuccessful increase');
+assert.equal(retinaMonitor.reducedEffects(), true);
+assert.equal(Number(stored.get('rally.autoPixels')), Math.round(retina * 0.56 ** 2));
+
 console.log('Resolution monitoring tests passed');

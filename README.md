@@ -17,15 +17,14 @@ npm run build:single # a single HTML file in dist-single/
 Requires WebGPU: Chrome/Edge, Firefox 141+ (Windows, ARM Mac) or Safari 26.
 `?webgl` in the address forces the WebGL2 backend and is only meant for debugging.
 
-Settings → Resolution renders at 100, 75, 50 or 25 % of the screen's resolution; the default, auto, starts at full the first time and steps
-down while the frames come too slowly and the GPU's own timing (where there is one) puts it on the GPU, and steps back
-up after six calm seconds. Auto targets 60 fps with 1.2 s windows. Below 51.2% it uses roughly 10% steps per axis.
-At 51.2% and below it also spreads distant shadows and reflections over more frames, with fewer light shaft samples
-and a smaller ambient occlusion buffer. Manual and fixed resolutions keep full effects. A failed step up has a
-36-second cooldown. From 37% down, if a cut improves both GPU and frame time by less than 4% and frames remain
-slow, auto restores the previous resolution and waits before trying again.
-Each page load starts auto from the pixels it last came to (`rally.autoPixels`), so a stage doesn't open with a few slow
-seconds at full; on another screen that is another percentage.
+Settings → Resolution renders at 100, 75, 50 or 25 % of the screen's resolution. Auto targets 60 fps
+in 1.2 s windows. On desktop it starts with a 3.6 million pixel scene budget and 5% tolerance, then
+uses the last learned pixel count (`rally.autoPixels`) on later loads. Lite starts at full resolution.
+Auto steps down under GPU pressure and tries a higher scale after six calm seconds.
+On large desktop canvases it uses finer steps and reduces secondary effects at 56% scale.
+On other screens the effects threshold stays at 51.2%. This spreads distant shadows and reflections
+over more frames, with fewer light shaft samples and a smaller ambient occlusion buffer.
+Manual and fixed resolutions keep full effects. See the [Retina comparison](docs/rendering/07-retina.md).
 
 On a computer the picture keeps the screen's size down to 50 %: only the scene is drawn smaller, and gathered over the
 frames into the full size (`src/render/gathered.ts`, `docs/rendering/03-upscaling.md`). Phones and tablets still shrink the

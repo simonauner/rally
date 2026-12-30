@@ -16,7 +16,7 @@ Each has a plan of its own. A plan is a proposal until its status says otherwise
 
 ## Driving performance
 
-[07. Stable 60 fps while driving](07-frame-time.md) covers measurement, Auto, forest detail and frame spikes. [Driving baseline](07-baseline.md) complete. [Stage pipeline warm-up](07-pipelines.md) implemented and measured.
+[07. Stable 60 fps while driving](07-frame-time.md) covers measurement, Auto, forest detail and frame spikes. [Driving baseline](07-baseline.md) complete. [Stage pipeline warm-up](07-pipelines.md) implemented and measured. [Retina Auto comparison](07-retina.md).
 
 ## Tried and thrown away
 

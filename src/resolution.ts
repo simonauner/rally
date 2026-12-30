@@ -1,7 +1,7 @@
 import type * as THREE from 'three/webgpu';
 import { lite, upscale } from './quality';
 
-/** The render resolution as a share of the screen's; 'auto' starts at full, later from where it last was, and lowers it while the GPU can't keep up. */
+/** The render resolution as a share of the screen's; 'auto' starts within a pixel budget, later from where it last was, and lowers it while the GPU can't keep up. */
 export const RESOLUTIONS = ['auto', 1, 0.75, 0.5, 0.25] as const;
 type Resolution = (typeof RESOLUTIONS)[number];
 
@@ -9,6 +9,12 @@ const KEY = 'rally.resolution';
 // Coarse steps through oversized Retina buffers, then about 10% per axis once road detail is at stake.
 // Use the same ladder going up so a failed probe can return to exactly the previous resolution.
 const SCALES = [1, 0.8, 0.64, 0.512, 0.46, 0.41, 0.37, 0.33, 0.30, 0.27, 0.25];
+// Large desktop canvases keep the output at full size. Take smaller steps on either
+// side of 64% and reduce secondary effects before shrinking the output.
+const FIRST_PIXELS = 3_600_000;
+const LARGE_EFFECTS_STEP = 0.56;
+const LARGE_SCALES = [1, 0.9, 0.8, 0.72, 0.64, LARGE_EFFECTS_STEP, ...SCALES.slice(3)];
+const largeDisplay = (pixels: number) => !lite && pixels > FIRST_PIXELS * 1.05;
 const SLOW_GPU_MS = 14;
 // A 60 Hz display can miss about four refreshes a second before we intervene.
 const SLOW_FRAME_MS = 17.7;
@@ -28,6 +34,7 @@ function read(): Resolution {
 
 /** What 'auto' has come to: its scale, the highest it may go back up to, calm windows so far, and whether its last move was a step up that has yet to hold. */
 interface Auto {
+  large?: boolean;
   scale: number;
   ceiling: number;
   calm: number;
@@ -44,8 +51,9 @@ interface Auto {
  */
 export function stepAuto(a: Auto, slow: boolean, calm: boolean, gpu: number | null = null, frame = 0, late = false) {
   if (a.retryIn && --a.retryIn === 0) a.ceiling = 1;
-  const index = SCALES.indexOf(a.scale);
-  const lower = SCALES[index + 1] ?? a.scale;
+  const scales = a.large ? LARGE_SCALES : SCALES;
+  const index = scales.indexOf(a.scale);
+  const lower = scales[index + 1] ?? a.scale;
   const probe = a.probe;
   a.probe = undefined;
   if (slow) {
@@ -84,18 +92,20 @@ export function stepAuto(a: Auto, slow: boolean, calm: boolean, gpu: number | nu
   a.calm = calm || steady ? a.calm + 1 : 0;
   const required = low && !late ? (calm ? 2 : 4) : CALM_WINDOWS;
   if (a.calm >= required && a.scale < a.ceiling - 1e-6) {
-    a.scale = Math.min(a.ceiling, SCALES[index - 1]!);
+    a.scale = Math.min(a.ceiling, scales[index - 1]!);
     a.calm = 0;
     a.tried = true;
   }
 }
 
 const MANAGED_KEY = 'rally.autoPixels';
-/**
- * The scale 'auto' starts at: the highest that draws no more pixels than it last came to (`managed`) on a screen of
- * `full` pixels. In pixels, so what a laptop's own screen can take says something about the large one beside it.
- */
-export const startScale = (managed: number | null, full: number) => (managed ? SCALES.find((s) => s * s * full <= managed * 1.05) ?? SCALES.at(-1)! : 1);
+// A known budget takes precedence, including one earned on a larger screen.
+// Allow 5% for rounded pixel counts and small changes in the window size.
+export function startScale(managed: number | null, full: number) {
+  const budget = managed && managed > 0 && Number.isFinite(managed) ? managed : lite ? full : FIRST_PIXELS;
+  const scales = largeDisplay(full) ? LARGE_SCALES : SCALES;
+  return scales.find((s) => s * s * full <= budget * 1.05) ?? scales.at(-1)!;
+}
 const fullPixels = () => innerWidth * innerHeight * fullPixelRatio() ** 2;
 function managed(): number | null {
   try {
@@ -110,7 +120,7 @@ function remember(scale: number) {
   try {
     localStorage.setItem(MANAGED_KEY, String(Math.round(pixels)));
   } catch {
-    // Private mode: the next page starts at full.
+    // Private mode uses the first-use budget again.
   }
 }
 
@@ -166,7 +176,11 @@ export function watchResolution(renderer: THREE.WebGPURenderer, fixed: number | 
       for (const follow of followers) follow(scene);
     }
   };
-  if (fixed === null) auto.scale = startScale(managed(), fullPixels());
+  if (fixed === null) {
+    const pixels = fullPixels();
+    auto.large = largeDisplay(pixels);
+    auto.scale = startScale(managed(), pixels);
+  }
   apply();
   let share = drawnShare(renderer);
   let settleUntil = performance.now() + 1000;
@@ -178,6 +192,7 @@ export function watchResolution(renderer: THREE.WebGPURenderer, fixed: number | 
   let gpu = 0;
   let gpuFrames = 0;
   let lateFrames = 0;
+  let missed = 0;
   let drawing = false;
   let driving = false;
   let calls = renderer.info.render.calls;
@@ -199,7 +214,7 @@ export function watchResolution(renderer: THREE.WebGPURenderer, fixed: number | 
       width = canvas.width;
       height = canvas.height;
       share = drawnShare(renderer);
-      since = frames = gpu = gpuFrames = lateFrames = 0;
+      since = frames = gpu = gpuFrames = lateFrames = missed = 0;
       settleUntil = now + (changed ? 650 : 350);
       if (changed) {
         auto.calm = 0;
@@ -210,13 +225,14 @@ export function watchResolution(renderer: THREE.WebGPURenderer, fixed: number | 
     }
     if (now < settleUntil || dt <= 0) return;
     frames++;
+    if (dt >= 25) missed++;
     since += Math.min(dt, 35);
     if (since < WINDOW_MS) return;
     const meanGpu = gpuFrames >= 2 ? gpu / gpuFrames : null;
     const meanFrame = since / frames;
-    const { slow, calm } = resolutionPressure(meanFrame, meanGpu);
+    const { slow, calm } = resolutionPressure(meanFrame, meanGpu, auto.large && auto.scale > LARGE_EFFECTS_STEP ? missed : 0);
     const late = lateFrames > frames / 2;
-    since = frames = gpu = gpuFrames = lateFrames = 0;
+    since = frames = gpu = gpuFrames = lateFrames = missed = 0;
     if (driving && chosen === 'auto' && fixed === null) {
       const { scale } = auto;
       stepAuto(auto, slow, calm, meanGpu, meanFrame, late);
@@ -226,8 +242,9 @@ export function watchResolution(renderer: THREE.WebGPURenderer, fixed: number | 
   };
   requestAnimationFrame(tick);
   return {
-    // Reduce secondary work only after repeated pressure. Overrides and manual settings keep full effects.
-    reducedEffects: () => chosen === 'auto' && fixed === null && auto.scale <= 0.512,
+    // Keep detail in the road ahead of distant shadows and reflections on large screens.
+    // Overrides and manual settings keep full effects.
+    reducedEffects: () => chosen === 'auto' && fixed === null && auto.scale <= (auto.large ? LARGE_EFFECTS_STEP : 0.512),
     // At full scale only need timestamps when the frame rate is slipping. A manual
     // resolution never needs probes. The diagnostic panel can still request them.
     needsTiming() {
@@ -249,9 +266,11 @@ export function watchResolution(renderer: THREE.WebGPURenderer, fixed: number | 
 }
 
 /** A slow display alone need not mean GPU pressure. Without timestamps, cautiously try the next scale. */
-export function resolutionPressure(frame: number, gpu: number | null) {
+export function resolutionPressure(frame: number, gpu: number | null, missed = 0) {
   return {
-    slow: frame > SLOW_FRAME_MS && (gpu === null || gpu > SLOW_GPU_MS),
+    // A cluster of missed refreshes can hide in a good mean. Ignore isolated
+    // stalls, fast high-refresh windows and misses with a confirmed fast GPU.
+    slow: (frame > SLOW_FRAME_MS || (missed >= 3 && frame > CALM_FRAME_MS)) && (gpu === null || gpu > SLOW_GPU_MS),
     calm: frame < CALM_FRAME_MS && (gpu === null || gpu < CALM_GPU_MS),
   };
 }

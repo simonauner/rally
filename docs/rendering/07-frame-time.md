@@ -1,6 +1,6 @@
 # Stable 60 fps while driving
 
-Step 1 measured on one device. See the [baseline and priorities](07-baseline.md) and [first-use stall fix](07-pipelines.md).
+Step 1 measured on one device. See the [baseline and priorities](07-baseline.md), [first-use stall fix](07-pipelines.md) and [Retina Auto comparison](07-retina.md).
 
 Proposed implementation order. The first deliverable is a repeatable drive and a list of the worst 100 m sections. Use those results to choose the first rendering change. Stop adding complexity when the target holds. Leave loading, workers, other games, physics and graphics menus out of scope.
 
