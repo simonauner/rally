@@ -11,7 +11,7 @@ import { CARS, type CarParams, type ExhaustTip, type Sponsor } from '../physics/
 import { STAGE_LENGTHS } from '../physics/real/lengths';
 import { FULL_STAGES } from '../physics/stage';
 import { covers, mainSponsor, partners, rateOf, type Company, type Expense } from './sponsors';
-import { carLevel, LEVEL_PAINTS, LEVEL_RIMS, levelLock, NO_STATS, OLD_LEVEL_PAINTS, saleLevel } from './levels';
+import { carLevel, LEVEL_PAINTS, availableRims, levelLock, NO_STATS, OLD_LEVEL_PAINTS, saleLevel } from './levels';
 import { CAR_PAINTS, type Paint } from './paints';
 
 /**
@@ -2238,11 +2238,12 @@ export function migrateCareer(career: CareerState | OldCareerState): CareerState
     }
     garage[car] = owned;
   }
+  const clearDream = career.dreamCar && (!PARAMS.has(career.dreamCar) || garage[career.dreamCar]);
   const older = Object.keys(garage).filter((car) => !isWorks(car) && !garage[car]!.factoryPaints);
   for (const car of older) garage[car] = keepPaints(car, garage[car]!, Object.entries(career.cars ?? {}).reduce((m, [name, s]) => m + (currentCarName(name) === car ? s.m : 0), 0));
   const renamedBooks = Object.keys(career.logbooks ?? {}).some(car => car in RENAMED_CARS);
   const renamedStats = Object.keys(career.cars ?? {}).some((car) => car in RENAMED_CARS);
-  if (!old && !refund && !renamed && !renamedStats && !renamedBooks && !older.length) return career;
+  if (!old && !refund && !renamed && !renamedStats && !renamedBooks && !older.length && !clearDream) return career;
   const history = career.history?.map((e) => ({
     ...e,
     ...(e.car && { car: currentCarName(e.car) }),
@@ -2270,7 +2271,7 @@ export function migrateCareer(career: CareerState | OldCareerState): CareerState
     }
   }
   const stacked = old && Object.values(garage).some(({ owned }) => owned.includes('handbrake1') && owned.includes('hydrohandbrake1'));
-  return { ...career, version: CAREER_VERSION, money: career.money + refund, garage, ...(logbooks && { logbooks }), ...(history && { history }), ...(cars && { cars }), ...(stacked && { notices: [HANDBRAKE_NOTICE] }) };
+  return { ...career, version: CAREER_VERSION, money: career.money + refund, garage, ...(clearDream && { dreamCar: undefined }), ...(logbooks && { logbooks }), ...(history && { history }), ...(cars && { cars }), ...(stacked && { notices: [HANDBRAKE_NOTICE] }) };
 }
 
 export function newCareer(): CareerState {
@@ -2464,7 +2465,8 @@ export function buyCar(career: CareerState, car: string): BuyResult {
   const texts = Object.values(career.garage).filter((owned) => owned.look?.texts).at(-1)?.look?.texts;
   const bought: OwnedCar = { ...carWith(car, []), factoryPaints: true, ...(texts && { look: { texts } }) };
   const at = Date.now();
-  return logged({ ...purchase(career, car, price, at), money: career.money - price, garage: { ...career.garage, [car]: bought } }, { kind: 'car', name: car, amount: -price }, at);
+  const order = purchase(career, car, price, at);
+  return logged({ ...order, ...(career.dreamCar === car && { dreamCar: undefined }), money: career.money - price, garage: { ...career.garage, [car]: bought } }, { kind: 'car', name: car, amount: -price }, at);
 }
 
 /** Whether the driver is still to buy their first car: buying and selling one are both in the history, so a garage emptied by a sale is not. */
@@ -2605,10 +2607,10 @@ export function buyPaint(career: CareerState, car: string, color: number | null)
   return price ? logged(accountFor(painted, car, 'cosmetics', price, offer.quote.list - price), { kind: 'upgrade', name: `Lack: ${offer.name}`, car, amount: -price }) : painted;
 }
 
-/** Fits the car with level rims (LEVEL_RIMS) once it has reached their level, free; `color` null goes back to the factory rims. */
+/** Fits an earned rim colour for free; `color` null goes back to the factory rims. */
 export function fitRims(career: CareerState, car: string, color: number | null): BuyResult {
   const owned = career.garage[car];
-  const rims = LEVEL_RIMS.find((r) => r.color === color);
+  const rims = availableRims(career).find((r) => r.color === color);
   if (!owned || (color !== null && (!rims || (rims.metal && isWorks(car)) || carLevel(career.cars?.[car]) < rims.level))) return 'unknown';
   if ((owned.rims ?? null) === color) return 'maxed';
   const { rims: _, ...rest } = owned;

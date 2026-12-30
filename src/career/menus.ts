@@ -14,6 +14,7 @@ import { CARS, type CarModel, type Sponsor } from "../physics/params";
 import { drawLogo } from "../render/logos";
 import { stageByName, type StageDef } from "../physics/stage";
 import { browsedTitle, factTile, pickStage, showStagePage, stagePreviewHtml, warmStage, warmWhenIdle, stageTitle, unlockedStageCount } from "../stageMenu";
+import { championshipPreview, rallyMark } from "./championshipPreview";
 import { stageBoardMenu } from "../boardMenu";
 import { rollWeather, WEATHER_SLOWDOWN, type Weather } from "../physics/weather";
 import type { TyreType } from "../physics/surfaces";
@@ -97,6 +98,12 @@ import {
 } from "./championship";
 import { escapeHtml } from "../keybinds";
 import { accountFor } from "./ledger";
+import { isCup } from "./cupDefs";
+import { finishCup, STOCK_PRIZE } from "./cups";
+import { cupMenu } from "./cupMenu";
+import type { Invitation } from "../account/invitation";
+import { invite, pending, TESTS } from "./invitations";
+import { invitationMenu, targetText, testTitle } from "./invitationMenu";
 import { finishFacts, recordFinish, retireEntry } from "./logbook";
 import { decider, finishHeadline, finishStory, gapSeconds, type FinishStory } from "./drama";
 import { RIVAL_COUNT, standings, type Standing } from "./rivals";
@@ -127,6 +134,7 @@ import { carLevel, LEVEL_RIMS, levelProgress, levelRewards, levelSales, statsOf,
 import {
   isRacing,
   loadCareer,
+  watchCareer,
   loadChampionship,
   loadNew,
   saveNew,
@@ -135,13 +143,14 @@ import {
   takeStartMoney,
   takeUnlocks,
 } from "./store";
-import { byLine, cash, commit, countUp, list, modelIn, nameOf, nextReward, ownedModels, percent, raceModel, poor, priceHtml } from "./menuParts";
+import { byLine, cash, commit, countUp, line, list, modelIn, nameOf, nextReward, ownedModels, percent, raceModel, poor, priceHtml } from "./menuParts";
 import { showLogbook } from "./logbookMenu";
 import { workshop } from "./garageMenu";
 import { builtTiers, entryTiers, raceSpec } from "./carClass";
 import { classOf, classMove } from "./classChoice";
 import { suggestClass, tellMoved } from "./classMenu";
 import type { RaceSpec } from "./garage";
+import { dealerQuote, toggleDreamCar } from "./purchase";
 import { equipment, factoryLoan, loanModel, type DealerOrigin, type DealerReturn } from "./testDrive";
 
 /** What a car can now wear for the levels it climbed. A works car only gets the rims. */
@@ -276,7 +285,8 @@ const buyMessage = (
 type TestDrive = { loan: DealerReturn; model: CarModel };
 
 /** What to drive: car, stage, (for championships) the progress, and the weather and tyres. */
-interface Launch {
+export interface Launch {
+  invitation?: Invitation;
   model: CarModel;
   /** The car as entered: what it drives as, and the class its time counts in. */
   spec: RaceSpec;
@@ -301,13 +311,14 @@ type Abort = "abort" | "stay";
  * choices on the page the question was opened from, so what is behind them stays.
  */
 export async function confirmAbort(ask: (choices: { subtitle: string; items: MenuOptions<Abort>["items"]; cancel: Abort }) => Promise<Abort>): Promise<boolean> {
+  const cup = isCup(loadChampionship()?.id ?? "");
   const c = await ask({
-    subtitle: t("Avbryta mästerskapet?", "Retire from the championship?"),
+    subtitle: cup ? t("Avbryta cupen?", "Retire from the cup?") : t("Avbryta mästerskapet?", "Retire from the championship?"),
     items: [
-      { label: t("Fortsätt mästerskapet", "Continue the championship"), value: "stay" },
+      { label: cup ? t("Fortsätt cupen", "Continue the cup") : t("Fortsätt mästerskapet", "Continue the championship"), value: "stay" },
       {
         label: t("Avbryt och laga bilen gratis", "Retire and repair the car for free"),
-        note: t("Du får inga prispengar för mästerskapet.", "You get no prize money for the championship."),
+        note: cup ? t("Du får inget cupresultat.", "You get no cup result.") : t("Du får inga prispengar för mästerskapet.", "You get no prize money for the championship."),
         value: "abort",
       },
     ],
@@ -315,7 +326,7 @@ export async function confirmAbort(ask: (choices: { subtitle: string; items: Men
   });
   if (c === "abort") {
     const p = loadChampionship();
-    if (p) commit(retireEntry(loadCareer().career, p));
+    if (p && !isCup(p.id)) commit(retireEntry(loadCareer().career, p));
     saveChampionship(null);
   }
   return c === "abort";
@@ -370,6 +381,7 @@ export async function careerMenu(
   gained = 0,
   resume = false,
   returning?: DealerReturn,
+  returnToTest = false,
 ): Promise<Launch | TestDrive | null> {
   // Back from a page, the tab it was opened from.
   let last: string | undefined;
@@ -403,11 +415,18 @@ export async function careerMenu(
       }
     }
   }
+  if (returnToTest) {
+    last = "invitation";
+    const launch = await invitationMenu();
+    if (launch) return launch;
+  }
   const due = claimDailyBonus(loadCareer().career, localDay()).bonus > 0;
   // Without the account's latest career the bonus waits for a later visit.
   const synced = due && (await caughtUp());
   // Read after the sync, which may have brought a newer career.
   let career = loadCareer().career;
+  const invited = invite(career);
+  if (invited !== career) commit((career = invited));
   const bonus = synced ? claimDailyBonus(career, localDay()) : { career, bonus: 0 };
   let message = "";
   if (bonus.bonus > 0) {
@@ -462,6 +481,7 @@ export async function careerMenu(
     // Purchases have already counted down and jingled; here only income counts up.
     countFrom = Math.min(countFrom, career.money);
     const ongoing = loadChampionship();
+    const inCup = ongoing && isCup(ongoing.id);
     // A new career starts without a car, and the last one can be sold: then there is only the dealer.
     const noCar = Object.keys(career.garage).length === 0;
     const firstCar = awaitsFirstCar(career);
@@ -469,6 +489,12 @@ export async function careerMenu(
     let leave!: (notice: string) => void;
     const left = new Promise<string>((r) => (leave = r));
     const toasts = notices.map((n, i) => showToast(n.html, n.champ || n.tier || n.cars || n.garage !== undefined || n.achievements || n.sponsors ? { label: t("Visa", "Show"), run: () => leave(`notice ${i}`) } : undefined));
+    const offer = career.invitation;
+    const invitationItems = offer && pending(offer) ? [{
+      label: testTitle(), detail: TESTS[offer.id].car.split(" ")[0],
+      note: `${TESTS[offer.id].car} · ${tn(TESTS[offer.id].stage)} · ${targetText(offer.id)}`,
+      image: carImage(TESTS[offer.id].car), value: "invitation",
+    }] : [];
     const snapshot = career;
     const owned = Object.keys(career.garage).map(tierOf);
     const carTier = owned.length ? (Math.max(...owned) as Tier) : 1;
@@ -493,11 +519,11 @@ export async function careerMenu(
       hero: true,
       body: guide(guideStep(career, !!ongoing)) + (firstCar ? "" : message) || undefined,
       items: noCar
-        ? [dealerItem, backItem("back")]
+        ? [dealerItem, ...invitationItems, backItem("back")]
         : [
             {
-              label: t("Mästerskap", "Championships"),
-              note: `${t(
+              label: inCup ? t("Fortsätt cupen", "Continue the cup") : t("Mästerskap", "Championships"),
+              note: inCup ? ongoing.car : `${t(
                 "Flera etapper i följd där skadorna följer med och lagas för pengar, men prispengarna är större.",
                 "Several stages in a row where the damage carries over and costs money to repair, but the prize money is bigger.",
               )}${trophyCabinet(career) ?? ""}`,
@@ -505,9 +531,14 @@ export async function careerMenu(
                 ? `${t("Pågår", "In progress")}: ${ongoingLeg()}`
                 : champsWon ? `${champsWon}/${CHAMPIONSHIPS.length} ${t("vunna", "won")}` : undefined,
               progress: ongoing || !champsWon ? undefined : champsWon / CHAMPIONSHIPS.length,
-              image: CHAMPIONSHIP_IMAGES[ongoing?.id ?? CHAMPIONSHIPS[0]!.id],
+              image: inCup ? carImage(ongoing.car) : CHAMPIONSHIP_IMAGES[ongoing?.id ?? CHAMPIONSHIPS[0]!.id],
               value: "champ",
             },
+            ...(!ongoing ? [{
+              label: t("Specialcuper", "Special cups"),
+              note: t("Tävla med en Ljung eller kör en bil i originalskick. Cuperna har egna resultat.", "Race a Ljung or enter a stock car. Cups have their own results."),
+              image: carImage("Ljung 1600 S"), value: "cups",
+            }] : []),
             {
               label: t("Enstaka lopp", "Single stage"),
               note: singleStageAbout(),
@@ -523,6 +554,7 @@ export async function careerMenu(
               value: "garage",
             },
             dealerItem,
+            ...invitationItems,
             {
               label: t("Sponsorer", "Sponsors"),
               note: t("Avtal som sänker priset på delar och service, mot att namnet syns på dina bilar.", "Deals that cut the price of parts and service, for a name on your cars."),
@@ -608,6 +640,17 @@ export async function careerMenu(
     }
     message = "";
     if (c === "back") return null;
+    if (c === "cups" && !loadChampionship()) {
+      const cup = await cupMenu();
+      if (cup && "dealer" in cup) {
+        const launch = await visitDealer([cup.dealer]);
+        if (launch) return launch;
+      } else if (cup) return cup;
+    }
+    if (c === "invitation") {
+      const launch = await invitationMenu();
+      if (launch) return launch;
+    }
     if (c === "stage") {
       // A championship's stages one at a time with their leaderboards; the medal times and their prize money as a table.
       const tiers = TIERS.filter((k) => tierUnlocked(career, k) || builtTiers(career).has(k));
@@ -1046,9 +1089,22 @@ function openInClasses(career: CareerState, def: ChampionshipDef) {
   return `<div class="open-in"><h3>${t("Öppet i klass", "Open in class")}</h3><div class="class-chips">${chips}</div>${open.length ? "" : `<p>${unlockHint(career, def, closestTier(career, def))}</p>`}</div>`;
 }
 
-/** The championship's stage count, length, stages and open classes: the card on its page, shown from the list on. */
-const championshipFacts = (career: CareerState, def: ChampionshipDef) =>
-  `<div class="facts">${factTile(t("Etapper", "Stages"), String(def.legs.length))}${factTile(t("Längd", "Length"), `${decimal(championshipKm(def))} km`)}</div><ol class="leg-list">${def.legs.map((l) => `<li>${tn(l)}</li>`).join("")}</ol>${openInClasses(career, def)}`;
+/** Show distances between repairs before asking for a class or difficulty. */
+function championshipFacts(career: CareerState, def: ChampionshipDef) {
+  const { legs, intro, surface, light } = championshipPreview(def);
+  const mark = rallyMark(def.id);
+  const badge = mark ? `<svg aria-hidden="true" viewBox="0 0 24 24"><path fill="${mark.ink}" d="${mark.path}"/></svg>` : "";
+  const service = legs[0]!.service ? t("Service mellan etapperna", "Service between stages") : "";
+  return `<div class="facts">${factTile(t(`${legs.length} etapper`, `${legs.length} stages`), `${decimal(championshipKm(def))} km`)}${factTile(t("Underlag", "Surface"), surface)}${factTile(t("Ljus", "Light"), light)}</div>
+    <div class="rally-route">${intro ? `<div class="rally-intro">${badge}${intro}</div>` : ""}
+    <div class="note-line">${service}</div>
+    <ol class="leg-list">${legs.map(l => `<li>${tn(l.name)} <small>${decimal(l.km)}&nbsp;km</small></li>`).join("")}</ol></div>${openInClasses(career, def)}`;
+}
+
+function rallyTrophy(def: ChampionshipDef) {
+  const mark = rallyMark(def.id);
+  return mark ? `<svg class="trophy" viewBox="0 0 24 30" role="img" aria-label="${t("Vinst", "Win")}"><path fill="#ffce55" d="${mark.path}"/><path fill="#e69f3b" d="M6 24H18L21 29H3Z"/></svg>` : trophy(1);
+}
 
 /** The championship's card under its heading, on the list and on the class page: with a class also its prize money and your results. */
 const championshipCard = (career: CareerState, def: ChampionshipDef, tier?: Tier) =>
@@ -1094,7 +1150,7 @@ function describe(e: HistoryEntry): [string, string] {
 function difficultyTrophies(career: CareerState, def: ChampionshipDef, tier: Tier, all = false) {
   const on = wonDifficulties(career, def, tier);
   return DIFFICULTIES.filter((d) => all || on.includes(d))
-    .map((d) => `<span class="won ${on.includes(d) ? "" : "missing"}" title="${tn(def.name)}, ${t("klass", "class")} ${tier}: ${on.includes(d) ? t("vunnet", "won") : t("inte vunnet", "not won")} ${t("på", "on")} ${DIFFICULTY_LABEL[d]}">${trophy(1)}<span class="stars">${"★".repeat(DIFFICULTIES.indexOf(d) + 1)}</span></span>`)
+    .map((d) => `<span class="won ${on.includes(d) ? "" : "missing"}" title="${tn(def.name)}, ${t("klass", "class")} ${tier}: ${on.includes(d) ? t("vunnet", "won") : t("inte vunnet", "not won")} ${t("på", "on")} ${DIFFICULTY_LABEL[d]}">${rallyTrophy(def)}<span class="stars">${"★".repeat(DIFFICULTIES.indexOf(d) + 1)}</span></span>`)
     .join("");
 }
 
@@ -1359,7 +1415,7 @@ async function dealer(pick: Pick, show: string[] = [], origin: DealerOrigin = { 
   const seen = new Set<string>();
   let next: AfterPurchase | undefined;
   for (;;) {
-    const career = loadCareer().career;
+    let career = loadCareer().career;
     const first = Object.keys(career.garage).length === 0;
     // The cars that can be bought first, so the arrows don't pass locked ones between them; each group in the ladder's order.
     const forSale = CARS.filter((m) => !career.garage[nameOf(m)]).map((m) => factoryLoan(m).model).sort(
@@ -1375,7 +1431,7 @@ async function dealer(pick: Pick, show: string[] = [], origin: DealerOrigin = { 
       });
       return;
     }
-    const priceOf = (m: CarModel) => devUnlock ? 0 : CAR_PRICES[nameOf(m)]!;
+    const priceOf = (m: CarModel) => dealerQuote(career, nameOf(m)).price;
     // The first visit hands out the starting money: the wallet stands at nothing until it counts up.
     let empty = awaitsFirstCar(career) && takeStartMoney();
     if (empty)
@@ -1389,7 +1445,19 @@ async function dealer(pick: Pick, show: string[] = [], origin: DealerOrigin = { 
     const bought = await pick(forSale, {
       title: t("Bilhandlare", "Car dealer"),
       dealer: true,
-      initial: forSale.find((m) => resume ? nameOf(m) === resume.car : show.includes(nameOf(m))),
+      initial: forSale.find((m) => resume ? nameOf(m) === resume.car : show.includes(nameOf(m))) ?? forSale.find((m) => nameOf(m) === career.dreamCar),
+      favourite: {
+        marked: (m) => nameOf(m) === career.dreamCar,
+        toggle: (m) => {
+          const latest = loadCareer().career;
+          const changed = toggleDreamCar(latest, nameOf(m));
+          if (changed !== latest) commit(changed);
+        },
+        watch: (refresh) => watchCareer(() => {
+          career = loadCareer().career;
+          refresh();
+        }),
+      },
       testDrive: {
         resume,
         parts: (m) => list(equipment(nameOf(m))),
@@ -1397,16 +1465,15 @@ async function dealer(pick: Pick, show: string[] = [], origin: DealerOrigin = { 
       },
       badge: (m) => (fresh.includes(nameOf(m)) && carUnlocked(career, nameOf(m)) ? t("Ny", "New") : undefined),
       onShow: (m) => seen.add(nameOf(m)),
-      subtitle: () => cash(formatMoney(empty ? 0 : loadCareer().career.money)),
-      detail: (m) => tierLabel(tierOf(nameOf(m))),
+      subtitle: () => cash(formatMoney(empty ? 0 : career.money)),
+      detail: (m) => `${tierLabel(tierOf(nameOf(m)))}${nameOf(m) === career.dreamCar ? t(" · ★ Drömbil", " · ★ Dream car") : ""}`,
       offer: (m) => {
-        const price = priceOf(m);
-        const left = loadCareer().career.money - price;
+        const { price, balance: left } = dealerQuote(career, nameOf(m));
         const caption = left < 0 ? t("Saknas", "Short by") : t("Kvar efter köp", "Remaining after purchase");
         return { price: formatMoney(price), balance: `${caption} ${formatMoney(Math.abs(left))}`, short: left < 0 };
       },
-      locked: (m) => !carUnlocked(career, nameOf(m)),
-      lockedLabel: (m) => tierHint(career, tierOf(nameOf(m))),
+      locked: (m) => !!career.garage[nameOf(m)] || !carUnlocked(career, nameOf(m)),
+      lockedLabel: (m) => career.garage[nameOf(m)] ? t("Redan i garaget", "Already in the garage") : tierHint(career, tierOf(nameOf(m))),
       action: {
         label: t("Köp bil", "Buy car"),
         denied: (m) => buyCar(loadCareer().career, nameOf(m)) === "poor" && poor(priceOf(m)),
@@ -2050,6 +2117,37 @@ export async function championshipLegDone(
 
   if (times.length === def.legs.length) {
     const career = loadCareer().career;
+    if (isCup(p.id)) {
+      const settled = finishCup(career, p, place, total);
+      commit(settled);
+      saveChampionship(null);
+      const claimed = !career.specialClaims?.includes(p.id) && settled.specialClaims?.includes(p.id);
+      const prize = claimed && p.id === "stock-cup" ? STOCK_PRIZE : 0;
+      const reward = prize ? prizeLine(prize) : claimed
+        ? t("Historisk Ljunglivré upplåst i garaget under Utseende.", "Historic Ljung livery unlocked in the garage under Looks.")
+        : "";
+      await showMenu({
+        title: tn(def.legs[p.leg]!),
+        subtitle: tn(def.name),
+        side: true,
+        hero: true,
+        body: `${resultBody}${legResultHtml(table)}`,
+        items: [{ label: t("Se slutresultat", "See the final result"), value: 0 }],
+      });
+      applause();
+      if (place === 1) confetti();
+      await showMenu({
+        title: tn(def.name),
+        subtitle: t("Cupresultat", "Cup result"),
+        side: true,
+        hero: true,
+        body: `${placingHtml(place, table.length, t("Du kom", "You finished"), t("Du vann cupen!", "You won the cup!"))}${reward}
+          <div class="section"><h2>${t("Slutställning", "Final standings")}</h2>${standingsHtml(table)}</div>
+          <div class="section"><table class="specs standings">${legRows}<tr class="total"><th>${t("Totalt", "Total")}</th><td>${formatTime(total)}</td></tr></table></div>`,
+        items: [{ label: t("Till karriären", "To the career"), value: 0 }],
+      });
+      return { prize };
+    }
     const story = finishStory(p.rivals!, times);
     const { prize } = championshipPrize(def, tier, place, difficultyOf(p), hasWon(career, def, tier, difficultyOf(p)));
     const bonus = mainBonus(career, p.car, prize);
@@ -2081,7 +2179,7 @@ export async function championshipLegDone(
     const bill = serviceBill(career, p.car, championshipKm(def) * 1000, prize);
     const earned = afterRun(settleService(finished, p.car, bill), run, event);
     const facts = finishFacts(def, p, times, story, prize, bonus, bill, earned.awards);
-    const settled = recordFinish(earned.career, facts);
+    const settled = invite(recordFinish(earned.career, facts));
     saveAwards(settled, earned.awards);
     saveChampionship(null);
     await showMenu({
@@ -2118,7 +2216,10 @@ export async function championshipLegDone(
       subtitle: t("Ekonomiskt resultat", "Financial result"),
       side: true,
       hero: true,
-      body: financesHtml(place, prize, bonus && { name: mainOn(career, p.car)!.sponsor.name, amount: bonus }, bill, p.repairs ?? 0),
+      body: financesHtml(place, prize, bonus && { name: mainOn(career, p.car)!.sponsor.name, amount: bonus }, bill, p.repairs ?? 0) +
+        (!career.invitation && pending(settled.invitation)
+          ? line(t("Brenner bjuder in dig till ett fabrikstest. Inbjudan väntar i karriärmenyn.", "Brenner invited you to a factory test. Find your invitation in the career menu."), "ahead")
+          : ""),
       items: [{ label: t("Avsluta mästerskapet", "Finish the championship"), title: "", note: t("Bilen lagas och står hel i garaget.", "The car is repaired and waits intact in the garage."), value: 0 }],
     });
     document.body.classList.remove("final-results");
@@ -2127,14 +2228,14 @@ export async function championshipLegDone(
 
   // Saved right away, so the stage counts even if the tab is closed before service.
   saveChampionship(afterLeg(p, time, damage, false));
-  const earned = afterRun(loadCareer().career, run);
-  saveAwards(earned.career, earned.awards);
+  const earned = isCup(p.id) ? null : afterRun(loadCareer().career, run);
+  if (earned) saveAwards(earned.career, earned.awards);
   await showMenu({
     title: t(`Etapp ${times.length} av ${def.legs.length}`, `Stage ${times.length} of ${def.legs.length}`),
     side: true,
     hero: true,
     subtitle: tn(def.legs[times.length - 1]!),
-    body: `${resultBody}${awardLines(earned.awards)}${legResultHtml(table)}`,
+    body: `${resultBody}${earned ? awardLines(earned.awards) : ""}${legResultHtml(table)}`,
     items: [{ label: t("Fortsätt", "Continue"), value: 0 }],
   });
   // The standings on a screen of their own after the stage result, as the final result follows the last stage.

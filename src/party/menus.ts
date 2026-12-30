@@ -5,7 +5,7 @@
  */
 
 import type { PickOptions } from '../carSelect';
-import { CHAMPIONSHIPS, championshipById, championshipKm, legWeather, newProgress, openTiers, type ChampionshipDef } from '../career/championship';
+import { CHAMPIONSHIPS, regularChampionshipById as championshipById, championshipKm, legWeather, newProgress, openTiers, type ChampionshipDef } from '../career/championship';
 import { loadCareer } from '../career/store';
 import { decimal, t, tn } from '../i18n';
 import { CHAMPIONSHIP_IMAGES } from '../images';

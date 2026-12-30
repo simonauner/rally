@@ -29,7 +29,7 @@ export function rememberBuilds(c: CareerState): CareerState {
 export const attemptKey = (p: ChampionshipProgress) => p.attemptId ?? (p.id + '-' + ((p.seed ?? 0) >>> 0));
 export const settledAttempt = (c: CareerState, p: ChampionshipProgress) => !!c.settledAttempts?.includes(attemptKey(p));
 
-function markSettled(c: CareerState, attempt: string): CareerState {
+export function markSettled(c: CareerState, attempt: string): CareerState {
   return { ...c, settledAttempts: [...(c.settledAttempts ?? []), attempt].slice(-32) };
 }
 

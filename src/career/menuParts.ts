@@ -14,6 +14,7 @@ import { visibleCarbon } from "./panels";
 import { wornRim } from "./rims";
 import { rateOf, type Company } from "./sponsors";
 import { rememberBuilds } from "./logbook";
+import { heritageLivery } from "./heritage";
 import { loadCareer, saveCareer } from "./store";
 
 export const nameOf = (m: CarModel) => m.make().name;
@@ -31,6 +32,7 @@ export function commit(career: CareerState) {
 export function modelIn(m: CarModel, read: () => CareerState, parts = () => fittedLevels(read(), nameOf(m))): CarModel {
   const car = nameOf(m);
   const main = () => mainOn(read(), car);
+  const design = () => main()?.livery ?? heritageLivery(read(), car);
   return {
     ...m,
     make: () => applyUpgrades(m.make(), parts()),
@@ -38,11 +40,11 @@ export function modelIn(m: CarModel, read: () => CareerState, parts = () => fitt
     sponsors: () => dealDecals(read(), car),
     // The main sponsor's colours go over the driver's own, which are kept for when the deal ends.
     get paint() {
-      return main()?.livery!.paint ?? read().garage[car]?.paint ?? m.paint;
+      return design()?.paint ?? read().garage[car]?.paint ?? m.paint;
     },
     // So is whether it is a metallic. A main sponsor's is not.
     get metallic() {
-      return !main() && !isWorks(car) && isMetallic(car, read().garage[car]?.paint);
+      return !design() && !isWorks(car) && isMetallic(car, read().garage[car]?.paint);
     },
     get rims() {
       return main()?.rims ?? read().garage[car]?.rims;
@@ -51,9 +53,9 @@ export function modelIn(m: CarModel, read: () => CareerState, parts = () => fitt
       return wornRim(read(), car);
     },
     carbon: () => visibleCarbon(read(), car),
-    decor: () => wornDecor(read(), car, !!main()),
+    decor: () => wornDecor(read(), car, !!design()),
     get livery() {
-      const livery = main()?.livery;
+      const livery = design();
       return livery ? () => livery : m.livery;
     },
   };

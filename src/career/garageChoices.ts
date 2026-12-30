@@ -36,7 +36,7 @@ import { wornDecor } from './decor';
 import { DRESSING, PAINTWORK, type TextField } from './decorChoices';
 import { buyCosmetic, cosmeticQuote, fitBuild, setLook } from './garage';
 import { slotName, STAT_NAMES } from './garageTexts';
-import { LEVEL_RIMS, levelLock } from './levels';
+import { availableRims, levelLock } from './levels';
 import { CARBON_PANELS, hasCarbon, isPainted, PANEL_PAINTS } from './panels';
 import { rimOffers, takeRim } from './rims';
 
@@ -202,7 +202,7 @@ const rimColor = (car: string): Place => ({
     const now = career.garage[car]?.rims ?? null;
     return [
       { ...ORIGINAL, worn: now === null, take: (c) => fitRims(c, car, null) },
-      ...LEVEL_RIMS.filter((r) => !r.metal || !isWorks(car)).map((r): Choice => {
+      ...availableRims(career).filter((r) => !r.metal || !isWorks(car)).map((r): Choice => {
         const locked = levelLock(career, car, r.level);
         return { id: r.name, name: r.name, color: r.color, worn: now === r.color, owned: !locked, buy: [], locked, look: { rims: r.color, ...(r.metal && { decor: () => ({ ...wornDecor(career, car), rimMetal: true }) }) }, take: (c) => fitRims(c, car, r.color) };
       }),

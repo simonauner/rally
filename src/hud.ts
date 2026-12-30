@@ -710,13 +710,13 @@ export const firstTimeChip = () => `<span class="chip">${t('Första tiden', 'Fir
  * Result for the finish screen: the time large with its gap to the record before the run, then a tile per split and
  * one for that record. Without a record before the run it is the first time, not a record beaten.
  */
-export function resultHtml(timer: StageTimer, previousBest: StageRecord | null) {
+export function resultHtml(timer: StageTimer, previousBest: StageRecord | null, trackRecords = true) {
   const tile = (label: string, value: string) => `<div><small>${label}</small><b>${value}</b></div>`;
   const record = !!previousBest && timer.time < previousBest.time;
   const splits = timer.splits.map((s, i) => tile(`M${i + 1}`, `${formatTime(s)}${formatDelta(s, previousBest?.splits[i])}`));
   const best = previousBest ? [tile(record ? t('Förra rekordet', 'Previous record') : t('Rekord', 'Record'), formatTime(previousBest.time))] : [];
   const tiles = [...splits, ...best];
-  return `<div class="result"><small>${t('Tid', 'Time')}</small><b>${formatTime(timer.time)}</b>${formatDelta(timer.time, previousBest?.time)}${record ? `<span class="new-record">${t('Nytt rekord', 'New record')}</span>` : previousBest ? '' : firstTimeChip()}</div>${tiles.length ? `<div class="facts">${tiles.join('')}</div>` : ''}`;
+  return `<div class="result"><small>${t('Tid', 'Time')}</small><b>${formatTime(timer.time)}</b>${formatDelta(timer.time, previousBest?.time)}${record ? `<span class="new-record">${t('Nytt rekord', 'New record')}</span>` : previousBest || !trackRecords ? '' : firstTimeChip()}</div>${tiles.length ? `<div class="facts">${tiles.join('')}</div>` : ''}`;
 }
 
 /** " −0.32" in green or " +0.84" in red; empty without a reference. */

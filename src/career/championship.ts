@@ -5,11 +5,13 @@
  */
 
 import { devUnlock } from '../dev';
+import { cupById, cupRestriction, LJUNG } from './cupDefs';
 import type { CareerState } from '../account/protocol';
 import { t } from '../i18n';
 import type { DamageState } from '../physics/car';
 import { currentCarName, quote, upgradesFor, LIGHT_BAR_PRICE, WORKSHOP_RATE, type Quote, CAR_PRICES, TIER_PACE, TIER_PRIZE, tierOf, TIERS, type Tier } from './career';
 import { isRaceSpec, type RaceSpec } from './garage';
+import type { EventRules } from './eventRules';
 import { isRival, newRivals, raceLeg, standings, type Rival } from './rivals';
 import { mix, rng } from '../physics/rng';
 import { STAGE_LENGTHS } from '../physics/real/lengths';
@@ -25,6 +27,7 @@ export interface ChampionshipDef {
   pace: number;
   /** Whole special stages from one real rally, unlocked after the short ones (see championshipUnlocked). */
   long?: true;
+  rules?: EventRules;
 }
 
 // Each championship ends on one of its stages driven backwards (Lungsund's reverse has a terrain ridge, so Lindås).
@@ -199,10 +202,10 @@ export const tierUnlocked = (career: CareerState, tier: Tier): boolean =>
  * and so on. The long ones open once every short one is open in the class, by the same rule among themselves.
  */
 export const championshipUnlocked = (career: CareerState, def: ChampionshipDef, tier: Tier): boolean =>
-  devUnlock ||
+  !cupById(def.id) && (devUnlock ||
   (tierUnlocked(career, tier) &&
     (!def.long || SHORT.every((c) => championshipUnlocked(career, c, tier))) &&
-    winsBefore(career, def, tier) >= winsNeeded(def));
+    winsBefore(career, def, tier) >= winsNeeded(def)));
 
 /** The classes the championship can be driven in now. */
 export const openTiers = (career: CareerState, def: ChampionshipDef) => TIERS.filter((k) => championshipUnlocked(career, def, k));
@@ -353,7 +356,8 @@ export const championshipMedals = (def: ChampionshipDef, tier: Tier, difficulty:
     prize: Math.round((m.prize * prizeKm(def) * DIFFICULTY_PRIZE[difficulty] * (won ? REPEAT_PRIZE : 1)) / 500) * 500 * TIER_PRIZE[tier],
   }));
 
-export const championshipById = (id: string) => CHAMPIONSHIPS.find((c) => c.id === id) ?? null;
+export const regularChampionshipById = (id: string) => CHAMPIONSHIPS.find((c) => c.id === id) ?? null;
+export const championshipById = (id: string) => regularChampionshipById(id) ?? cupById(id) ?? null;
 
 /** The prize money by championship position (1 = win); `won` if already won on this difficulty. */
 export function championshipPrize(def: ChampionshipDef, tier: Tier, place: number, difficulty: Difficulty, won = false): { medal: string | null; prize: number } {
@@ -404,7 +408,9 @@ export const legWeather = (p: ChampionshipProgress, leg = p.leg): Weather => cha
 export function newProgress(def: ChampionshipDef, car: string, seed: number, difficulty: Difficulty = 'easy', spec?: RaceSpec, history?: CareerState['rivalHistory']): ChampionshipProgress {
   const d = DIFFICULTY_PACE[difficulty];
   const tier = spec?.tier ?? tierOf(car);
-  return { id: def.id, car, ...(spec && { spec }), leg: 0, times: [], damage: null, seed, rivals: newRivals(seed, fieldPace(def, tier) * d, tier, history), difficulty: d };
+  const rivals = newRivals(seed, fieldPace(def, tier) * d, tier, history);
+  if (def.id === 'ljung-cup') for (const rival of rivals) rival.car = LJUNG;
+  return { id: def.id, car, ...(spec && { spec }), leg: 0, times: [], damage: null, seed, rivals, difficulty: d };
 }
 
 /**
@@ -503,6 +509,8 @@ export function isProgress(value: unknown): value is ChampionshipProgress {
   if (!def || !Number.isInteger(p.leg) || p.leg < 0 || p.leg >= def.legs.length) return false;
   // shortcut: a part taken out of the catalogue ends a championship entered with it; map it on if parts are retired often.
   if (p.spec !== undefined && !(isRaceSpec(p.spec) && currentCarName(p.spec.car) === currentCarName(p.car))) return false;
+  const cup = cupById(p.id);
+  if (cup && (!p.spec || cupRestriction(cup, p.spec) || !p.attemptId || !p.rivals?.length)) return false;
   if (!Array.isArray(p.times) || p.times.length !== p.leg || !p.times.every((t) => Number.isFinite(t) && t > 0)) return false;
   if (p.rivals !== undefined && !(Array.isArray(p.rivals) && p.rivals.every((v) => isRival(v) && v.times.length === p.leg))) return false;
   if (p.attemptId !== undefined && !(typeof p.attemptId === 'string' && /^[a-z0-9-]{1,60}$/.test(p.attemptId))) return false;

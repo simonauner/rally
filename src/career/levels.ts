@@ -55,6 +55,11 @@ export const LEVEL_RIMS: { name: string; color: number; level: number; metal?: t
   { name: 'Svarta fälgar', color: 0x0a0a0a, level: 5 }, // darker than the tyre (0x242424), or the rim disappears into it
 ];
 
+/** One factory colour for the whole garage, including cars bought after the test. */
+export const availableRims = (c: CareerState) => c.specialClaims?.includes('hoshi-1')
+  ? [...LEVEL_RIMS, { name: 'Hoshiblå fälgar', color: 0x197dd6, level: 1 }]
+  : LEVEL_RIMS;
+
 /**
  * Decor a road car earns by its level (docs/garage/11.md), beside what is sold in the same places (DECOR in decor.ts) and
  * never for sale itself, so nothing bought early is wasted. The ids are saved and never change. `tinted`: takes the

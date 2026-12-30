@@ -59,6 +59,8 @@ export const EN_NAMES: Record<string, string> = {
   // The player among the rivals.
   Du: 'You',
   // Championships.
+  Ljungpokalen: 'Ljung Cup',
+  Originalcupen: 'Stock Cup',
   Skogsrallyt: 'Forest Rally',
   Myrkullarallyt: 'Anthill Rally',
   Vinterrallyt: 'Winter Rally',
@@ -238,6 +240,7 @@ export const EN_NAMES: Record<string, string> = {
   Silverpil: 'Silver arrow',
   Mästarpurpur: 'Champion purple',
   Veteranlack: 'Veteran paint',
+  'Hoshiblå fälgar': 'Hoshi blue rims',
   'Vita fälgar': 'White rims',
   Bronsfälgar: 'Bronze rims',
   'Svarta fälgar': 'Black rims',

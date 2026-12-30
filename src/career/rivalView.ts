@@ -2,6 +2,7 @@ import type { RivalHistory, RivalMeeting } from '../account/rivalHistory';
 import { t, tn } from '../i18n';
 import { gapSeconds } from './drama';
 import { championshipById, startOrder, type ChampionshipProgress } from './championship';
+import { rallyMark } from './championshipPreview';
 import { rivalId, type Rival } from './rivals';
 
 /** Follow the closest previous duel in this field, from the start list to the results. */
@@ -38,10 +39,12 @@ export function entryList(p: ChampionshipProgress, history?: RivalHistory) {
     `${match.name} finished ${gapText(match.meeting.gap)} last time.`);
   const previous = match ? `<div class="section"><h2>${t('Senaste mötet', 'Last meeting')} · ${event ? tn(event.name) + ' · ' : ''}${t('Klass', 'Class')} ${match.meeting.tier}</h2>
     ${note} <b>${t('Inbördes möten', 'Your record')} ${record(match.meeting)}</b></div>` : '';
+  const local = rallyMark(p.id)?.local;
   const rows = startOrder(p).map((name, i) => {
     const player = name === 'Du';
     const rival = p.rivals?.find(v => v.name === name);
-    const style = drivingStyle(rival?.style);
+    const home = local && rival && rivalId(rival) === local;
+    const style = [home && t('Hemmaförare', 'Local driver'), drivingStyle(rival?.style)].filter(Boolean).join(' · ');
     const car = player ? p.car : rival?.car;
     return `<tr${player ? ' class="you"' : ''}><th>${i + 1}. ${player ? tn(name) : name}${style ? `<br><small>${style}</small>` : ''}</th><td>${car ?? '–'}</td></tr>`;
   });

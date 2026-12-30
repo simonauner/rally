@@ -49,6 +49,21 @@ export function loadCareer(): Stored {
   return { career: newCareer(), updatedAt: 0 };
 }
 
+const changes = new EventTarget();
+
+/** Refresh an open dealer when a sync replaces this career here or in a different tab. */
+export function watchCareer(refresh: () => void) {
+  const stored = (event: StorageEvent) => {
+    if (event.key === KEY || event.key === OLD_KEY || event.key === null) refresh();
+  };
+  changes.addEventListener('change', refresh);
+  window.addEventListener('storage', stored);
+  return () => {
+    changes.removeEventListener('change', refresh);
+    window.removeEventListener('storage', stored);
+  };
+}
+
 /**
  * Saves a career changed on this device, or (with updatedAt) one that came from the account. A change is always newer
  * than what it changes: a career from a device whose clock is ahead would otherwise win over every change made here.
@@ -56,6 +71,7 @@ export function loadCareer(): Stored {
 export function saveCareer(career: CareerState, updatedAt = Math.max(Date.now(), loadCareer().updatedAt + 1)) {
   try {
     localStorage.setItem(KEY, JSON.stringify({ career, updatedAt }));
+    changes.dispatchEvent(new Event('change'));
   } catch {
     // Private mode or full storage: the change only lasts this session.
   }
@@ -66,6 +82,7 @@ export function saveOldCareer(career: OldCareerState, updatedAt: number) {
   try {
     localStorage.setItem(OLD_KEY, JSON.stringify({ career, updatedAt }));
     localStorage.removeItem(KEY);
+    changes.dispatchEvent(new Event('change'));
   } catch {
     // Private mode or full storage: as in saveCareer.
   }

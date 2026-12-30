@@ -14,6 +14,7 @@ import { classChangeHtml, classHtml, classItem, classPage, filterItem, inClassOn
 import { carClass } from './carClass';
 import { dressWorks, fittedLevels, formatMoney, isWorks, levelOf, mainOn, quote, restoreStock, salePrice, sellCar, SERVICE, settingOf, tierOf, upgradesFor, WORKSHOP_RATE, type Levels } from './career';
 import { championshipById } from './championship';
+import { hasHeritage, heritageLivery, toggleHeritage } from './heritage';
 import { removeBuild, restoreLook, saveBuild } from './garage';
 import { buildChange, carText, change, hasChoice, isDriven, LOOKS, moved, partPlaces, preview, priceOf, settingsOf, values, type Choice, type Place, type Stat } from './garageChoices';
 import { BUILD_NAMES, buildAbout, BUY_AND_FIT, CANCEL, FIT_FREE, FITTED, inChampionship, RACING, LOCKED, ORIGINAL, OWNED, RESTORE, STAT_NAMES, TABS } from './garageTexts';
@@ -121,10 +122,10 @@ export async function workshop(owned: CarModel, room: Showroom, only?: 'paint'):
       if (await sell()) return true;
     } else {
       const now = loadCareer().career;
-      const after = kind === 'stock' ? restoreStock(now, car) : kind === 'looks' ? restoreLook(now, car) : dressWorks(now, car, !mainOn(now, car));
+      const after = kind === 'heritage' ? toggleHeritage(now, car) : kind === 'stock' ? restoreStock(now, car) : kind === 'looks' ? restoreLook(now, car) : dressWorks(now, car, !mainOn(now, car));
       if (after && typeof after === 'object' && (kind !== 'stock' || fit(after))) {
         if (kind !== 'stock') commit(after);
-        message = line(kind === 'livery' ? t('Livrén är bytt.', 'The livery is changed.') : t('Bilen är i original. Allt du köpt finns kvar.', 'The car is original. Everything you bought is still yours.'), 'ahead');
+        message = line(kind === 'livery' || kind === 'heritage' ? t('Livrén är bytt.', 'The livery is changed.') : t('Bilen är i original. Allt du köpt finns kvar.', 'The car is original. Everything you bought is still yours.'), 'ahead');
       }
       show();
     }
@@ -171,6 +172,10 @@ export async function workshop(owned: CarModel, room: Showroom, only?: 'paint'):
       const on = p.choices(career).find((c) => c.worn);
       if (page !== group || (works && !forWorks)) return [];
       if (!p.choices(career).length) return [];
+      if (sponsored && !worn && heritageLivery(career, car)) return [{
+        label: tn(p.name), detail: t('Historisk livré', 'Historic livery'), value: `look ${i}`, locked: true,
+        denied: () => t('Ta av den historiska livrén först.', 'Take off the historic livery first.'),
+      }];
       const decided = sponsored && worn;
       return [{
         label: tn(p.name),
@@ -187,6 +192,11 @@ export async function workshop(owned: CarModel, room: Showroom, only?: 'paint'):
     const owned = career.garage[car]!;
     const pages = [...new Set(LOOKS.flatMap((l) => l.group ?? []))].filter((g) => lookRows(career, g).length);
     return [
+      ...(hasHeritage(career, car) ? [{
+        label: t('Historisk Ljunglivré', 'Historic Ljung livery'), value: 'heritage',
+        detail: worn ? worn.sponsor.name : heritageLivery(career, car) ? t('Ta av', 'Remove') : t('Sätt på', 'Fit'),
+        locked: !!worn, denied: worn ? () => t('Huvudsponsorns livré gäller under avtalet.', 'The main sponsor sets the livery during the deal.') : undefined,
+      }] : []),
       ...lookRows(career),
       ...pages.map((g) => ({ label: tn(g), detail: '›', value: `dressing ${g}` })),
       ...(works && main ? [{ label: t('Livré', 'Livery'), detail: worn ? worn.sponsor.name : t('fabrikslivré', 'works livery'), value: 'livery' }] : []),

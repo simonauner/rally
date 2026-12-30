@@ -61,6 +61,10 @@ import { pickCar, type PickOptions, type Showroom, showroom } from './carSelect'
 import { awaitsFirstCar, currentCarName, fittedLevels, formatMoney, levelsOf, TIERS } from './career/career';
 import { raceSpec } from './career/carClass';
 import { runBuild, type RaceSpec } from './career/garage';
+import type { Invitation } from './account/invitation';
+import { isCup } from './career/cupDefs';
+import { pending as pendingInvitation } from './career/invitations';
+import { targetText, testResult, testTitle } from './career/invitationMenu';
 import { rememberDealer, takeDealerReturn } from './career/testDrive';
 import { awardPrize, careerMenu, championshipLegDone, confirmAbort, holdNotices, ongoingLeg, placingHtml, posBadge, recordOutside, releaseNotices, resumeChampionship, standingsHtml } from './career/menus';
 import { ownedModels } from './career/menuParts';
@@ -81,6 +85,7 @@ import { RoadStones } from './render/roadStones';
 import { SkyLight } from './render/skyLight';
 import { groundCache } from './render/groundCache';
 import { StageProfile } from './render/stageProfile';
+import { rallyGate } from './render/rallyGate';
 import { stageSteps } from './render/stage';
 import { tileCuller } from './render/tiles';
 import { prepareStagePipelines } from './render/stagePipelines';
@@ -328,6 +333,8 @@ async function main() {
   let returning = takeDealerReturn();
   if (returning) choice = 'career';
   let testDrive = false;
+  let invitation: Invitation | undefined;
+  let returnToTest = query.has('inbjudan');
   /** ?karriar=<kr>: back from a championship; the cash counts up with the prize money. */
   let gained = Number(query.get('karriar')) || 0;
   // If you reload the page the cash shouldn't count up again.
@@ -491,7 +498,8 @@ async function main() {
     // Free driving picks a stage with the picture behind it.
     if (choice !== 'career' && choice !== 'resume' && choice !== 'stage') hideScenery();
     if (choice === 'career' || choice === 'resume') {
-      const launch = await careerMenu(careerPick, careerShowCar, garagePhotos(renderer), gained, choice === 'resume', returning);
+      const launch = await careerMenu(careerPick, careerShowCar, garagePhotos(renderer), gained, choice === 'resume', returning, returnToTest);
+      returnToTest = false;
       returning = undefined;
       hideScenery();
       gained = 0;
@@ -505,7 +513,9 @@ async function main() {
       }
       if (launch) {
         ({ model, spec: entered, stage: stageDef, championship: champ, weather, tyre } = launch);
-        careerMode = !champ;
+        invitation = launch.invitation;
+        if (invitation) history.replaceState(null, '', location.pathname + '?karriar=0&inbjudan' + (forceWebGL ? '&webgl' : ''));
+        careerMode = !champ && !invitation;
         choice = 'stage';
         break;
       }
@@ -568,10 +578,11 @@ async function main() {
   // The stage card stays during loading, with what is being done right now above the progress bar.
   // The heading of the loading screen and pause menu: the rally, and in a championship or party which stage of how many, above the stage.
   const stageHeading = stageTitle(stageDef, champ ? championshipById(champ.id)! : party?.championship ?? undefined, champ ? champ.leg : party?.championship ? party.leg : -1);
-  const rivalChoice = !champ && !weekly && !party ? ghostChoice() : 'own';
+  const special = !!invitation || (!!champ && isCup(champ.id));
+  const rivalChoice = !special && !champ && !weekly && !party ? ghostChoice() : 'own';
   const spec = entered ?? raceSpec(model.make().name, levelsOf(model.make().name, { fitted: {} }));
   const tier = spec.tier;
-  let best: StageRecord | null = loadRecord(stageDef, tier);
+  let best: StageRecord | null = special ? null : loadRecord(stageDef, tier);
   const driveHistory = loadCareer().career.history;
   let firstDrive = !best && !driveHistory?.some((entry) => entry.kind === 'stage' || entry.kind === 'championship');
   try {
@@ -623,6 +634,8 @@ async function main() {
   const landscapeEnd = performance.now();
   if (!cached) void terrain?.write(stageDef, landscape).catch(() => {});
   const stageGroup = built.value;
+  const sign = champ && rallyGate(stage, championshipById(champ.id)!);
+  if (sign) stageGroup.add(sign);
   // Only a stage with a crowd fetches the spectators.
   const spots = crowdSpots(stage);
   const crowd = spots.length ? await import('./render/crowd') : null;
@@ -847,7 +860,7 @@ async function main() {
     scene.add(ghostMesh);
   };
   /** Whether this run counts for the stage's leaderboard: never in free drive, whose tuning panel changes the car. */
-  const counts = (careerMode || !!champ || !!weekly || !!party) && !stage.def.id && !autopilot;
+  const counts = !special && (careerMode || !!champ || !!weekly || !!party) && !stage.def.id && !autopilot;
   /** What became of the latest run on the leaderboard, for the finish screen. */
   let submitted: Promise<Submitted> | null = null;
   // In a party the friends are the ghosts, and Ghost av hides it; the own record's ghost is still a G away.
@@ -961,7 +974,7 @@ async function main() {
     car.wingLost = carMesh.wingLost();
   }
   // The tuning panel changes grip and brakes and repairs the car, so it is left out when something is competed for.
-  if (!careerMode && !champ && !weekly && !party && !testDrive) {
+  if (!careerMode && !champ && !weekly && !party && !testDrive && !invitation) {
     createGui(car, places, {
       teleport: (name) => place(spawns[name]!, true),
       repair,
@@ -1179,7 +1192,7 @@ async function main() {
 
   const restart = () => {
     // A better record may have come from another device since the last run.
-    best = loadRecord(stage.def, tier);
+    best = special ? null : loadRecord(stage.def, tier);
     // Beaten the one just ahead: the next one up, once it has come and if the run hasn't started.
     if (rivalChoice === 'ahead' && rival && best && best.time < rival.time) void fetchRival().then((g) => g && timer.state === 'ready' && setRival(g));
     repair();
@@ -1268,8 +1281,19 @@ async function main() {
   const showFinish = async () => {
     releaseNotices();
     if (race) return showPartyFinish(race);
+    if (invitation) {
+      const again = await showMenu({
+        title: testTitle(), subtitle: car.params.name, body: prizeHtml,
+        items: [
+          ...(pendingInvitation(loadCareer().career.invitation)
+            ? [{ label: t('Till inbjudan', 'View invitation'), value: true }] : []),
+          { label: t('Till karriären', 'To the career'), value: false },
+        ], cancel: false,
+      });
+      return again ? location.reload() : goToCareer();
+    }
     if (champ) {
-      const next = await championshipLegDone(champ, timer.time, resultHtml(timer, previousBest), !previousBest, damageAtFinish ?? readDamage(), (d) => {
+      const next = await championshipLegDone(champ, timer.time, resultHtml(timer, previousBest, !special), !special && !previousBest, damageAtFinish ?? readDamage(), (d) => {
         // The turntable takes over the renderer, so the stage's sound would hang on its last frame. Every way out reloads the page.
         sound.close();
         return showCar(model, d, stageDef);
@@ -1346,10 +1370,10 @@ async function main() {
       // In a party the clock keeps going (the others are driving), so there is no restart either.
       const over = race ? ('running' as const) : ('paused' as const);
       const pauseTitle = race ? t('Meny', 'Menu') : t('Paus', 'Paused');
-      const pauseSubtitle = testDrive ? t(`Provkörning · ${car.params.name}`, `Test drive · ${car.params.name}`) : race ? t('Klockan går medan du är här.', 'The clock keeps running while you are here.') : undefined;
+      const pauseSubtitle = invitation ? testTitle() + ' · ' + targetText(invitation.id) : testDrive ? t(`Provkörning · ${car.params.name}`, `Test drive · ${car.params.name}`) : race ? t('Klockan går medan du är här.', 'The clock keeps running while you are here.') : undefined;
       // The test track is a loop, not a stage.
       const onTestTrack = stageDef === TEST_TRACK;
-      type Pause = 'dealer' | 'resume' | 'restart' | 'settings' | 'controls' | 'menu' | 'abort' | 'retire' | 'leave';
+      type Pause = 'invitation' | 'dealer' | 'resume' | 'restart' | 'settings' | 'controls' | 'menu' | 'abort' | 'retire' | 'leave';
       const pauseItems: Pick<MenuOptions<Pause>, 'items' | 'cancel'> = {
         items: [
           { label: t('Fortsätt', 'Resume'), value: 'resume' },
@@ -1361,6 +1385,7 @@ async function main() {
                 { label: t('Bryt etappen', 'Retire from the stage'), value: 'retire' as const, confirm: () => t('Bryta etappen?', 'Retire from the stage?') },
                 { label: t('Lämna rummet', 'Leave the room'), value: 'leave' as const, confirm: () => t('Lämna rummet?', 'Leave the room?') },
               ]
+            : invitation ? [{ label: t('Till inbjudan', 'Back to invitation'), value: 'invitation' as const }]
             : testDrive ? [{ label: t('Tillbaka till bilhandlaren', 'Back to the dealer'), value: 'dealer' as const }]
             : [champ ? { label: t('Avbryt mästerskapet', 'Retire from the championship'), value: 'abort' as const } : { label: t('Huvudmeny', 'Main menu'), value: 'menu' as const, confirm: () => (onTestTrack ? t('Lämna testbanan för huvudmenyn?', 'Leave the test track for the main menu?') : t('Lämna etappen för huvudmenyn?', 'Leave the stage for the main menu?')) }]),
         ],
@@ -1384,7 +1409,7 @@ async function main() {
         await showControls(onPage);
         continue;
       }
-      if (c === 'dealer') return location.reload();
+      if (c === 'dealer' || c === 'invitation') return location.reload();
       if (c === 'menu') return goToMainMenu();
       if (c === 'abort') {
         if (await confirmAbort((choices) => showStagePage(stageDef, { ...page, ...choices }))) return goToCareer();
@@ -1590,12 +1615,12 @@ async function main() {
       previousBest = best;
       // What a run outside the career earns (a car's level, achievements) is shown with the finish screen, not over the clock.
       holdNotices();
-      prizeHtml = careerMode && !autopilot ? awardPrize(stage.def.name, timer.time, spec, damageAtFinish) : '';
+      prizeHtml = invitation && !autopilot ? testResult(invitation, timer.time) : careerMode && !autopilot ? awardPrize(stage.def.name, timer.time, spec, damageAtFinish) : '';
       if (weekly) weeklyResult = weeklyBoard({ week: weekly.week, time: timer.time, name: loadCareer().career.driver, trace: traceOf(recorder.data()) });
       // The weekly challenge and Party add to the car's experience too; every stage starts with the car intact.
       if (weekly || party) void recordOutside({ mode: weekly ? 'weekly' : 'party', stage: stage.def.name, car: car.params.name, time: timer.time, before: null, after: damageAtFinish });
       // The autopilot's time is not the driver's: never saved or synced.
-      const record = !autopilot && (!best || timer.time < best.time);
+      const record = !special && !autopilot && (!best || timer.time < best.time);
       if (counts) submitted = submitRun(stage.def, tier, { time: timer.time, splits: [...timer.splits], car: car.params.name, ghost: recorder.data(), ...runBuild(spec) }, record);
       if (record) {
         best = { time: timer.time, splits: [...timer.splits], ghost: recorder.data(), car: car.params.name, ...(counts && runBuild(spec)) };

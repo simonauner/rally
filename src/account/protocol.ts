@@ -7,6 +7,8 @@
  * (or the recovery key, recoveryKey.ts) can read and write the account.
  */
 
+import { isInvitation, type Invitation } from './invitation';
+import { isCupResults, type CupResults } from './cupResults';
 import { isLogbook, type Logbook } from './logbook';
 import { isRivalHistory, type RivalHistory } from './rivalHistory';
 
@@ -180,6 +182,8 @@ export const CAREER_VERSION = 5;
 export interface CareerState {
   version: typeof CAREER_VERSION;
   money: number;
+  /** One unowned catalogue model bookmarked at the dealer. */
+  dreamCar?: string;
   /** Owned cars by the car's name. */
   garage: Record<string, OwnedCar>;
   /** What the player is still to be told once about the career (career/menus.ts), e.g. what a migration changed. */
@@ -202,6 +206,9 @@ export interface CareerState {
    * before it was kept, which get it from the history (statsFromHistory in career/achievements.ts).
    */
   cars?: Record<string, CarStats>;
+  invitation?: Invitation;
+  specialClaims?: string[];
+  cupResults?: CupResults;
   logbooks?: Record<string, Logbook>;
   rivalHistory?: RivalHistory;
   /** Recent settled entries, to survive interruption between saving a career and clearing local progress. */
@@ -317,7 +324,7 @@ function isHistoryEntry(value: unknown): value is HistoryEntry {
 export const CAREER_KEY = `career-${CAREER_VERSION}`;
 /** Format 4, which games not yet reloaded still write. Read only until the career is saved in the new format (career/store.ts). */
 export const OLD_CAREER_KEY = 'career-4';
-const MAX_MONEY = 1e9;
+export const MAX_MONEY = 1e9;
 /** The most any count may reach: 1e12 m is 2 500 times round the Earth. */
 const MAX_COUNT = 1e12;
 /** Championship results the career can hold, per class (resultKey); the game has 18 in four classes. */
@@ -390,6 +397,7 @@ function isCareer<Car>(value: unknown, isCar: (car: Car) => boolean): value is o
   const c = value as CareerState;
   if (typeof c !== 'object' || c === null) return false;
   if (!(Number.isInteger(c.money) && c.money >= 0 && c.money <= MAX_MONEY)) return false;
+  if (!str(c.dreamCar)) return false;
   if (c.bonusDay !== undefined && !(typeof c.bonusDay === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(c.bonusDay))) return false;
   if (c.history !== undefined && !(Array.isArray(c.history) && c.history.length <= MAX_HISTORY && c.history.every(isHistoryEntry))) return false;
   if (
@@ -414,6 +422,11 @@ function isCareer<Car>(value: unknown, isCar: (car: Car) => boolean): value is o
     return false;
   if (c.driver !== undefined && !isDriverName(c.driver)) return false;
   if (c.weeklyPaid !== undefined && !(Number.isInteger(c.weeklyPaid) && c.weeklyPaid >= 0)) return false;
+  if (c.invitation !== undefined && !isInvitation(c.invitation)) return false;
+  if (c.cupResults !== undefined && !isCupResults(c.cupResults)) return false;
+  if (c.specialClaims !== undefined && (!Array.isArray(c.specialClaims) || c.specialClaims.length > 100 ||
+    new Set(c.specialClaims).size !== c.specialClaims.length ||
+    !c.specialClaims.every(k => typeof k === 'string' && /^[a-z0-9-]{1,48}$/.test(k)))) return false;
   if (c.logbooks !== undefined && !isRecord(c.logbooks, 100, car => str(car, false), isLogbook)) return false;
   if (c.rivalHistory !== undefined && !isRivalHistory(c.rivalHistory)) return false;
   if (c.settledAttempts !== undefined && !(Array.isArray(c.settledAttempts) && c.settledAttempts.length <= 32 && c.settledAttempts.every(k => typeof k === 'string' && /^[a-z0-9-]{1,80}$/.test(k)))) return false;

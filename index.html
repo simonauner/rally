@@ -1037,6 +1037,23 @@
       #menu .body:has(> :is(.facts, .finances, .more, .placing, .result)):not(:has(> .stagemap)), #menu .body:has(> #party-lobby) { border-top: 3px solid var(--pick); }
       #menu .note-line { margin-top: 8px; font-size: var(--fs-s); color: var(--text); }
       /* A championship's stages (career/menus.ts), numbered in yellow, and the difficulties it is won on. */
+      #menu.side.hero .hero-info:has(.rally-route) { min-height: 0; overflow: auto; }
+      #menu.side.hero .hero-info:has(.rally-route) ~ .items { flex: none; }
+      #menu .body:has(> .rewards) > .open-in { display: none; }
+      @media (max-width: 620px) {
+        #menu.side.hero .panel:has(.rally-route) > .title-row { flex-wrap: wrap; }
+        #menu.side.hero .panel:has(.rally-route) > .title-row h1 { width: 100%; }
+        #menu.side.hero .panel:has(.rally-route) .shelf-row > .shelf { display: none; }
+        #menu.side.hero .panel:has(.rally-route) .shelf-row button.tab { padding-inline: 12px; }
+        #menu.side.hero .panel:has(.rally-route) .shelf-row:has(.go) .tabs { mask-image: none; }
+        #menu.side.hero .panel:has(.rally-route) .shelf-row:has(.go) button.tab { max-width: 100%; flex-wrap: wrap; font-size: var(--fs-l); }
+        #menu.side.hero .panel:has(.rally-route) .facts > div:last-child { grid-column: 1 / -1; }
+      }
+      #menu .rally-intro { display: flex; align-items: center; gap: 12px; margin-top: 10px; font: 600 var(--fs-m)/1.25 var(--display); }
+      #menu .rally-intro:has(svg) { background: linear-gradient(110deg, #11233d 76%, #254166 76% 82%, #11233d 82% 86%, #254166 86%); padding: 8px 12px; }
+      #menu .rally-intro svg { width: 36px; flex: none; }
+      #menu .rally-route .leg-list { columns: 190px 2; column-gap: 12px; }
+      #menu .leg-list small { color: var(--text-secondary); }
       #menu .leg-list { margin: 12px 0 0; padding: 0; list-style: none; counter-reset: leg; columns: 2; column-gap: 16px; }
       #menu .leg-list li { counter-increment: leg; padding: 2px 0; font: 600 var(--fs-m)/1.3 var(--display); break-inside: avoid; }
       #menu .leg-list li::before { content: counter(leg); display: inline-block; min-width: 1.3em; font-style: italic; font-weight: 700; color: var(--pick); }

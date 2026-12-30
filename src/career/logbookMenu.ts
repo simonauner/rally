@@ -5,6 +5,7 @@ import { DIFFICULTY_LABEL } from '../settings';
 import { formatMoney, isWorks, TIERS } from './career';
 import { championshipById, DIFFICULTIES } from './championship';
 import { gapSeconds } from './drama';
+import { isCup } from './cupDefs';
 import { loadChampionship } from './store';
 import { bookOf } from './ledger';
 import { carLevel, statsOf } from './levels';
@@ -18,7 +19,7 @@ export async function showLogbook(c: CareerState, car: string) {
   const b = bookOf(c, car);
   const s = statsOf(c, car);
   const active = loadChampionship();
-  const running = active?.car === car ? championshipById(active.id) : null;
+  const running = active?.car === car && !isCup(active.id) ? championshipById(active.id) : null;
   const firstEvent = b.firstEvent ?? running?.name;
   const wins = TIERS.flatMap(tier => DIFFICULTIES.flatMap(d => {
     const event = b.firstWins[tier + '-' + d];
