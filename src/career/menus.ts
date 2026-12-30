@@ -2223,7 +2223,7 @@ async function beforeLeg(
       const page = { title: nextStage ? stageTitle(nextStage, def, leg) : tn(nextName), stageName: nextName, room, weather };
       const c = await showStagePage<"service" | "go" | "later" | "abort">(nextStage, {
         ...page,
-        card: battle && nextStage ? battle + stagePreviewHtml(nextStage, true, weather) : undefined,
+        itemsIntro: battle,
         items: [
           // Before the first stage the car is new, so no service.
           ...(leg > 0

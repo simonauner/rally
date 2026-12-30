@@ -80,6 +80,8 @@ export interface MenuOptions<T> {
   subtitle?: string;
   /** Free text below the heading (HTML), e.g. the controls list. */
   body?: string;
+  /** Non-interactive HTML above the choices, in the same scrolling column. */
+  itemsIntro?: string;
   items: MenuItem<T>[];
   /** The value Esc gives; without it Esc does nothing. */
   cancel?: T;
@@ -393,7 +395,7 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
   // Beside the way back, up by the heading, go the choices marked `up`.
   const inRow = (it: MenuItem<T>, i: number) => !it.left && !(backUp && (i === last || it.up));
   const firstRow = opts.items.findIndex(inRow);
-  const items = `<div class="items">${shelves ? shelfHead(opts.items[firstRow]!) : ''}${opts.items
+  const items = `<div class="items">${opts.itemsIntro ?? ''}${shelves ? shelfHead(opts.items[firstRow]!) : ''}${opts.items
     .map((it, i) => (!inRow(it, i) ? '' : (shelves && i !== firstRow && it.heading ? `</div></div>${shelfHead(it)}` : '') + row(it, i, !shelves)))
     .join('')}${shelves ? '</div></div>' : ''}</div><div class="keyhint"></div>${opts.footer ? `<div class="footer">${opts.footer}</div>` : ''}`;
   const asides = [opts.aside ?? []].flat().map((a, i, all) => `<div class="panel aside">${a}${opts.itemsInAside && i === all.length - 1 ? items : ''}</div>`).join('');
