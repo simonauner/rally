@@ -12,6 +12,7 @@ import { STAGE_LENGTHS } from '../physics/real/lengths';
 import { FULL_STAGES } from '../physics/stage';
 import { covers, mainSponsor, partners, rateOf, type Company, type Expense } from './sponsors';
 import { carLevel, LEVEL_PAINTS, availableRims, levelLock, NO_STATS, OLD_LEVEL_PAINTS, saleLevel } from './levels';
+import { cupColours } from './cupPrizes';
 import { CAR_PAINTS, type Paint } from './paints';
 
 /**
@@ -2582,13 +2583,15 @@ export function paintOffers(career: CareerState, car: string): PaintOffer[] {
       ...LEVEL_PAINTS.map((paint) => ({ paint, level: paint.level, price: 0 })),
     ].sort((a, b) => a.level - b.level),
   ];
-  return all.flatMap(({ paint: { name, color, metallic }, level, price, retired }) => {
+  const rewards = cupColours(career, 'paint').map(({ name, color }): PaintOffer =>
+    ({ name, color, owned: true, locked: undefined, quote: { list: 0, price: 0 } }));
+  return [...rewards, ...all.flatMap(({ paint: { name, color, metallic }, level, price, retired }) => {
     const bought = ownsPaint(career, car, color);
     if (retired && !bought) return [];
     const locked = bought ? undefined : levelLock(career, car, level);
     const owned = bought || (!locked && level > 1 && !price);
     return [{ name, color, ...(metallic && { metallic }), owned, locked, quote: bought || !price ? { list: 0, price: 0 } : quote(career, car, { paint: true }, paintPrice(car, { price })) }];
-  });
+  })];
 }
 
 /**

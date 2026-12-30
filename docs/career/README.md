@@ -6,6 +6,8 @@ This is the dispatch board. A checked box means slice A is integrated. Slice B h
 
 Wave 1 also has slice B integrated across all four briefs. See each handoff for factory specifications, final-stage estimates, direct garage history and rival styles. The remaining playtests are listed there.
 
+Wave 2 slice B covers dynamic invitations and factory tests in one menu, event rules and the cup catalogue. The purchase stays at the dealer after review. The optional early long-stage preview from the calendar study remains a separate experiment.
+
 | Wave | Brief | First playable result | Integration dependency |
 |---|---|---|---|
 | 1 | [5A · Dealer test drives](05a-test-drives.md) | [x] Try an unaffordable car and return to it | Independent, start here |
@@ -39,4 +41,4 @@ Wave 1 also has slice B integrated across all four briefs. See each handoff for 
 
 ## End-to-end playtest
 
-Start without a car, compare two starters on track, buy one, save two builds and win across classes. Lose to a familiar rival, return to the older build, finance changes and win the rematch. Unlock class 4 with too little cash, try a works car, earn a timed factory invitation and save for delivery. Run a long rally and a one-make cup, miss one weekly round, finish the final, then return to the original car. Check which moments the driver recalls and what they want to do next without prompting.
+Start without a car, compare two starters on track, buy one, save two builds and win across classes. Lose to a familiar rival, return to the older build, finance changes and win the rematch. Unlock class 4 with too little cash, try a works car, earn a timed factory invitation and save for the car. Run a long rally and a one-make cup, miss one weekly round, finish the final, then return to the original car. Check which moments the driver recalls and what they want to do next without prompting.

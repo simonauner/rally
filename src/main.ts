@@ -69,7 +69,7 @@ import { awardPrize, careerMenu, championshipLegDone, confirmAbort, holdNotices,
 import { ownedModels } from './career/menuParts';
 import { standings } from './career/rivals';
 import { clearForSplit, splitCue, splitTargets } from './career/splitCue';
-import { loadCareer } from './career/store';
+import { loadCareer, loadChampionship } from './career/store';
 import { applyWinterKeyboardDefaults, gravelKeyboardSteering } from './schoolSteering';
 import { driveLog } from './driveLog';
 import { DebugVectors } from './render/debug';
@@ -435,7 +435,7 @@ async function main() {
         side: true,
         items: [
           // A championship in progress is one choice away, not behind the career menu's tabs.
-          ...(ongoingLeg() ? [{ label: t('Fortsätt mästerskapet', 'Continue championship'), detail: ongoingLeg()!, value: 'resume' as const }] : []),
+          ...(ongoingLeg() ? [{ label: isCup(loadChampionship()?.id ?? '') ? t('Fortsätt cupen', 'Continue cup') : t('Fortsätt mästerskapet', 'Continue championship'), detail: ongoingLeg()!, value: 'resume' as const }] : []),
           { label: t('Karriär', 'Career'), detail: awaitsFirstCar(loadCareer().career) ? undefined : formatMoney(loadCareer().career.money), value: 'career' },
           // The player's place is added after the label when the leaderboard answers.
           { label: `${tn('Veckans utmaning')}<span id="weekly-place"></span>`, detail: thisWeek(), value: 'weekly' },
@@ -1379,7 +1379,7 @@ async function main() {
               ]
             : invitation ? [{ label: t('Till inbjudan', 'Back to invitation'), value: 'invitation' as const }]
             : testDrive ? [{ label: t('Tillbaka till bilhandlaren', 'Back to the dealer'), value: 'dealer' as const }]
-            : [champ ? { label: t('Avbryt mästerskapet', 'Retire from the championship'), value: 'abort' as const } : { label: t('Huvudmeny', 'Main menu'), value: 'menu' as const, confirm: () => (onTestTrack ? t('Lämna testbanan för huvudmenyn?', 'Leave the test track for the main menu?') : t('Lämna etappen för huvudmenyn?', 'Leave the stage for the main menu?')) }]),
+            : [champ ? { label: isCup(champ.id) ? t('Avbryt cupen', 'Retire from the cup') : t('Avbryt mästerskapet', 'Retire from the championship'), value: 'abort' as const } : { label: t('Huvudmeny', 'Main menu'), value: 'menu' as const, confirm: () => (onTestTrack ? t('Lämna testbanan för huvudmenyn?', 'Leave the test track for the main menu?') : t('Lämna etappen för huvudmenyn?', 'Leave the stage for the main menu?')) }]),
         ],
         cancel: 'resume',
       };

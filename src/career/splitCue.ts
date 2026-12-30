@@ -29,6 +29,8 @@ interface Boundary {
  * stage totals. Project later starters from pace alone, never drawing their future errors.
  */
 export function splitTargets(p: ChampionshipProgress, weather: Weather, field: { name: string; time: number }[], best: RecordPace | null, count: number) {
+  // A provisional total cannot predict who will collect a final-stage bonus.
+  if (p.rules?.scoring === 'power') return;
   const legs = championshipById(p.id)?.legs;
   if (!legs || p.leg !== legs.length - 1 || !p.rivals?.length || !count) return;
   const stage = legs[p.leg]!;

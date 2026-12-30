@@ -6,8 +6,8 @@ import { CARS } from '../src/physics/params';
 import { Stage, stageByName, START_S } from '../src/physics/stage';
 import { factoryLoan } from '../src/career/testDrive';
 
-for (const [prefix, road] of [['Brenner', 'Tollesrud'], ['Hoshi', 'Grinsbol']] as const) {
-  const loan = factoryLoan(CARS.find(m => m.make().name.startsWith(prefix) && m.make().name.endsWith('Rally'))!);
+for (const [prefix, road] of [['Brenner', 'Tollesrud'], ['Hoshi', 'Grinsbol'], ['Kaze 1.8 R', 'Grinsbol'], ['Sora 2.0 Turbo', 'Tollesrud']] as const) {
+  const loan = factoryLoan(CARS.find(m => m.make().name === prefix || (m.make().name.startsWith(prefix) && m.make().name.endsWith('Rally')))!);
   const def = stageByName(road)!;
   await loadGround(def.ground);
   const stage = new Stage(def);

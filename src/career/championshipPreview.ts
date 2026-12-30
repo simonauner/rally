@@ -1,9 +1,9 @@
 import { t, tn } from '../i18n';
 import { STAGE_LENGTHS } from '../physics/real/lengths';
-import { stageByName, surfaceShares } from '../physics/stage';
+import { surfaceShares } from '../physics/stage';
 import { SURFACES, type SurfaceId } from '../physics/surfaces';
 import type { ChampionshipDef } from './championship';
-import { hasServiceBefore } from './eventRules';
+import { eventStage, hasServiceBefore } from './eventRules';
 
 /** A shared silhouette on the event poster, the start banner and the cabinet trophy. */
 export function rallyMark(id: string) {
@@ -44,7 +44,7 @@ export function championshipPreview(def: ChampionshipDef) {
   const surfaces = new Set<string>();
   const lights = { day: t('dag', 'day'), dawn: t('gryning', 'dawn'), dusk: t('skymning', 'dusk'), night: t('natt', 'night') };
   const legs = def.legs.map((name, i) => {
-    const stage = stageByName(name)!;
+    const stage = eventStage(def, i);
     for (const [id] of Object.entries(surfaceShares(stage)).sort((a, b) => b[1] - a[1]))
       surfaces.add(tn(SURFACES[id as SurfaceId].name).toLowerCase());
     return { name, km: STAGE_LENGTHS[name]! / 1000, light: lights[stage.light ?? 'day'], service: hasServiceBefore(def, i + 1) };

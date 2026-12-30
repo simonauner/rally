@@ -11,11 +11,10 @@ import { t } from '../i18n';
 import type { DamageState } from '../physics/car';
 import { currentCarName, quote, upgradesFor, LIGHT_BAR_PRICE, WORKSHOP_RATE, type Quote, CAR_PRICES, TIER_PACE, TIER_PRIZE, tierOf, TIERS, type Tier } from './career';
 import { isRaceSpec, type RaceSpec } from './garage';
-import type { EventRules } from './eventRules';
+import { eventStage, hasServiceBefore, rulesOf, validRules, type EventRules } from './eventRules';
 import { isRival, newRivals, raceLeg, standings, type Rival } from './rivals';
 import { mix, rng } from '../physics/rng';
 import { STAGE_LENGTHS } from '../physics/real/lengths';
-import { stageByName } from '../physics/stage';
 import { rollWeather, WEATHER_SLOWDOWN, type Weather } from '../physics/weather';
 
 export interface ChampionshipDef {
@@ -289,6 +288,8 @@ export interface CarDamage {
 }
 
 export interface ChampionshipProgress {
+  /** Format frozen alongside the build. Older entries used the original format. */
+  rules?: EventRules;
   attemptId?: string;
   id: string;
   /** The car's name (CarParams.name). */
@@ -311,6 +312,13 @@ export interface ChampionshipProgress {
   scuffed?: boolean;
   /** The stages (0-based) driven with no record to beat, so their times aren't called new records at the end. */
   firsts?: number[];
+}
+
+/** All decisions after entry use the saved rules, including after a page reload. */
+export function enteredEvent(p: ChampionshipProgress): ChampionshipDef {
+  const def = championshipById(p.id)!;
+  // Regular unlocks use calendar object identity. Only special events need overrides.
+  return def.rules && p.rules ? { ...def, rules: p.rules } : def;
 }
 
 /** The class the championship is driven in, whatever has been done to the car since; the model's own in progress saved before it was kept. */
@@ -375,9 +383,13 @@ const MOST_RAIN = 2;
  * Each stage rolls its own, but the previous stage's weather sometimes stays on; in all, about as many
  * stages are wet as rollWeather gives (one in five in summer). The stage before rain is overcast, and the one after has wet roads.
  */
-function championshipWeather(p: ChampionshipProgress): Weather[] {
-  const stages = championshipById(p.id)!.legs.map(stageByName);
-  const rolls = stages.map((_, leg) => rng(mix((p.seed ?? 0) + 31 * (leg + 1))));
+export function eventWeather(def: ChampionshipDef, seed = 0): Weather[] {
+  const stages = def.legs.map((_, i) => eventStage(def, i));
+  if (rulesOf(def).weather === 'demanding') {
+    // Use existing weather physics and rival slowdowns, alternating showers and wet stretches.
+    return stages.map((s, i) => s.winter ? (i % 2 ? 'thaw' : 'snowfall') : (i % 2 ? 'wetOvercast' : 'rain'));
+  }
+  const rolls = stages.map((_, leg) => rng(mix(seed + 31 * (leg + 1))));
   const sky: Weather[] = [];
   stages.forEach((stage, leg) => {
     if (!stage) return sky.push('clear');
@@ -402,7 +414,7 @@ function championshipWeather(p: ChampionshipProgress): Weather[] {
 }
 
 /** The weather on the stage to drive next, or on `leg`. */
-export const legWeather = (p: ChampionshipProgress, leg = p.leg): Weather => championshipWeather(p)[leg]!;
+export const legWeather = (p: ChampionshipProgress, leg = p.leg): Weather => eventWeather(enteredEvent(p), p.seed)[leg]!;
 
 /** A new championship with a random field of rivals, in the class of the car as entered (`spec`), or without one in the model's own. */
 export function newProgress(def: ChampionshipDef, car: string, seed: number, difficulty: Difficulty = 'easy', spec?: RaceSpec, history?: CareerState['rivalHistory']): ChampionshipProgress {
@@ -410,7 +422,7 @@ export function newProgress(def: ChampionshipDef, car: string, seed: number, dif
   const tier = spec?.tier ?? tierOf(car);
   const rivals = newRivals(seed, fieldPace(def, tier) * d, tier, history);
   if (def.id === 'ljung-cup') for (const rival of rivals) rival.car = LJUNG;
-  return { id: def.id, car, ...(spec && { spec }), leg: 0, times: [], damage: null, seed, rivals, difficulty: d };
+  return { id: def.id, rules: { ...rulesOf(def) }, car, ...(spec && { spec }), leg: 0, times: [], damage: null, seed, rivals, difficulty: d };
 }
 
 /**
@@ -429,7 +441,7 @@ export function raceRivals(p: ChampionshipProgress, time: number): ChampionshipP
 }
 
 /** How much the weather slows the field on each stage. */
-const legSlowdown = (p: ChampionshipProgress) => championshipWeather(p).map((w) => WEATHER_SLOWDOWN[w]);
+const legSlowdown = (p: ChampionshipProgress) => eventWeather(enteredEvent(p), p.seed).map((w) => WEATHER_SLOWDOWN[w]);
 
 /**
  * The start order on the next stage, name by name ('Du' is the player). The first stage is seeded fastest
@@ -499,14 +511,15 @@ export function repairPart(d: CarDamage, part: RepairPart): CarDamage {
 
 /** The progress after a stage driven. With `repaired` the car leaves service intact. */
 export function afterLeg(p: ChampionshipProgress, time: number, damage: CarDamage, repaired: boolean): ChampionshipProgress {
-  return { ...p, leg: p.leg + 1, times: [...p.times, time], damage: repaired ? null : damage };
+  const service = hasServiceBefore(enteredEvent(p), p.leg + 1);
+  return { ...p, leg: p.leg + 1, times: [...p.times, time], damage: repaired && service ? null : damage };
 }
 
 export function isProgress(value: unknown): value is ChampionshipProgress {
   const p = value as ChampionshipProgress;
   if (typeof p !== 'object' || p === null || typeof p.id !== 'string' || typeof p.car !== 'string') return false;
   const def = championshipById(p.id);
-  if (!def || !Number.isInteger(p.leg) || p.leg < 0 || p.leg >= def.legs.length) return false;
+  if (!def || !validRules(def, p.rules) || !Number.isInteger(p.leg) || p.leg < 0 || p.leg >= def.legs.length) return false;
   // shortcut: a part taken out of the catalogue ends a championship entered with it; map it on if parts are retired often.
   if (p.spec !== undefined && !(isRaceSpec(p.spec) && currentCarName(p.spec.car) === currentCarName(p.car))) return false;
   const cup = cupById(p.id);

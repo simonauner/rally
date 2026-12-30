@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
-import { isCareerState } from '../src/account/protocol';
-import { carWith, isWorks, levelsOf, newCareer, upgradesFor } from '../src/career/career';
+import { isCareerState, type CareerState } from '../src/account/protocol';
+import { buyPaint, fitRims, carWith, isWorks, levelsOf, newCareer, upgradesFor } from '../src/career/career';
 import { afterLeg, type CarDamage, CHAMPIONSHIPS, championshipById, championshipUnlocked, regularChampionshipById, isProgress, legWeather, raceRivals } from '../src/career/championship';
-import { CUP_DEFS, cupById, LJUNG } from '../src/career/cupDefs';
-import { cupBuilds, cupEntry, finishCup, STOCK_PRIZE } from '../src/career/cups';
+import { CUP_DEFS, cupById, cupSpecs, smallRestriction, LJUNG } from '../src/career/cupDefs';
+import { CUP_PRIZES } from '../src/career/cupPrizes';
+import { cupBuilds, cupEntry, finishCup, factoryEntries, visibleCups } from '../src/career/cups';
 import { saveBuild } from '../src/career/garage';
 import { heritageLivery, toggleHeritage } from '../src/career/heritage';
 import { CARS } from '../src/physics/params';
@@ -25,7 +26,7 @@ for (const cup of CUP_DEFS) {
   assert.deepEqual(cupBuilds(fresh, cup, LJUNG), []);
 }
 
-console.log('Car | stock (factory / modified) | Ljung (factory / modified)');
+console.log('Car (factory / modified) |', CUP_DEFS.map(d => d.id).join(' | '));
 for (const car of drivers) {
   const factory = carWith(car, []);
   const modified = isWorks(car) ? { ...factory, settings: { centerdiff: 0 } } : carWith(car, [upgradesFor(car).find(u => !u.retired)!.id]);
@@ -63,25 +64,83 @@ for (const car of drivers) {
     if (p) assert.ok(isProgress(p) && p.rivals!.every(r => r.car === LJUNG));
   }
   assert.deepEqual(tuned, before);
-  console.log(car, '| yes / no |', car === LJUNG ? 'yes / yes' : 'no / no');
+  console.log(car, '|', CUP_DEFS.map(d => [c, tuned].map(state =>
+    cupBuilds(state, d, car)[0]!.reason ? '–' : 'Y').join('/')).join(' | '));
+  assert.equal(!cupBuilds(c, cupById('works-cup')!, car)[0]!.reason, isWorks(car));
 }
 
-const c = { ...fresh, garage: { [LJUNG]: carWith(LJUNG, []) } };
+const turbo = cupById('turbo-cup')!;
+const kvarn = 'Kvarn 240 GL';
+const gl = { ...fresh, garage: { [kvarn]: carWith(kvarn, ['turbokit']) } };
+const kit = cupBuilds(gl, turbo, kvarn)[0]!;
+assert.equal(kit.reason, null);
+assert.ok(cupSpecs(kit.spec).turbo && kit.spec.tier > 1);
+assert.equal(cupBuilds(gl, turbo, kvarn).at(-1)?.reason, 'turbo');
+const converted = cupEntry(gl, turbo, kit, 'easy', 1, 1)!;
+assert.ok(isProgress(converted));
+assert.equal(converted.spec?.tier, kit.spec.tier);
+assert.equal(smallRestriction({ kg: 1000, hp: 130 }), null);
+assert.equal(smallRestriction({ kg: 1001, hp: 130 }), 'mass');
+assert.equal(smallRestriction({ kg: 1000, hp: 131 }), 'power');
+assert.equal(visibleCups(fresh).length, 7);
+assert.equal(Object.keys(CUP_PRIZES).length, CUP_DEFS.length);
+
 for (const cup of CUP_DEFS) {
+  const models = factoryEntries(cup);
+  assert.ok(models.length > 0, cup.id);
+  const car = models[0]!;
+  const basic = { ...fresh, garage: { [car]: carWith(car, []) } };
+  const midnight = cup.id === 'midnight-cup';
+  const c: CareerState = midnight
+    ? { ...basic, challenge: { id: 'midnight-cup', state: 'accepted', issued: 4, previous: [] } }
+    : basic;
+  const entry = cupBuilds(c, cup, car)[0]!;
   const enter = (seed: number) => {
-    const p = cupEntry(c, cup, cupBuilds(c, cup, LJUNG)[0]!, 'easy', seed, 10)!;
-    return raceRivals(afterLeg(raceRivals(p, 70), 70, whole, false), 75);
+    let p = cupEntry(c, cup, entry, 'easy', seed, 10)!;
+    assert.ok(p.rivals!.every(r => models.includes(r.car!)));
+    for (let i = 0; i < cup.legs.length - 1; i++) {
+      assert.ok(isProgress(p));
+      p = JSON.parse(JSON.stringify(afterLeg(raceRivals(p, 70), 70, whole, false)));
+    }
+    assert.ok(isProgress(p));
+    return raceRivals(p, 75);
   };
+  if (midnight) {
+    for (const state of ['expired', 'declined'] as const) {
+      const inactive = { ...c, challenge: { ...c.challenge!, state } };
+      assert.equal(cupEntry(inactive, cup, entry, 'easy', 1, 1), null);
+      assert.equal(finishCup(inactive, enter(1), 1, 100), inactive);
+    }
+    assert.equal(cupEntry(basic, cup, entry, 'easy', 1, 1), null);
+    assert.ok(!visibleCups(c).includes(cup));
+  }
   const podium = finishCup(c, enter(1), 2, 145);
   assert.equal(podium.money, c.money);
   assert.equal(podium.specialClaims, undefined);
   const win = finishCup(podium, enter(2), 1, 155);
   assert.ok(isCareerState(win));
-  assert.deepEqual(win.cupResults?.[cup.id], { place: 1, best: 145, car: LJUNG });
+  assert.deepEqual(win.cupResults?.[cup.id], { place: 1, best: 145, car });
   assert.equal(finishCup(win, enter(2), 1, 120), win);
   const repeat = finishCup(win, enter(3), 1, 140);
   assert.equal(repeat.cupResults?.[cup.id]?.best, 140);
-  assert.equal(repeat.money, c.money + (cup === stock ? STOCK_PRIZE : 0));
+  const item = CUP_PRIZES[cup.id];
+  assert.equal(repeat.money, c.money + (item.kind === 'cash' ? item.cash : 0));
+  assert.equal(visibleCups(repeat).includes(cup), true);
+  if (midnight) assert.ok(cupEntry({ ...repeat, challenge: undefined }, cup, entry, 'easy', 9, 2));
+  if (item.kind === 'paint' || item.kind === 'rims') {
+    for (const next of drivers) {
+      const repurchased = { ...basic, garage: { [next]: carWith(next, []) } };
+      const apply: typeof buyPaint = item.kind === 'paint' ? buyPaint : fitRims;
+      assert.equal(apply(repurchased, next, item.color), 'unknown');
+      const result = apply({ ...repurchased, specialClaims: repeat.specialClaims }, next, item.color);
+      if (item.kind === 'paint' && isWorks(next)) assert.equal(result, 'unknown');
+      else {
+        assert.ok(typeof result === 'object' && isCareerState(result));
+        assert.equal(result.money, repurchased.money);
+        assert.equal(result.garage[next]![item.kind], item.color);
+      }
+    }
+  }
   assert.deepEqual(repeat.specialClaims, [cup.id]);
   assert.deepEqual(repeat.wonOn, c.wonOn);
   assert.deepEqual(repeat.history, c.history);

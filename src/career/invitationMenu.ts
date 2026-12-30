@@ -8,7 +8,7 @@ import { stageByName } from '../physics/stage';
 import { factTile } from '../stageMenu';
 import { raceSpec } from './carClass';
 import { formatMoney } from './career';
-import { enterTest, pending, settleTest, TESTS } from './invitations';
+import { completeTest, enterTest, pending, settleTest, TESTS } from './invitations';
 import type { Launch } from './menus';
 import { commit, line } from './menuParts';
 import { keyFor, loadCareer } from './store';
@@ -16,6 +16,7 @@ import { keyFor, loadCareer } from './store';
 export const testTitle = () => t('Fabrikstest', 'Factory test');
 export const targetText = (id: TestId) => t('Kör under', 'Beat') + ' ' + formatTime(TESTS[id].target);
 function prizeHtml(id: TestId, won = false) {
+  if (id === 'kaze-1' || id === 'sora-1') return `<div class="prize"><small>${t('Belöning', 'Reward')}</small><b>${won ? '+' : ''}${formatMoney(TESTS[id].cash)}</b></div>`;
   const next = TESTS['hoshi-1'];
   const title = id === 'brenner-1'
     ? t('Hoshis fabrikstest', 'Hoshi factory test')
@@ -28,19 +29,24 @@ function prizeHtml(id: TestId, won = false) {
 
 // Like the other menu badges, remember this per browser and profile. Dismissing
 // the toast leaves the badge until the invitation itself has been opened.
-const noticeKey = (id: TestId) => keyFor('rally.invitation.' + id, devProfile);
-const memory = new Map<TestId, 'shown' | 'opened'>();
+type NoticeId = TestId | 'challenge';
+const noticeKey = (id: NoticeId) => keyFor('rally.invitation.' + id, devProfile);
+const memory = new Map<NoticeId, string>();
 
 export function invitationNotice(v: Invitation) {
   if (!pending(v) || v.attempts > 0) return 'opened';
+  return noticeStatus(v.id);
+}
+
+export function noticeStatus(id: NoticeId) {
   try {
-    return localStorage.getItem(noticeKey(v.id)) ?? memory.get(v.id);
+    return localStorage.getItem(noticeKey(id)) ?? memory.get(id);
   } catch {
-    return memory.get(v.id);
+    return memory.get(id);
   }
 }
 
-export function markInvitation(id: TestId, state: 'shown' | 'opened') {
+export function markInvitation(id: NoticeId, state: 'shown' | 'opened' | `${number}`) {
   memory.set(id, state);
   try {
     localStorage.setItem(noticeKey(id), state);
@@ -59,7 +65,10 @@ export async function invitationMenu(): Promise<Launch | null> {
     title: testTitle(), subtitle: test.car, side: true, hero: true, heroImage: carImage(test.car) ?? stageBackdrop(test.stage),
     body: `<div class="prize test-target"><small>${t('Kör under', 'Beat')}</small><b>${formatTime(test.target)}</b><span class="chip">${tn(test.stage)}</span></div>` +
       `<div class="facts">${factTile(t('Väder', 'Weather'), t('Klart', 'Clear'))}${factTile(t('Däck', 'Tyres'), t('Grus', 'Gravel'))}${v.best ? factTile(t('Din bästa', 'Your best'), formatTime(v.best)) : ''}</div>` +
-      `<div class="section"><h2>${t('Uppdrag', 'Challenge')}</h2>${v.id === 'brenner-1'
+      `<div class="section"><h2>${t('Uppdrag', 'Challenge')}</h2>${v.id === 'kaze-1' || v.id === 'sora-1'
+        ? t(`Du har öppnat klass ${v.id === 'kaze-1' ? 2 : 3}. Slå testförarens tid i den lånade bilen.`,
+          `You unlocked class ${v.id === 'kaze-1' ? 2 : 3}. Beat the test driver’s time in the loan car.`)
+        : v.id === 'brenner-1'
         ? t('Du har öppnat klass 4. Slå Brenners testförare i en lånad bil i fabriksutförande.',
           'You unlocked class 4. Beat the Brenner test driver in a factory-spec loan car.')
         : t('Du slog Brenners testförare. Nu lånar Hoshi ut sin fabriksbil så att du kan utmana deras förare.',
@@ -78,7 +87,7 @@ export async function invitationMenu(): Promise<Launch | null> {
   });
   const c = loadCareer().career;
   if (c.invitation?.id !== v.id || !pending(c.invitation)) return null;
-  if (choice === 'decline') commit({ ...c, invitation: { ...c.invitation, state: 'declined' } });
+  if (choice === 'decline') commit({ ...c, invitation: completeTest(c.invitation, 'declined') });
   if (choice !== 'start') return null;
   const entry = enterTest(c, v.id);
   if (!entry) return null;

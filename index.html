@@ -425,9 +425,9 @@
       #menu.side.hero .body { flex: 0 1 auto; min-height: 0; overflow: auto; }
       #menu button.tab > small { margin-left: 10px; font-size: var(--fs-xs); opacity: 0.8; }
       #menu.side.hero .body:has(table, .facts, .result, .placing, .deal-head, .news) { max-width: min(760px, calc(60 * var(--uvw))); margin-top: 18px; padding: 14px 18px; font-size: var(--fs-s); background: #000b; backdrop-filter: blur(8px); }
-      /* Keep the invitation clear of the works car in the class photo. */
+      /* Keep the invitation clear of the car in the background. */
       @media (min-aspect-ratio: 4/3) {
-        #menu.side.hero .panel > .body:has(.test-target) { max-width: min(540px, calc(44 * var(--uvw))); }
+        #menu.side.hero .panel > .body:has(.test-target, .challenge-terms) { max-width: min(540px, calc(44 * var(--uvw))); }
       }
       #menu .body .prize.test-target { margin-top: 0; }
       #menu .body .test-target b { font-size: var(--fs-display); }

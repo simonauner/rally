@@ -1,10 +1,16 @@
 import assert from 'node:assert/strict';
 import { careerOf, isCareerState, type CareerState } from '../src/account/protocol';
 import { CAR_PRICES, fitRims, newCareer, sellCar } from '../src/career/career';
-import { enterTest, invite, pending, settleTest, TESTS } from '../src/career/invitations';
+import { completeTest, enterTest, invite, pending, settleTest, TESTS } from '../src/career/invitations';
 import { availableRims } from '../src/career/levels';
 import { grantReward } from '../src/career/rewards';
 import { buildProfile, PROFILES } from '../src/devProfiles';
+
+import { challengeFinish, currentChallenge, offerChallenge, refreshChallenge, remaining, setChallenge, winterEvents, WINTER_BONUS } from '../src/career/challenges';
+import { championshipById, withFinish } from '../src/career/championship';
+import { cupById, LJUNG } from '../src/career/cupDefs';
+import { cupBuilds, cupEntry, finishCup, visibleCups } from '../src/career/cups';
+import { endDeal, finishCount } from '../src/career/deals';
 
 const reload = (c: CareerState) => {
   const saved = careerOf([JSON.stringify(c), Date.now()]);
@@ -71,3 +77,117 @@ for (const bad of [{ attempts: -1 }, { id: 'custom' }, { state: 'lost' }, { vers
 for (const bad of [['x', 'x'], ['<bad>'], [true], Array.from({ length: 101 }, (_, i) => String(i))])
   assert.ok(!isCareerState({ ...base, specialClaims: bad }));
 console.log('OK   factory invitations, frozen terms, retry, sale, isolated results and one-time rewards');
+
+const profile = (id: string) => buildProfile(PROFILES.find(p => p.id === id)!);
+const round = (c: CareerState, id = 'skogsrallyt', place = 1) =>
+  challengeFinish(withFinish(c, championshipById(id)!, place, 600, Object.keys(c.garage)[0]!), id, place);
+const ljung = profile('3-segrar-original');
+assert.equal(offerChallenge(ljung), ljung);
+const fourth = reload(round(ljung));
+assert.equal(fourth.challenge?.id, 'ljung-cup');
+assert.equal(remaining(fourth, fourth.challenge!), 3);
+assert.equal(refreshChallenge(fourth), fourth);
+assert.equal(refreshChallenge(sellCar(fourth, LJUNG)!).challenge?.state, 'expired');
+const turnedDown = setChallenge(fourth, 'ljung-cup', 'declined');
+assert.equal(currentChallenge(turnedDown), undefined);
+const seventh = round(round(round(turnedDown)));
+assert.equal(currentChallenge(seventh), undefined);
+const eighth = reload(round(seventh));
+assert.equal(eighth.challenge?.id, 'midnight-cup');
+const night = cupById('midnight-cup')!;
+const build = cupBuilds(eighth, night, LJUNG)[0]!;
+assert.equal(cupEntry(seventh, night, build, 'easy', 1, 123), null);
+const entry = cupEntry(eighth, night, build, 'easy', 1, 123)!;
+assert.ok(entry);
+const lost = refreshChallenge(finishCup(eighth, entry, 2, 500));
+assert.equal(remaining(lost, lost.challenge!), 3);
+const rerun = cupEntry(lost, night, build, 'easy', 2, 124)!;
+const paid = reload(refreshChallenge(finishCup(lost, rerun, 1, 490)));
+assert.equal(paid.money, eighth.money + 45000);
+assert.equal(paid.challenge?.state, 'won');
+assert.equal(finishCup(paid, rerun, 1, 490), paid);
+assert.ok(visibleCups(paid).includes(night));
+assert.equal(finishCount(paid), 8);
+const simultaneous = reload(offerChallenge(offered));
+assert.equal(simultaneous.invitation?.id, 'brenner-1');
+assert.equal(simultaneous.challenge?.id, 'comeback');
+const winter = offerChallenge({ ...rich, sponsors: { deals: [{ name: 'NORDVOLT', since: 0 }] } });
+assert.equal(winter.challenge?.id, 'nordvolt');
+const event = winterEvents(winter)[0]!.id;
+assert.equal(round(winter, event, 2).money, winter.money);
+const accepted = reload(setChallenge(winter, 'nordvolt', 'accepted'));
+assert.equal(refreshChallenge(endDeal(accepted, 'NORDVOLT')!).challenge?.state, 'expired');
+const last = round(round(accepted), event, 4);
+assert.equal(remaining(last, last.challenge!), 1);
+const earned = reload(round(last, event, 3));
+assert.equal(earned.money, winter.money + WINTER_BONUS);
+assert.equal(earned.challenge?.state, 'won');
+assert.equal(challengeFinish(earned, event, 3).money, earned.money);
+const expired = round(last, event, 4);
+assert.equal(expired.challenge?.state, 'expired');
+assert.equal(round(expired, event, 1).money, winter.money);
+for (const patch of [{ issued: -1 }, { id: 'bogus' }, { state: 'paid' }, { previous: ['nordvolt'] }]) {
+  assert(!isCareerState({ ...winter, challenge: { ...winter.challenge, ...patch } }));
+}
+console.log('Challenge cadence, eligibility, sale, replay, expiry, third-finish bonus and contract checks passed.');
+
+const kaze = invite(profile('klass-2'), [2]);
+assert.equal(kaze.invitation?.id, 'kaze-1');
+const queued = reload(invite({ ...base, invitation: kaze.invitation }, [3, 4]));
+assert.deepEqual(queued.invitation?.next, ['sora-1', 'brenner-1']);
+assert.equal(invite(queued), queued);
+const trial = enterTest(queued, 'kaze-1')!;
+const promoted = reload(settleTest(trial.career, trial.run, TESTS['kaze-1'].target - 1));
+assert.equal(promoted.money, queued.money + 3000);
+assert.equal(promoted.invitation?.id, 'sora-1');
+assert.equal(completeTest(promoted.invitation!, 'declined').id, 'brenner-1');
+const sora = enterTest(promoted, 'sora-1')!;
+const passed = reload(settleTest(sora.career, sora.run, 149));
+assert.equal(passed.money, promoted.money + 5000);
+assert.equal(passed.invitation?.id, 'brenner-1');
+const skipped = invite({ ...rich, invitation: kaze.invitation }, [4]);
+assert.equal(completeTest(skipped.invitation!, 'declined').state, 'ineligible');
+assert(!isCareerState({ ...queued, invitation: { ...queued.invitation, next: ['sora-1', 'sora-1'] } }));
+
+const fourName = 'Hoshi 2.0 4WD Rally';
+const onlyFour = { ...base, garage: { [fourName]: base.garage[fourName]! } };
+const four = reload(offerChallenge(onlyFour));
+const fourTerms = four.challenge!;
+assert(fourTerms.id === 'awd');
+const attempt = { tier: 4 as const, car: fourName, repairs: 0, times: [100], rivals: [] };
+const complete = (c: CareerState, id: string, place: number, f: Parameters<typeof challengeFinish>[3]) =>
+  challengeFinish(withFinish(c, championshipById(id)!, place, 600, f!.car), id, place, f);
+const contract = setChallenge(four, 'awd', 'accepted');
+assert.equal(complete(contract, fourTerms.event, 1, { ...attempt, repairs: 500 }).money, four.money);
+const successful = reload(complete(contract, fourTerms.event, 1, attempt));
+assert.equal(successful.money, four.money + 10000);
+assert.equal(challengeFinish(successful, fourTerms.event, 1, attempt), successful);
+
+for (const sponsor of ['Nordolja', 'TURBOLAGET']) {
+  const withDeal = reload(offerChallenge({ ...onlyFour, sponsors: { deals: [{ name: sponsor, since: 0 }] } }));
+  const deal = withDeal.challenge!;
+  assert(deal.id === 'sponsor' && deal.sponsor === sponsor);
+  const signed = setChallenge(withDeal, deal.id, 'accepted');
+  assert.equal(refreshChallenge(endDeal(signed, sponsor)!).challenge?.state, 'expired');
+  assert.equal(round(signed, deal.event, 3).money, signed.money + 15000);
+}
+
+const comeback = simultaneous.challenge!;
+assert(comeback.id === 'comeback' && comeback.car === car);
+const returnTrip = setChallenge(simultaneous, comeback.id, 'accepted');
+assert.equal(complete(returnTrip, comeback.event, 1, attempt).money, returnTrip.money);
+assert.equal(complete(returnTrip, comeback.event, 3, { ...attempt, car }).money, returnTrip.money + 7500);
+const duel = reload(offerChallenge({ ...onlyFour, rivalHistory: { r01: {
+  wins: 1, losses: 1, ties: 0, gap: 1, event: 'skogsrallyt', tier: 4,
+} } }, { ...attempt, event: 'skogsrallyt', rivals: [{ id: 'r01', name: 'Dan Dikesson', times: [99], pace: 1 }] }));
+assert.equal(duel.challenge?.id, 'rival');
+const race = setChallenge(duel, 'rival', 'accepted');
+assert.equal(complete(race, 'skogsrallyt', 1, { ...attempt, times: [98.999] }).money, duel.money);
+assert.equal(complete(race, 'skogsrallyt', 4, { ...attempt, times: [98.99] }).money, duel.money + 7500);
+assert(!isCareerState({ ...race, challenge: { ...race.challenge, leg: -1 } }));
+let season = four;
+for (let i = 0; i < 40; i++) season = reload(round(season));
+assert.equal(season.challenge!.issued, fourTerms.issued + 40);
+assert.equal(season.challenge!.id, 'awd');
+assert.equal(season.specialClaims?.length, four.specialClaims?.length);
+console.log('Dynamic invitations, concurrent tests, rematches, all main sponsors and repeated seasons passed.');

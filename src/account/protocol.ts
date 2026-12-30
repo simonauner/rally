@@ -7,6 +7,7 @@
  * (or the recovery key, recoveryKey.ts) can read and write the account.
  */
 
+import { isChallenge, type Challenge } from './challenge';
 import { isInvitation, type Invitation } from './invitation';
 import { isCupResults, type CupResults } from './cupResults';
 import { isLogbook, type Logbook } from './logbook';
@@ -205,6 +206,7 @@ export interface CareerState {
    */
   cars?: Record<string, CarStats>;
   invitation?: Invitation;
+  challenge?: Challenge;
   specialClaims?: string[];
   cupResults?: CupResults;
   logbooks?: Record<string, Logbook>;
@@ -419,6 +421,7 @@ function isCareer<Car>(value: unknown, isCar: (car: Car) => boolean): value is o
     return false;
   if (c.driver !== undefined && !isDriverName(c.driver)) return false;
   if (c.weeklyPaid !== undefined && !(Number.isInteger(c.weeklyPaid) && c.weeklyPaid >= 0)) return false;
+  if (c.challenge !== undefined && !isChallenge(c.challenge)) return false;
   if (c.invitation !== undefined && !isInvitation(c.invitation)) return false;
   if (c.cupResults !== undefined && !isCupResults(c.cupResults)) return false;
   if (c.specialClaims !== undefined && (!Array.isArray(c.specialClaims) || c.specialClaims.length > 100 ||

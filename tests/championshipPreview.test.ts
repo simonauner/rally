@@ -1,11 +1,15 @@
 import assert from 'node:assert/strict';
 import { CAR_PRICES, newCareer, STAGE_TARGETS, TIERS, tierOf } from '../src/career/career';
-import { CHAMPIONSHIPS, championshipKm, championshipPrize, championshipUnlocked, legWeather, newProgress, TIER_WINS, withWin } from '../src/career/championship';
+import { afterLeg, enteredEvent, eventWeather, isProgress, raceRivals, type CarDamage, CHAMPIONSHIPS, championshipKm, championshipPrize, championshipUnlocked, legWeather, newProgress, TIER_WINS, withWin } from '../src/career/championship';
 import { championshipPreview, rallyMark } from '../src/career/championshipPreview';
-import { eventRules, hasServiceBefore, rulesOf } from '../src/career/eventRules';
+import { eventStage, legBrief, nextService, rulesSummary, scoreEvent, eventRules, hasServiceBefore, rulesOf } from '../src/career/eventRules';
 import { stageByName } from '../src/physics/stage';
 import { entryList } from '../src/career/rivalView';
-import { rivalId } from '../src/career/rivals';
+import { cupById } from '../src/career/cupDefs';
+import { raceSpec } from '../src/career/carClass';
+import { splitTargets } from '../src/career/splitCue';
+import { weeklyChallenge } from '../src/career/weekly';
+import { rivalId, standings } from '../src/career/rivals';
 
 assert.equal(CHAMPIONSHIPS.length, 18);
 const descriptions = new Set<string>();
@@ -34,7 +38,9 @@ for (const def of CHAMPIONSHIPS) {
     }
     const car = Object.keys(CAR_PRICES).find(c => tierOf(c) === tier)!;
     const p = newProgress(def, car, 257 * tier);
+    assert.equal(enteredEvent(p), def);
     const loaded = JSON.parse(JSON.stringify(p));
+    delete loaded.rules; // A regular event already in progress before rule snapshots.
     def.legs.forEach((_, i) => assert.equal(legWeather(p, i), legWeather(loaded, i)));
   }
   const mark = rallyMark(def.id);
@@ -66,3 +72,87 @@ for (let wins = 0; wins <= 9; wins++) {
   if (wins < 9) career = withWin(career, CHAMPIONSHIPS[wins]!, 1);
 }
 console.log('Championship previews: all 18 routes, default rules, local drivers and long-event discovery passed.');
+
+
+const broken: CarDamage = {
+  lamps: [1, 0.6], lightBar: 1, lost: ['headlight-left'],
+  body: { front: 0.4, rear: 0, left: 0, right: 0, roof: 0 }, wheels: [0.2, 0, 0, 0], powerFactor: 0.93,
+};
+const car = 'Kvarn 240 GL';
+const midnight = cupById('midnight-cup')!;
+const alternate = cupById('rwd-cup')!;
+const power = cupById('turbo-cup')!;
+const vintage = cupById('vintage-cup')!;
+const marathon = cupById('works-cup')!;
+const start = (d: typeof midnight) => ({ ...newProgress(d, car, 333, 'easy', raceSpec(car, {})), attemptId: 'cup-333' });
+
+assert.deepEqual(alternate.legs.map((_, i) => hasServiceBefore(alternate, i)), [false, false, true, false]);
+assert.deepEqual(nextService(alternate, 0), { km: 6.889, end: 2, finish: false });
+assert.deepEqual(nextService(alternate, 2), { km: 6.8, end: 4, finish: true });
+assert.deepEqual(nextService(marathon, 0), { km: 22.357, end: 2, finish: true });
+assert(legBrief(alternate, 2).includes('6,8 km'));
+assert(rulesSummary(alternate).includes('varannan'));
+assert.deepEqual(vintage.legs.map((_, i) => legWeather(start(vintage), i)), ['rain', 'wetOvercast', 'rain']);
+const nightEntry = start(midnight);
+assert.equal(nightEntry.rules!.version, 1);
+assert.notEqual(midnight.rules, nightEntry.rules);
+assert(isProgress(nightEntry));
+assert(!isProgress({ ...nightEntry, rules: { ...nightEntry.rules, version: 99 } }));
+assert(!isProgress({ ...nightEntry, rules: { ...nightEntry.rules, service: 'between' } }));
+assert(!isProgress({ ...nightEntry, rules: undefined }));
+assert(isProgress({ ...newProgress(CHAMPIONSHIPS[0]!, car, 1), rules: undefined }));
+assert(isProgress({ ...start(cupById('stock-cup')!), rules: undefined }));
+assert.equal(midnight.legs.length, 3);
+for (const [i, name] of midnight.legs.entries()) {
+  const ordinary = stageByName(name)!;
+  const dark = eventStage(midnight, i);
+  assert.equal(dark.light, 'night');
+  assert.equal(ordinary.light ?? 'day', 'day');
+  assert.equal(dark.points, ordinary.points);
+  assert.equal(dark.credit, ordinary.credit);
+  assert(!hasServiceBefore(midnight, i));
+}
+for (const d of [midnight, alternate]) {
+  const p = start(d);
+  const next = afterLeg(raceRivals(p, 230), 230, broken, true);
+  assert.deepEqual(next.damage, broken);
+  const reload = JSON.parse(JSON.stringify(next));
+  assert(isProgress(reload));
+  assert.deepEqual(reload, next);
+  assert.equal(legWeather(reload), legWeather(next));
+  if (d === midnight) {
+    assert.equal(eventStage(enteredEvent(reload), 1).light, 'night');
+    assert(legBrief(enteredEvent(reload), 1, reload.damage!).includes('Skadad belysning'));
+  }
+  const repaired = afterLeg(raceRivals(reload, 240), 240, broken, true);
+  assert.deepEqual(repaired.damage, d === midnight ? broken : null);
+}
+
+const times = [90, 90, 90.004];
+const field = standings([
+  { name: 'A', pace: 1, times: [90, 90, 90] },
+  { name: 'B', pace: 1, times: [87, 87, 91] },
+  { name: 'C', pace: 1, times: [86, 90, 92] },
+], times);
+assert.equal(scoreEvent(power, 2, field), field);
+assert.equal(scoreEvent(midnight, 3, field), field);
+assert.equal(splitTargets({ ...start(power), leg: 2, times: [90, 90] }, 'clear', [], null, 2), undefined);
+const ranked = scoreEvent(power, 3, field);
+assert.deepEqual(ranked.map(s => [s.place, s.total, s.bonus]), [[1, 265, 5], [1, 265, 5], [3, 265, 0], [4, 268, 0]]);
+assert.equal(field[0]!.name, 'B');
+assert.equal(ranked.find(s => s.player)!.place, 1);
+// 10 can preview a mixed final without registering a championship or changing the weekly draw.
+const trialFinal = {
+  id: 'test-final', name: 'Final', pace: 0.94,
+  legs: ['Grinsbol', 'Tollesrud', 'Kråksten', 'Lindås', 'Näs', 'Rickleån', 'Åsjön', 'Altarliden', 'Trollberget', 'Trollberget baklänges'],
+  rules: eventRules('class', { service: 'alternate', weather: 'demanding' }),
+};
+assert.deepEqual(eventWeather(trialFinal), ['rain', 'wetOvercast', 'rain', 'wetOvercast', 'snowfall', 'thaw', 'snowfall', 'thaw', 'snowfall', 'thaw']);
+assert.deepEqual(trialFinal.legs.flatMap((_, i) => hasServiceBefore(trialFinal, i) ? [i] : []), [2, 4, 6, 8]);
+assert.equal(eventStage(trialFinal, 9).light, 'night');
+for (let week = 2973; week < 3073; week++) {
+  const challenge = weeklyChallenge(week);
+  assert.notEqual(challenge.stage.light, 'night');
+  assert(!['fog', 'thaw'].includes(challenge.weather));
+}
+console.log('Special rules: service, damage, lighting, weather, reload and final-stage bonus ties passed.');

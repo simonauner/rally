@@ -50,6 +50,7 @@ const DRIVERS: Record<string, string> = {
   r20: 'Kirsten Kurvesen',
 };
 const ids = Object.keys(DRIVERS);
+export const rivalName = (id: string) => DRIVERS[id];
 export const rivalId = (v: Rival) => v.id ?? ids.find(id => DRIVERS[id] === v.name);
 
 const pick = <T>(list: readonly T[], r: () => number) => list[Math.floor(r() * list.length)]!;

@@ -8,10 +8,13 @@ import { bestTyre, surfaceShares, type StageDef } from './physics/stage';
 import { SURFACES, TYRE_GRIP, TYRE_NAMES, type SurfaceId, type TyreType } from './physics/surfaces';
 import type { CarModel, LightBarMode } from './physics/params';
 import { adjustUpgrade, fittedLevels, levelOf, settingOf, upgradesFor, type Levels, type Upgrade } from './career/career';
-import { loadCareer, saveCareer } from './career/store';
+import { loadCareer, loadChampionship, saveCareer } from './career/store';
 import { syncNow } from './account/sync';
 import { showStagePage, stageLook, stagePreviewHtml, stageTitle } from './stageMenu';
 import type { ChampionshipDef, ChampionshipProgress } from './career/championship';
+import { legBrief, nextService } from './career/eventRules';
+import { formatTime } from './hud';
+import { rivalName } from './career/rivals';
 import { entryList } from './career/rivalView';
 import type { Showroom } from './carSelect';
 
@@ -74,7 +77,8 @@ async function tyreMenu(stage: StageDef, weather: Weather, model: CarModel, care
   const showLights = () => room?.lightBar(bar, startBeams(light, weather, params.lightBar ? bar : 'off'));
   showLights();
   const barNote = () =>
-    lostBar ? t('Köp en ny ramp i service.', 'Buy a replacement at service.')
+    lostBar && rally && nextService(rally, leg).finish ? t('Ingen mer service före mål.', 'No service before the finish.')
+      : lostBar ? t('Köp en ny ramp i service.', 'Buy a replacement at service.')
       : bar === 'front' ? t('Sitter fram och kan skadas vid en frontkrock.', 'Mounted at the front. Vulnerable to frontal impacts.')
       : bar === 'roof' ? t('Sitter på taket och kan skadas om bilen välter.', 'Mounted on the roof. Vulnerable in a rollover.')
       : t('Kör utan extraljus.', 'Drive without auxiliary lights.');
@@ -89,7 +93,12 @@ async function tyreMenu(stage: StageDef, weather: Weather, model: CarModel, care
     const tyreParts = fitted.filter((u) => u.id === 'rallytyres' || u.id === 'gravelslicks').map((u) => `+${tn(u.name)}`);
     const note = `${weather === 'clear' || weather === 'overcast' ? '' : `<div class="note-line">${weather === 'fog' || weather === 'snowfall' ? t('Sikten är kort.', 'Visibility is short.') : weather === 'thaw' ? t('Blött slask på snön: dubbarna når inte ner och biter sämre.', 'Wet slush on the snow: the studs cannot reach down and bite less.') : weather !== 'rain' ? t('Vägen är våt efter regnet och lite halare än vanligt.', 'The road is wet after the rain and a little more slippery than usual.') : t('Vägen är halare än vanligt.', 'The road is more slippery than usual.')}</div>`}`;
     // The stage's card stays at the left on the tyre list too, so the page only changes at the right.
-    const head = { title: stageTitle(stage, rally ?? undefined, rally ? leg : -1), card: stagePreviewHtml(stage, true, weather) + note };
+    const brief = rally && legBrief(rally, leg, entry?.damage ?? undefined);
+    const duel = career.challenge;
+    const target = duel?.id === 'rival' && duel.state === 'accepted' && duel.event === rally?.id && duel.leg === leg &&
+      (entry ?? loadChampionship())?.spec?.tier === duel.tier
+      ? `<div class="note-line"><span class="chip">${t('Revansch', 'Rematch')}</span> ${rivalName(duel.rival)} · ${t('Kör under', 'Beat')} ${formatTime(duel.target)}</div>` : '';
+    const head = { title: stageTitle(stage, rally ?? undefined, rally ? leg : -1), card: stagePreviewHtml(stage, true, weather) + target + note + (brief ? `<div class="note-line">${brief}</div>` : '') };
     const field = entry?.rivals?.length ? entryList(entry, career.rivalHistory) : null;
     const pick: Choice | null = await showStagePage<Choice | null>(stage, {
       // In a championship the stage's card, whose chip says which leg it is.
