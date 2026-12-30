@@ -103,7 +103,7 @@ import { finishCup, STOCK_PRIZE } from "./cups";
 import { cupMenu } from "./cupMenu";
 import type { Invitation } from "../account/invitation";
 import { invite, pending, TESTS } from "./invitations";
-import { invitationMenu, targetText, testTitle } from "./invitationMenu";
+import { invitationMenu, invitationNotice, markInvitation, targetText, testTitle } from "./invitationMenu";
 import { finishFacts, recordFinish, retireEntry } from "./logbook";
 import { decider, finishHeadline, finishStory, gapSeconds, type FinishStory } from "./drama";
 import { RIVAL_COUNT, standings, type Standing } from "./rivals";
@@ -150,7 +150,7 @@ import { builtTiers, entryTiers, raceSpec } from "./carClass";
 import { classOf, classMove } from "./classChoice";
 import { suggestClass, tellMoved } from "./classMenu";
 import type { RaceSpec } from "./garage";
-import { dealerQuote, toggleDreamCar } from "./purchase";
+import { dealerQuote } from "./purchase";
 import { equipment, factoryLoan, loanModel, type DealerOrigin, type DealerReturn } from "./testDrive";
 
 /** What a car can now wear for the levels it climbed. A works car only gets the rims. */
@@ -334,7 +334,7 @@ export async function confirmAbort(ask: (choices: { subtitle: string; items: Men
 
 /**
  * A notice in the career menu (HTML). Its Visa button leads to the championship in its class, to a new class among the
- * classes, to the first of the cars at the dealer, to a car in the garage, to the achievements or to the sponsors.
+ * classes, to the first of the cars at the dealer, to a car in the garage, to the achievements, sponsors or a factory test.
  */
 interface Notice {
   html: string;
@@ -344,6 +344,7 @@ interface Notice {
   garage?: string;
   achievements?: true;
   sponsors?: true;
+  invitation?: true;
 }
 
 /** Two to ten as the first word of a sentence; digits beyond that. */
@@ -488,9 +489,16 @@ export async function careerMenu(
     // Visa on a notice closes the menu with the notice's place in the list.
     let leave!: (notice: string) => void;
     const left = new Promise<string>((r) => (leave = r));
-    const toasts = notices.map((n, i) => showToast(n.html, n.champ || n.tier || n.cars || n.garage !== undefined || n.achievements || n.sponsors ? { label: t("Visa", "Show"), run: () => leave(`notice ${i}`) } : undefined));
     const offer = career.invitation;
+    const status = offer && invitationNotice(offer);
+    if (offer && !status) {
+      const brand = TESTS[offer.id].car.split(" ")[0];
+      notices.unshift({ html: t(`${brand} bjuder in dig till ett fabrikstest.`, `${brand} invites you to a factory test.`), invitation: true });
+      markInvitation(offer.id, "shown");
+    }
+    const toasts = notices.map((n, i) => showToast(n.html, n.champ || n.tier || n.cars || n.garage !== undefined || n.achievements || n.sponsors || n.invitation ? { label: t("Visa", "Show"), run: () => leave(`notice ${i}`) } : undefined));
     const invitationItems = offer && pending(offer) ? [{
+      badge: status === "opened" ? undefined : "1",
       label: testTitle(), detail: TESTS[offer.id].car.split(" ")[0],
       note: `${TESTS[offer.id].car} · ${tn(TESTS[offer.id].stage)} · ${targetText(offer.id)}`,
       image: carImage(TESTS[offer.id].car), value: "invitation",
@@ -647,7 +655,9 @@ export async function careerMenu(
         if (launch) return launch;
       } else if (cup) return cup;
     }
-    if (c === "invitation") {
+    if (c === "invitation" || via?.invitation) {
+      last = "invitation";
+      notices = notices.filter((n) => !n.invitation);
       const launch = await invitationMenu();
       if (launch) return launch;
     }
@@ -1445,19 +1455,11 @@ async function dealer(pick: Pick, show: string[] = [], origin: DealerOrigin = { 
     const bought = await pick(forSale, {
       title: t("Bilhandlare", "Car dealer"),
       dealer: true,
-      initial: forSale.find((m) => resume ? nameOf(m) === resume.car : show.includes(nameOf(m))) ?? forSale.find((m) => nameOf(m) === career.dreamCar),
-      favourite: {
-        marked: (m) => nameOf(m) === career.dreamCar,
-        toggle: (m) => {
-          const latest = loadCareer().career;
-          const changed = toggleDreamCar(latest, nameOf(m));
-          if (changed !== latest) commit(changed);
-        },
-        watch: (refresh) => watchCareer(() => {
-          career = loadCareer().career;
-          refresh();
-        }),
-      },
+      initial: forSale.find((m) => resume ? nameOf(m) === resume.car : show.includes(nameOf(m))),
+      watchOffer: (refresh) => watchCareer(() => {
+        career = loadCareer().career;
+        refresh();
+      }),
       testDrive: {
         resume,
         parts: (m) => list(equipment(nameOf(m))),
@@ -1466,7 +1468,7 @@ async function dealer(pick: Pick, show: string[] = [], origin: DealerOrigin = { 
       badge: (m) => (fresh.includes(nameOf(m)) && carUnlocked(career, nameOf(m)) ? t("Ny", "New") : undefined),
       onShow: (m) => seen.add(nameOf(m)),
       subtitle: () => cash(formatMoney(empty ? 0 : career.money)),
-      detail: (m) => `${tierLabel(tierOf(nameOf(m)))}${nameOf(m) === career.dreamCar ? t(" · ★ Drömbil", " · ★ Dream car") : ""}`,
+      detail: (m) => tierLabel(tierOf(nameOf(m))),
       offer: (m) => {
         const { price, balance: left } = dealerQuote(career, nameOf(m));
         const caption = left < 0 ? t("Saknas", "Short by") : t("Kvar efter köp", "Remaining after purchase");

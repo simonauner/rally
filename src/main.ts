@@ -63,8 +63,7 @@ import { raceSpec } from './career/carClass';
 import { runBuild, type RaceSpec } from './career/garage';
 import type { Invitation } from './account/invitation';
 import { isCup } from './career/cupDefs';
-import { pending as pendingInvitation } from './career/invitations';
-import { targetText, testResult, testTitle } from './career/invitationMenu';
+import { targetText, testResult, testResultMenu, testTitle } from './career/invitationMenu';
 import { rememberDealer, takeDealerReturn } from './career/testDrive';
 import { awardPrize, careerMenu, championshipLegDone, confirmAbort, holdNotices, ongoingLeg, placingHtml, posBadge, recordOutside, releaseNotices, resumeChampionship, standingsHtml } from './career/menus';
 import { ownedModels } from './career/menuParts';
@@ -1282,14 +1281,7 @@ async function main() {
     releaseNotices();
     if (race) return showPartyFinish(race);
     if (invitation) {
-      const again = await showMenu({
-        title: testTitle(), subtitle: car.params.name, body: prizeHtml,
-        items: [
-          ...(pendingInvitation(loadCareer().career.invitation)
-            ? [{ label: t('Till inbjudan', 'View invitation'), value: true }] : []),
-          { label: t('Till karriären', 'To the career'), value: false },
-        ], cancel: false,
-      });
+      const again = await testResultMenu(invitation.id, prizeHtml);
       return again ? location.reload() : goToCareer();
     }
     if (champ) {

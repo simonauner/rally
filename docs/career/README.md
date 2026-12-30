@@ -13,7 +13,7 @@ Wave 1 also has slice B integrated across all four briefs. See each handoff for 
 | 1 | [2 · Car history](02-memories.md) | [x] Open a car's history | Owns shared finish facts |
 | 1 | [1 · Returning rivals](01-rivals.md) | [x] Meet a previous opponent again | Agree finish facts with 2 |
 | 2 | [3 · Invitations](03-invitations.md) | [x] Earn a factory test | 5A for loan cars, 2 for settlement |
-| 2 | [5B · Buying a car](05b-purchase.md) | [x] Save towards a favourite | Integrate after 5A |
+| 2 | [5B · Buying a car](05b-purchase.md) | [x] See the price and balance before buying | Integrate after 5A |
 | 2 | [6 · Championship character](06-championships.md) | [x] Recognise a rally from its entry and rules | Owns event rules |
 | 2 | [7 · Special cups](07-cups.md) | [x] Find a use for an overlooked car | 6 for rules, 3 for shared rewards |
 | 3 | [8 · Monthly cup](08-monthly.md) | [ ] Follow four weekly rounds together | Independent server track |

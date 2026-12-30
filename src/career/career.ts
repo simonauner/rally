@@ -2206,6 +2206,11 @@ export const HANDBRAKE_NOTICE = 'handbrake';
  * is, so it can run on every load and nothing is paid back twice.
  */
 export function migrateCareer(career: CareerState | OldCareerState): CareerState {
+  // Drop the retired dealer bookmark on the next save.
+  if ('dreamCar' in career) {
+    const { dreamCar: _, ...rest } = career;
+    return migrateCareer(rest);
+  }
   const old = !('version' in career);
   // Legacy saves without a first car must still be able to start.
   let refund = Object.keys(career.garage).length ? 0 : Math.max(0, START_MONEY - career.money);
@@ -2238,12 +2243,11 @@ export function migrateCareer(career: CareerState | OldCareerState): CareerState
     }
     garage[car] = owned;
   }
-  const clearDream = career.dreamCar && (!PARAMS.has(career.dreamCar) || garage[career.dreamCar]);
   const older = Object.keys(garage).filter((car) => !isWorks(car) && !garage[car]!.factoryPaints);
   for (const car of older) garage[car] = keepPaints(car, garage[car]!, Object.entries(career.cars ?? {}).reduce((m, [name, s]) => m + (currentCarName(name) === car ? s.m : 0), 0));
   const renamedBooks = Object.keys(career.logbooks ?? {}).some(car => car in RENAMED_CARS);
   const renamedStats = Object.keys(career.cars ?? {}).some((car) => car in RENAMED_CARS);
-  if (!old && !refund && !renamed && !renamedStats && !renamedBooks && !older.length && !clearDream) return career;
+  if (!old && !refund && !renamed && !renamedStats && !renamedBooks && !older.length) return career;
   const history = career.history?.map((e) => ({
     ...e,
     ...(e.car && { car: currentCarName(e.car) }),
@@ -2271,7 +2275,7 @@ export function migrateCareer(career: CareerState | OldCareerState): CareerState
     }
   }
   const stacked = old && Object.values(garage).some(({ owned }) => owned.includes('handbrake1') && owned.includes('hydrohandbrake1'));
-  return { ...career, version: CAREER_VERSION, money: career.money + refund, garage, ...(clearDream && { dreamCar: undefined }), ...(logbooks && { logbooks }), ...(history && { history }), ...(cars && { cars }), ...(stacked && { notices: [HANDBRAKE_NOTICE] }) };
+  return { ...career, version: CAREER_VERSION, money: career.money + refund, garage, ...(logbooks && { logbooks }), ...(history && { history }), ...(cars && { cars }), ...(stacked && { notices: [HANDBRAKE_NOTICE] }) };
 }
 
 export function newCareer(): CareerState {
@@ -2466,7 +2470,7 @@ export function buyCar(career: CareerState, car: string): BuyResult {
   const bought: OwnedCar = { ...carWith(car, []), factoryPaints: true, ...(texts && { look: { texts } }) };
   const at = Date.now();
   const order = purchase(career, car, price, at);
-  return logged({ ...order, ...(career.dreamCar === car && { dreamCar: undefined }), money: career.money - price, garage: { ...career.garage, [car]: bought } }, { kind: 'car', name: car, amount: -price }, at);
+  return logged({ ...order, money: career.money - price, garage: { ...career.garage, [car]: bought } }, { kind: 'car', name: car, amount: -price }, at);
 }
 
 /** Whether the driver is still to buy their first car: buying and selling one are both in the history, so a garage emptied by a sale is not. */

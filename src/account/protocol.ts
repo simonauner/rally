@@ -182,8 +182,6 @@ export const CAREER_VERSION = 5;
 export interface CareerState {
   version: typeof CAREER_VERSION;
   money: number;
-  /** One unowned catalogue model bookmarked at the dealer. */
-  dreamCar?: string;
   /** Owned cars by the car's name. */
   garage: Record<string, OwnedCar>;
   /** What the player is still to be told once about the career (career/menus.ts), e.g. what a migration changed. */
@@ -397,7 +395,6 @@ function isCareer<Car>(value: unknown, isCar: (car: Car) => boolean): value is o
   const c = value as CareerState;
   if (typeof c !== 'object' || c === null) return false;
   if (!(Number.isInteger(c.money) && c.money >= 0 && c.money <= MAX_MONEY)) return false;
-  if (!str(c.dreamCar)) return false;
   if (c.bonusDay !== undefined && !(typeof c.bonusDay === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(c.bonusDay))) return false;
   if (c.history !== undefined && !(Array.isArray(c.history) && c.history.length <= MAX_HISTORY && c.history.every(isHistoryEntry))) return false;
   if (

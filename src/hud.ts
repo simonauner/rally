@@ -742,7 +742,7 @@ function fieldHtml(timer: StageTimer, best: StageRecord | null, field: RoadTime[
   return `<div class="field"><div>${done ? t('Mål', 'Finish') : `M${k + 1} · ${t('uppskattning', 'estimate')}`}</div>${html}</div>`;
 }
 
-function formatDelta(t: number, ref: number | undefined) {
+export function formatDelta(t: number, ref: number | undefined) {
   if (ref === undefined) return '';
   return ` <span class="${t <= ref ? 'ahead' : 'behind'}">${t <= ref ? '−' : '+'}${decimal(Math.abs(t - ref), 2)}</span>`;
 }
