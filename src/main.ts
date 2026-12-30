@@ -1738,7 +1738,7 @@ async function main() {
         // Private mode may block storage.
       }
     }
-    const called = rolling ? caller.update(along, car.speed) : [];
+    const called = rolling ? caller.update(along, car.speed, codriver.queuedSeconds) : [];
     if (called.length && !sound.muted) codriver.say(called);
     // From GO until the start line, where the clock used to say it.
     const atStart = !stage.def.loop && !counting && timer.state === 'ready';

@@ -1,6 +1,6 @@
 import { volume } from './volume';
 import { NoteFocus } from './noteFocus';
-import { SAMPLE_CALL, type Lang, type PaceNote } from './physics/pacenotes';
+import { CALL_RATE, speechSeconds, SAMPLE_CALL, type Lang, type PaceNote } from './physics/pacenotes';
 import { lang } from './i18n';
 import { settings } from './settings';
 
@@ -27,10 +27,11 @@ function speak(voice: SpeechSynthesisVoice, text: Record<Lang, string>, focus?: 
   const u = new SpeechSynthesisUtterance(text[voice.lang.toLowerCase().startsWith('sv') ? 'sv' : 'en']);
   u.voice = voice;
   u.lang = voice.lang;
-  u.rate = 1.25;
+  u.rate = CALL_RATE;
   u.volume = level;
   focus?.track(u);
   speechSynthesis.speak(u);
+  return u;
 }
 
 /** A call as on a stage, when the voice row is highlighted in the settings. */
@@ -45,6 +46,11 @@ export class CoDriver {
   missingVoice = false;
 
   private focus: NoteFocus;
+  private busyUntil = 0;
+
+  get queuedSeconds() {
+    return Math.max(0, (this.busyUntil - performance.now()) / 1000);
+  }
 
   constructor(change: (active: boolean) => void) {
     this.focus = new NoteFocus(change);
@@ -65,11 +71,22 @@ export class CoDriver {
     const voice = chosenVoice();
     // Without a voice the browser reads with its default voice in the wrong language. Better silent.
     if (!voice) return;
-    speak(voice, { sv: notes.map((n) => n.speech.sv).join(', '), en: notes.map((n) => n.speech.en).join(', ') }, this.focus);
+    const text = { sv: notes.map((n) => n.speech.sv).join(', '), en: notes.map((n) => n.speech.en).join(', ') };
+    const call = speak(voice, text, this.focus);
+    if (!call) return;
+    // End events can be missing. Let the estimate expire even then.
+    const until = Math.max(performance.now(), this.busyUntil) + speechSeconds(text) * 1000;
+    this.busyUntil = until;
+    const done = () => {
+      if (this.busyUntil === until) this.busyUntil = 0;
+    };
+    call.addEventListener('end', done);
+    call.addEventListener('error', done);
   }
 
   /** Silences anything queued, e.g. on restart. */
   stop() {
+    this.busyUntil = 0;
     this.focus.stop();
     if ('speechSynthesis' in window) speechSynthesis.cancel();
   }

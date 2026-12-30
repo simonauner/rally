@@ -1742,6 +1742,23 @@ for (const arrow of [0, 1] as const) {
   const called = sequence.update(60, 35);
   check('pacenotes: distance refers to the first feature', called.length === 2 && called[0]?.speech.sv.startsWith('Om 120 meter.') &&
     called[1]?.s === 300 && called[1].speech.sv === 'höger tre', 'linked approach');
+  // At 108 km/h the junction needs 71 m of braking. The last word has to
+  // arrive before that, even with a distance, a crest and a placement call.
+  const approach = { ...note('corner', 260, 7), speech: { sv: 'lätt vänster', en: 'slight left' } };
+  const crest = { ...note('crest', 280), speech: { sv: 'krön, håll höger', en: 'crest, keep right' }, linked: true };
+  const junction = { ...note('corner', 300, 1), radius: 12, linked: true,
+    speech: { sv: 'in i korsning, höger ett', en: 'into junction, right one' } };
+  const chain = new NoteCaller([approach, crest, junction], () => 0.7);
+  const start = Array.from({ length: 301 }, (_, s) => s).find(s => chain.update(s, 30).length === 3)!;
+  const margin = (300 - start - 71) / 30 - 5;
+  check('pacenotes: reaction time after a long linked call', start > 0 && margin >= 1.5 &&
+    new NoteCaller([junction], () => 0.7).update(start, 30).length === 0 &&
+    chain.update(200, 30).length === 0, `five seconds of speech, ${margin.toFixed(2)} s to react`);
+  const fastChain = new NoteCaller([approach, crest, junction], () => 0.7);
+  check('pacenotes: linked braking point beyond the usual search distance',
+    !fastChain.update(-150, 40).length && fastChain.update(-90, 40).length === 3, '390 m to junction');
+  check('pacenotes: queued speech advances the next call',
+    new NoteCaller([corner], () => 1).update(100, 35, 1).length === 1, 'one second still playing');
   const pending = new NoteCaller([note('crest', 135), corner], () => 0.5);
   pending.update(30, 35);
   check('pacenotes: no separate distance while a crest is ahead', pending.update(100, 35)[0]?.speech.sv === 'höger tre', 'crest before corner');

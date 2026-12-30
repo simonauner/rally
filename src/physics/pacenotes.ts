@@ -452,6 +452,24 @@ function placement(road: Road, at: number, jump: boolean, speed2: number): Line 
   return 'middle';
 }
 
+export const CALL_RATE = 1.25;
+
+// Estimate the slower reading so a fallback English voice has time too.
+// At normal speed allow about 160 words/minute, longer for spoken distances.
+export function speechSeconds(text: Record<Lang, string>): number {
+  const duration = (phrase: string) => {
+    let seconds = 0;
+    for (const word of phrase.split(/\s+/)) {
+      if (!word) continue;
+      seconds += /^\d/.test(word) ? 0.9 : 0.38 + Math.max(0, word.length - 7) * 0.045;
+      if (word.endsWith(',')) seconds += 0.2;
+      if (word.endsWith('.')) seconds += 0.4;
+    }
+    return seconds / CALL_RATE;
+  };
+  return Math.max(duration(text.sv), duration(text.en));
+}
+
 /** Keeps track of which notes the co-driver has called. */
 export class NoteCaller {
   private next = 0;
@@ -509,13 +527,19 @@ export class NoteCaller {
     return { ...note, kind, speech: wording(note.speech, ', '), label: wording(note.label, ' · ') };
   }
 
-  /**
-   * Notes to call now: about three seconds ahead (40–150 m), but five seconds ahead
-   * (60–250 m) for tight corners (grade 1–2) that need long braking. Extend this up to 320 m when
-   * the approach speed and available grip require more braking distance. Notes before a tight corner
-   * are called together with it, so the order is kept, and a linked note (into, over a crest) is called with the one before.
-   */
-  update(s: number, speed: number): PaceNote[] {
+  // The distance is valid only when spoken. Keep the HUD and stored notes unchanged.
+  private approach(note: PaceNote, s: number): PaceNote {
+    if (!this.gripAt || note.kind !== 'corner' || note.linked || note.s - s < 100 || this.active(s).length) return note;
+    const metres = Math.round((note.s - s) / 10) * 10;
+    const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+    return { ...note, speech: {
+      sv: `Om ${metres} meter. ${sentence(note.speech.sv)}`,
+      en: `In ${metres} metres. ${sentence(note.speech.en)}`,
+    } };
+  }
+
+  /** Work backwards from each braking point, keeping the usual three/five second minimum lead. */
+  update(s: number, speed: number, queuedSeconds = 0): PaceNote[] {
     // Estimate acceleration from Δv² = 2aΔs, smoothed over 15 m so gear
     // changes and individual frames have little influence on the forecast.
     const ds = s - this.lastS;
@@ -534,47 +558,45 @@ export class NoteCaller {
     const previous = this.notes[previousIndex];
     const approachingBend = previous?.radius && previous.grade !== 7 && previous.s > s;
     let last = this.next;
-    let preceding = 0;
+    const preview: (PaceNote | null)[] = [];
+    let spoken = queuedSeconds;
+    let hasSpeech = false;
     for (let j = this.next; j < this.notes.length; j++) {
-      const note = this.notes[j]!;
-      const distance = note.s - s;
-      if (distance > 320) break;
-      let ahead = lead(note);
-      if (this.gripAt && note.radius && note.grade !== 7 && !(approachingBend && previous.radius! <= note.radius)) {
+      const original = this.notes[j]!;
+      const distance = original.s - s;
+      const linked = last === j && j > this.next && original.linked;
+      // Keep the normal search local so a dense stretch cannot pull in ever
+      // more unrelated calls. Allow the first instruction and its linked
+      // turns to need more than 320 m on a fast approach.
+      if (distance > 320 && j > this.next && !original.linked) break;
+      const note = this.resolve(original, s, speed);
+      const call = note && !hasSpeech ? this.approach(note, s) : note;
+      if (call) {
+        // Include the pause at each join and leave 1.5 s after the last word to react.
+        spoken += (hasSpeech ? 0.2 / CALL_RATE : 0) + speechSeconds(call.speech);
+        hasSpeech = true;
+      }
+      preview.push(call);
+      let braking = 0;
+      if (this.gripAt && note?.radius && note.grade !== 7 && !(approachingBend && previous.radius! <= note.radius)) {
         // v² = a*r at the bend. Allow some grip for steering during braking.
         const targetSquared = 9.81 * this.gripAt(note.s) * note.radius;
         if (speed * speed > targetSquared) {
           const decel = 0.85 * 9.81 * this.gripAt(s);
-          const braking = (speed * speed - targetSquared) / (2 * decel);
-          // Budget for speech and reaction, including notes that must be read first.
-          const seconds = 3 + 0.8 * preceding;
-          ahead = Math.max(ahead, braking + speed * seconds);
+          braking = (speed * speed - targetSquared) / (2 * decel);
         }
       }
-      if (!note.jumpOnly || speed ** 2 + 2 * Math.max(0, this.acceleration) * 3 * speed > note.takeoff!.speed2) preceding++;
-      if (distance <= ahead) last = j + 1;
+      const required = note ? braking + speed * Math.max(3, spoken + 1.5) : 0;
+      const ahead = Math.max(lead(original), required);
+      if (distance <= ahead || linked) last = j + 1;
     }
-    while (last > this.next && this.notes[last]?.linked) last++;
+    // Forecasts for later crests may still change. Freeze only the ones actually called.
     const out: PaceNote[] = [];
     for (let i = this.next; i < last; i++) {
-      const note = this.notes[i]!;
-      const resolved = this.resolve(note, s, speed);
-      if (!resolved) continue;
-      if (note.takeoff) this.decisions.set(note, resolved);
-      out.push(resolved);
-    }
-    const first = out[0];
-    // Speak a distance to the first feature only on a clear approach. Never change the stored
-    // note: the distance is valid at call time, not on the HUD or on a later restart.
-    if (this.gripAt && first?.kind === 'corner' && !first.linked && first.s - s >= 100 &&
-        !this.active(s).length) {
-      const metres = Math.round((first.s - s) / 10) * 10;
-      // A sentence boundary gives the browser voice a stronger pause than the commas between calls.
-      const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
-      out[0] = { ...first, speech: {
-        sv: `Om ${metres} meter. ${sentence(first.speech.sv)}`,
-        en: `In ${metres} metres. ${sentence(first.speech.en)}`,
-      } };
+      const note = preview[i - this.next];
+      if (!note) continue;
+      if (note.takeoff) this.decisions.set(this.notes[i]!, note);
+      out.push(note);
     }
     this.next = last;
     return out;
