@@ -1786,10 +1786,16 @@ async function main() {
     if (effectTimer) aimSpeedBlur(camera, car.pos, car.quat, tmpV.set(0, 0, 25).applyQuaternion(car.quat), carMesh.wheels);
     const unmirrored = effectTimer?.begin();
     const restoreStage = warmup === 'prepare' ? prepareStagePipelines(stageGroup) : undefined;
+    // The cube face and the main camera share transforms. Only visibility
+    // changes between them. Avoid walking the entire stage twice per frame.
+    const updateWorld = scene.matrixWorldAutoUpdate;
     try {
+      if (updateWorld) scene.updateMatrixWorld();
+      scene.matrixWorldAutoUpdate = false;
       mirrorSurroundings(renderer, scene, sun, camera, tmpV.copy(car.pos).setY(car.pos.y + 0.6), carMesh.group, reflectionExclusions, defer || unmirrored);
       pipeline.render();
     } finally {
+      scene.matrixWorldAutoUpdate = updateWorld;
       restoreStage?.();
     }
     effectTimer?.end();

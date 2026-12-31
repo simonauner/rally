@@ -124,6 +124,15 @@ export function realPicture(scenePass: THREE.PassNode, camera: THREE.Perspective
     const normal = sample((at) => unpackRGBToNormal(scenePass.getTextureNode('mirror').sample(at).rgb));
     // Still water is a clean mirror: no roughness to blur it by.
     const images = ssr(drawn, depth, normal as unknown as THREE.Node<'vec3'>, { metalnessNode: mirror, roughnessNode: float(0), camera });
+    // With zero roughness only level zero is sampled, an unfiltered copy.
+    // Three r187 still needs the roughness node to build its shader. Bypass
+    // the copy and its four blur passes by sampling the ray hits directly.
+    const reflected = images.getTextureNode();
+    const hits = images.getRenderTarget().texture;
+    if (reflected.value !== hits && reflected.value.mipmaps?.length) {
+      reflected.value.mipmaps.length = 0;
+      reflected.value = hits;
+    }
     sized.push((scale) => (images.resolutionScale = 0.5 * scale));
     // A step every tenth pixel along the ray: its default of every other pixel took over half the frame in rain and showed no different.
     images.quality.value = 0.1;

@@ -1,6 +1,6 @@
 # Stable 60 fps while driving
 
-Step 1 measured on one device. See the [baseline and priorities](07-baseline.md), [first-use stall fix](07-pipelines.md) and [Retina Auto comparison](07-retina.md).
+Step 1 measured on one device. See the [baseline and priorities](07-baseline.md), [first-use stall fix](07-pipelines.md) [Retina Auto comparison](07-retina.md) and [WebGPU pass profile](07-passes.md).
 
 Proposed implementation order. The first deliverable is a repeatable drive and a list of the worst 100 m sections. Use those results to choose the first rendering change. Stop adding complexity when the target holds. Leave loading, workers, other games, physics and graphics menus out of scope.
 
@@ -43,12 +43,14 @@ Use `?effekter` with a parked car only to isolate costs. [Earlier timing](03-ups
 
 ### Auto and secondary effects
 
-- In `src/resolution.ts`, reuse the scale ladder and remembered pixels. Apply a first-use budget only to Auto without a valid saved value. Allow recovery to full. Check actual scene pixels after rounding on the ladder. A 50% scene can still leave a full-size canvas.
+- In `src/resolution.ts`, reuse the scale ladder and remembered pixels. Apply a first-use budget only to Auto without a valid saved value. Allow recovery up to one scene pixel per CSS pixel. Check actual scene pixels after rounding on the ladder. A 50% scene can still leave a full-size canvas.
 - Test one intermediate tier before the current 51.2% threshold. Use the existing occlusion scale and shaft sample controls in `src/render/realLook.ts` first. Change one control per experiment. Profile full-size passes in `gathered.ts` and the final composite if output resolution dominates.
 - Let a single controller choose the next change. Give each change a full settled window, retain cooldown and undo ineffective cuts. Under sustained misses with little GPU pressure, investigate CPU work. Avoid rebuilding pipelines or reallocating targets repeatedly at a threshold.
-- Preserve manual resolutions, fixed DPR, Lite defaults and menu isolation. Extend the Auto cases in `tests/career.test.ts` for first use, remembered profiles, absent timestamps, isolated stalls, oscillation and recovery. Run `npm run test:career` for these changes.
+- Preserve manual resolutions, fixed DPR, Lite defaults and menu isolation. Extend the Auto cases in `tests/resolution.test.ts` for first use, remembered profiles, absent timestamps, isolated stalls, oscillation and recovery. Run `node --import tsx tests/resolution.test.ts` for these changes.
 
 ### Forest and visibility
+
+The previous forest reduction caused visible popping and was reverted. Keep the current switching distances and geometry while profiling material cost and overdraw. Defer the following experiments until that work justifies them.
 
 - Start in `src/render/tiles.ts` and `src/render/trees.ts`. Measure the current 105 m switch to reduced indices and 85 m return. Test a nearer pair with the same dead band, then a cheaper distant index buffer independently. Keep conservative bounds and consistent geometry across passes.
 - Compare dense forest, long bends, crests and a reverse run. Check skyline, wind, shadows, headlights and reflection views. Track submissions as well as triangles. Previous smaller tiles increased draw calls substantially.

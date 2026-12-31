@@ -6,6 +6,9 @@ const records: string[] = [];
 const events = new EventTarget();
 Object.assign(globalThis, {
   devicePixelRatio: 2,
+  location: { search: '?perflogs&dpr=1' },
+  innerWidth: 600,
+  innerHeight: 300,
   window: events,
   document: events,
   fetch: async (url: string, init: RequestInit) => {
@@ -29,7 +32,9 @@ for (let i = 1; i <= 90; i++) draw(i * 17, i === 90);
 assert.equal(records.length, 2);
 const batch = JSON.parse(records[1]!);
 assert.equal(batch.frames.length, 90);
-const { columns } = JSON.parse(records[0]!);
+const { columns, dprOverride, viewport } = JSON.parse(records[0]!);
+assert.equal(dprOverride, '1');
+assert.deepEqual(viewport, [600, 300]);
 assert.equal(batch.frames[89][columns.indexOf('gapMs')], 17);
 assert.equal(batch.frames[89][columns.indexOf('scalePct')], 50);
 assert.equal(batch.frames[89][columns.indexOf('drawCalls')], 123);
