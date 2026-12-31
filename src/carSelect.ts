@@ -1051,7 +1051,7 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
  */
 export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], opts: PickOptions = {}): Promise<CarModel | null> {
   const room = opts.room ?? showroom(renderer, opts.dealer ? dealerRoom() : garageRoom(cars.map((m) => m.body)));
-  if (opts.garage) room.lightBar('off');
+  if (opts.garage || opts.dealer) room.lightBar('off');
   // Never the car itself: in the garage the cars compared with are the ones browsed.
   const others = () => (opts.compare ?? []).filter((o) => o !== cars[current]);
   const locked = (m: CarModel) => opts.locked?.(m) ?? false;
