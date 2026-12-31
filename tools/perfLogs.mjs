@@ -30,7 +30,7 @@ function summary(section, rows) {
     hud95: percentile(values('hud')), gpuAvg: mean(gpu), gpu95: percentile(gpu), samples: gpu.length,
     calls: mean(values('calls')), triangles: mean(values('triangles')), passes: mean(values('passes')),
     scale: mean(values('scale')), scales, changes: rows.filter((r) => r.change).length,
-    reduced: rows.filter((r) => r.reduced).length, heapDrops: rows.filter((r) => r.drop).length,
+    balanced: rows.filter((r) => r.balanced).length, reduced: rows.filter((r) => r.reduced).length, heapDrops: rows.filter((r) => r.drop).length,
   };
 }
 
@@ -50,7 +50,7 @@ export function analyse(records, until = Infinity) {
     if (f[i.metres] >= until) break;
     const bytes = f[i.heapBytes];
     const row = {
-      start: elapsed, ms: f[i.gapMs], metres: f[i.metres], scale: f[i.scalePct], reduced: f[i.reduced],
+      start: elapsed, ms: f[i.gapMs], metres: f[i.metres], scale: f[i.scalePct], reduced: f[i.reduced], balanced: f[i.balanced],
       input: f[i.inputMs], physics: f[i.physicsMs], scene: f[i.sceneMs], hud: f[i.hudMs], render: f[i.renderMs],
       delay: f[i.callbackDelayMs], calls: f[i.drawCalls], triangles: f[i.triangles], passes: f[i.passes],
       gpu: gpu.get(f[i.rafMs]), drop: bytes > 0 && bytes < heap,

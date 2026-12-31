@@ -3,6 +3,7 @@ import { lite, upscale } from './quality';
 
 /** The render resolution as a share of the screen's; 'auto' starts within a pixel budget, later from where it last was, and lowers it while the GPU can't keep up. */
 export const RESOLUTIONS = ['auto', 1, 0.75, 0.5, 0.25] as const;
+export type EffectTier = 'full' | 'balanced' | 'reduced';
 type Resolution = (typeof RESOLUTIONS)[number];
 
 const KEY = 'rally.resolution';
@@ -183,10 +184,15 @@ export function watchResolution(renderer: THREE.WebGPURenderer, fixed: number | 
   let ratio = 0;
   let large = false;
   let cap = 1;
+  let balanced = false;
+  let retryEffects = 0;
+  let fullTrial = false;
   const apply = () => {
     // Rebuild on a display change so probes and saved budgets cannot bypass the cap.
     if (fixed === null && ratio !== fullPixelRatio()) {
       ratio = fullPixelRatio();
+      balanced = fullTrial = false;
+      retryEffects = 0;
       const pixels = fullPixels();
       large = largeDisplay(pixels);
       const scales = autoScales(pixels, ratio);
@@ -206,6 +212,10 @@ export function watchResolution(renderer: THREE.WebGPURenderer, fixed: number | 
   apply();
   // Reaching the CSS cap alone is no reason to cut shadows or reflections.
   const cutEffects = () => auto.scale < cap && auto.scale <= (large ? LARGE_EFFECTS_STEP : 0.512);
+  const effectTier = (): EffectTier => {
+    if (chosen !== 'auto' || fixed !== null || inShowroom) return 'full';
+    return cutEffects() ? 'reduced' : balanced ? 'balanced' : 'full';
+  };
   let share = drawnShare(renderer);
   let settleUntil = performance.now() + 1000;
   let prev = performance.now();
@@ -259,7 +269,24 @@ export function watchResolution(renderer: THREE.WebGPURenderer, fixed: number | 
     since = frames = gpu = gpuFrames = lateFrames = missed = 0;
     if (driving && chosen === 'auto' && fixed === null) {
       const { scale } = auto;
-      stepAuto(auto, slow, calm, meanGpu, meanFrame, late);
+      // Near 60 Hz, try cheaper postprocessing for one window before
+      // sacrificing road detail. Large misses still go straight to fewer pixels.
+      const canBalance = !lite && upscale;
+      if (retryEffects) retryEffects--;
+      if (canBalance && slow && !balanced && scale === cap && !late && meanFrame < 20) {
+        balanced = true;
+        auto.calm = 0;
+        if (fullTrial) retryEffects = 30;
+      } else {
+        stepAuto(auto, slow, calm, meanGpu, meanFrame, late);
+        if (canBalance && auto.scale < cap) balanced = true;
+      }
+      fullTrial = false;
+      if (balanced && auto.scale === cap && auto.calm >= CALM_WINDOWS && !retryEffects) {
+        balanced = false;
+        fullTrial = true;
+        auto.calm = 0;
+      }
       if (auto.scale !== scale) remember(auto.scale);
     }
     if (slow && meanFrame > 22) onSlow();
@@ -268,12 +295,12 @@ export function watchResolution(renderer: THREE.WebGPURenderer, fixed: number | 
   return {
     // Keep detail in the road ahead of distant shadows and reflections on large screens.
     // Overrides and manual settings keep full effects.
-    reducedEffects: () => chosen === 'auto' && fixed === null && cutEffects(),
-    // At the Auto cap only need timestamps when the frame rate is slipping. A manual
+    effectTier,
+    // At full quality and the Auto cap, probe only when the frame rate slips. A manual
     // resolution never needs probes. The diagnostic panel can still request them.
     needsTiming() {
       if (fixed !== null || chosen !== 'auto' || !driving || performance.now() < settleUntil) return false;
-      return gpuFrames < 2 && (auto.scale < cap || since > frames * SLOW_FRAME_MS);
+      return gpuFrames < 2 && (balanced || auto.scale < cap || since > frames * SLOW_FRAME_MS);
     },
     drawn(raf?: number) {
       drawing = true;

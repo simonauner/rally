@@ -52,6 +52,8 @@ run(1, 2000, null);
 run(30, 35, 29);
 assert.equal(scene, 0.8, 'do not join samples across resizes and stalls');
 run(1050, 16.7, 9);
+assert.equal(scene, 1, 'recover scene detail first');
+run(380, 16.7, 9);
 assert.equal(monitor.needsTiming(), false, 'no GPU work needed at steady full resolution');
 assert.equal(scene, 1, 'recover after calm driving');
 assert.equal(Number(stored.get('rally.autoPixels')), 1920 * 1080);
@@ -98,7 +100,7 @@ for (const target of [0.46, 0.41, 0.37, 0.33]) {
 }
 stepAuto(state, true, false, 20, 19);
 assert.equal(state.scale, 0.30, 'keep improvements in frame time even if a GPU sample is noisy');
-assert.equal(fixed.reducedEffects(), false);
+assert.equal(fixed.effectTier(), 'full');
 
 // The device span includes gaps between submissions. When the main thread
 // also misses vsync, a shorter GPU span alone need not mean smoother frames.
@@ -150,7 +152,7 @@ stored.set('rally.autoPixels', String(retina));
 const retinaMonitor = watchResolution(renderer, null);
 assert.equal(scene, 0.5);
 assert.equal(dpr, 2);
-assert.equal(retinaMonitor.reducedEffects(), false);
+assert.equal(retinaMonitor.effectTier(), 'full');
 assert.equal(resolutionPressure(17.4, 16, 3).slow, true);
 assert.equal(resolutionPressure(17.4, 8, 3).slow, false);
 assert.equal(resolutionPressure(17.4, 16, 1).slow, false);
@@ -158,13 +160,22 @@ assert.equal(resolutionPressure(12, 16, 3).slow, false);
 run(410, 16.67, 10, true, retinaMonitor);
 assert.equal(scene, 0.5, 'calm driving stays at CSS resolution');
 assert.equal(retinaMonitor.needsTiming(), false);
-run(85, 19, 17, true, retinaMonitor);
+run(70, 19, 17, true, retinaMonitor);
+assert.equal(autoScale(), 0.5, 'keep CSS resolution while trying cheaper postprocessing');
+assert.equal(retinaMonitor.effectTier(), 'balanced');
+assert.equal(Number(stored.get('rally.autoPixels')), retina, 'the effects trial must not lower the learned pixel budget');
+setResolution(0.75);
+assert.equal(retinaMonitor.effectTier(), 'full');
+setResolution('auto');
+run(64, 19, 17, true, retinaMonitor);
 assert.equal(autoScale(), 0.46, 'still scale down under pressure');
-assert.equal(retinaMonitor.reducedEffects(), true);
+assert.equal(retinaMonitor.effectTier(), 'reduced');
 assert.equal(Number(stored.get('rally.autoPixels')), Math.round(retina * 0.46 ** 2));
 run(450, 16.67, 10, true, retinaMonitor);
+assert.equal(retinaMonitor.effectTier(), 'balanced', 'restore resolution before expensive effects');
+run(380, 16.67, 10, true, retinaMonitor);
 assert.equal(autoScale(), 0.5);
-assert.equal(retinaMonitor.reducedEffects(), false);
+assert.equal(retinaMonitor.effectTier(), 'full');
 
 setShowroomActive(true);
 run(150, 30, 25, false, retinaMonitor);
@@ -195,4 +206,18 @@ for (const ratio of [1.5, 1.25, 1, 2]) {
   assert.equal(dpr * scene, 1, 'respect CSS cap when moving between displays');
 }
 
+// A failed full-quality probe should not cause repeated transitions every six seconds.
+stored.clear();
+const trial = watchResolution(renderer, null);
+run(110, 19, null, true, trial);
+assert.equal(trial.effectTier(), 'balanced');
+run(350, 16.67, 10, true, trial);
+assert.equal(trial.effectTier(), 'full');
+run(65, 19, 17, true, trial);
+assert.equal(trial.effectTier(), 'balanced');
+run(500, 16.67, 10, true, trial);
+assert.equal(trial.effectTier(), 'balanced');
+run(1800, 16.67, 10, true, trial);
+assert.equal(trial.effectTier(), 'full');
+assert.equal(autoScale(), 0.5);
 console.log('Resolution monitoring tests passed');

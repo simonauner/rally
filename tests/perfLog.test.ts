@@ -26,7 +26,7 @@ const log = perfLog({
 function draw(t: number, probe = false) {
   log.begin(t);
   for (let i = 0; i < 4; i++) log.lap();
-  log.end(480, 20, 0, true, true, probe);
+  log.end(480, 20, 0, true, probe ? 'balanced' : 'reduced', probe);
 }
 for (let i = 1; i <= 90; i++) draw(i * 17, i === 90);
 assert.equal(records.length, 2);
@@ -38,6 +38,9 @@ assert.deepEqual(viewport, [600, 300]);
 assert.equal(batch.frames[89][columns.indexOf('gapMs')], 17);
 assert.equal(batch.frames[89][columns.indexOf('scalePct')], 50);
 assert.equal(batch.frames[89][columns.indexOf('drawCalls')], 123);
+assert.equal(batch.frames[89][columns.indexOf('balanced')], 1);
+assert.equal(batch.frames[89][columns.indexOf('reduced')], 0);
+assert.equal(batch.frames[88][columns.indexOf('balanced')], 0);
 log.gpuSample(12);
 log.stop();
 assert.deepEqual(JSON.parse(records[2]!).samples, [{ at: 1530, gpuMs: 12 }]);

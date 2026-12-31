@@ -7,7 +7,7 @@ import { ssr } from 'three/addons/tsl/display/SSRNode.js';
 import { traa } from 'three/addons/tsl/display/TRAANode.js';
 import type { FogBanks } from './fogBanks';
 import { lite, upscale } from '../quality';
-import { followSceneScale } from '../resolution';
+import { followSceneScale, type EffectTier } from '../resolution';
 import { gatheredPicture } from './gathered';
 import { canopy, sunDirection } from './lighting';
 import { speedBlurred } from './speedBlur';
@@ -38,6 +38,8 @@ const AO_TO = 70;
 
 /** Change existing render targets and uniforms without rebuilding shaders while driving. */
 export class PictureBudget {
+  glare?: ReturnType<typeof bloom>;
+  lamps?: ReturnType<typeof bloom>;
   occlusion?: ReturnType<typeof ao>;
   shafts?: ReturnType<typeof godrays>;
   /** The scene's share of the picture's size (resolution.ts), as three measures the effects' sizes against the picture. */
@@ -45,7 +47,12 @@ export class PictureBudget {
   /** Set by the timing of the effects only. */
   effects?: Effects;
 
-  update(reduced: boolean) {
+  update(tier: EffectTier) {
+    if (this.effects) return; // The parked effect profiler owns these settings.
+    const reduced = tier !== 'full';
+    const bloomScale = reduced && !lite && upscale ? 0.375 : 0.5;
+    this.glare?.setResolutionScale(bloomScale);
+    this.lamps?.setResolutionScale(bloomScale);
     if (this.occlusion) this.occlusion.resolutionScale = (reduced ? 0.42 : 0.5) * this.scale;
     if (this.shafts) this.shafts.raymarchSteps.value = reduced ? 24 : 36;
   }
@@ -224,6 +231,7 @@ export function realPicture(scenePass: THREE.PassNode, camera: THREE.Perspective
   const smooth = lite ? gathered : speedBlurred((gathered as unknown as { getTextureNode(): THREE.TextureNode }).getTextureNode(), depth, camera, sharp, budget?.effects); // three has it, its types don't
   // What is brighter than white paper in the sun (the sky round the sun, glints, lamps) spills a little light around it.
   const glare = bloom(smooth, 0.3, 0.7, 1);
+  if (budget) budget.glare = glare;
   if (budget?.effects) {
     const { effects } = budget;
     const { scale } = budget;

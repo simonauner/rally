@@ -1,12 +1,12 @@
 import type { WebGPURenderer } from 'three/webgpu';
-import { drawnShare, resolution } from './resolution';
+import { drawnShare, resolution, type EffectTier } from './resolution';
 
 // Rows use performance.now()'s clock. A long gap before a frame can belong to the
 // previous frame's work. GPU results arrive later and carry the sampled frame's time.
 const columns = [
   'rafMs', 'gapMs', 'callbackDelayMs', 'inputMs', 'physicsMs', 'sceneMs', 'hudMs', 'renderMs',
   'metres', 'speedMps', 'camera', 'running', 'width', 'height', 'scalePct', 'reduced',
-  'drawCalls', 'triangles', 'passes', 'heapBytes', 'gpuProbe',
+  'drawCalls', 'triangles', 'passes', 'heapBytes', 'gpuProbe', 'balanced',
 ];
 
 export function perfLog(renderer: WebGPURenderer, stage: string, car: string, weather: string) {
@@ -69,7 +69,7 @@ export function perfLog(renderer: WebGPURenderer, stage: string, car: string, we
     gpuSample(ms: number) {
       if (gpuAt) samples.push({ gpuMs: ms, at: gpuAt });
     },
-    end(metres: number, speed: number, camera: number, running: boolean, reduced: boolean, probe: boolean) {
+    end(metres: number, speed: number, camera: number, running: boolean, tier: EffectTier, probe: boolean) {
       lap();
       const row = rows[count]!;
       const r = renderer.info.render;
@@ -80,13 +80,14 @@ export function perfLog(renderer: WebGPURenderer, stage: string, car: string, we
       row[12] = renderer.domElement.width;
       row[13] = renderer.domElement.height;
       row[14] = drawnShare(renderer) * 100;
-      row[15] = +reduced;
+      row[15] = +(tier === 'reduced');
       row[16] = r.drawCalls;
       row[17] = r.triangles;
       row[18] = r.frameCalls;
       // Chrome may round or cache heap estimates. A drop is a hint, not proof of GC.
       row[19] = count % 6 === 0 ? (performance as Performance & { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize ?? 0 : 0;
       row[20] = +probe;
+      row[21] = +(tier === 'balanced');
       if (probe) gpuAt = row[0]!;
       if (++count === rows.length) flush();
     },

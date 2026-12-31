@@ -61,3 +61,13 @@ test('main camera material counts exclude nested shadow draws', () => {
   assert.deepEqual(frames[0].materials.Car.slice(1), [1, 42]);
   assert.deepEqual(frames[0].passes.find(([name]) => name === 'Main camera').slice(2), [2, 84]);
 });
+
+test('effect tiers distinguish cheaper postprocessing from reduced shadows', () => {
+  const columns = [...header.columns, 'balanced', 'reduced'];
+  const frames = [[0, 0], [1, 0], [0, 1]].map((tier, i) => [...frame(17 * i, 17, 100 + i), ...tier]);
+  const { total } = analyse([{ columns }, { frames }]);
+  assert.equal(total.balanced, 1);
+  assert.equal(total.reduced, 1);
+  assert.equal(total.changes, 0);
+  assert.equal(analyse([header, { frames: [frame(17, 17, 100)] }]).total.balanced, 0);
+});

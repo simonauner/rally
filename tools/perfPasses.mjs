@@ -97,15 +97,40 @@ export function passRecorder(renderer, camera, materials, frames = []) {
   };
 }
 
-export async function tracePasses(page, materials = false) {
+// A bounded bandwidth load on the game's own queue. Two reusable buffers,
+// independent of the scene resolution. A copy count is not a GPU speed ratio.
+function bandwidthLoad(device, copies) {
+  const size = 16 * 1024 * 1024;
+  const usage = GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST;
+  const a = device.createBuffer({ size, usage });
+  const b = device.createBuffer({ size, usage });
+  return (metres) => {
+    // Drop the load after 980 m so the same drive tests recovery.
+    const count = copies === 'ramp'
+      ? metres < 180 ? 36 : metres < 385 ? 48 : metres < 580 ? 60 : metres < 800 ? 72 : metres < 980 ? 90 : 0
+      : copies;
+    if (!count) return;
+    const encoder = device.createCommandEncoder();
+    for (let i = 0; i < count; i++) encoder.copyBufferToBuffer(i % 2 ? b : a, 0, i % 2 ? a : b, 0, size);
+    device.queue.submit([encoder.finish()]);
+  };
+}
+
+export async function tracePasses(page, materials = false, copies = 0, profile = true) {
   await page.route('**/src/main.ts*', async (route) => {
     const response = await route.fetch();
     let body = await response.text();
-    for (const [anchor, code] of [
+    const hooks = [];
+    if (copies) hooks.push(
+      ['const pipeline = new', `const loadGPU = (${bandwidthLoad})(renderer.backend.device, ${JSON.stringify(copies)});`],
+      ['effectTimer?.end();', 'if (logging) loadGPU(along);'],
+    );
+    if (profile) hooks.push(
       ['const pipeline = new', `const profilePasses = (${passRecorder})(renderer, camera, ${materials}, window.renderPassFrames = []);`],
       ['cullTiles(camera.position', 'if (logging) profilePasses.start(along, sun, carMesh.group);'],
       ['effectTimer?.end();', 'if (logging) profilePasses.end();'],
-    ]) {
+    );
+    for (const [anchor, code] of hooks) {
       if (body.split(anchor).length !== 2) throw new Error('Review Vite profiling hook at ' + anchor);
       body = body.replace(anchor, () => code + anchor);
     }

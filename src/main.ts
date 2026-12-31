@@ -712,7 +712,8 @@ async function main() {
     ? (await import('./fogPerf')).fogPerf(renderer, banks.settings, stage.def.name, model.make().name, weather)
     : null;
   const picture = realPicture(scenePass, camera, sunStrength.value > 0 && cascade ? cascade : null, mirrors, water, banks, daylight, budget);
-  const finished = finish(glow ? picture.add(bloom(scenePass.getTextureNode('emissive'), lampBloom, 0.5, 0)) : picture);
+  if (glow) budget.lamps = bloom(scenePass.getTextureNode('emissive'), lampBloom, 0.5, 0);
+  const finished = finish(budget.lamps ? picture.add(budget.lamps) : picture);
   pipeline.outputNode = stage.def.light === 'night' ? nightTones(finished) : finished;
   pipeline.needsUpdate = true;
   const effectTimer = timing ? (await import('./effectTimes')).effectTimes(renderer, budget.effects!, sun, stageGroup) : null;
@@ -1778,8 +1779,9 @@ async function main() {
       const lens = carMesh.headlampPositions[0] ?? headlights.spots[0]!.position;
       shadows.draw(renderer, scene, carMesh.group, lens, carMesh.tailLights[0]!.position);
     }
-    const reduced = resolutionMonitor.reducedEffects();
-    budget.update(reduced);
+    const effectTier = resolutionMonitor.effectTier();
+    const reduced = effectTier === 'reduced';
+    budget.update(effectTier);
     const defer = fitShadows(reduced);
     aim();
     // As at 90 km/h.
@@ -1802,7 +1804,7 @@ async function main() {
     resolutionMonitor.drawn(now);
     finishSample?.();
     perf?.lap(t('rendering', 'render'));
-    trace?.end(along, car.speed, camMode, logging, reduced, !!finishSample);
+    trace?.end(along, car.speed, camMode, logging, effectTier, !!finishSample);
     perf?.end();
     fogLog?.end(logging, along, car.speed, CAMERAS[camMode]!);
     if (warmup === 'initial') {
