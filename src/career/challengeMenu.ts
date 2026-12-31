@@ -66,10 +66,10 @@ export function invitations(c: CareerState) {
   if (factory && pending(factory)) {
     const test = TESTS[factory.id];
     items.push({ label: testTitle(), title: test.car, note: `${tn(test.stage)} · ${targetText(factory.id)}`,
-      detail: test.cash ? formatMoney(test.cash) : t('Inbjudan till Hoshi', 'Hoshi invitation'), image: carImage(test.car), value: 'factory' as const, badge: invitationNotice(factory) === 'opened' ? undefined : '1' });
+      detail: test.cash ? formatMoney(test.cash) : t('Inbjudan till Hoshi', 'Hoshi invitation'), image: carImage(test.car), value: 'factory' as const, badge: invitationNotice(factory) === 'opened' ? undefined : t('Ny', 'New') });
   }
   if (v) items.push({ label: challengeTitle(v), title: challengeTitle(v), note: goal(v), image: image(v),
-    detail: reward(v), badge: v.state === 'offered' ? '1' : undefined, value: 'challenge' as const });
+    detail: reward(v), badge: v.state === 'offered' ? t('Ny', 'New') : undefined, value: 'challenge' as const });
   return items;
 }
 

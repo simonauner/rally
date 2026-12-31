@@ -6,7 +6,9 @@ This is the dispatch board. A checked box means slice A is integrated. Slice B h
 
 Wave 1 also has slice B integrated across all four briefs. See each handoff for factory specifications, final-stage estimates, direct garage history and rival styles. The remaining playtests are listed there.
 
-Wave 2 slice B covers dynamic invitations and factory tests in one menu, event rules and the cup catalogue. The purchase stays at the dealer after review. The optional early long-stage preview from the calendar study remains a separate experiment.
+Wave 2 slice B covers event rules and Special events, where invitations and factory tests appear above cups and prizes. The purchase stays at the dealer after review. The optional early long-stage preview from the calendar study remains a separate experiment.
+
+Wave 3 slice A adds the Masters Final under Special events. On the dev server, use `?profil=allt` to enter or `?profil=15-segrar` to check the requirements. Open Weekly challenge with `?manad` to simulate monthly standings. The Elite study uses synthetic drivers and leaves Hard unchanged. Server standings, an optional Elite field and the replayable career story belong to slice B.
 
 | Wave | Brief | First playable result | Integration dependency |
 |---|---|---|---|
@@ -18,9 +20,9 @@ Wave 2 slice B covers dynamic invitations and factory tests in one menu, event r
 | 2 | [5B · Buying a car](05b-purchase.md) | [x] See the price and balance before buying | Integrate after 5A |
 | 2 | [6 · Championship character](06-championships.md) | [x] Recognise a rally from its entry and rules | Owns event rules |
 | 2 | [7 · Special cups](07-cups.md) | [x] Find a use for an overlooked car | 6 for rules, 3 for shared rewards |
-| 3 | [8 · Monthly cup](08-monthly.md) | [ ] Follow four weekly rounds together | Independent server track |
-| 3 | [9 · Elite](09-elite.md) | [ ] Measure the challenge on Hard | 1 and 4 before tuning |
-| 3 | [10 · Masters final](10-final.md) | [ ] Finish a career and see its story | 2, 1, 6, 4 and 3's reward handling |
+| 3 | [8 · Monthly cup](08-monthly.md) | [x] Follow four weekly rounds together | Independent server track |
+| 3 | [9 · Elite](09-elite.md) | [x] Measure the challenge on Hard | 1 and 4 before tuning |
+| 3 | [10 · Masters final](10-final.md) | [x] Finish a career and see its story | 2, 1, 6, 4 and 3's reward handling |
 
 ## Handoff between agents
 

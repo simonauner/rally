@@ -1,0 +1,12 @@
+/* Keep the standings and scenario control together when the calendar moves below them. */
+#menu .monthly-table :is(td, th):not(:first-child) {
+  text-align: center;
+  padding-inline: 3px;
+}
+#menu .monthly-table s { opacity: 0.65; }
+#menu .panel:has(.monthly-table) h1::first-letter { text-transform: uppercase; }
+@media (max-width: 1099px) {
+  #menu.side .panels:has(.panel .monthly-table) > .panel.aside:not(:has(.items)) { order: 1; }
+  #menu.side .panels:has(.monthly-table) h1 { font-size: var(--fs-xl); }
+  #menu.side .panels:has(.monthly-table) { justify-content: center; }
+}

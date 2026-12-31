@@ -69,6 +69,16 @@ function returningField(history: RivalHistory, r: () => number) {
   return Array.from({ length: RIVAL_COUNT }, () => draw(field));
 }
 
+/** In the final the opponents who beat the player most get the fastest pace slots.
+ * Break ties by the last margin in their favour, then stable ID. Fill vacancies from the seed. */
+function mastersField(history: RivalHistory, draw: () => number) {
+  const known = ids.filter(id => history[id]).sort((a, b) =>
+    history[b]!.losses - history[a]!.losses || history[b]!.gap - history[a]!.gap);
+  const fresh = ids.filter(id => !history[id]);
+  while (known.length < RIVAL_COUNT) known.push(fresh.splice(Math.floor(draw() * fresh.length), 1)[0]!);
+  return known.slice(0, RIVAL_COUNT);
+}
+
 const carsByTier = new Map<Tier, string[]>();
 function fieldCars(tier: Tier) {
   if (!carsByTier.has(tier)) carsByTier.set(tier, CARS.map(m => m.make().name).filter(name => tierOf(name) === tier));
@@ -80,12 +90,12 @@ const styles: Record<string, Rival['style']> = {
 };
 
 /** Keep the original seed's pace draws intact. Each speciality is applied separately on the stage. */
-export function newRivals(seed: number, base = 0.985, tier: Tier = 1, history?: RivalHistory, legacy = false): Rival[] {
+export function newRivals(seed: number, base = 0.985, tier: Tier = 1, history?: RivalHistory, legacy = false, masters = false): Rival[] {
   const r = rng(seed);
   const original = new Set<string>();
   while (original.size < RIVAL_COUNT) original.add(pick(ids, r));
   const draw = rng(mix(seed));
-  const field = history ? returningField(history, draw) : [...original];
+  const field = masters ? mastersField(history ?? {}, draw) : history ? returningField(history, draw) : [...original];
   return field.map((id, i) => ({
     id, name: DRIVERS[id]!, car: pick(fieldCars(tier), draw),
     ...(!legacy && styles[id] && (styles[id] !== 'upper' || tier >= 3) && { style: styles[id] }),

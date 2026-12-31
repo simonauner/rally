@@ -14,6 +14,8 @@ import { cupSpecs, LJUNG, SMALL_MAX_HP, SMALL_MAX_KG, type Cup } from './cupDefs
 import { CUP_PRIZES } from './cupPrizes';
 import { cupAvailable, cupBuilds, cupEntry, factoryEntries, visibleCups } from './cups';
 import type { invitations } from './challengeMenu';
+import { qualification } from './masters';
+import { mastersItem, mastersMenu } from './mastersMenu';
 import type { Launch } from './menus';
 import { nameOf, raceModel } from './menuParts';
 import { loadCareer, loadChampionship, saveChampionship } from './store';
@@ -67,9 +69,9 @@ function exclusion({ reason, spec }: BuildOption) {
 const route = (cup: Cup) => cup.legs.map(tn).join(' → ') + ' · ' + decimal(championshipKm(cup)) + ' km';
 
 type Offer = ReturnType<typeof invitations>[number]['value'];
-type SpecialChoice = Cup | 'collection' | Offer;
+type SpecialChoice = Cup | 'collection' | 'masters' | Offer;
 
-export async function specialMenu(getOffers: typeof invitations, focus?: Offer): Promise<Launch | { dealer: string } | Offer | null> {
+export async function specialMenu(getOffers: typeof invitations, focus?: Offer | 'masters'): Promise<Launch | { dealer: string } | Offer | null> {
   let selected: SpecialChoice | undefined = focus;
   for (;;) {
     const c = loadCareer().career;
@@ -82,10 +84,12 @@ export async function specialMenu(getOffers: typeof invitations, focus?: Offer):
     const count = cups.filter(d => c.specialClaims?.includes(d.id)).length;
     const collection = t('Prissamling', 'Prize collection');
     let cup: SpecialChoice | null = await showMenu<SpecialChoice | null>({
-      title: specialTitle(), side: true, hero: true, initial: selected ?? offers.find(o => o.badge)?.value,
+      title: specialTitle(), side: true, hero: true,
+      initial: selected ?? offers.find(o => o.badge)?.value ?? offers[0]?.value
+        ?? (qualification(c).qualified ? 'masters' : available[0]),
       items: [...offers.map((offer, i) => ({
         ...offer, heading: i ? undefined : t('Inbjudningar', 'Invitations'),
-      })), ...available.map((d, i) => {
+      })), ...(cups.length ? [mastersItem(c)] : []), ...available.map((d, i) => {
         const result = c.cupResults?.[d.id];
         const bestLabel = rulesOf(d).scoring === 'power' ? t('Bästa justerade tid', 'Best adjusted time') : t('Bästa tid', 'Best time');
         const best = result ? `<br>${t('Bästa placering', 'Best place')} ${ordinal(result.place)} · ${bestLabel} ${formatTime(result.best)} (${result.car})` : '';
@@ -105,6 +109,11 @@ export async function specialMenu(getOffers: typeof invitations, focus?: Offer):
     });
     if (!cup || cup === 'factory' || cup === 'challenge') return cup;
     selected = cup;
+    if (cup === 'masters') {
+      const next = await mastersMenu();
+      if (next) return next;
+      continue;
+    }
     if (cup === 'collection') {
       cup = await showMenu<Cup | null>({
         title: collection, subtitle: `${count}/${cups.length}`, side: true,

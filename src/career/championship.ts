@@ -4,6 +4,7 @@
  * without DOM; progress is saved in the browser because the game reloads the page between stages.
  */
 
+import { MASTERS } from './mastersDef';
 import { devUnlock } from '../dev';
 import { cupById, cupRestriction, LJUNG } from './cupDefs';
 import type { CareerState } from '../account/protocol';
@@ -12,7 +13,7 @@ import type { DamageState } from '../physics/car';
 import { currentCarName, quote, upgradesFor, LIGHT_BAR_PRICE, WORKSHOP_RATE, type Quote, CAR_PRICES, TIER_PACE, TIER_PRIZE, tierOf, TIERS, type Tier } from './career';
 import { isRaceSpec, type RaceSpec } from './garage';
 import { eventStage, hasServiceBefore, rulesOf, validRules, type EventRules } from './eventRules';
-import { isRival, newRivals, raceLeg, standings, type Rival } from './rivals';
+import { isRival, newRivals, raceLeg, standings, RIVAL_COUNT, type Rival } from './rivals';
 import { mix, rng } from '../physics/rng';
 import { STAGE_LENGTHS } from '../physics/real/lengths';
 import { rollWeather, WEATHER_SLOWDOWN, type Weather } from '../physics/weather';
@@ -201,7 +202,7 @@ export const tierUnlocked = (career: CareerState, tier: Tier): boolean =>
  * and so on. The long ones open once every short one is open in the class, by the same rule among themselves.
  */
 export const championshipUnlocked = (career: CareerState, def: ChampionshipDef, tier: Tier): boolean =>
-  !cupById(def.id) && (devUnlock ||
+  def.id !== MASTERS.id && !cupById(def.id) && (devUnlock ||
   (tierUnlocked(career, tier) &&
     (!def.long || SHORT.every((c) => championshipUnlocked(career, c, tier))) &&
     winsBefore(career, def, tier) >= winsNeeded(def)));
@@ -365,7 +366,7 @@ export const championshipMedals = (def: ChampionshipDef, tier: Tier, difficulty:
   }));
 
 export const regularChampionshipById = (id: string) => CHAMPIONSHIPS.find((c) => c.id === id) ?? null;
-export const championshipById = (id: string) => regularChampionshipById(id) ?? cupById(id) ?? null;
+export const championshipById = (id: string) => id === MASTERS.id ? MASTERS : regularChampionshipById(id) ?? cupById(id) ?? null;
 
 /** The prize money by championship position (1 = win); `won` if already won on this difficulty. */
 export function championshipPrize(def: ChampionshipDef, tier: Tier, place: number, difficulty: Difficulty, won = false): { medal: string | null; prize: number } {
@@ -384,8 +385,10 @@ const MOST_RAIN = 2;
  * stages are wet as rollWeather gives (one in five in summer). The stage before rain is overcast, and the one after has wet roads.
  */
 export function eventWeather(def: ChampionshipDef, seed = 0): Weather[] {
+  const weather = rulesOf(def).weather;
+  if (typeof weather !== 'string') return [...weather];
   const stages = def.legs.map((_, i) => eventStage(def, i));
-  if (rulesOf(def).weather === 'demanding') {
+  if (weather === 'demanding') {
     // Use existing weather physics and rival slowdowns, alternating showers and wet stretches.
     return stages.map((s, i) => s.winter ? (i % 2 ? 'thaw' : 'snowfall') : (i % 2 ? 'wetOvercast' : 'rain'));
   }
@@ -420,9 +423,11 @@ export const legWeather = (p: ChampionshipProgress, leg = p.leg): Weather => eve
 export function newProgress(def: ChampionshipDef, car: string, seed: number, difficulty: Difficulty = 'easy', spec?: RaceSpec, history?: CareerState['rivalHistory']): ChampionshipProgress {
   const d = DIFFICULTY_PACE[difficulty];
   const tier = spec?.tier ?? tierOf(car);
-  const rivals = newRivals(seed, fieldPace(def, tier) * d, tier, history);
+  const rivals = newRivals(seed, fieldPace(def, tier) * d, tier, history, false, def.id === MASTERS.id);
   if (def.id === 'ljung-cup') for (const rival of rivals) rival.car = LJUNG;
-  return { id: def.id, rules: { ...rulesOf(def) }, car, ...(spec && { spec }), leg: 0, times: [], damage: null, seed, rivals, difficulty: d };
+  const rules = rulesOf(def);
+  const weather = typeof rules.weather === 'string' ? rules.weather : [...rules.weather];
+  return { id: def.id, rules: { ...rules, weather }, car, ...(spec && { spec }), leg: 0, times: [], damage: null, seed, rivals, difficulty: d };
 }
 
 /**
@@ -523,6 +528,7 @@ export function isProgress(value: unknown): value is ChampionshipProgress {
   // shortcut: a part taken out of the catalogue ends a championship entered with it; map it on if parts are retired often.
   if (p.spec !== undefined && !(isRaceSpec(p.spec) && currentCarName(p.spec.car) === currentCarName(p.car))) return false;
   const cup = cupById(p.id);
+  if (def.id === MASTERS.id && (!p.spec || !p.attemptId || p.rivals?.length !== RIVAL_COUNT)) return false;
   if (cup && (!p.spec || cupRestriction(cup, p.spec) || !p.attemptId || !p.rivals?.length)) return false;
   if (!Array.isArray(p.times) || p.times.length !== p.leg || !p.times.every((t) => Number.isFinite(t) && t > 0)) return false;
   if (p.rivals !== undefined && !(Array.isArray(p.rivals) && p.rivals.every((v) => isRival(v) && v.times.length === p.leg))) return false;

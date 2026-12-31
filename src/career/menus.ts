@@ -100,8 +100,10 @@ import {
 import { escapeHtml } from "../keybinds";
 import { accountFor } from "./ledger";
 import { isCup } from "./cupDefs";
+import { MASTERS } from "./mastersDef";
+import { celebrateQualification, finishMasters, MASTERS_QUALIFIED, MASTERS_TROPHY, qualification } from "./masters";
+import { mastersTrophy } from "./mastersMenu";
 import { finishCup } from "./cups";
-import { CUP_PRIZES } from "./cupPrizes";
 import { cupReward, specialMenu, specialTitle } from "./cupMenu";
 import type { Invitation } from "../account/invitation";
 import { invite, pending, TESTS } from "./invitations";
@@ -315,14 +317,16 @@ type Abort = "abort" | "stay";
  * choices on the page the question was opened from, so what is behind them stays.
  */
 export async function confirmAbort(ask: (choices: { subtitle: string; items: MenuOptions<Abort>["items"]; cancel: Abort }) => Promise<Abort>): Promise<boolean> {
-  const cup = isCup(loadChampionship()?.id ?? "");
+  const id = loadChampionship()?.id ?? "";
+  const cup = isCup(id);
+  const final = id === MASTERS.id;
   const c = await ask({
-    subtitle: cup ? t("Avbryta cupen?", "Retire from the cup?") : t("Avbryta mästerskapet?", "Retire from the championship?"),
+    subtitle: final ? t("Avbryta finalen?", "Retire from the final?") : cup ? t("Avbryta cupen?", "Retire from the cup?") : t("Avbryta mästerskapet?", "Retire from the championship?"),
     items: [
-      { label: cup ? t("Fortsätt cupen", "Continue the cup") : t("Fortsätt mästerskapet", "Continue the championship"), value: "stay" },
+      { label: final ? t("Fortsätt finalen", "Continue the final") : cup ? t("Fortsätt cupen", "Continue the cup") : t("Fortsätt mästerskapet", "Continue the championship"), value: "stay" },
       {
         label: t("Avbryt och laga bilen gratis", "Retire and repair the car for free"),
-        note: cup ? t("Du får inget cupresultat.", "You get no cup result.") : t("Du får inga prispengar för mästerskapet.", "You get no prize money for the championship."),
+        note: final ? t("Inget resultat. Du kan starta om från första etappen.", "No result. You can retry from stage one.") : cup ? t("Du får inget cupresultat.", "You get no cup result.") : t("Du får inga prispengar för mästerskapet.", "You get no prize money for the championship."),
         value: "abort",
       },
     ],
@@ -330,7 +334,7 @@ export async function confirmAbort(ask: (choices: { subtitle: string; items: Men
   });
   if (c === "abort") {
     const p = loadChampionship();
-    if (p && !isCup(p.id)) commit(retireEntry(loadCareer().career, p));
+    if (p && p.id !== MASTERS.id && !isCup(p.id)) commit(retireEntry(loadCareer().career, p));
     saveChampionship(null);
   }
   return c === "abort";
@@ -349,6 +353,7 @@ interface Notice {
   achievements?: true;
   sponsors?: true;
   invitation?: true;
+  masters?: true;
 }
 
 /** Two to ten as the first word of a sentence; digits beyond that. */
@@ -450,6 +455,16 @@ export async function careerMenu(
     }
   } else caught = { career, awards: [] };
   const calls: Notice[] = [];
+  if (!loadChampionship() && Object.keys(career.garage).length && !career.specialClaims?.includes(MASTERS_QUALIFIED) &&
+      qualification(career).qualified && (synced || await caughtUp())) {
+    const current = loadCareer().career;
+    const qualified = celebrateQualification(current);
+    if (qualified !== current) {
+      commit((career = qualified));
+      calls.push({ html: t("Du är klar för Mästarfinalen! Tio etapper väntar under Specialtävlingar.", "You qualified for the Masters Final! Ten stages await in Special events."), masters: true });
+      confetti();
+    }
+  }
   // Told once per account: seeing it is a change to the career, so it waits for a sync like the rest.
   if (career.notices && (await caughtUp())) {
     const { notices, ...told } = loadCareer().career;
@@ -487,6 +502,7 @@ export async function careerMenu(
     countFrom = Math.min(countFrom, career.money);
     const ongoing = loadChampionship();
     const inCup = ongoing && isCup(ongoing.id);
+    const inFinal = ongoing?.id === MASTERS.id;
     // A new career starts without a car, and the last one can be sold: then there is only the dealer.
     const noCar = Object.keys(career.garage).length === 0;
     const firstCar = awaitsFirstCar(career);
@@ -516,7 +532,7 @@ export async function careerMenu(
         else markInvitation("challenge", `${career.challenge!.issued}`);
       }
     }
-    const toasts = notices.map((n, i) => showToast(n.html, n.champ || n.tier || n.cars || n.garage !== undefined || n.achievements || n.sponsors || n.invitation ? { label: t("Visa", "Show"), run: () => leave(`notice ${i}`) } : undefined));
+    const toasts = notices.map((n, i) => showToast(n.html, n.champ || n.tier || n.cars || n.garage !== undefined || n.achievements || n.sponsors || n.invitation || n.masters ? { label: t("Visa", "Show"), run: () => leave(`notice ${i}`) } : undefined));
     const snapshot = career;
     const owned = Object.keys(career.garage).map(tierOf);
     const carTier = owned.length ? (Math.max(...owned) as Tier) : 1;
@@ -544,8 +560,8 @@ export async function careerMenu(
         ? [dealerItem, ...specialItems, backItem("back")]
         : [
             {
-              label: inCup ? t("Fortsätt cupen", "Continue the cup") : t("Mästerskap", "Championships"),
-              note: inCup ? ongoing.car : `${t(
+              label: inFinal ? t("Fortsätt finalen", "Continue the final") : inCup ? t("Fortsätt cupen", "Continue the cup") : t("Mästerskap", "Championships"),
+              note: inFinal || inCup ? ongoing.car : `${t(
                 "Flera etapper i följd där skadorna följer med och lagas för pengar, men prispengarna är större.",
                 "Several stages in a row where the damage carries over and costs money to repair, but the prize money is bigger.",
               )}${trophyCabinet(career) ?? ""}`,
@@ -553,7 +569,7 @@ export async function careerMenu(
                 ? `${t("Pågår", "In progress")}: ${ongoingLeg()}`
                 : champsWon ? `${champsWon}/${CHAMPIONSHIPS.length} ${t("vunna", "won")}` : undefined,
               progress: ongoing || !champsWon ? undefined : champsWon / CHAMPIONSHIPS.length,
-              image: inCup ? carImage(ongoing.car) : CHAMPIONSHIP_IMAGES[ongoing?.id ?? CHAMPIONSHIPS[0]!.id],
+              image: inFinal || inCup ? carImage(ongoing.car) : CHAMPIONSHIP_IMAGES[ongoing?.id ?? CHAMPIONSHIPS[0]!.id],
               value: "champ",
             },
             ...specialItems,
@@ -657,10 +673,10 @@ export async function careerMenu(
     }
     message = "";
     if (c === "back") return null;
-    if (c === "special" || via?.invitation) {
+    if (c === "special" || via?.invitation || via?.masters) {
       last = "special";
       notices = notices.filter((n) => !n.invitation);
-      let focus: "factory" | "challenge" | undefined;
+      let focus: "factory" | "challenge" | "masters" | undefined = via?.masters ? "masters" : undefined;
       for (;;) {
         const selected = await specialMenu(invitations, focus);
         if (!selected) break;
@@ -1973,7 +1989,7 @@ const rankOf = (t: number, all: number[]) =>
   1 + all.filter((x) => x < t).length;
 
 function deciderHtml(p: ChampionshipProgress, stage: StageDef, weather: Weather) {
-  const best = isCup(p.id) ? undefined : loadRecord(stage, raceTier(p))?.time;
+  const best = isCup(p.id) || p.id === MASTERS.id ? undefined : loadRecord(stage, raceTier(p))?.time;
   const km = (STAGE_LENGTHS[stage.name] ?? 0) / 1000;
   const gold = STAGE_TARGETS[stage.name]?.[0];
   const battle = decider(p.rivals, p.times, km, gold && gold * WEATHER_SLOWDOWN[weather], best, stage.name);
@@ -2148,18 +2164,20 @@ export async function championshipLegDone(
 
   if (times.length === def.legs.length) {
     const career = loadCareer().career;
-    if (isCup(p.id)) {
-      const settled = refreshChallenge(finishCup(career, p, place, player.total));
+    const cup = isCup(p.id) ? p.id : undefined;
+    if (cup || p.id === MASTERS.id) {
+      const settled = cup ? refreshChallenge(finishCup(career, p, place, player.total)) : finishMasters(career, p, time);
       const bonus = player.bonus === undefined ? "" : `<tr><th>${t("Körtid", "Elapsed time")}</th><td>${formatTime(total)}</td></tr>
         <tr><th>${t("Finalbonus", "Final stage bonus")}</th><td>${player.bonus ? "−" : ""}${player.bonus} s</td></tr>`;
       commit(settled);
       saveChampionship(null);
-      const claimed = !career.specialClaims?.includes(p.id) && settled.specialClaims?.includes(p.id);
-      const item = CUP_PRIZES[p.id];
-      const prize = claimed && item.kind === "cash" ? item.cash : 0;
-      const reward = prize ? prizeLine(prize) : claimed
-        ? cupReward(p.id) + " · " + t("Upplåst i garaget under Utseende", "Unlocked in the garage under Looks")
-        : "";
+      const key = cup ?? MASTERS_TROPHY;
+      const claimed = !career.specialClaims?.includes(key) && settled.specialClaims?.includes(key);
+      const prize = settled.money - career.money;
+      const award = !claimed || (cup && prize) ? "" : cup
+        ? cupReward(cup) + " · " + t("Upplåst i garaget under Utseende", "Unlocked in the garage under Looks")
+        : mastersTrophy();
+      const victory = cup ? t("Du vann cupen!", "You won the cup!") : t("Du vann Mästarfinalen!", "You won the Masters Final!");
       await showMenu({
         title: tn(def.legs[p.leg]!),
         subtitle: tn(def.name),
@@ -2168,14 +2186,14 @@ export async function championshipLegDone(
         body: `${resultBody}${legResultHtml(table)}`,
         items: [{ label: t("Se slutresultat", "See the final result"), value: 0 }],
       });
-      applause();
+      if (cup || place <= 3) applause();
       if (place === 1) confetti();
       await showMenu({
         title: tn(def.name),
-        subtitle: t("Cupresultat", "Cup result"),
+        subtitle: cup ? t("Cupresultat", "Cup result") : undefined,
         side: true,
         hero: true,
-        body: `${placingHtml(place, table.length, t("Du kom", "You finished"), t("Du vann cupen!", "You won the cup!"))}${reward}
+        body: `${placingHtml(place, table.length, t("Du kom", "You finished"), victory)}${award}${prize ? prizeLine(prize) : ""}
           <div class="section"><h2>${t("Slutställning", "Final standings")}</h2>${standingsHtml(table)}</div>
           <div class="section"><table class="specs standings">${legRows}${bonus}<tr class="total"><th>${t("Totalt", "Total")}</th><td>${formatTime(player.total)}</td></tr></table></div>`,
         items: [{ label: t("Till karriären", "To the career"), value: 0 }],
@@ -2267,7 +2285,7 @@ export async function championshipLegDone(
 
   // Saved right away, so the stage counts even if the tab is closed before service.
   saveChampionship(afterLeg(p, time, damage, false));
-  const earned = isCup(p.id) ? null : afterRun(loadCareer().career, run);
+  const earned = isCup(p.id) || p.id === MASTERS.id ? null : afterRun(loadCareer().career, run);
   if (earned) saveAwards(earned.career, earned.awards);
   await showMenu({
     title: t(`Etapp ${times.length} av ${def.legs.length}`, `Stage ${times.length} of ${def.legs.length}`),
@@ -2385,7 +2403,7 @@ async function beforeLeg(
           ...(pausable
             ? [{ label: t("Spara och fortsätt senare", "Save and continue later"), value: "later" as const }]
             : []),
-          { label: isCup(def.id) ? t("Avbryt cupen", "Retire from the cup") : t("Avbryt mästerskapet", "Retire from the championship"), value: "abort" },
+          { label: def.id === MASTERS.id ? t("Avbryt finalen", "Retire from the final") : isCup(def.id) ? t("Avbryt cupen", "Retire from the cup") : t("Avbryt mästerskapet", "Retire from the championship"), value: "abort" },
         ],
         cancel: service ? "service" : pausable ? "later" : "abort",
       });

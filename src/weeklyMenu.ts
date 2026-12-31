@@ -156,6 +156,11 @@ const prizesHtml = (place?: number) => {
 
 /** The weekly challenge; returns the challenge to drive, or null for Tillbaka. */
 export async function weeklyMenu(): Promise<WeeklyChallenge | null> {
+  // The example stays separate from the live board, claims and driver name.
+  if (import.meta.env.DEV && new URLSearchParams(location.search).has('manad')) {
+    const { monthlyExampleMenu } = await import('./monthlyMenu');
+    if (await monthlyExampleMenu() === 'back') return null;
+  }
   const c = weeklyChallenge(weekOf());
   const [paid, board] = await Promise.all([settleLastWeek(), weeklyBoard({ week: c.week })]);
   const ends = new Date(weekEnd(c.week)).toLocaleString(locale, { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });

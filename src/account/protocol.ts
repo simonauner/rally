@@ -209,6 +209,8 @@ export interface CareerState {
   challenge?: Challenge;
   specialClaims?: string[];
   cupResults?: CupResults;
+  /** Best classified Masters finish, then quickest time at that place. */
+  masters?: { place: number; time: number; car: string; tier: number };
   logbooks?: Record<string, Logbook>;
   rivalHistory?: RivalHistory;
   /** Recent settled entries, to survive interruption between saving a career and clearing local progress. */
@@ -423,6 +425,12 @@ function isCareer<Car>(value: unknown, isCar: (car: Car) => boolean): value is o
   if (c.weeklyPaid !== undefined && !(Number.isInteger(c.weeklyPaid) && c.weeklyPaid >= 0)) return false;
   if (c.challenge !== undefined && !isChallenge(c.challenge)) return false;
   if (c.invitation !== undefined && !isInvitation(c.invitation)) return false;
+  if (c.masters !== undefined) {
+    const m = c.masters;
+    if (!m || typeof m !== 'object' || Object.keys(m).length !== 4 || !str(m.car, false) ||
+      !Number.isInteger(m.place) || m.place < 1 || m.place > 8 || !Number.isFinite(m.time) || m.time <= 0 ||
+      ![1, 2, 3, 4].includes(m.tier)) return false;
+  }
   if (c.cupResults !== undefined && !isCupResults(c.cupResults)) return false;
   if (c.specialClaims !== undefined && (!Array.isArray(c.specialClaims) || c.specialClaims.length > 100 ||
     new Set(c.specialClaims).size !== c.specialClaims.length ||

@@ -1,14 +1,15 @@
 import { decimal, t } from '../i18n';
 import { STAGE_LENGTHS } from '../physics/real/lengths';
 import { stageByName, type StageDef } from '../physics/stage';
+import type { Weather } from '../physics/weather';
 import type { CarDamage, ChampionshipDef } from './championship';
 import type { Standing } from './rivals';
 
 export interface EventRules {
   readonly version: 1;
-  readonly eligibility: 'class' | 'ljung' | 'stock' | 'rwd' | 'turbo-2wd' | 'small' | 'vintage' | 'works' | '2wd';
+  readonly eligibility: 'class' | 'masters' | 'ljung' | 'stock' | 'rwd' | 'turbo-2wd' | 'small' | 'vintage' | 'works' | '2wd';
   readonly scoring: 'total' | 'power';
-  readonly weather: 'seeded' | 'demanding';
+  readonly weather: 'seeded' | 'demanding' | readonly Weather[];
   readonly service: 'between' | 'alternate' | 'none';
   readonly light?: 'night';
 }
@@ -25,8 +26,12 @@ export const rulesOf = (def: ChampionshipDef) => def.rules ?? standard;
 export function validRules(def: ChampionshipDef, saved?: EventRules) {
   const rules = rulesOf(def);
   if (saved === undefined) return ['class', 'ljung', 'stock'].includes(rules.eligibility);
-  return !!saved && saved.version === rules.version && saved.eligibility === rules.eligibility &&
-    saved.service === rules.service && saved.weather === rules.weather &&
+  if (!saved) return false;
+  const weatherMatches = typeof rules.weather === 'string' ? saved.weather === rules.weather :
+    Array.isArray(saved.weather) && saved.weather.length === rules.weather.length &&
+    rules.weather.every((w, i) => saved.weather[i] === w);
+  return weatherMatches && saved.version === rules.version && saved.eligibility === rules.eligibility &&
+    saved.service === rules.service &&
     saved.scoring === rules.scoring && saved.light === rules.light;
 }
 
@@ -86,7 +91,9 @@ export function legBrief(def: ChampionshipDef, leg: number, damage?: CarDamage) 
   const damaged = damage?.lamps?.some(x => x > 0) || damage?.lightBar === 1;
   return [
     ...conditions(def),
-    rules.light === 'night' && damaged && t('Skadad belysning', 'Damaged lights'),
+    rules.eligibility === 'masters' && hasServiceBefore(def, leg) && eventStage(def, leg).light === 'night' &&
+      t('Två nattetapper kvar. Kontrollera lyktorna!', 'Two night stages left. Check your lights!'),
+    eventStage(def, leg).light === 'night' && damaged && t('Skadad belysning', 'Damaged lights'),
     rules.service !== 'between' && (lastStop ? t(`Sista service nu · ${km} km kvar`, `Last service now · ${km} km left`) : next.finish
       ? t(`${km} km till mål utan service`, `${km} km to the finish without service`)
       : t(`Nästa service efter etapp ${next.end} om ${km} km`, `Next service after stage ${next.end} in ${km} km`)),

@@ -62,6 +62,7 @@ import { awaitsFirstCar, currentCarName, fittedLevels, formatMoney, levelsOf, TI
 import { raceSpec } from './career/carClass';
 import { runBuild, type RaceSpec } from './career/garage';
 import type { Invitation } from './account/invitation';
+import { MASTERS } from './career/mastersDef';
 import { isCup } from './career/cupDefs';
 import { targetText, testResult, testResultMenu, testTitle } from './career/invitationMenu';
 import { rememberDealer, takeDealerReturn } from './career/testDrive';
@@ -428,6 +429,9 @@ async function main() {
     }
     while (choice === 'settings' || choice === 'controls' || choice === 'account' || choice === 'news') {
       const news = newsCard('career');
+      const ongoing = loadChampionship();
+      const resumeLabel = ongoing?.id === MASTERS.id ? t('Fortsätt finalen', 'Continue final')
+        : ongoing && isCup(ongoing.id) ? t('Fortsätt cupen', 'Continue cup') : t('Fortsätt mästerskapet', 'Continue championship');
       void leadsNow?.then((now) => now && toastLostLeads(takeLeads(now)));
       leadsNow = null;
       choice = await showMenu<MainChoice>({
@@ -435,7 +439,7 @@ async function main() {
         side: true,
         items: [
           // A championship in progress is one choice away, not behind the career menu's tabs.
-          ...(ongoingLeg() ? [{ label: isCup(loadChampionship()?.id ?? '') ? t('Fortsätt cupen', 'Continue cup') : t('Fortsätt mästerskapet', 'Continue championship'), detail: ongoingLeg()!, value: 'resume' as const }] : []),
+          ...(ongoing ? [{ label: resumeLabel, detail: ongoingLeg()!, value: 'resume' as const }] : []),
           { label: t('Karriär', 'Career'), detail: awaitsFirstCar(loadCareer().career) ? undefined : formatMoney(loadCareer().career.money), value: 'career' },
           // The player's place is added after the label when the leaderboard answers.
           { label: `${tn('Veckans utmaning')}<span id="weekly-place"></span>`, detail: thisWeek(), value: 'weekly' },
@@ -577,7 +581,7 @@ async function main() {
   // The stage card stays during loading, with what is being done right now above the progress bar.
   // The heading of the loading screen and pause menu: the rally, and in a championship or party which stage of how many, above the stage.
   const stageHeading = stageTitle(stageDef, champ ? championshipById(champ.id)! : party?.championship ?? undefined, champ ? champ.leg : party?.championship ? party.leg : -1);
-  const special = !!invitation || (!!champ && isCup(champ.id));
+  const special = !!invitation || (!!champ && (isCup(champ.id) || champ.id === MASTERS.id));
   const rivalChoice = !special && !champ && !weekly && !party ? ghostChoice() : 'own';
   const spec = entered ?? raceSpec(model.make().name, levelsOf(model.make().name, { fitted: {} }));
   const tier = spec.tier;
@@ -1379,7 +1383,7 @@ async function main() {
               ]
             : invitation ? [{ label: t('Till inbjudan', 'Back to invitation'), value: 'invitation' as const }]
             : testDrive ? [{ label: t('Tillbaka till bilhandlaren', 'Back to the dealer'), value: 'dealer' as const }]
-            : [champ ? { label: isCup(champ.id) ? t('Avbryt cupen', 'Retire from the cup') : t('Avbryt mästerskapet', 'Retire from the championship'), value: 'abort' as const } : { label: t('Huvudmeny', 'Main menu'), value: 'menu' as const, confirm: () => (onTestTrack ? t('Lämna testbanan för huvudmenyn?', 'Leave the test track for the main menu?') : t('Lämna etappen för huvudmenyn?', 'Leave the stage for the main menu?')) }]),
+            : [champ ? { label: champ.id === MASTERS.id ? t('Avbryt finalen', 'Retire from the final') : isCup(champ.id) ? t('Avbryt cupen', 'Retire from the cup') : t('Avbryt mästerskapet', 'Retire from the championship'), value: 'abort' as const } : { label: t('Huvudmeny', 'Main menu'), value: 'menu' as const, confirm: () => (onTestTrack ? t('Lämna testbanan för huvudmenyn?', 'Leave the test track for the main menu?') : t('Lämna etappen för huvudmenyn?', 'Leave the stage for the main menu?')) }]),
         ],
         cancel: 'resume',
       };

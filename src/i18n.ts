@@ -87,6 +87,7 @@ export const EN_NAMES: Record<string, string> = {
   Värmlandsrallyt: 'Värmland Rally',
   Vänerrallyt: 'Lake Vänern Rally',
   Midsommarrallyt: 'Midsummer Rally',
+  Mästarfinalen: 'Masters Final',
   Västerbottensrallyt: 'Västerbotten Rally',
   Mälardalsrallyt: 'Mälardalen Rally',
   Dalarnarallyt: 'Dalarna Rally',
