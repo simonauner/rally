@@ -18,13 +18,14 @@ Requires WebGPU: Chrome/Edge, Firefox 141+ (Windows, ARM Mac) or Safari 26.
 `?webgl` in the address forces the WebGL2 backend and is only meant for debugging.
 
 Settings → Resolution renders at 100, 75, 50 or 25 % of the screen's resolution. Auto targets 60 fps
-in 1.2 s windows. On desktop it starts with a 3.6 million pixel scene budget and 5% tolerance, then
-uses the last learned pixel count (`rally.autoPixels`) on later loads. Lite starts at full resolution.
+in 1.2 s windows and caps the scene at one rendered pixel per CSS pixel (50% on a 2× display).
+On desktop the initial budget is 3.6 million pixels with 5% tolerance. Lite starts at the cap.
+Later loads use the learned pixel budget (`rally.autoPixels`) within the same cap.
 Auto steps down under GPU pressure and tries a higher scale after six calm seconds.
-On large desktop canvases it uses finer steps and reduces secondary effects at 56% scale.
-On other screens the effects threshold stays at 51.2%. This spreads distant shadows and reflections
+It keeps full effects at the cap. Below it, Auto reduces secondary effects at or below 56% on large
+desktop canvases and 51.2% elsewhere. This spreads distant shadows and reflections
 over more frames, with fewer light shaft samples and a smaller ambient occlusion buffer.
-Manual and fixed resolutions keep full effects. See the [Retina comparison](docs/rendering/07-retina.md).
+Manual and fixed resolutions keep full effects. See the [earlier Retina comparison](docs/rendering/07-retina.md).
 
 On a computer the picture keeps the screen's size down to 50 %: only the scene is drawn smaller, and gathered over the
 frames into the full size (`src/render/gathered.ts`, `docs/rendering/03-upscaling.md`). Phones and tablets still shrink the

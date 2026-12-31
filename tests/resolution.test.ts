@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import type { WebGPURenderer } from 'three/webgpu';
-import { autoScale, followSceneScale, splitShare, startScale, watchResolution, stepAuto, resolutionPressure } from '../src/resolution';
+import { setResolution, autoScale, followSceneScale, splitShare, startScale, watchResolution, stepAuto, resolutionPressure } from '../src/resolution';
 
 let now = 0;
 let tick: FrameRequestCallback;
@@ -13,9 +13,9 @@ const canvas = { width: 1920, height: 1080 };
 Object.assign(globalThis, {
   requestAnimationFrame: (fn: FrameRequestCallback) => { tick = fn; },
   document: { hidden: false },
-  devicePixelRatio: 2,
-  innerWidth: 960,
-  innerHeight: 540,
+  devicePixelRatio: 1,
+  innerWidth: 1920,
+  innerHeight: 1080,
   localStorage: { getItem: (k: string) => stored.get(k) ?? null, setItem: (k: string, v: string) => stored.set(k, v) },
 });
 Object.defineProperty(globalThis, 'performance', { value: { now: () => now }, configurable: true });
@@ -44,7 +44,7 @@ run(145, 30, 8);
 assert.equal(autoScale(), 1, 'slow CPU with a fast GPU');
 run(55, 30, 26);
 assert.equal(scene, 0.8, 'scale down after sustained GPU pressure');
-assert.equal(dpr, 2, 'only the scene shrinks, not the picture');
+assert.equal(dpr, 1, 'only the scene shrinks, not the picture');
 assert.equal(Number(stored.get('rally.autoPixels')), Math.round(0.64 * 1920 * 1080), 'remember what it came to');
 canvas.width = 1200;
 run(30, 35, 29);
@@ -143,23 +143,44 @@ assert.equal(recovering.scale, 0.33);
 stable(4, 16.8);
 assert.equal(recovering.scale, 0.33, 'stay conservative at higher scales');
 
-// A fresh high-DPI display keeps the full output through a mild slowdown.
+// High-DPI Auto keeps the full output at its cap, even with an old full-resolution budget.
 stored.clear();
-Object.assign(globalThis, { innerWidth: 2304, innerHeight: 1145 });
+Object.assign(globalThis, { innerWidth: 2304, innerHeight: 1145, devicePixelRatio: 2 });
+stored.set('rally.autoPixels', String(retina));
 const retinaMonitor = watchResolution(renderer, null);
-assert.equal(scene, 0.56);
+assert.equal(scene, 0.5);
 assert.equal(dpr, 2);
-assert.equal(retinaMonitor.reducedEffects(), true);
+assert.equal(retinaMonitor.reducedEffects(), false);
 assert.equal(resolutionPressure(17.4, 16, 3).slow, true);
 assert.equal(resolutionPressure(17.4, 8, 3).slow, false);
 assert.equal(resolutionPressure(17.4, 16, 1).slow, false);
 assert.equal(resolutionPressure(12, 16, 3).slow, false);
 run(410, 16.67, 10, true, retinaMonitor);
-assert.equal(scene, 0.64, 'try the next step after six calm seconds');
-assert.equal(retinaMonitor.reducedEffects(), false);
+assert.equal(scene, 0.5, 'calm driving stays at CSS resolution');
+assert.equal(retinaMonitor.needsTiming(), false);
 run(85, 19, 17, true, retinaMonitor);
-assert.equal(scene, 0.56, 'restore the starting scale after an unsuccessful increase');
+assert.equal(autoScale(), 0.46, 'still scale down under pressure');
 assert.equal(retinaMonitor.reducedEffects(), true);
-assert.equal(Number(stored.get('rally.autoPixels')), Math.round(retina * 0.56 ** 2));
+assert.equal(Number(stored.get('rally.autoPixels')), Math.round(retina * 0.46 ** 2));
+run(450, 16.67, 10, true, retinaMonitor);
+assert.equal(autoScale(), 0.5);
+assert.equal(retinaMonitor.reducedEffects(), false);
+
+setResolution(1);
+run(150, 30, 25, true, retinaMonitor);
+assert.equal(dpr * scene, 2, 'manual 100% keeps native Retina resolution');
+setResolution(0.75);
+run(1, 16, null, true, retinaMonitor);
+assert.equal(dpr * scene, 1.5);
+setResolution('auto');
+run(1, 16, null, true, retinaMonitor);
+assert.equal(dpr * scene, 1);
+stored.clear();
+for (const ratio of [1.5, 1.25, 1, 2]) {
+  Object.assign(globalThis, { devicePixelRatio: ratio });
+  run(900, 16.67, 10, true, retinaMonitor);
+  assert.equal(dpr, ratio);
+  assert.equal(dpr * scene, 1, 'respect CSS cap when moving between displays');
+}
 
 console.log('Resolution monitoring tests passed');

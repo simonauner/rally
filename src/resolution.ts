@@ -34,7 +34,7 @@ function read(): Resolution {
 
 /** What 'auto' has come to: its scale, the highest it may go back up to, calm windows so far, and whether its last move was a step up that has yet to hold. */
 interface Auto {
-  large?: boolean;
+  scales?: number[];
   scale: number;
   ceiling: number;
   calm: number;
@@ -50,8 +50,8 @@ interface Auto {
  * straight back to slow sets a temporary ceiling, shorter at low scales where lost detail is most visible.
  */
 export function stepAuto(a: Auto, slow: boolean, calm: boolean, gpu: number | null = null, frame = 0, late = false) {
-  if (a.retryIn && --a.retryIn === 0) a.ceiling = 1;
-  const scales = a.large ? LARGE_SCALES : SCALES;
+  const scales = a.scales ?? SCALES;
+  if (a.retryIn && --a.retryIn === 0) a.ceiling = scales[0]!;
   const index = scales.indexOf(a.scale);
   const lower = scales[index + 1] ?? a.scale;
   const probe = a.probe;
@@ -98,12 +98,20 @@ export function stepAuto(a: Auto, slow: boolean, calm: boolean, gpu: number | nu
   }
 }
 
+// Keep headroom on high-DPI screens. The scene tops out at one pixel per
+// CSS pixel, while the temporal upscaler can still output native resolution.
+// Include the exact cap in both directions, even at fractional display scales.
+function autoScales(full: number, ratio: number) {
+  const cap = Math.min(1, 1 / ratio);
+  const levels = largeDisplay(full) ? LARGE_SCALES : SCALES;
+  return [cap, ...levels.filter((s) => s < cap - 1e-6)];
+}
+
 const MANAGED_KEY = 'rally.autoPixels';
 // A known budget takes precedence, including one earned on a larger screen.
 // Allow 5% for rounded pixel counts and small changes in the window size.
-export function startScale(managed: number | null, full: number) {
+export function startScale(managed: number | null, full: number, scales = autoScales(full, 1)) {
   const budget = managed && managed > 0 && Number.isFinite(managed) ? managed : lite ? full : FIRST_PIXELS;
-  const scales = largeDisplay(full) ? LARGE_SCALES : SCALES;
   return scales.find((s) => s * s * full <= budget * 1.05) ?? scales.at(-1)!;
 }
 const fullPixels = () => innerWidth * innerHeight * fullPixelRatio() ** 2;
@@ -126,7 +134,7 @@ function remember(scale: number) {
 
 let chosen = read();
 /** What 'auto' has come down to in this page; each page load (after every stage) starts from what the last one came to. */
-const auto: Auto = { scale: 1, ceiling: 1, calm: 0, tried: false };
+let auto: Auto = { scale: 1, ceiling: 1, calm: 0, tried: false };
 
 export const resolution = () => chosen;
 export const fullPixelRatio = () => Math.min(devicePixelRatio, lite ? 1.5 : 2);
@@ -166,7 +174,19 @@ export function setResolution(r: Resolution) {
  * `fixed` (?dpr) overrides the setting. Returns the receiver for the shared GPU timer.
  */
 export function watchResolution(renderer: THREE.WebGPURenderer, fixed: number | null, onSlow: () => void = () => {}) {
+  let ratio = 0;
+  let large = false;
+  let cap = 1;
   const apply = () => {
+    // Rebuild on a display change so probes and saved budgets cannot bypass the cap.
+    if (fixed === null && ratio !== fullPixelRatio()) {
+      ratio = fullPixelRatio();
+      const pixels = fullPixels();
+      large = largeDisplay(pixels);
+      const scales = autoScales(pixels, ratio);
+      cap = scales[0]!;
+      auto = { scales, scale: startScale(managed(), pixels, scales), ceiling: cap, calm: 0, tried: false };
+    }
     const share = fixed !== null ? fixed / fullPixelRatio() : chosen === 'auto' ? auto.scale : chosen;
     const { picture, scene } = splitShare(share);
     const target = fullPixelRatio() * picture;
@@ -176,12 +196,9 @@ export function watchResolution(renderer: THREE.WebGPURenderer, fixed: number | 
       for (const follow of followers) follow(scene);
     }
   };
-  if (fixed === null) {
-    const pixels = fullPixels();
-    auto.large = largeDisplay(pixels);
-    auto.scale = startScale(managed(), pixels);
-  }
   apply();
+  // Reaching the CSS cap alone is no reason to cut shadows or reflections.
+  const cutEffects = () => auto.scale < cap && auto.scale <= (large ? LARGE_EFFECTS_STEP : 0.512);
   let share = drawnShare(renderer);
   let settleUntil = performance.now() + 1000;
   let prev = performance.now();
@@ -230,7 +247,7 @@ export function watchResolution(renderer: THREE.WebGPURenderer, fixed: number | 
     if (since < WINDOW_MS) return;
     const meanGpu = gpuFrames >= 2 ? gpu / gpuFrames : null;
     const meanFrame = since / frames;
-    const { slow, calm } = resolutionPressure(meanFrame, meanGpu, auto.large && auto.scale > LARGE_EFFECTS_STEP ? missed : 0);
+    const { slow, calm } = resolutionPressure(meanFrame, meanGpu, large && !cutEffects() ? missed : 0);
     const late = lateFrames > frames / 2;
     since = frames = gpu = gpuFrames = lateFrames = missed = 0;
     if (driving && chosen === 'auto' && fixed === null) {
@@ -244,12 +261,12 @@ export function watchResolution(renderer: THREE.WebGPURenderer, fixed: number | 
   return {
     // Keep detail in the road ahead of distant shadows and reflections on large screens.
     // Overrides and manual settings keep full effects.
-    reducedEffects: () => chosen === 'auto' && fixed === null && auto.scale <= (auto.large ? LARGE_EFFECTS_STEP : 0.512),
-    // At full scale only need timestamps when the frame rate is slipping. A manual
+    reducedEffects: () => chosen === 'auto' && fixed === null && cutEffects(),
+    // At the Auto cap only need timestamps when the frame rate is slipping. A manual
     // resolution never needs probes. The diagnostic panel can still request them.
     needsTiming() {
       if (fixed !== null || chosen !== 'auto' || !driving || performance.now() < settleUntil) return false;
-      return gpuFrames < 2 && (auto.scale < 1 || since > frames * SLOW_FRAME_MS);
+      return gpuFrames < 2 && (auto.scale < cap || since > frames * SLOW_FRAME_MS);
     },
     drawn(raf?: number) {
       drawing = true;

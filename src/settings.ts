@@ -307,7 +307,7 @@ export async function showSettings(mainMenu: boolean, show: ShowMenu = showMenu)
           label: t('Upplösning', 'Resolution'),
           detail: stepValue(resolutionLabel()),
           step,
-          note: t('Lägre ger fler bilder per sekund på ett svagt grafikkort. Auto sänker den när kortet inte hinner med.', "Lower gives more frames per second on a weak graphics card. Auto lowers it when the card can't keep up."),
+          note: t('Auto prioriterar jämnt flyt. Välj 100 % för högsta upplösning.', "Auto prioritises smooth frame rates. Choose 100% for full resolution."),
           value: 'resolution',
         },
         // Only in the main menu: the reload would throw away a run in progress. In both languages, to be found in either.
