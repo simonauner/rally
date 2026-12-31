@@ -23,6 +23,7 @@ interface Profile {
   /** The first championships won in a class, all in one car. */
   wins?: { car: string; count: number; difficulty?: Difficulty }[];
   deals?: string[];
+  extensions?: Record<string, number>;
   /** The offers that wait; without them they are drawn for when the career opens. */
   offers?: string[];
 }
@@ -42,7 +43,7 @@ export const PROFILES: Profile[] = [
   { id: 'klass-2', name: t('Ny i klass 2', 'New in class 2'), about: t('5 segrar. Fullbyggd 240 GL och Kaze i original, avtal med STOPPA och BRUMM.', '5 wins. A fully built 240 GL and a stock Kaze, deals with STOPPA and BRUMM.'), money: 40_000, cars: { [GL]: 'all', [KAZE]: 'none' }, wins: [{ car: GL, count: 5 }], deals: ['STOPPA', 'BRUMM'] },
   { id: '8-segrar', name: t('8 segrar', '8 wins'), about: t('Tre bilar i klass 1 och 2. Avtal med fyra sponsorer, fler hör av sig.', 'Three cars in classes 1 and 2. Deals with four sponsors, more call.'), money: 120_000, cars: { [GL]: 'all', [KAZE]: 'half', 'Bayern 3 Sport': 'none' }, wins: [{ car: GL, count: 5 }, { car: KAZE, count: 3 }], deals: ['STOPPA', 'Andas Filter', 'BRUMM', 'Lyktglas'] },
   { id: '15-segrar', name: t('15 segrar', '15 wins'), about: t('Klass 4 öppen, med en fabriksbil i garaget. Huvudsponsorn att välja, avtal med fem sponsorer.', 'Class 4 open, with a works car in the garage. The main sponsor to choose, deals with five sponsors.'), money: 300_000, cars: { [GL]: 'all', [KAZE]: 'all', [SORA]: 'half', [HOSHI]: 'none' }, wins: [{ car: GL, count: 5 }, { car: KAZE, count: 5 }, { car: SORA, count: 5 }], deals: ['STOPPA', 'VäxelVerket', 'Andas Filter', 'Kulörverket', 'Lyktglas'] },
-  { id: 'utokat', name: t('Utökat avtal', 'Extended deal'), about: t('8 segrar. STOPPA och Kolvex vill utöka samarbetet, Lyktglas vill synas på bilen.', '8 wins. STOPPA and Kolvex want to extend their deals, Lyktglas its name on the car.'), money: 120_000, cars: { [GL]: 'half', [KAZE]: 'half' }, wins: [{ car: GL, count: 5 }, { car: KAZE, count: 3 }], deals: ['STOPPA', 'Kolvex'], offers: ['STOPPA', 'Kolvex', 'Lyktglas'] },
+  { id: 'utokat', name: t('Utökat avtal', 'Extended deal'), about: t('8 segrar. STOPPA och Kolvex vill utöka samarbetet, Lyktglas vill synas på bilen.', '8 wins. STOPPA and Kolvex want to extend their deals, Lyktglas its name on the car.'), money: 120_000, cars: { [GL]: 'half', [KAZE]: 'half' }, wins: [{ car: GL, count: 5 }, { car: KAZE, count: 3 }], deals: ['STOPPA', 'Kolvex'], extensions: { Kolvex: 1 }, offers: ['STOPPA', 'Kolvex', 'Lyktglas'] },
   { id: 'allt', name: t('Allt vunnet på lätt', 'Everything won on easy'), about: t('Alla bilar, fullbyggda, och alla mästerskap i alla klasser. Inga avtal än.', 'Every car, fully built, and every championship in every class. No deals yet.'), money: 5_000_000, cars: Object.fromEntries(ALL.map((car) => [car, 'all'])), wins: [GL, KAZE, SORA, HOSHI].map((car) => ({ car, count: CHAMPIONSHIPS.length })) },
 ];
 
@@ -73,7 +74,7 @@ export function buildProfile(p: Profile, now = Date.now()): CareerState {
   });
   // The levels and achievements are met, but their money is not wanted: the profile says how much there is.
   c = { ...catchUp(c, now).career, money: p.money };
-  return p.deals ? { ...c, sponsors: { deals: p.deals.map((name) => ({ name, since: 0 })), called: p.deals, wins: p.offers ? wins.length : p.deals.length, ...(p.offers && { offers: p.offers }) } } : c;
+  return p.deals ? { ...c, sponsors: { deals: p.deals.map((name) => ({ name, since: 0, level: p.extensions?.[name] })), called: p.deals, wins: p.offers ? wins.length : p.deals.length, ...(p.offers && { offers: p.offers }) } } : c;
 }
 
 /** Switches to a profile from its start, or with null to the browser's own career, and opens the career menu. */

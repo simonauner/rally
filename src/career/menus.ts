@@ -135,7 +135,7 @@ import {
   type Count,
   type RunEvent,
 } from "./achievements";
-import { DEAL_FINISHES, DEAL_WINS, declineOffer, endDeal, finishesLeft, mainOffers, partsGain, replacedBy, signDeal, sponsorOffers, winCount, withOffers } from "./deals";
+import { DEAL_FINISHES, DEAL_WINS, dealLevel, declineOffer, endDeal, finishesLeft, mainOffers, partsGain, replacedBy, signDeal, sponsorOffers, winCount, withOffers } from "./deals";
 import { companyOf, mainSponsor, partners, rateOf, type Company } from "./sponsors";
 import { carLevel, LEVEL_RIMS, levelProgress, levelRewards, levelSales, statsOf, topLevel } from "./levels";
 import {
@@ -839,6 +839,11 @@ function logoPlate(sp: Sponsor) {
 }
 
 const rateText = (c: Company, rate = c.rate) => (rate === 1 ? t("gratis", "free") : percent(c, rate));
+/** Only signed extensions count, even while the next offer is pending. */
+function extensionBadge(career: CareerState, c: Company) {
+  const count = dealLevel(career, c);
+  return count ? `<b class="deal-level">${t("Utökat", "Extended")} x${count}</b>` : "";
+}
 /** The company's discount once its offer is signed, or that of the deal there is. */
 const offeredRate = (career: CareerState, c: Company) => rateOf(signDeal(career, c.sponsor.name) ?? career, c);
 /** Money saved, or what is lost where the new deal gives less. */
@@ -872,7 +877,7 @@ function dealCard(career: CareerState, c: Company) {
     ongoing && !left
       ? t("Du kan avsluta avtalet när du vill.", "You can end the deal whenever you like.")
       : t(`Avtalet kan avslutas efter ${ongoing ? left : DEAL_FINISHES} fullföljda mästerskap${ongoing ? " till" : ""}.`, `The deal can be ended after ${ongoing ? left : DEAL_FINISHES}${ongoing ? " more" : ""} finished ${ongoing && left === 1 ? "championship" : "championships"}.`);
-  return `<div class="deal-head">${logoPlate(c.sponsor)}<small>${terms}</small></div><table class="specs deal-areas"><tr class="head"><th>${t("Område", "Area")}</th><td>${t("Rabatt", "Discount")}</td>${replaced.length ? `<td>${t("Ersätter avtal", "Replaces deal")}</td>` : ""}</tr>${area(c.about(), extending ? c : undefined)}${replaced.map((p) => area(p.about(), p)).join("")}</table>${
+  return `<div class="deal-head">${logoPlate(c.sponsor)}<small>${extensionBadge(career, c)}${terms}</small></div><table class="specs deal-areas"><tr class="head"><th>${t("Område", "Area")}</th><td>${t("Rabatt", "Discount")}</td>${replaced.length ? `<td>${t("Ersätter avtal", "Replaces deal")}</td>` : ""}</tr>${area(c.about(), extending ? c : undefined)}${replaced.map((p) => area(p.about(), p)).join("")}</table>${
     hasParts && cars.length
       ? `<div class="section"><h2>${t("Du sparar", "You save")}${total > 0 ? ` <span class="chip">${formatMoney(total)} ${t("på delar", "on parts")}</span>` : ""}</h2><table class="specs"><tr class="head"><th></th><td>${t("delar som saknas", "missing parts")}</td>${item ? `<td>${t("service per 100 km", "service per 100 km")}</td>` : ""}</tr>${rows.join("")}</table></div>`
       : ""
@@ -892,11 +897,11 @@ async function sponsors(showCar: ShowCar) {
     ].find(([n]) => wins < Number(n));
     const lower = (text: string) => text[0]!.toLowerCase() + text.slice(1);
     // Everything to decide on is a card: who asks and for what, over the companies to choose between.
-    const card = (chip: string, title: string, about: string, list: Company[], rate = offeredRate) =>
+    const card = (chip: string, title: string, about: string, list: Company[], signed = false) =>
       list.map((c, i) => ({
         heading: i ? undefined : `<div class="deal-call"><span class="chip">${chip}</span><b>${title}</b><p>${about}</p></div>`,
         label: `${logoPlate(c.sponsor)}<span class="sells">${c.about()}</span>`,
-        detail: rateText(c, rate(career, c)),
+        detail: signed ? rateText(c, rateOf(career, c)) + extensionBadge(career, c) : rateText(c, offeredRate(career, c)),
         value: c.sponsor.name,
       }));
     const mains = mainOffers(career);
@@ -920,7 +925,7 @@ async function sponsors(showCar: ShowCar) {
           offers,
         ),
         ...card(
-          t("Utökat avtal", "Extended deal"),
+          t("Erbjudande om utökning", "Extension offer"),
           more.length ? callers(career, more) : "",
           more.length === 1
             ? t(`Erbjuder ${rateText(more[0]!, offeredRate(career, more[0]!))} på ${lower(more[0]!.about())}, i stället för ${rateText(more[0]!, rateOf(career, more[0]!))}.`, `Offers ${rateText(more[0]!, offeredRate(career, more[0]!))} on ${lower(more[0]!.about())}, up from ${rateText(more[0]!, rateOf(career, more[0]!))}.`)
@@ -938,7 +943,7 @@ async function sponsors(showCar: ShowCar) {
           t(`${partners(career).length} på bilen`, `${partners(career).length} on the car`),
           t("Välj ett avtal för att se vad det ger eller avsluta det.", "Choose a deal to see what it gives or to end it."),
           [...partners(career)].sort((a, b) => Number(b.tier === "main") - Number(a.tier === "main")),
-          rateOf,
+          true,
         ),
         backItem(""),
       ],

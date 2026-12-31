@@ -29,12 +29,12 @@ export const finishCount = (career: CareerState) => Object.values(career.finishe
 /** The main sponsors to choose between now; none once there is a deal with one. */
 export const mainOffers = (career: CareerState): Company[] => (winCount(career) >= DEAL_WINS.main && !mainSponsor(career) ? COMPANIES.filter((c) => c.tier === 'main') : []);
 
-const levelIn = (career: CareerState, c: Company) => career.sponsors?.deals.find((d) => d.name === c.sponsor.name)?.level ?? 0;
+export const dealLevel = (career: CareerState, c: Company) => career.sponsors?.deals.find((d) => d.name === c.sponsor.name)?.level ?? 0;
 
 /** Whether a sponsor has anything to give, a new deal or an extension of the one there is: a product no bigger one covers, for a car that carries its name. A main sponsor decides the paint. */
 function useful(career: CareerState, c: Company): boolean {
   const own = partners(career);
-  if (own.includes(c) && (!c.step || levelIn(career, c) >= MAX_EXTENDED)) return false;
+  if (own.includes(c) && (!c.step || dealLevel(career, c) >= MAX_EXTENDED)) return false;
   if (own.some((s) => s.sponsor.name === c.coveredBy) || (c.paint && mainSponsor(career))) return false;
   const cars = Object.keys(career.garage).filter((car) => carriesDeals(career, car));
   return c.parts ? cars.some((car) => offeredParts(career, car).some((u) => covers(c, { part: u }) && !ownsPart(career, car, u.id))) : cars.length > 0;
