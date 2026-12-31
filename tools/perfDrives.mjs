@@ -13,7 +13,8 @@ const cases = {
   lake: ['Stor-Jangen', 'day', 'clear'],
 };
 const distance = 1700;
-const profile = process.argv.includes('--passes');
+const materials = process.argv.includes('--materials');
+const profile = materials || process.argv.includes('--passes');
 // Match the laptop test window at a fixed CSS-pixel scene resolution.
 const retina = process.argv.includes('--retina');
 const tracePipelines = process.argv.includes('--pipelines');
@@ -25,7 +26,7 @@ async function drive(browser, name) {
     viewport: retina ? { width: 1512, height: 768 } : large ? { width: 2304, height: 1145 } : { width: 1920, height: 1080 },
     deviceScaleFactor: retina || large ? 2 : 1,
   });
-  if (profile) await tracePasses(page);
+  if (profile) await tracePasses(page, materials);
   // The driver cache can hide first-use stalls. Count requests even when compilation is fast.
   if (tracePipelines) await page.addInitScript(() => {
     const requests = [];
@@ -99,7 +100,7 @@ async function drive(browser, name) {
   console.log(name, gpu, file, total.fps, 'fps, p99', total.p99, 'ms, ≥25 ms', total.latePct, '%');
 }
 
-const names = process.argv.slice(2).filter((arg) => !['--pipelines', '--passes', '--retina'].includes(arg));
+const names = process.argv.slice(2).filter((arg) => !['--pipelines', '--passes', '--materials', '--retina'].includes(arg));
 for (const name of names) if (!Object.hasOwn(cases, name)) throw new Error('Unknown scenario ' + name);
 const browser = await chromium.launch({
   channel: 'chrome', headless: true,

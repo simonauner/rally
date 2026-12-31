@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { analyse } from '../tools/perfLogs.mjs';
+import { passRecorder } from '../tools/perfPasses.mjs';
 
 const header = { columns: ['rafMs', 'gapMs', 'running', 'metres', 'scalePct', 'inputMs', 'physicsMs', 'sceneMs', 'hudMs', 'renderMs'] };
 const frame = (time, gap, metres, scale = 100) => [time, gap, 1, metres, scale, 0, 1, 2, 1, 4];
@@ -33,4 +34,30 @@ test('out-of-order batches, missed refreshes, a pause and delayed GPU results', 
 
 test('rejects logs without timed driving', () => {
   assert.throws(() => analyse([header, { frames: [[1, 17, 0]] }]), /No timed driving/);
+});
+
+test('main camera material counts exclude nested shadow draws', () => {
+  const camera = {}, shadow = {}, car = {}, frames = [];
+  const render = { drawCalls: 0, triangles: 0 };
+  const geometry = { hasAttribute: (name) => name === 'card' };
+  const renderer = {
+    info: { render },
+    backend: { device: { queue: { submit() {} } } },
+    _renderScene(scene, eye) {
+      this.renderObject({}, scene, eye, geometry, {});
+      if (eye === camera) this.renderObject({ parent: car }, scene, eye, geometry, {});
+    },
+    renderObject(object, scene, eye) {
+      if (eye === camera && !object.parent) this._renderScene(scene, shadow);
+      render.drawCalls++;
+      render.triangles += eye === shadow ? 99 : 42;
+    },
+  };
+  const recorder = passRecorder(renderer, camera, true, frames);
+  recorder.start(500, { shadow: {} }, car);
+  renderer._renderScene({}, camera);
+  recorder.end();
+  assert.deepEqual(frames[0].materials['Foliage and wood'].slice(1), [1, 42]);
+  assert.deepEqual(frames[0].materials.Car.slice(1), [1, 42]);
+  assert.deepEqual(frames[0].passes.find(([name]) => name === 'Main camera').slice(2), [2, 84]);
 });

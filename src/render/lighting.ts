@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { BRDF_Lambert, cameraPosition, cos, cubeTexture, diffuseColor, dot, faceDirection, float, Fn, fog, frameId, fwidth, interleavedGradientNoise, max, mix, mx_fractal_noise_float, normalView, positionLocal, positionView, positionViewDirection, positionWorld, rangeFogFactor, renderGroup, screenCoordinate, select, sin, smoothstep, uniform, uniformArray, vec2, vec3, vec4 } from 'three/tsl';
+import { BRDF_Lambert, cameraPosition, cos, cubeTexture, diffuseColor, dot, faceDirection, float, Fn, fog, frameId, fwidth, If, interleavedGradientNoise, max, mix, mx_fractal_noise_float, normalView, positionLocal, positionView, positionViewDirection, positionWorld, rangeFogFactor, renderGroup, screenCoordinate, select, sin, smoothstep, uniform, uniformArray, vec2, vec3, vec4 } from 'three/tsl';
 import { sceneTime } from './sceneTime';
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
 import { LAMP_BROKEN, type Car } from '../physics/car';
@@ -280,7 +280,19 @@ function whereDrawn(way: THREE.Node<'vec3'>): THREE.Node<'vec3'> {
 
 /** What the car's paint and glass, and the wet road round it, mirror looking `way`, `blur` mipmap levels out of focus (0: sharp). */
 export const mirroredRoundCar = (way: THREE.Node<'vec3'>, blur: THREE.Node<'float'>): THREE.Node<'vec3'> =>
-  mix(mix(mirroredAt(way), cubeTexture(surroundings.texture, whereDrawn(way)).level(blur).rgb, surrounded), roomAt(way, blur), roomMirror.on);
+  Fn(() => {
+    // Both switches are uniform across the draw. Once the cube is ready,
+    // skip the procedural forest and clouds on every reflective pixel.
+    const reflected = vec3(0).toVar();
+    If(roomMirror.on.greaterThan(0), () => {
+      reflected.assign(roomAt(way, blur));
+    }).ElseIf(surrounded.greaterThan(0), () => {
+      reflected.assign(cubeTexture(surroundings.texture, whereDrawn(way)).level(blur).rgb);
+    }).Else(() => {
+      reflected.assign(mirroredAt(way));
+    });
+    return reflected;
+  })();
 
 function updateParallax(at: THREE.Vector3) {
   come.forEach((to, i) => {

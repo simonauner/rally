@@ -2,6 +2,8 @@
 
 Baseline `981da10`. Grinsbol, Sora, steady driver, chase camera, WebGPU on Metal, M5 Pro on AC. Fixed 1512 × 768 scene, 3024 × 1536 output, full effects. Compare a clear day with rain at night. Browser and system load varied considerably. Use the paired tests below for differences. These diagnostic drives do not establish player FPS.
 
+See the [main camera material profile and reflection optimization](07-materials.md) for the next experiment.
+
 ## Repeat the profile
 
 With the dev server running on port 5173 and Playwright available to Node, run the following command.

@@ -1,11 +1,10 @@
 // Playwright-only instrumentation. Keep the extra clock reads and Three internals out of the game.
-function passRecorder(renderer, camera) {
+export function passRecorder(renderer, camera, materials, frames = []) {
   const render = renderer._renderScene;
   const counters = renderer.info.render;
   const queue = renderer.backend.device.queue;
   const submit = queue.submit.bind(queue);
-  const frames = window.renderPassFrames = [];
-  let frame, parent, lights, firstSubmit, rtt, bloom;
+  let frame, parent, lights, firstSubmit, rtt, bloom, car;
 
   function name(scene, eye) {
     if (eye === camera) return 'Main camera';
@@ -43,15 +42,47 @@ function passRecorder(renderer, camera) {
     }
   };
 
+  if (materials) {
+    const draw = renderer.renderObject;
+    const groups = new WeakMap();
+    function group(object, geometry, material) {
+      for (let o = object; o; o = o.parent) if (o === car) return 'Car';
+      if (geometry.hasAttribute('card')) return 'Foliage and wood';
+      return material.name || material.constructor.name;
+    }
+
+    renderer.renderObject = function (object, scene, eye, geometry, material) {
+      if (!frame || eye !== camera) return draw.apply(this, arguments);
+      // The first object using the sun may trigger all three shadow maps.
+      const nested = parent;
+      const calls = counters.drawCalls - nested.calls, triangles = counters.triangles - nested.triangles;
+      const start = performance.now() - nested.ms;
+      const result = draw.apply(this, arguments);
+      const ms = performance.now() - nested.ms - start;
+      let key = groups.get(object);
+      if (!key || key.material !== material) {
+        key = { material, name: group(object, geometry, material) };
+        groups.set(object, key);
+      }
+      const totals = frame.materials[key.name] ??= [0, 0, 0];
+      totals[0] += ms;
+      totals[1] += counters.drawCalls - nested.calls - calls;
+      totals[2] += counters.triangles - nested.triangles - triangles;
+      return result;
+    };
+  }
+
   queue.submit = (buffers) => {
     if (frame && !firstSubmit) firstSubmit = performance.now();
     submit(buffers);
   };
   return {
-    start(metres, sun) {
+    start(metres, sun, vehicle) {
+      car = vehicle;
       lights = sun.shadow.shadowNode?.lights;
       rtt = bloom = firstSubmit = 0;
       frame = { metres, passes: [], start: performance.now() };
+      if (materials) frame.materials = Object.create(null);
     },
     end() {
       const sample = frame, start = firstSubmit;
@@ -66,13 +97,13 @@ function passRecorder(renderer, camera) {
   };
 }
 
-export async function tracePasses(page) {
+export async function tracePasses(page, materials = false) {
   await page.route('**/src/main.ts*', async (route) => {
     const response = await route.fetch();
     let body = await response.text();
     for (const [anchor, code] of [
-      ['const pipeline = new', `const profilePasses = (${passRecorder})(renderer, camera);`],
-      ['cullTiles(camera.position', 'if (logging) profilePasses.start(along, sun);'],
+      ['const pipeline = new', `const profilePasses = (${passRecorder})(renderer, camera, ${materials}, window.renderPassFrames = []);`],
+      ['cullTiles(camera.position', 'if (logging) profilePasses.start(along, sun, carMesh.group);'],
       ['effectTimer?.end();', 'if (logging) profilePasses.end();'],
     ]) {
       if (body.split(anchor).length !== 2) throw new Error('Review Vite profiling hook at ' + anchor);
@@ -88,24 +119,40 @@ export function printPasses(frames, distance) {
     if (!section.length || !section.every((f) => f.passes.some(([name]) => name === 'Main camera'))) {
       throw new Error('Missing camera pass. Check Three renderer hooks.');
     }
-    const totals = new Map();
-    for (const f of section) {
-      for (const [name, ms, calls, triangles] of f.passes) {
-        if (!totals.has(name)) totals.set(name, { passes: 0, cpuMs: 0, calls: 0, triangles: 0 });
-        const t = totals.get(name);
-        t.passes++;
-        t.cpuMs += ms;
-        t.calls += calls;
-        t.triangles += triangles;
-      }
-    }
     const spans = section.map((f) => f.span).filter(Number.isFinite);
     const mean = (v) => (v.reduce((sum, n) => sum + n, 0) / v.length).toFixed(2);
     console.log(start, 'to', end, 'm, means over', section.length, 'frames, CPU including setup', mean(section.map((f) => f.cpu)),
       'ms, submit to completion', spans.length ? mean(spans) : 'unavailable', 'ms, samples', spans.length);
-    for (const t of totals.values()) {
-      for (const k of Object.keys(t)) t[k] = Number((t[k] / section.length).toFixed(3));
+    printMeans(section, false);
+    if (section[0].materials) {
+      console.log('Main camera materials, per frame (CPU inside object draws only)');
+      printMeans(section, true);
     }
-    console.table(Object.fromEntries(totals));
   }
+}
+
+function printMeans(section, materials) {
+  const totals = new Map();
+  function add(name, ms, calls, triangles) {
+    if (!totals.has(name)) totals.set(name, { passes: 0, cpuMs: 0, calls: 0, triangles: 0 });
+    const t = totals.get(name);
+    t.passes++;
+    t.cpuMs += ms;
+    t.calls += calls;
+    t.triangles += triangles;
+  }
+  for (const f of section) {
+    if (materials) {
+      for (const [name, values] of Object.entries(f.materials)) add(name, ...values);
+    } else {
+      for (const pass of f.passes) add(...pass);
+    }
+  }
+  for (const t of totals.values()) {
+    if (materials) delete t.passes;
+    for (const k of Object.keys(t)) t[k] = Number((t[k] / section.length).toFixed(3));
+  }
+  const rows = [...totals];
+  if (materials) rows.sort((a, b) => b[1].cpuMs - a[1].cpuMs);
+  console.table(Object.fromEntries(rows));
 }
