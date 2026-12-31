@@ -1154,7 +1154,7 @@ async function championshipMenu(
         ...CHAMPIONSHIPS.map((ch, i) => ({
           heading: lengthHeading(CHAMPIONSHIPS, i),
           label: tn(ch.name),
-          note: championshipCard(career, ch),
+          note: `<div class="body">${championshipFacts(career, ch)}</div>`,
           image: CHAMPIONSHIP_IMAGES[ch.id],
           badge: unseen.has(ch.id) && entryTiers(career, ch).length ? t("Ny", "New") : undefined,
           strip: wonStrip(career, ch),
@@ -1197,8 +1197,8 @@ function openInClasses(career: CareerState, def: ChampionshipDef) {
   return `<div class="open-in"><h3>${t("Öppet i klass", "Open in class")}</h3><div class="class-chips">${chips}</div>${open.length ? "" : `<p>${unlockHint(career, def, closestTier(career, def))}</p>`}</div>`;
 }
 
-/** Show distances between repairs before asking for a class or difficulty. */
-function championshipFacts(career: CareerState, def: ChampionshipDef) {
+/** What a championship is, on the list and on the class page: only the class page has room for its `stages` one by one. */
+function championshipFacts(career: CareerState, def: ChampionshipDef, stages = false) {
   const { legs, intro, surface, light } = championshipPreview(def);
   const mark = rallyMark(def.id);
   const badge = mark ? `<svg aria-hidden="true" viewBox="0 0 24 24"><path fill="${mark.ink}" d="${mark.path}"/></svg>` : "";
@@ -1206,7 +1206,7 @@ function championshipFacts(career: CareerState, def: ChampionshipDef) {
   return `<div class="facts">${factTile(t(`${legs.length} etapper`, `${legs.length} stages`), `${decimal(championshipKm(def))} km`)}${factTile(t("Underlag", "Surface"), surface)}${factTile(t("Ljus", "Light"), light)}</div>
     <div class="rally-route">${intro ? `<div class="rally-intro">${badge}${intro}</div>` : ""}
     <div class="note-line">${service}</div>
-    <ol class="leg-list">${legs.map(l => `<li>${tn(l.name)} <small>${decimal(l.km)}&nbsp;km</small></li>`).join("")}</ol></div>${openInClasses(career, def)}`;
+    ${stages ? `<ol class="leg-list">${legs.map(l => `<li>${tn(l.name)} <small>${decimal(l.km)}&nbsp;km</small></li>`).join("")}</ol>` : ""}</div>${openInClasses(career, def)}`;
 }
 
 function rallyTrophy(def: ChampionshipDef) {
@@ -1214,9 +1214,9 @@ function rallyTrophy(def: ChampionshipDef) {
   return mark ? `<svg class="trophy" viewBox="0 0 24 30" role="img" aria-label="${t("Vinst", "Win")}"><path fill="#ffce55" d="${mark.path}"/><path fill="#e69f3b" d="M6 24H18L21 29H3Z"/></svg>` : trophy(1);
 }
 
-/** The championship's card under its heading, on the list and on the class page: with a class also its prize money and your results. */
+/** The championship's card under its heading on the class page: with a class also its prize money and your results. */
 const championshipCard = (career: CareerState, def: ChampionshipDef, tier?: Tier) =>
-  `<div class="body">${championshipFacts(career, def)}${tier ? `<div class="rewards">${championshipPrizesHtml(career, def, tier)}${resultsSection(career, def, tier)}</div>` : ""}</div>`;
+  `<div class="body">${championshipFacts(career, def, true)}${tier ? `<div class="rewards">${championshipPrizesHtml(career, def, tier)}${resultsSection(career, def, tier)}</div>` : ""}</div>`;
 
 /** A history row as [what, details]. */
 function describe(e: HistoryEntry): [string, string] {
