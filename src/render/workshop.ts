@@ -149,13 +149,10 @@ function banner(sponsor: Sponsor, w: number, h: number, x: number, y: number, z:
 /** The workshop the player's cars stand in, with a banner of each team whose maker built one of the cars with `bodies`. */
 export function garageRoom(bodies: CarModel['body'][]): Room {
   const [LEFT, BACK, TOP] = [-5.6, -5.5, 4.4];
-  const line = (lw: number, ld: number, lx: number, lz: number): TreePart => ({ geo: new THREE.PlaneGeometry(lw, ld).rotateX(-Math.PI / 2).translate(lx, FLOOR + 0.01, lz), color: 0xe0b63a });
   const group = new THREE.Group();
   group.add(
     built(garageWalls, garagePicture, 1.4),
     glowing([picturedGeometry(garageGlass).translate(0, FLOOR, 0)], true),
-    // The bay the turntable stands in.
-    shell([line(0.1, 8.4, -3.9, 0.2), line(0.1, 8.4, 3.9, 0.2), line(7.9, 0.1, 0, -4)]),
     // The workbench with its vice, and the tool board above it.
     things(workbench, workbenchPicture, [[-2.2, 0, BACK + 0.45]]),
     things(toolBoard, toolBoardPicture, [[-2.2, 1.35, BACK + 0.01]]),

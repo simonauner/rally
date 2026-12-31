@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import type { WebGPURenderer } from 'three/webgpu';
-import { setResolution, autoScale, followSceneScale, splitShare, startScale, watchResolution, stepAuto, resolutionPressure } from '../src/resolution';
+import { setTurntableActive, setResolution, autoScale, followSceneScale, splitShare, startScale, watchResolution, stepAuto, resolutionPressure } from '../src/resolution';
 
 let now = 0;
 let tick: FrameRequestCallback;
@@ -165,6 +165,18 @@ assert.equal(Number(stored.get('rally.autoPixels')), Math.round(retina * 0.46 **
 run(450, 16.67, 10, true, retinaMonitor);
 assert.equal(autoScale(), 0.5);
 assert.equal(retinaMonitor.reducedEffects(), false);
+
+setTurntableActive(true);
+run(150, 30, 25, false, retinaMonitor);
+assert.equal(dpr * scene, 2, 'show turntable detail at native resolution');
+assert.equal(autoScale(), 0.5, 'keep the driving budget');
+setResolution(0.75);
+run(1, 16, null, false, retinaMonitor);
+assert.equal(dpr * scene, 1.5, 'respect manual resolution on the turntable');
+setResolution('auto');
+setTurntableActive(false);
+run(1, 16, null, true, retinaMonitor);
+assert.equal(dpr * scene, 1, 'restore driving resolution after closing the room');
 
 setResolution(1);
 run(150, 30, 25, true, retinaMonitor);

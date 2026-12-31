@@ -19,6 +19,7 @@ import { dealerRoom, garageRoom, jackStands, type Room } from './render/workshop
 import { team } from './render/sponsorSigns';
 import type { Light } from './physics/stage';
 import type { Beams } from './beams';
+import { drawnShare, setTurntableActive } from './resolution';
 import { lite, SHADOW_SIZE } from './quality';
 import { slowLoading } from './slowLoading';
 
@@ -269,6 +270,7 @@ const POSE = { from: new THREE.Vector3(-1.6, 0.8, 6.2), look: new THREE.Vector3(
 export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?: Light): Showroom {
   const scene = new THREE.Scene();
   const inside = room.inside;
+  setTurntableActive(!inside);
   const camera = new THREE.PerspectiveCamera(32, 1, 0.1, inside ? 600 : 100);
   // Inside the tent the pose's camera stops a step in from the nearest wall, its view widened to frame the car the same.
   const poseFull = POSE.from.distanceTo(POSE.look);
@@ -414,7 +416,9 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
       [frame.x, frame.y] = picker ? [0.2, 0.1] : [0, 0];
     } else [frame.x, frame.y] = bottom.matches ? [0, 0.17] : [0.19, 0];
   };
+  let stillFrames = 0;
   const resize = () => {
+    stillFrames = 0;
     renderer.setSize(innerWidth, innerHeight);
     project();
   };
@@ -637,6 +641,7 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
   let asked: 'off' | Beams = 'off';
   /** Lights the car's lamps. Off, they are only dark (Headlights.off), so switching them compiles nothing. */
   const lamps = () => {
+    stillFrames = 0;
     let barWorks = false;
     let beams = lit;
     if (car && mesh) {
@@ -836,6 +841,9 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
     return wheel ? out.set(...wheel.mount).add(_a.set(center.x, car!.pos.y, center.z)).add(_b.set(0, 0, aim === 'outlet' ? -0.7 : 0)) : out.copy(center);
   };
 
+  const lastPose = new THREE.Matrix4();
+  const lastProjection = new THREE.Matrix4();
+  let lastShare = 0;
   let last = performance.now();
   renderer.setAnimationLoop((now: number) => {
     const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
@@ -910,6 +918,20 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
     camera.zoom = drawn.zoom;
     camera.filmOffset = (drawn.film * camera.getFilmWidth() * 2 * (innerWidth / innerHeight) * Math.tan(THREE.MathUtils.degToRad(drawn.fov / 2))) / drawn.zoom;
     camera.setViewOffset(innerWidth, innerHeight, innerWidth * drawn.x, innerHeight * drawn.y, innerWidth, innerHeight);
+    // Give temporal anti-aliasing time to converge, then keep the finished picture.
+    // Continuing to jitter a stationary car makes fine edges crawl.
+    if (posed && !inside && state === 'ready' && !away && live <= 0 && healing <= 0) {
+      camera.updateMatrix();
+      const share = drawnShare(renderer);
+      if (share !== lastShare || !lastPose.equals(camera.matrix) || !lastProjection.equals(camera.projectionMatrix)) {
+        stillFrames = 0;
+        lastShare = share;
+        lastPose.copy(camera.matrix);
+        lastProjection.copy(camera.projectionMatrix);
+      }
+      if (stillFrames >= 32) return;
+      stillFrames++;
+    } else stillFrames = 0;
     updateContactShadow(away ? null : car);
     if (!inside) room.group.rotation.y = yaw;
     room.group.updateMatrixWorld();
@@ -985,6 +1007,7 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
       wanted = null;
       roomMirror.on.value = 0;
       renderer.setAnimationLoop(null);
+      setTurntableActive(false);
       lights.remove();
       scene.remove(holder, headlights.group);
       removeEventListener('resize', resize);
