@@ -1053,7 +1053,7 @@ const OLD = { money: START_MONEY };
   check('deals: even chances once all have called', !sponsorOffers(withOffers(settled(12), seq(0.6, at('STOPPA')))).length, '50 %');
   const full = withOffers(settled(12, 2), seq(0.4, at('STOPPA')));
   const copies = [more, bigger, full].map((c) => dealDecals(c, CAR).filter((s) => s.name === 'STOPPA').length);
-  check('deals: either extension gives a second logo', copies.join() === '1,2,2', copies.join());
+  check('deals: each extension adds a logo', copies.join() === '1,2,3', copies.join());
   check('deals: a full deal drawn is a win without an offer', !sponsorOffers(full).length && full.sponsors!.dry === 1, 'one in a row');
   check('deals: what a signed one covers drawn is one too', !sponsorOffers(withOffers(settled(12), seq(0.4, at('Skivgården')))).length, 'Skivgården under STOPPA');
   check('deals: the sure offer is from one with something to give', [0, 0.3, 0.6, 0.99].every((x) => sponsorOffers(withOffers(settled(12, 2, 2), seq(x))).length === 1), 'after two in a row');

@@ -31,6 +31,7 @@ export const kaze18r: BodyShape = {
   fenderTop: [[0.7, 0.35], [1.4, 0.232]], // the bonnet's shut line, measured on the model
   doorNumberZ: -0.17, // the middle of the door: the windscreen's base lies over the wing, ahead of it
   doorNumberY: [0, 0.34], // under the window's seal
+  hoodFrontHalfX: 0.39, // between the headlamps
   tailY: [0.218, 0.324], // the red lens of each lamp
   tailX: 0.184,
   tailOuterX: 0.768,

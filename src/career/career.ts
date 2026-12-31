@@ -10,7 +10,7 @@ import { locale, t } from '../i18n';
 import { CARS, type CarParams, type ExhaustTip, type Sponsor } from '../physics/params';
 import { STAGE_LENGTHS } from '../physics/real/lengths';
 import { FULL_STAGES } from '../physics/stage';
-import { covers, mainSponsor, partners, rateOf, type Company, type Expense } from './sponsors';
+import { covers, mainSponsor, MAX_EXTENDED, partners, rateOf, type Company, type Expense } from './sponsors';
 import { carLevel, LEVEL_PAINTS, availableRims, levelLock, NO_STATS, OLD_LEVEL_PAINTS, saleLevel } from './levels';
 import { cupColours } from './cupPrizes';
 import { CAR_PAINTS, type Paint } from './paints';
@@ -2357,8 +2357,14 @@ export function quote(career: CareerState, car: string, e: Expense, list: number
 export function dealDecals(career: CareerState, car: string): Sponsor[] {
   if (!carriesDeals(career, car)) return [];
   const logos = partners(career).filter((c) => c.tier !== 'main').map((c) => c.sponsor);
-  const extended = logos.filter((logo) => career.sponsors?.deals.some((d) => d.name === logo.name && d.level));
-  return [...logos, ...extended];
+  // Give everyone a first placement before the second and third rounds.
+  const levels = new Map(career.sponsors?.deals.map((d) => [d.name, d.level ?? 0]));
+  // Let sponsors needing three views pick a bumper before those needing only two.
+  const levelOf = (logo: Sponsor) => levels.get(logo.name) ?? 0;
+  const extended = logos.filter(levelOf).sort((a, b) => levelOf(b) - levelOf(a));
+  const decals = [...logos];
+  for (let level = 1; level <= MAX_EXTENDED; level++) decals.push(...extended.filter((logo) => levelOf(logo) >= level));
+  return decals;
 }
 
 /** What the main sponsor adds to a championship's prize money when the car wears its livery. */

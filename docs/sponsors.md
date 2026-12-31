@@ -47,7 +47,7 @@ There is no limit on how many a driver has. They are of different sizes: some se
 smaller, also when that gave more, and the offer shows what is lost before the player signs. A small one makes no
 offer while a bigger one covers its product. So there is never more than one discount on a product.
 
-A deal can be extended twice, each time for a bigger discount. An extended deal gets a second logo on a
+A deal can be extended twice, each time for a bigger discount and one more logo on a
 different part of the car, preferably facing another direction. Hood logos start beside the number and work
 outwards. The first logos fill the doors and fenders before the hood, then the
 bumpers, roof and boot lid. The extensions go when the deal ends or is replaced. The small ones, without a whole

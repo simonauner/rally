@@ -16,9 +16,10 @@ const ctx = new Proxy({} as Record<string | symbol, unknown>, { get: (t, k) => (
 Object.assign(globalThis, { document: { createElement: () => ({ getContext: () => ctx, width: 0, height: 0 }) } });
 
 type Field = { at: [number, number][]; w: number; h: number; slope?: number };
-/** The largest set of compatible deals, including a second logo for each extension. */
+/** The largest set of compatible deals, with an extra logo for each extension. */
 const deals = COMPANIES.filter((c) => c.tier === 'sponsor' && !['STOPPA', 'Plåtslagarn', 'Kolvex'].includes(c.sponsor.name));
-const SPONSORS = [...deals, ...deals.filter((c) => c.step)].map((c) => c.sponsor);
+const extended = deals.filter((c) => c.step);
+const SPONSORS = [...deals, ...extended, ...extended].map((c) => c.sponsor);
 const MAIN = COMPANIES.find((c) => c.livery?.large)!.livery!;
 /** How much of a place may lie on something else: a corner over a seal, a shut line. */
 const SLACK = 0.03;
@@ -121,6 +122,12 @@ for (const m of CARS) {
       assert.ok(Math.abs(gap(row)) - (plate.h + row.h) / 2 < 0.031, 'Mesa: hood logos start next to the number');
     }
     releaseDecals(texture);
+
+    const stoppa = logos[1]!;
+    const triple = decalTexture(b, wheelZ, new THREE.Color(m.paint), '21', [...logos.slice(0, 6), stoppa, logos[0]!, logos[4]!, stoppa], MAIN);
+    const places = triple.userData.slots as Field[];
+    assert.deepEqual([1, 6, 9].map((i) => direction(places[i]!)), [[-1, 0, 0], [0, 0, 1], [0, -1, 0]], 'Mesa: side, rear and hood for a twice extended deal');
+    releaseDecals(triple);
   }
 
   const bad: string[] = [];
@@ -137,10 +144,11 @@ for (const m of CARS) {
       releaseDecals(texture);
       const slots = data.slots as (Field & { area: object })[];
       plates = data.plates;
-      assert.equal(slots.length, count, `${name}: not room for every sponsor`);
+      assert.equal(new Set(slots).size, count, `${name}: not room for every sponsor`);
       slots.forEach(({ area, ...field }, i) => {
-        const first = logos.indexOf(logos[i]!);
-        if (first < i) assert.notEqual(area, slots[first]!.area, `${name}: repeated logo in the same field`);
+        for (let j = 0; j < i; j++) {
+          if (logos[j] === logos[i]) assert.notEqual(area, slots[j]!.area, `${name}: repeated logo in the same field`);
+        }
         fields.set(JSON.stringify(field), field);
       });
     }

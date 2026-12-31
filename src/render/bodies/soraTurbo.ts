@@ -24,6 +24,7 @@ export const soraTurbo: BodyShape = {
     { z: [-0.6, -0.455], y: [0.24, 0.3] }, // the door handle, measured on the model
     { z: [1.705, 1.885], y: [-0.095, -0.03] }, // the front bumper's indicator
   ],
+  hoodFrontHalfX: 0.39, // between the headlamps
   tailY: [0.223, 0.329], // the red of each lamp, over its white strip
   tailX: 0.4,
   tailOuterX: 0.82,

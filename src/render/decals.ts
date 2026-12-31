@@ -294,7 +294,7 @@ export function decalTexture(b: BodyShape, wheelZ: Range, paint: THREE.Color, nu
   const GAP = 0.022;
   const rearArch = wheelZ[1] + archR[1] + 0.04;
   const strip = b.stripTop;
-  const hoodBack = behind ? hoodArea(0, 0) : scoop ? hoodArea(b.hoodSponsorZ ?? (screen[0] + scoop[0]) / 2 - 0.18, (screen[0] + scoop[0]) / 2 + 0.18) : hoodArea(b.hoodSponsorZ ?? screen[0] + 0.08, hoodPlate - 0.21);
+  const hoodBack = behind ? hoodArea(0, 0) : scoop ? hoodArea(b.hoodSponsorZ ?? (screen[0] + scoop[0]) / 2 - 0.18, (screen[0] + scoop[0]) / 2 + 0.18) : hoodArea(b.hoodSponsorZ ?? screen[0] + 0.08, hoodPlate - 0.21, b.hoodBackHalfX);
   const hoodFront = hoodArea(behind ? scoop[1] + 0.02 : hoodPlate + 0.21, nose - 0.14, b.hoodFrontHalfX);
   // The front fender's field, level, or with its rows parallel under a sloping top edge: as far under the edge as the
   // arch allows, which a row tilted away from it clears higher up the car than at its own middle. On a shallow fender
@@ -349,6 +349,9 @@ export function decalTexture(b: BodyShape, wheelZ: Range, paint: THREE.Color, nu
   type Slot = { area: Area; at: [number, number][]; w: number; h: number; slope?: number };
   // Fill each group before moving on, spreading the first row across its fields.
   const slots: Slot[] = [];
+  // No field needs more than a third of a full car's logos. Leave the first
+  // three rows available even with only a few sponsors to fill the sides first.
+  const limit = Math.max(3, Math.floor(sponsors.length / 3));
   const groups = [sides, hood, bumpers, rest];
   for (const areas of groups) {
     const rows = areas.map((a): Slot[] => {
@@ -362,21 +365,36 @@ export function decalTexture(b: BodyShape, wheelZ: Range, paint: THREE.Color, nu
         return { area: a, at: a.at.map(([cx, top]) => [cx, top + y * S]), w: a.w, h: a.rowH, slope: a.slope };
       });
     });
-    for (let i = 0; rows.some((r) => r.length > i); i++) rows.forEach((r) => r[i] && slots.push(r[i]));
+    for (let i = 0; i < limit && rows.some((r) => r.length > i); i++) rows.forEach((r) => r[i] && slots.push(r[i]));
   }
-  // With more sponsors than rows, split wide rows in the same group order, and again
-  // while a row is 60 cm wide. On the right side a side field runs the other way on the canvas, so its halves move
-  // apart the other way.
-  for (let s = widest(); slots.length < sponsors.length && s; s = widest()) {
-    const w = (s.w - GAP) / 2;
-    const half = (d: number): Slot => ({ area: s.area, at: s.at.map(([cx, cy], k) => [cx + (k ? -d : d) * S, cy]), w, h: s.h });
-    slots.splice(slots.indexOf(s), 1, half(-(w + GAP) / 2), half((w + GAP) / 2));
-  }
-  function widest() {
-    for (const group of groups) {
-      const row = slots.filter((s) => group.includes(s.area) && !s.slope && s.w >= 0.6).sort((a, b) => b.w - a.w)[0];
-      if (row) return row;
+  // Share level rows when the car fills up, leaving room outside the two busiest
+  // fields for third copies. Prefer the row whose new columns will be widest.
+  const columns = slots.map(() => 1);
+  const width = (row: Slot, count: number) => (row.w + GAP) / count - GAP;
+  for (let count = slots.length; count < sponsors.length; count++) {
+    let best = -1;
+    let bestWidth = 0;
+    for (const [i, row] of slots.entries()) {
+      const nextWidth = width(row, columns[i]! + 1);
+      if (row.slope || nextWidth < 0.24) continue;
+      const used = slots.reduce((n, s, j) => n + (s.area === row.area ? columns[j]! : 0), 0);
+      if (used < limit && nextWidth > bestWidth) {
+        best = i;
+        bestWidth = nextWidth;
+      }
     }
+    if (best < 0) break;
+    columns[best]!++;
+  }
+  for (let i = slots.length - 1; i >= 0; i--) {
+    const n = columns[i]!;
+    if (n === 1) continue;
+    const row = slots[i]!;
+    const w = width(row, n);
+    slots.splice(i, 1, ...Array.from({ length: n }, (_, j): Slot => {
+      const offset = (j - (n - 1) / 2) * (w + GAP) * S;
+      return { ...row, w, at: row.at.map(([cx, cy], k) => [cx + (k ? -offset : offset), cy]) };
+    }));
   }
   // Bumper corners face sideways, just like the doors. Only the back face gives a rear view.
   const view = (a: Area) => a.at.length === 2 ? 'side' : a === rearBumper || tailPanels.includes(a) ? 'rear' : 'top';
@@ -385,21 +403,30 @@ export function decalTexture(b: BodyShape, wheelZ: Range, paint: THREE.Color, nu
   const first = logos.map((sp) => logos.findIndex((other) => other.name === sp.name));
   first.forEach((original, i) => {
     if (original === i) return;
-    const available = slots.slice(i).filter((slot) => slot.area !== slots[original]!.area);
-    const otherViews = available.filter((slot) => view(slot.area) !== view(slots[original]!.area));
-    const next = otherViews.find((slot) => slot.area === rearBumper) ?? otherViews[0] ?? available[0];
-    if (next) {
-      slots.splice(i, 0, ...slots.splice(slots.indexOf(next), 1));
-      return;
+    const tried = new Set<number>();
+    function takeSlot(id: number): Slot | undefined {
+      if (tried.has(id)) return;
+      tried.add(id);
+      const previous = slots.slice(0, i).filter((_, j) => first[j] === id).map((s) => s.area);
+      const available = slots.slice(i).filter((slot) => !previous.includes(slot.area));
+      const otherViews = available.filter((slot) => !previous.some((a) => view(a) === view(slot.area)));
+      const next = otherViews.find((slot) => slot.area === rearBumper) ?? otherViews[0] ?? available[0];
+      if (next) return slots.splice(slots.indexOf(next), 1)[0];
+
+      // On a full car a trade may require moving another logo first. Try the
+      // last copies first so the original placements change only as a last resort.
+      for (let j = i - 1; j >= 0; j--) {
+        const offered = slots[j]!;
+        if (previous.includes(offered.area)) continue;
+        const replacement = takeSlot(first[j]!);
+        if (replacement) {
+          slots[j] = replacement;
+          return offered;
+        }
+      }
     }
-    // A full car can leave only the original field free. Trade with a logo whose
-    // other copy (if any) is elsewhere.
-    for (let j = i - 1; j >= 0; j--) {
-      if (slots[j]!.area === slots[i]!.area) continue;
-      if (first.some((other, k) => other === first[j] && k < i && slots[k]!.area === slots[i]!.area)) continue;
-      [slots[i], slots[j]] = [slots[j]!, slots[i]!];
-      break;
-    }
+    const next = takeSlot(original);
+    if (next) slots.splice(i, 0, next);
   });
   logos.forEach((sp, i) => {
     const s = slots[i]!;

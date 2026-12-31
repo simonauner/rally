@@ -72,6 +72,8 @@ export interface BodyShape {
   lidUnderWing?: boolean;
   /** Where the hood's sponsors behind the number (or the intake) begin (z), for a cowl that reaches far onto the hood; without it 0.08 ahead of the windscreen (0.18 behind the middle between it and the intake). */
   hoodSponsorZ?: number;
+  /** Half the clear width behind the hood number, between vents. */
+  hoodBackHalfX?: number;
   /** Half the width of the hood's sponsors in front of the number, for a hood with lamps on its front corners; without it 0.14 inside the body's side. */
   hoodFrontHalfX?: number;
   /** A raised air intake on the hood covers z from, to; the start number and sponsors are drawn outside it. */
