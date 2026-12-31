@@ -7,7 +7,7 @@ import { isShortcut } from './keybinds';
 import { backItem, LOCK_ICON, moveClick, showMenu, stepArrow, stepValue } from './menu';
 import { Car, LAMP_BROKEN } from './physics/car';
 import type { CarModel, CarParams, LightBarMode } from './physics/params';
-import { carSpecs, FlatWorld, HARD_STOPS_MAX, score, type CarSpecs } from './physics/specs';
+import { basicSpecs, carSpecSteps, FlatWorld, HARD_STOPS_MAX, score, type CarSpecs } from './physics/specs';
 import { TYRE_NAMES } from './physics/surfaces';
 import { CarMesh, carModelKey, carModelReady, loadCarModel } from './render/carMesh';
 import { contactShadowed, updateContactShadow } from './render/contactShadow';
@@ -57,9 +57,8 @@ interface Row {
   digits?: number;
 }
 
-function specRows(p: CarParams, s: CarSpecs): Row[] {
+function basicRows(p: CarParams, s: ReturnType<typeof basicSpecs>): Row[] {
   const hp = s.powerKw * 1.36;
-  const z = s.zeroTo100;
   // Rally tyres don't change the tyre type but raise grip, so it has to show here.
   const grip = Math.round((p.gripScale - 1) * 100);
   const gripText = grip ? `, ${grip > 0 ? '+' : '−'}${Math.abs(grip)} % ${t('grepp', 'grip')}` : '';
@@ -72,6 +71,13 @@ function specRows(p: CarParams, s: CarSpecs): Row[] {
     { k: t('Viktfördelning', 'Weight distribution'), full: `${num(s.frontWeight * 100)}/${num(100 - s.frontWeight * 100)} ${t('fram/bak', 'front/rear')}` },
     { k: t('Drivning', 'Drivetrain'), full: `${DRIVE(p)}, ${p.gearbox.ratios.length} ${t('växlar', 'gears')}` },
     { k: tn('Däck'), full: `${tn(TYRE_NAMES[p.tyre])}, Ø ${num(p.wheelRadius * 200)} cm${gripText}` },
+  ];
+}
+
+function specRows(p: CarParams, s: CarSpecs): Row[] {
+  const z = s.zeroTo100;
+  return [
+    ...basicRows(p, s),
     { k: '0–100 km/h', full: Number.isNaN(z) ? t('når inte 100', "doesn't reach 100") : `${num(z, 1)} ${t('s på grus', 's on gravel')}`, v: Number.isNaN(z) ? undefined : z, more: false, unit: 's', digits: 1 },
     { k: t('Toppfart', 'Top speed'), full: `${num(s.topSpeedKmh)} km/h`, v: s.topSpeedKmh, more: true, unit: 'km/h' },
     {
@@ -134,11 +140,11 @@ function starHtml(s: CarSpecs, stock?: CarSpecs): string {
 }
 
 /** The star plot's axes and scores as named bars from 0 to 100, on the same scale for every car, each with that of the compared car `ref` outlined under it if given. */
-const barsHtml = (s: CarSpecs, ref?: { name: string; specs: CarSpecs }) =>
+const barsHtml = (s: CarSpecs | undefined, ref?: { name: string; specs: CarSpecs }) =>
   `<table class="bars">${STAR_AXES.map(({ axis, name, how }) => {
-    const v = Math.round(score(s, axis));
+    const v = s && Math.round(score(s, axis));
     const r = ref && Math.round(score(ref.specs, axis));
-    return `<tr title="${how}"><th>${name}</th><td><i><b style="width: ${v}%"></b></i>${ref ? `<i class="vs" role="img" aria-label="${ref.name}: ${r}"><b style="width: ${r}%"></b></i>` : ''}</td><td class="score">${v}</td></tr>`;
+    return `<tr title="${how}"><th>${name}</th><td><i><b style="width: ${v ?? 0}%"></b></i>${ref ? `<i class="vs" role="img" aria-label="${ref.name}: ${r}"><b style="width: ${r}%"></b></i>` : ''}</td><td class="score">${v ?? '…'}</td></tr>`;
   }).join('')}</table>`;
 
 /** Folds .more out and in on small screens (index.html). */
@@ -203,8 +209,8 @@ export interface PickOptions {
 type CarState = 'loading' | 'ready' | 'failed';
 
 export interface Showroom {
-  /** Puts the car on the turntable, with dents and bent wheels if it is damaged. */
-  show(m: CarModel, damage?: CarDamage | null): void;
+  /** Puts the car on the turntable. The picker can give the next cars in browsing order. */
+  show(m: CarModel, damage?: CarDamage | null, neighbours?: readonly CarModel[]): void;
   /** Repairs these parts of the car shown: the wheels are straightened, the dents smoothed out, the headlights refitted, and an end on jack stands with nothing left to mend there is dropped. */
   repair(parts: RepairPart[]): void;
   /** Preview the chosen mount, also on cars shown later, and light these `lamps` until the player picks others. Defaults to the roof and no lamps. */
@@ -330,15 +336,24 @@ function createDisplay(renderer: THREE.WebGPURenderer, place: Place, key: string
       }
     });
   }
-  return { renderer, key, room, scene, camera, scenePass, pipeline, glow, hemi, sun, turntable,
+  return { renderer, key, room, scene, camera, scenePass, pipeline, glow, hemi, sun, turntable, busy: false,
     lampsAt, roomLamps, rear, spots, holder, headlights, built, dispose };
 }
 
-let parked: ReturnType<typeof createDisplay> | undefined;
+type Display = ReturnType<typeof createDisplay>;
+let parked: Display | undefined;
+
+// A neighbouring car can still be uploading when the menu closes. Retain the
+// display for immediate reuse, but never destroy its targets during a compile.
+function discard(display: Display) {
+  if (display.busy) void compiling.then(display.dispose);
+  else display.dispose();
+}
+
 let expiry: number;
 export function releaseShowroom() {
   clearTimeout(expiry);
-  parked?.dispose();
+  if (parked) discard(parked);
   parked = undefined;
 }
 
@@ -367,17 +382,16 @@ export function showroom(renderer: THREE.WebGPURenderer, place: Place, stageLigh
   const poseFov = THREE.MathUtils.radToDeg(2 * Math.atan((Math.tan(THREE.MathUtils.degToRad(POSE.fov / 2)) * poseFull) / poseDistance));
   // The staged car contains no lights. Use the actual camera, room lights and MRT,
   // so three prepares the same render objects as the scene pass.
-  let busy = false;
-  const compile = (staged: THREE.Object3D, id?: number) => {
+  const compile = (staged: THREE.Object3D, current?: () => boolean) => {
     const run = () => {
-      if (closed || (id !== undefined && id !== request)) return;
+      if (closed || (current && !current())) return;
       const target = renderer.getRenderTarget();
       const was = renderer.getMRT();
       renderer.setRenderTarget(scenePass.renderTarget);
       renderer.setMRT(scenePass.getMRT());
       try {
-        busy = true;
-        return renderer.compileAsync(staged, camera, scene).finally(() => { busy = false; });
+        display.busy = true;
+        return renderer.compileAsync(staged, camera, scene).finally(() => { display.busy = false; });
       } finally {
         renderer.setRenderTarget(target);
         renderer.setMRT(was);
@@ -587,10 +601,15 @@ export function showroom(renderer: THREE.WebGPURenderer, place: Place, stageLigh
   };
   // The same model can be requested again while its paint or parts are being rebuilt.
   let request = 0;
-  const show = (m: CarModel, damage?: CarDamage | null) => {
+  let selected: string | null = null;
+  let queue: CarModel[] = [];
+  let warming: { key: string; done: Promise<void> } | undefined;
+  const show = (m: CarModel, damage?: CarDamage | null, neighbours: readonly CarModel[] = []) => {
     if (closed) return;
     const id = ++request;
-    retry = () => show(m, damage);
+    selected = damage ? null : carModelKey(m);
+    queue = [...neighbours];
+    retry = () => show(m, damage, neighbours);
     if (car && car.params.name !== m.make().name) {
       setAway(true);
       live = 0;
@@ -605,57 +624,87 @@ export function showroom(renderer: THREE.WebGPURenderer, place: Place, stageLigh
         console.error(e);
         if (id === request && state === 'loading') setState('failed');
       });
-    }, car && (damage || !built.has(carModelKey(m))) ? 150 : 0);
+    }, car && (!selected || (!built.has(selected) && warming?.key !== selected)) ? 150 : 0);
   };
-  // If you browse on during loading or compiling, only the last car is shown.
+  // Construct off-screen. Only the foreground request may change the visible car or loading notice.
+  const prepare = async (m: CarModel, damage: CarDamage | null | undefined, current: () => boolean) => {
+    const c = new Car(m.make(), new FlatWorld('asphalt'));
+    if (damage) {
+      Object.assign(c.damage, damage.body);
+      c.wheels.forEach((w, i) => (w.damage = damage.wheels[i] ?? 0));
+      c.lightBarDamage = damage.lightBar ?? 0;
+      if (damage.lamps) c.lamps = [...damage.lamps];
+    }
+    settle(c);
+    const on = damage ? jack(c, damage) : [];
+    settle(c, on);
+    const nextMesh = await CarMesh.forShowroom(c, m);
+    if (!current()) return nextMesh.dispose();
+    const staged = new THREE.Group();
+    nextMesh.addTo(staged);
+    if (damage) nextMesh.dentFrom(damage.body, damage.lost, damage.hits, damage.glass);
+    nextMesh.update();
+    // Compile with the lamp meshes in their normal state.
+    nextMesh.setLamps(false, c.lamps, false);
+    // Compiled off-screen while the old car keeps turning: compiled at its first frame, the shaders froze the page for up to a second.
+    try {
+      await compile(staged, current);
+    } catch (error) {
+      nextMesh.dispose();
+      throw error;
+    }
+    // Again: the first update leaves the dark holes behind the lamps showing, to be compiled with the rest.
+    nextMesh.update();
+    if (!current()) return nextMesh.dispose();
+    return { car: c, mesh: nextMesh, stands: on };
+  };
+  const keep = (key: string, next: Built) => {
+    // Most recently used last. Never evict the car currently on the turntable.
+    built.delete(key);
+    built.set(key, next);
+    for (const [k, old] of built) {
+      if (built.size <= KEEP_BUILT) break;
+      if (old.mesh === mesh) continue;
+      built.delete(k);
+      old.mesh.dispose();
+    }
+  };
+
+  // Only one neighbour at a time. If selected mid-build, let the same work finish.
+  // An unrelated selection cancels it at the next boundary before expensive GPU work.
+  const warmNext = () => {
+    if (!queue.length || warming || acting || !picker || document.hidden) return;
+    const m = queue.shift()!;
+    const key = carModelKey(m);
+    const cached = built.get(key);
+    if (cached) return keep(key, cached);
+    const id = request;
+    const current = () => !closed && (id === request || selected === key);
+    const warm = async () => {
+      if (!carModelReady(m)) await loadCarModel(m);
+      if (!current() || !carModelReady(m) || key !== carModelKey(m)) return;
+      const next = await prepare(m, null, current);
+      if (!next) return;
+      if (current() && !built.has(key)) keep(key, next);
+      else next.mesh.dispose();
+    };
+    const done = warm().catch(() => {
+      // A speculative fetch can fail. Selecting the car retries with the normal error UI.
+    }).finally(() => { warming = undefined; });
+    warming = { key, done };
+  };
+
   const build = async (id: number, m: CarModel, damage?: CarDamage | null) => {
-    while (id === request && !carModelReady(m)) await loadCarModel(m); // Again if its rims were changed meanwhile.
+    if (warming && warming.key === selected) await warming.done;
+    while (id === request && !carModelReady(m)) await loadCarModel(m);
     if (id !== request) return;
     // Damaged cars are never shared. Read paint, wheels and upgrades afresh on every visit.
     const key = damage ? null : carModelKey(m);
-    let next = key === null ? undefined : built.get(key);
-    if (!next) {
-      const c = new Car(m.make(), new FlatWorld('asphalt'));
-      if (damage) {
-        Object.assign(c.damage, damage.body);
-        c.wheels.forEach((w, i) => (w.damage = damage.wheels[i] ?? 0));
-        c.lightBarDamage = damage.lightBar ?? 0;
-        if (damage.lamps) c.lamps = [...damage.lamps];
-      }
-      settle(c);
-      const on = damage ? jack(c, damage) : [];
-      settle(c, on);
-      const nextMesh = await CarMesh.forShowroom(c, m);
-      if (id !== request) return nextMesh.dispose();
-      const staged = new THREE.Group();
-      nextMesh.addTo(staged);
-      if (damage) nextMesh.dentFrom(damage.body, damage.lost, damage.hits, damage.glass);
-      nextMesh.update();
-      // Compile with the lamp meshes in their normal state.
-      nextMesh.setLamps(false, c.lamps, false);
-      // Compiled off-screen while the old car keeps turning: compiled at its first frame, the shaders froze the page for up to a second.
-      try {
-        await compile(staged, id);
-      } catch (error) {
-        nextMesh.dispose();
-        throw error;
-      }
-      // Again: the first update leaves the dark holes behind the lamps showing, to be compiled with the rest.
-      nextMesh.update();
-      if (id !== request) return nextMesh.dispose();
-      next = { car: c, mesh: nextMesh, stands: on };
-    }
-    if (key !== null) {
-      // Last in the map is the most recently shown; the oldest one goes beyond the limit.
-      built.delete(key);
-      built.set(key, next);
-      for (const [k, old] of built) {
-        if (built.size <= KEEP_BUILT) break;
-        if (old.mesh === mesh) continue;
-        built.delete(k);
-        old.mesh.dispose();
-      }
-    }
+    const cached = key === null ? undefined : built.get(key);
+    const next = cached ?? await prepare(m, damage, () => id === request);
+    if (!next) return;
+    if (id !== request) return next.mesh.dispose();
+    if (key !== null) keep(key, next);
     // A damaged car is never shown again.
     if (mesh && ![...built.values()].some((b) => b.mesh === mesh)) mesh.dispose();
     car = next.car;
@@ -978,7 +1027,10 @@ export function showroom(renderer: THREE.WebGPURenderer, place: Place, stageLigh
         lastPose.copy(camera.matrix);
         lastProjection.copy(camera.projectionMatrix);
       }
-      if (stillFrames >= 32) return;
+      if (stillFrames >= 32) {
+        warmNext();
+        return;
+      }
       stillFrames++;
     } else stillFrames = 0;
     updateContactShadow(away ? null : car);
@@ -1081,9 +1133,7 @@ export function showroom(renderer: THREE.WebGPURenderer, place: Place, stageLigh
       stands = [];
       placeStands();
       if (mesh && ![...built.values()].some((b) => b.mesh === mesh)) mesh.dispose();
-      // Three can still be uploading to the scene pass after the menu has closed.
-      if (busy) void compiling.then(display.dispose);
-      else if (!roomKey || lite || !built.size) display.dispose();
+      if (!roomKey || lite || !built.size) discard(display);
       else {
         parked = display;
         expiry = window.setTimeout(releaseShowroom, KEEP_ROOM_MS);
@@ -1109,30 +1159,47 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
   /** Not under its own bars, when the garage is browsed to it. */
   const outlined = () => (reference === cars[current] ? undefined : reference);
   const extraOf = (list: CarModel[], m: CarModel, detail = '') => [list.length > 1 ? `${list.indexOf(m) + 1}/${list.length}` : '', detail].filter(Boolean).join(' · ');
-  // carSpecs runs an acceleration simulation, so the values are cached per car.
-  const data = new Map<CarModel, { specs: CarSpecs; rows: Row[] }>();
+  // The card can show power, weight and drivetrain immediately. Simulating the complete
+  // performance bars in one idle callback can still block the next key for 80 ms.
+  interface CardData {
+    params: CarParams;
+    rows: Row[];
+    steps: ReturnType<typeof carSpecSteps>;
+    specs?: CarSpecs;
+  }
+  const data = new Map<CarModel, CardData>();
   const dataOf = (m: CarModel) => {
     if (!data.has(m)) {
-      const p = m.make();
-      const specs = carSpecs(p);
-      data.set(m, { specs, rows: specRows(p, specs) });
+      const params = m.make();
+      data.set(m, { params, rows: basicRows(params, basicSpecs(params)), steps: carSpecSteps(params) });
     }
     return data.get(m)!;
   };
-  // About 100 ms a car, so worked out ahead in idle time; otherwise the first step to each car waits for it.
-  let open = true;
-  // The timeout keeps it going while the turntable leaves the frames little idle time.
-  const idle = (f: () => void) => ('requestIdleCallback' in window ? requestIdleCallback(f, { timeout: 200 }) : setTimeout(f, 50));
-  const toWarm = [...cars, ...(opts.compare ?? [])];
-  const warm = (i: number) => {
-    const m = toWarm[i];
-    if (!open || !m) return;
-    dataOf(m);
-    const stock = opts.stock?.(m);
-    if (stock) dataOf(stock);
-    idle(() => warm(i + 1));
+  let generation = 0;
+  const measure = async (models: CarModel[]) => {
+    const id = ++generation;
+    for (const m of models) {
+      const card = dataOf(m);
+      if (card.specs) continue;
+      while (!card.specs) {
+        await new Promise<void>((done) => setTimeout(done, 0));
+        if (id !== generation) return;
+        const start = performance.now();
+        do {
+          const result = card.steps.next();
+          if (result.done) {
+            card.specs = result.value;
+            card.rows = specRows(card.params, result.value);
+            break;
+          }
+        } while (performance.now() - start < 5);
+      }
+      if (browsing && (m === cars[current] || m === outlined())) {
+        const bars = document.querySelector('#menu .panels:not(.out-fwd, .out-back) .car-card .bars');
+        if (bars) bars.outerHTML = scores(cars[current]!);
+      }
+    }
   };
-  idle(() => warm(0));
   const rowHtml = (m: CarModel, i: number) => {
     const stock = opts.stock?.(m);
     const r = dataOf(m).rows[i]!;
@@ -1145,17 +1212,22 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
     return `<div class="section"><h2>${t('Fabriksutförande', 'Factory spec')}</h2><div class="blurb">${price}${parts}</div></div>`;
   };
   /** All of the car's values, for Specifikationer. */
-  const specsHtml = (m: CarModel) => {
+  const specsHtml = async (m: CarModel) => {
     const stock = opts.stock?.(m);
-    return `<div class="blurb">${m.blurb[lang]}</div>${drive ? equipment(m) : ''}${starHtml(dataOf(m).specs, stock && dataOf(stock).specs)}<table class="specs car-specs">${dataOf(m).rows.map((_, i) => rowHtml(m, i)).join('')}</table>`;
+    await measure(stock ? [m, stock] : [m]);
+    return `<div class="blurb">${m.blurb[lang]}</div>${drive ? equipment(m) : ''}${starHtml(dataOf(m).specs!, stock && dataOf(stock).specs!)}<table class="specs car-specs">${dataOf(m).rows.map((_, i) => rowHtml(m, i)).join('')}</table>`;
   };
   const dealer = !!opts.dealer;
   const specifications = t('Specifikationer', 'Specifications');
-  const bodyHtml = (m: CarModel) => {
+  const scores = (m: CarModel) => {
     const ref = outlined();
+    const specs = ref && dataOf(ref).specs;
+    return barsHtml(dataOf(m).specs, ref && specs ? { name: ref.make().name, specs } : undefined);
+  };
+  const bodyHtml = (m: CarModel) => {
     // Power, weight and drivetrain; the text last: it differs in length, and above them it would move the rows from car to car.
     // .more folds away on small screens so the car shows above the panel.
-    return `<div class="car-card${dealer ? ' dealer-card' : ''}">${opts.plaque?.(m) ?? ''}<div class="more">${barsHtml(dataOf(m).specs, ref && { name: ref.make().name, specs: dataOf(ref).specs })}<table class="specs car-specs">${[0, 2, 4].map((i) => rowHtml(m, i)).join('')}</table><div class="blurb">${m.blurb[lang]}</div></div>${DETAILS}</div>`;
+    return `<div class="car-card${dealer ? ' dealer-card' : ''}">${opts.plaque?.(m) ?? ''}<div class="more">${scores(m)}<table class="specs car-specs">${[0, 2, 4].map((i) => rowHtml(m, i)).join('')}</table><div class="blurb">${m.blurb[lang]}</div></div>${DETAILS}</div>`;
   };
   /** The page's heading as in a stage's: the picker's title (and its subtitle, e.g. the wallet) small, over the car's name with arrows. */
   const headingHtml = (m: CarModel) => {
@@ -1241,11 +1313,22 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
     drawPick();
   });
   let shown: CarModel | null = null;
-  const show = (m: CarModel) => {
+  const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
+  const show = (m: CarModel, direction = 1) => {
     if (m === shown) return;
     shown = m;
     opts.onShow?.(m);
-    room.show(m);
+    const neighbours: CarModel[] = [];
+    if (!lite && !saveData && cars.length > 1) {
+      neighbours.push(cars[(current + direction + cars.length) % cars.length]!);
+      if (cars.length > 2) neighbours.push(cars[(current - direction + cars.length) % cars.length]!);
+    }
+    const ref = outlined();
+    const specs = ref ? [m, ref, ...neighbours] : [m, ...neighbours];
+    const stock = opts.stock?.(m);
+    if (stock) specs.push(stock);
+    void measure(specs);
+    room.show(m, null, neighbours);
     render();
     drawPick();
   };
@@ -1257,7 +1340,7 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
     if (menu.querySelector('button.flipped')) return;
     moveClick();
     current = (current + d + cars.length) % cars.length;
-    show(cars[current]!);
+    show(cars[current]!, d);
   };
   const click = (e: MouseEvent) => {
     const el = (e.target as HTMLElement).closest<HTMLElement>('[data-step], [data-details]');
@@ -1322,7 +1405,7 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
         subtitle: opts.detail?.(m),
         side: true,
         hero: true,
-        body: `<div class="car-card">${specsHtml(m)}</div>`,
+        body: `<div class="car-card">${await specsHtml(m)}</div>`,
         items: [backItem(false)],
         cancel: false,
       });
@@ -1334,6 +1417,7 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
       // On to the next car; an only one is shown and hidden.
       reference = !ref ? list[0] : list.length > 1 ? list[(list.indexOf(ref) + compareStep + list.length) % list.length] : undefined;
       compareStep = 1;
+      if (reference) void measure([cars[current]!, reference]);
       continue;
     }
     if (pick === 'drive') {
@@ -1357,7 +1441,7 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
     show(m);
   }
 
-  open = false;
+  generation++;
   stopWatching?.();
   if (!opts.room) room.close();
   menu.removeEventListener('click', click);

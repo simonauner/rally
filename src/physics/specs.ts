@@ -45,6 +45,27 @@ export const HARD_STOPS_MAX = 20;
 
 /** The car's specs: engine figures come from the torque curve, acceleration is test-driven in the physics. */
 export function carSpecs(p: CarParams): CarSpecs {
+  const steps = carSpecSteps(p);
+  let result = steps.next();
+  while (!result.done) result = steps.next();
+  return result.value;
+}
+
+/** Same measurements, with checkpoints so a menu can pause between batches of physics steps. */
+export function* carSpecSteps(p: CarParams): Generator<void, CarSpecs> {
+  return {
+    ...basicSpecs(p),
+    zeroTo100: yield* fullThrottle(p, 'gravel', 30, (car) => car.forwardSpeed >= 100 / 3.6),
+    topSpeedKmh: yield* topSpeed(p),
+    hardStops: yield* hardStops(p),
+    turnIn: turnIn(p),
+    snowTo60: yield* fullThrottle(p, 'snow', 30, (car) => car.forwardSpeed >= 60 / 3.6),
+    flickSlide: flickSlide(p),
+  };
+}
+
+/** Available on the first frame of the car card, before its test drives finish. */
+export function basicSpecs(p: CarParams) {
   const e = p.engine;
   let powerKw = 0;
   let powerRpm = 0;
@@ -61,12 +82,6 @@ export function carSpecs(p: CarParams): CarSpecs {
     torqueNm: e.curveNm[peak]!,
     torqueRpm: e.curveRpm[peak]!,
     frontWeight: -zR / (zF - zR),
-    zeroTo100: fullThrottle(p, 'gravel', 30, (car) => car.forwardSpeed >= 100 / 3.6),
-    topSpeedKmh: topSpeed(p),
-    hardStops: hardStops(p),
-    turnIn: turnIn(p),
-    snowTo60: fullThrottle(p, 'snow', 30, (car) => car.forwardSpeed >= 60 / 3.6),
-    flickSlide: flickSlide(p),
   };
 }
 
@@ -92,29 +107,34 @@ export function score(s: CarSpecs, axis: keyof typeof SCALES): number {
 const full: Input = { throttle: 1, brake: 0, steer: 0, handbrake: 0 };
 
 /** Time until `done` becomes true at full throttle, or NaN. */
-function fullThrottle(p: CarParams, surface: SurfaceId, seconds: number, done: (car: Car) => boolean): number {
+function* fullThrottle(p: CarParams, surface: SurfaceId, seconds: number, done: (car: Car) => boolean): Generator<void, number> {
   const car = new Car(p, new FlatWorld(surface));
+  let count = 0;
   for (let t = 0; t < seconds; t += DT) {
+    if (++count % 480 === 0) yield;
     car.step(DT, full);
     if (done(car)) return t;
   }
   return NaN;
 }
 
-function topSpeed(p: CarParams): number {
+function* topSpeed(p: CarParams): Generator<void, number> {
   const car = new Car(p, new FlatWorld('asphalt'));
   let best = 0;
+  let count = 0;
   for (let t = 0; t < 90; t += DT) {
+    if (++count % 480 === 0) yield;
     car.step(DT, full);
     best = Math.max(best, car.forwardSpeed);
   }
   return best * 3.6;
 }
 
-function hardStops(p: CarParams): number {
+function* hardStops(p: CarParams): Generator<void, number> {
   const car = new Car(p, new FlatWorld('gravel'));
   let first = 0;
   for (let n = 0; n < HARD_STOPS_MAX; n++) {
+    yield;
     // Straight back up to 100 with no time to cool off: reset leaves the brake heat.
     car.reset(0, 0, 0, 100 / 3.6);
     for (let i = 0; i < 20 / DT && (i < 10 || car.forwardSpeed > 0.3); i++) car.step(DT, { throttle: 0, brake: 1, steer: 0, handbrake: 0 });

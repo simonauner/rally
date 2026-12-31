@@ -37,3 +37,23 @@ PERF_PORT=5173 PERF_IMAGES=showroom-captures node tools/perfShowroom.mjs
 ```
 
 Omit `PERF_IMAGES` to skip PNG export. Rows 0, 1–3, 4–5 and 6 correspond to the actions above. The tool also checks mesh identity, repainting, rapid browsing, damage isolation and closing during a switch. For a live check, open `/?profil=8-segrar`, enter Garage, browse rapidly, go back, then try the dealer.
+
+## Preparing the next car
+
+After 32 still frames the picker prepares the next neighbour in the direction of travel, then the opposite one. It uses the same bounded cache and shader queue as a foreground selection. Selecting a car already in progress joins that work. Lite mode and data saver skip speculative downloads. The card now runs its simulated tests in short batches so a key press can interrupt them. Run `node --import tsx tests/carSpecSteps.test.ts` to check resumed measurements.
+
+Run two dev servers with A at e36bbe2 on port 5173 and B on 5174. Use `node tools/perfBrowse.mjs 5173 5174 5174 5173 5173 5174`. Chrome 159, WebGPU on Apple Metal, 1512 × 768 CSS pixels at DPR 2, three runs per version. Times are medians from the last arrow key to GPU queue completion for the first frame with the selected model. They exclude physical display latency.
+
+| Selection | Samples per version | A (ms) | B (ms) |
+| --- | ---: | ---: | ---: |
+| Garage, new car forward after 1.8 s | 6 | 516.5 | 96.5 |
+| Dealer, new car forward after 1.8 s | 6 | 453.5 | 88 |
+| Dealer, new car backward after 0.6 s | 3 | 510 | 144 |
+| Both rooms, return to previous car | 6 | 52 | 51 |
+| Dealer, five keys 100 ms apart | 3 | 477 | 461 |
+
+Including the dealer's first backward step after the burst, all 15 first visits after a 1.8 s pause hit the cache in B, up from zero. Median completion fell from 475 to 90 ms. Skipping five cars outran preparation in every dealer run.
+
+Across 36 measurement windows per version, including the waiting periods between selections, Chrome reported 22 long tasks in A and zero in B. The largest interval on an 8 ms timer fell from 93 to 45 ms for the 15 first visits. During dealer bursts the worst gap increased from 29 to 65 ms. A responsive event loop can still miss a refresh.
+
+A separate check compared the first car to the right in each room. Both the card and the full specifications matched as text. Full-window RGB SSIM was 0.99927 for the garage and 0.99950 for the dealer.
