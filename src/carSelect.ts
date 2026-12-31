@@ -153,8 +153,6 @@ export interface PickOptions {
   title?: string;
   /** Re-read every time the menu is shown, e.g. the cash that changes after a purchase. */
   subtitle?: () => string;
-  /** Hide the roof bar while browsing the garage, but show fitted equipment in the workshop. */
-  garage?: boolean;
   history?: (m: CarModel) => Promise<void>;
   /**
    * Replaces Kör: run opens a submenu while the car stays on the turntable, and then
@@ -1051,7 +1049,7 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
  */
 export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], opts: PickOptions = {}): Promise<CarModel | null> {
   const room = opts.room ?? showroom(renderer, opts.dealer ? dealerRoom() : garageRoom(cars.map((m) => m.body)));
-  if (opts.garage || opts.dealer) room.lightBar('off');
+  if (opts.dealer) room.lightBar('off');
   // Never the car itself: in the garage the cars compared with are the ones browsed.
   const others = () => (opts.compare ?? []).filter((o) => o !== cars[current]);
   const locked = (m: CarModel) => opts.locked?.(m) ?? false;
@@ -1297,17 +1295,13 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
     // The car you browsed to, not the one shown when the menu opened.
     const m = cars[current]!;
     room.hold(true);
-    if (opts.garage) room.lightBar();
     const close = await opts.action.run(m, room, () => {
       room.closeUp();
       // Goes with the menu it is in.
       const plate = nameplate(team(m.body), m.make().name);
       plate.classList.add('nameplate');
       menu.append(plate);
-    }).finally(() => {
-      if (opts.garage) room.lightBar('off');
-      room.hold(false);
-    });
+    }).finally(() => room.hold(false));
     if (close) break;
     data.clear();
     shown = null;

@@ -1474,7 +1474,6 @@ async function garage(pick: Pick, show?: string) {
   const cars = ownedModels(loadCareer().career);
   await pick(cars, {
     title: "Garage",
-    garage: true,
     initial: cars.find((m) => nameOf(m) === show),
     compare: cars,
     subtitle: () => cash(formatMoney(loadCareer().career.money)),
