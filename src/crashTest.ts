@@ -48,6 +48,8 @@ const [dirtDepth, dirtSurface = 'gravel', dirtWet] = params.get('dirt')?.split('
 // `&decor={"number":"007","stripes":{"kind":"double","color":0}}` puts the player's own decor on (Decor in src/physics/params.ts), as JSON.
 // `&main=Nordolja` puts the car in that main sponsor's livery and rims (src/career/sponsors.ts), as in the career.
 const main = companyOf(params.get('main') ?? '');
+// &sponsors=STOPPA,Kolvex,STOPPA shows signed deals, repeating a name for an extension.
+const sponsors = params.get('sponsors')?.split(',').flatMap((name) => companyOf(name)?.sponsor ?? []);
 let decals = params.has('decals');
 let fitted = params.get('decals')?.split(',').filter(Boolean) ?? [];
 const hits = (params.get('hit') ?? '').split(';').filter(Boolean).map((hit) => hit.split(',').map(Number));
@@ -132,7 +134,7 @@ const show = async () => {
   });
   holder.clear();
   const dressed = main ? { ...model, paint: main.livery!.paint, rims: main.rims, livery: () => main.livery! } : model;
-  mesh = new CarMesh(car, decals ? { ...dressed, sponsors: () => upgradesFor(car.params.name).filter((u) => !fitted.length || fitted.includes(u.id)).map((u) => u.sponsor) } : dressed);
+  mesh = new CarMesh(car, sponsors || decals ? { ...dressed, sponsors: () => sponsors ?? upgradesFor(car.params.name).filter((u) => !fitted.length || fitted.includes(u.id)).map((u) => u.sponsor) } : dressed);
   mesh.addTo(holder);
   $('fogRow').style.display = hasFogLights(model.body) ? '' : 'none';
   if (dirtDepth) mesh.soil(+dirtDepth, dirtSurface as SurfaceId, dirtWet === 'wet');

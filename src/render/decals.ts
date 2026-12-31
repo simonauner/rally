@@ -1,5 +1,5 @@
 /**
- * Decals: start numbers on the front doors, hood and roof, and one sponsor per fitted part.
+ * Decals: start numbers on the front doors, hood and roof, and sponsor logos.
  * Everything is drawn on a canvas in car coordinates and read in the body shader from the panels'
  * rest position, so the decals follow along when the panels dent.
  */
@@ -319,51 +319,89 @@ export function decalTexture(b: BodyShape, wheelZ: Range, paint: THREE.Color, nu
   // strip along the side it takes the place of the boot lid's (or of the low ones behind the rear arch), where it fits.
   const numberFront = sideArea(door.z + door.w / 2 + 0.05, archEnd, low, archEnd > screen[0] + 0.06 ? Math.min(belt - 0.03, archY + archR[0] + 0.04 - GAP) : belt - 0.03);
   const front = strip === undefined && numberFront.w >= 0.25 && numberFront.h >= numberFront.rowH ? (b.numberFrontFor ?? 'lid') : undefined;
-  const areas = [
+  const sides = [
     frontFender(screen[0] + 0.06, b.fenderSponsorZ ?? nose - 0.16), // front fender
-    scoop ? hoodFront : hoodBack, // hood behind the plate (with an intake: the strip in front of the plate)
+    ...(b.rearDoorY ? [sideArea(rearArch, b.doorSeams[0]! - 0.03, ...b.rearDoorY)] : []),
     // Between the rear wheel arch and the door number; with a strip along the side, above it between the front wheel
     // arch and the number and on the rear fender between the door and the rear arch.
     ...(strip !== undefined
       ? [sideArea(door.z + door.w / 2 + 0.05, wheelZ[0] - archR[0] - 0.04, strip, belt - 0.03), sideArea(rearArch, b.doorSeams.at(-1)! - 0.03, strip, belt - 0.03)]
       : [sideArea(rearArch, door.z - door.w / 2 - 0.05, low, belt - 0.03)]),
-    ...(front === 'lid' ? [numberFront] : b.lidUnderWing ? [] : [trunkArea(tail + 0.12, backlight[0] - 0.06)]), // boot lid
-    ...tailPanels, // tail, under the number plate
-    ...(b.rearBumper ? [tailArea(b.rearBumper.y, b.rearBumper.halfX)] : []), // rear bumper, beside or under the number plate
-    roofArea(roofZ[0] + 0.48, roofZ[1]), // roof in front of the number
-    scoop ? hoodBack : hoodFront, // hood in front of the plate (with an intake: behind the intake)
     sideArea(b.rearFenderSponsorZ ?? tail + 0.22, rearArch, archY + archR[1] + 0.04, belt - 0.03), // rear fender
+    ...(front ? [numberFront] : []),
     sideArea(door.z - door.w / 2, door.z + door.w / 2, strip ?? low, door.y0 - 0.02), // below the door number
     ...(b.underStrip && !name ? [sideArea(b.doorSeams.at(-1)! + 0.03, b.doorSeams[0]! - 0.03, ...b.underStrip)] : []), // along the door under the strip
+  ];
+  const rearBumper = b.rearBumper && tailArea(b.rearBumper.y, b.rearBumper.halfX);
+  const bumpers = [
+    ...(rearBumper ? [rearBumper] : []),
     // Low on the bumpers' sides, where a rally car has its tyre and lamp makers: in front of the front wheel arch and
     // behind the rear one, up to half the arch's radius over its middle, where the arch has curved away from them.
     sideArea(wheelZ[0] + archR[0] + 0.04, nose - 0.26, bottom + 0.1, archY + archR[0] / 2),
-    front === 'lowRear'
-      ? numberFront
-      : sideArea(b.lowRearSponsorZ ?? tail + 0.26, wheelZ[1] - archR[1] - 0.04, b.lowRearSponsorY ?? bottom + 0.1, archY + archR[1] / 2),
+    ...(front === 'lowRear' ? [] : [sideArea(b.lowRearSponsorZ ?? tail + 0.26, wheelZ[1] - archR[1] - 0.04, b.lowRearSponsorY ?? bottom + 0.1, archY + archR[1] / 2)]),
   ];
-  type Slot = { at: [number, number][]; w: number; h: number; slope?: number };
-  const rows = areas.map((a): Slot[] => {
-    const n = a.w < 0.25 ? 0 : Math.floor((a.h + GAP) / (a.rowH + GAP));
-    const first = (a.h - n * a.rowH - (n - 1) * GAP) / 2 + a.rowH / 2;
-    return Array.from({ length: n }, (_, i) => ({ at: a.at.map(([cx, top]) => [cx, top + (first + i * (a.rowH + GAP)) * S]), w: a.w, h: a.rowH, slope: a.slope }));
-  });
-  // One row at a time from each field, so a few sponsors are spread over the whole car.
+  const hood = scoop ? [hoodFront, hoodBack] : [hoodBack, hoodFront];
+  const rest = [
+    roofArea(roofZ[0] + 0.48, roofZ[1]), // roof in front of the number
+    ...(front === 'lid' || b.lidUnderWing ? [] : [trunkArea(tail + 0.12, backlight[0] - 0.06)]),
+    ...tailPanels, // tail, under the number plate
+  ];
+  type Slot = { area: Area; at: [number, number][]; w: number; h: number; slope?: number };
+  // Fill each group before moving on, spreading the first row across its fields.
   const slots: Slot[] = [];
-  for (let i = 0; slots.length < sponsors.length && rows.some((r) => r.length > i); i++) rows.forEach((r) => r[i] && slots.push(r[i]));
-  // With more sponsors than rows, the widest level row takes two side by side, as on a rally car's bumper, and again
+  const groups = [sides, hood, bumpers, rest];
+  for (const areas of groups) {
+    const rows = areas.map((a): Slot[] => {
+      const n = a.w < 0.25 ? 0 : Math.floor((a.h + GAP) / (a.rowH + GAP));
+      // Start at the number on the hood and work outwards. Keep the margins around a scoop.
+      const margin = !scoop && hood.includes(a) ? 0 : (a.h - n * a.rowH - (n - 1) * GAP) / 2;
+      const first = margin + a.rowH / 2;
+      return Array.from({ length: n }, (_, i) => {
+        const offset = first + i * (a.rowH + GAP);
+        const y = a === hoodBack ? a.h - offset : offset;
+        return { area: a, at: a.at.map(([cx, top]) => [cx, top + y * S]), w: a.w, h: a.rowH, slope: a.slope };
+      });
+    });
+    for (let i = 0; rows.some((r) => r.length > i); i++) rows.forEach((r) => r[i] && slots.push(r[i]));
+  }
+  // With more sponsors than rows, split wide rows in the same group order, and again
   // while a row is 60 cm wide. On the right side a side field runs the other way on the canvas, so its halves move
   // apart the other way.
   for (let s = widest(); slots.length < sponsors.length && s; s = widest()) {
     const w = (s.w - GAP) / 2;
-    const half = (d: number): Slot => ({ at: s.at.map(([cx, cy], k) => [cx + (k ? -d : d) * S, cy]), w, h: s.h });
+    const half = (d: number): Slot => ({ area: s.area, at: s.at.map(([cx, cy], k) => [cx + (k ? -d : d) * S, cy]), w, h: s.h });
     slots.splice(slots.indexOf(s), 1, half(-(w + GAP) / 2), half((w + GAP) / 2));
   }
   function widest() {
-    return slots.filter((s) => !s.slope && s.w >= 0.6).sort((a, b) => b.w - a.w)[0];
+    for (const group of groups) {
+      const row = slots.filter((s) => group.includes(s.area) && !s.slope && s.w >= 0.6).sort((a, b) => b.w - a.w)[0];
+      if (row) return row;
+    }
   }
-  // shortcut: sponsors beyond the available slots aren't drawn; shrink the rows if that happens.
-  sponsors.slice(0, slots.length).forEach((sp, i) => {
+  // Bumper corners face sideways, just like the doors. Only the back face gives a rear view.
+  const view = (a: Area) => a.at.length === 2 ? 'side' : a === rearBumper || tailPanels.includes(a) ? 'rear' : 'top';
+  // Career deals list every sponsor once before the extra copies.
+  const logos = sponsors.slice(0, slots.length);
+  const first = logos.map((sp) => logos.findIndex((other) => other.name === sp.name));
+  first.forEach((original, i) => {
+    if (original === i) return;
+    const available = slots.slice(i).filter((slot) => slot.area !== slots[original]!.area);
+    const otherViews = available.filter((slot) => view(slot.area) !== view(slots[original]!.area));
+    const next = otherViews.find((slot) => slot.area === rearBumper) ?? otherViews[0] ?? available[0];
+    if (next) {
+      slots.splice(i, 0, ...slots.splice(slots.indexOf(next), 1));
+      return;
+    }
+    // A full car can leave only the original field free. Trade with a logo whose
+    // other copy (if any) is elsewhere.
+    for (let j = i - 1; j >= 0; j--) {
+      if (slots[j]!.area === slots[i]!.area) continue;
+      if (first.some((other, k) => other === first[j] && k < i && slots[k]!.area === slots[i]!.area)) continue;
+      [slots[i], slots[j]] = [slots[j]!, slots[i]!];
+      break;
+    }
+  });
+  logos.forEach((sp, i) => {
     const s = slots[i]!;
     s.at.forEach(([cx, cy], k) => {
       // The player's stripes break off for a logo without a plate: it is lettered to show on the paint.

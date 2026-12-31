@@ -37,6 +37,8 @@ export interface BodyShape {
    * number and on the rear fender between the door and the rear arch, in place of the field behind the door number.
    */
   stripTop?: number;
+  /** Clear space on the rear door above the strip and below the handle (y). */
+  rearDoorY?: Range;
   /** Where the rear fender's sponsors over the arch begin at the rear (z), for a tail that curves in early (the side decals reach only where the body is 0.7 m out); without it 0.22 ahead of the tail. */
   rearFenderSponsorZ?: number;
   /** Where the low sponsors behind the rear wheel arch begin at the rear (z), for a bumper that wraps far round the corner; without it 0.26 ahead of the tail. */

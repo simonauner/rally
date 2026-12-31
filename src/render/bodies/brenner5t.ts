@@ -21,7 +21,10 @@ export const brenner5t: BodyShape = {
   archR: [0.35, 0.35],
   doorSeams: [-0.565],
   fenderTop: [[0.8, 0.262], [1.7, 0.219]], // keep the sponsor on the upright face under the pressed shelf
-  clearOf: [{ z: [-0.52, -0.3], y: [0.29, 0.345] }], // the door handle, measured on the model
+  clearOf: [
+    { z: [1.4, 1.8], y: [-0.21, -0.115] }, // black trim on the front bumper
+    { z: [-0.52, -0.3], y: [0.29, 0.345] }, // door handle
+  ],
   tailY: [0.157, 0.245], // the lamps' lit fields, outside the boot lid's side seams
   tailX: 0.67,
   tailOuterX: 0.76,

@@ -19,7 +19,8 @@ export const hoshi4wd: BodyShape = {
   archY: -0.178,
   archR: [0.36, 0.365],
   doorSeams: [-0.6],
-  hoodFrontHalfX: 0.55, // between the round lamps, which reach the hood's front corners from z = 1.62 and x = 0.6 out
+  rearFenderSponsorZ: -1.99, // ahead of the tail lamps
+  hoodFrontHalfX: 0.39, // between the round lamps, which reach the hood's front corners from z = 1.62 and x = 0.6 out
   hoodSponsorZ: 0.75, // the black cowl under the wipers reaches z = 0.74, measured on the model
   clearOf: [
     { z: [-0.58, -0.42], y: [0.26, 0.285] }, // the door handle, measured on the model

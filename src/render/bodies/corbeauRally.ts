@@ -23,6 +23,7 @@ export const corbeauRally: BodyShape = {
   doorSeams: [0.6, -0.68],
   doorNumberZ: 0.2, // on the door: the windscreen's base lies over the wheel arch, far ahead of it
   doorNumberY: [0.02, 0.36], // under the window's seal
+  hoodFrontHalfX: 0.31, // between the headlamps
   hoodSponsorZ: 0.97, // the black cowl under the wipers reaches z = 0.965, measured on the model
   clearOf: [
     { z: [-0.57, -0.415], y: [0.225, 0.25] }, // the door handle, measured on the model

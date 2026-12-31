@@ -19,6 +19,7 @@ export const henryTurbo4x4: BodyShape = {
   archR: [0.335, 0.358],
   doorSeams: [-0.49, -1.4],
   stripTop: -0.03, // the black rubbing strip's upper edge where it is highest, at the rear door, measured on the model
+  rearDoorY: [-0.025, 0.16],
   doorNumberY: [-0.02, 0.24], // between the rubbing strip and the window
   fenderSponsorZ: 1.45, // in front of it the flank turns round the nose
   fenderTop: [[0.6, 0.345], [1.5, 0.178]], // the bonnet's shut line, measured on the model

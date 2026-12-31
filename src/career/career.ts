@@ -2354,7 +2354,12 @@ export function quote(career: CareerState, car: string, e: Expense, list: number
 }
 
 /** The decals of the car's sponsors: the companies the driver has deals with, but the main sponsor, whose name is in its livery. */
-export const dealDecals = (career: CareerState, car: string) => (carriesDeals(career, car) ? partners(career).filter((c) => c.tier !== 'main').map((c) => c.sponsor) : []);
+export function dealDecals(career: CareerState, car: string): Sponsor[] {
+  if (!carriesDeals(career, car)) return [];
+  const logos = partners(career).filter((c) => c.tier !== 'main').map((c) => c.sponsor);
+  const extended = logos.filter((logo) => career.sponsors?.deals.some((d) => d.name === logo.name && d.level));
+  return [...logos, ...extended];
+}
 
 /** What the main sponsor adds to a championship's prize money when the car wears its livery. */
 export const mainBonus = (career: CareerState, car: string, prize: number) => Math.round(prize * (mainOn(career, car)?.rate ?? 0));

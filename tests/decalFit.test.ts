@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { COMPANIES } from '../src/career/sponsors';
 import { CARS } from '../src/physics/params';
 import type { BodyShape } from '../src/render/bodies/shape';
-import { decalTexture } from '../src/render/decals';
+import { decalTexture, releaseDecals } from '../src/render/decals';
 import { partGeometry, type ModelData } from '../src/render/models/model';
 
 // A canvas that draws nothing: only where the decals go is read.
@@ -16,8 +16,9 @@ const ctx = new Proxy({} as Record<string | symbol, unknown>, { get: (t, k) => (
 Object.assign(globalThis, { document: { createElement: () => ({ getContext: () => ctx, width: 0, height: 0 }) } });
 
 type Field = { at: [number, number][]; w: number; h: number; slope?: number };
-/** As many as a career can have, on the paint at full size. */
-const SPONSORS = COMPANIES.filter((c) => c.tier !== 'main').map((c) => c.sponsor);
+/** The largest set of compatible deals, including a second logo for each extension. */
+const deals = COMPANIES.filter((c) => c.tier === 'sponsor' && !['STOPPA', 'Plåtslagarn', 'Kolvex'].includes(c.sponsor.name));
+const SPONSORS = [...deals, ...deals.filter((c) => c.step)].map((c) => c.sponsor);
 const MAIN = COMPANIES.find((c) => c.livery?.large)!.livery!;
 /** How much of a place may lie on something else: a corner over a seal, a shut line. */
 const SLACK = 0.03;
@@ -105,10 +106,45 @@ for (const m of CARS) {
     return [...found.values()].reduce((a, n) => a + n, 0) > SLACK * all ? [...found.keys()].join(' ') : '';
   };
 
+  if (m.body === 'henryTurbo4x4') {
+    const logos = ['NORDGREPP', 'STOPPA', 'VäxelVerket', 'Plåtslagarn', 'Kolvex', 'Lyktglas', 'NORDGREPP', 'STOPPA', 'Kolvex']
+      .map((name) => COMPANIES.find((c) => c.sponsor.name === name)!.sponsor);
+    const texture = decalTexture(b, wheelZ, new THREE.Color(m.paint), '21', logos, MAIN);
+    const { slots, plates } = texture.userData as { slots: Field[]; plates: Field[] };
+    assert.ok(slots.slice(0, 6).every((slot) => slot.at.length === 2), 'Mesa: first six sponsors on both sides');
+    const direction = (f: Field) => ray(...f.at[0]!, ...f.at[0]!)[1].toArray();
+    assert.deepEqual(slots.slice(6).map(direction), [[0, 0, 1], [0, -1, 0], [0, -1, 0]], 'Mesa: rear face and hood for the copies');
+    const plate = plates[2]!;
+    const gap = (f: Field) => (f.at[0]![1] - plate.at[0]![1]) / S;
+    for (const sign of [-1, 1]) {
+      const row = slots.find((f) => direction(f)[1] === -1 && sign * gap(f) > 0)!;
+      assert.ok(Math.abs(gap(row)) - (plate.h + row.h) / 2 < 0.031, 'Mesa: hood logos start next to the number');
+    }
+    releaseDecals(texture);
+  }
+
   const bad: string[] = [];
   for (const livery of [undefined, MAIN]) {
-    const { slots, plates } = decalTexture(b, wheelZ, new THREE.Color(m.paint), '7', SPONSORS, livery).userData as { slots: Field[]; plates: Field[] };
-    assert.equal(slots.length, SPONSORS.length, `${name}: not room for every sponsor`);
+    // Splitting a row for another logo changes the footprints. Check each distinct
+    // placement once, including bumper copies that skip ahead of unused rows.
+    const fields = new Map<string, Field>();
+    let plates: Field[] = [];
+    const eligible = SPONSORS.filter((logo) => !livery || logo.name !== 'Kulörverket');
+    for (let count = 1; count <= eligible.length; count++) {
+      const logos = eligible.slice(0, count);
+      const texture = decalTexture(b, wheelZ, new THREE.Color(m.paint), '7', logos, livery);
+      const data = texture.userData;
+      releaseDecals(texture);
+      const slots = data.slots as (Field & { area: object })[];
+      plates = data.plates;
+      assert.equal(slots.length, count, `${name}: not room for every sponsor`);
+      slots.forEach(({ area, ...field }, i) => {
+        const first = logos.indexOf(logos[i]!);
+        if (first < i) assert.notEqual(area, slots[first]!.area, `${name}: repeated logo in the same field`);
+        fields.set(JSON.stringify(field), field);
+      });
+    }
+    const slots = [...fields.values()];
     // The logos are 3.6 to 6.3 times as wide as they are high.
     for (const [kind, fields] of [['sponsor', slots], ['plate', plates]] as const)
       fields.forEach((f, i) => f.at.forEach((at) => {
@@ -119,5 +155,5 @@ for (const m of CARS) {
   }
   assert.deepEqual(bad, [], `${name}: decals over fittings`);
   meshes.forEach((mesh) => mesh.geometry.dispose());
-  console.log(`OK   ${name}: ${SPONSORS.length} sponsors, the number plates and a main sponsor's name on paint`);
+  console.log(`OK   ${name}: ${SPONSORS.length} logos, the number plates and a main sponsor's name on paint`);
 }
