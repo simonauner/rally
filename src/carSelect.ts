@@ -581,7 +581,7 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
       const nextMesh = new CarMesh(c, m, false);
       const staged = new THREE.Group();
       nextMesh.addTo(staged);
-      if (damage) nextMesh.dentFrom(damage.body, damage.lost, damage.hits);
+      if (damage) nextMesh.dentFrom(damage.body, damage.lost, damage.hits, damage.glass);
       nextMesh.update();
       // Lit as it will be shown: a lamp that shows or hides is a light, which changes the shaders.
       nextMesh.setLamps(false, c.lamps, false);
@@ -710,7 +710,10 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
       lamps();
     }
     if (parts.includes('wheels')) car.wheels.forEach((w) => (w.damage = 0));
-    if (parts.includes('body')) healing = 0.9;
+    if (parts.includes('body')) {
+      car.glass.fill(0);
+      healing = 0.9;
+    }
     mending = parts.reduce(repairPart, mending);
     // The stands of an end with nothing left to mend are pulled out at once, and it drops onto its springs.
     const up = raised(car.params, mending);

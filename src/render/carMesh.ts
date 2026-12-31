@@ -2,8 +2,8 @@ import { FLAP_SPRAY } from './mudflaps';
 import * as THREE from 'three/webgpu';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { bool, Fn, If, abs, atan, attribute, color, float, frontFacing, fwidth, length, luminance, max, mix, mx_noise_float, mx_worley_noise_vec2, normalView, normalWorld, positionLocal, positionViewDirection, positionWorld, reflectVector, select, sin, smoothstep, texture, transformNormalToView, uniform, vec2, vec3, vec4 } from 'three/tsl';
-import type { Car, DamageState } from '../physics/car';
+import { bool, Discard, Fn, If, abs, atan, attribute, color, float, frontFacing, fwidth, length, luminance, max, mix, mx_noise_float, mx_worley_noise_vec2, normalView, normalWorld, positionLocal, positionViewDirection, positionWorld, reflectVector, select, sin, smoothstep, texture, transformNormalToView, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { GLASS_BROKEN, type Car, type DamageState } from '../physics/car';
 import type { DamageEvent } from '../physics/collision';
 import type { SurfaceId } from '../physics/surfaces';
 import { buildFrontLights, FRONT_LIGHTS } from './frontLights';
@@ -122,6 +122,8 @@ export class DeformablePart implements Dented {
   protected bounds = new THREE.Box3();
   /** Dent strength per vertex, from smooth spatial noise: vertices at the same position (at a colour edge) get the same. */
   private noise: Float32Array;
+  /** Fraction of the dent transmitted through the stiff window surround. */
+  flex?: Float32Array;
   /** Local travel before this part bottoms out on a backing beam. */
   travel?: (x: number, y: number, max: number) => number;
 
@@ -174,11 +176,12 @@ export class DeformablePart implements Dented {
         const k = amount * Math.exp(-d2 / r2) * (0.7 + 0.6 * this.noise[i]!);
         onPart.copy(dir).multiplyScalar(k);
       }
+      if (this.flex) onPart.multiplyScalar(this.flex[i]!);
       let x = this.disp[i * 3]! + onPart.x;
       let y = this.disp[i * 3 + 1]! + onPart.y;
       let z = this.disp[i * 3 + 2]! + onPart.z;
       const len = Math.sqrt(x * x + y * y + z * z); // Math.hypot is several times as slow
-      const limit = this.travel?.(dx + local.x, dy + local.y, MAX_DENT) ?? MAX_DENT;
+      const limit = (this.travel?.(dx + local.x, dy + local.y, MAX_DENT) ?? MAX_DENT) * (this.flex?.[i] ?? 1);
       if (len > limit) {
         const s = limit / len;
         x *= s;
@@ -220,25 +223,67 @@ export class DeformablePart implements Dented {
 }
 
 /**
- * Treat the two halves of a lamp as mounting points. Follow their midpoint and
- * the direction between them, leaving the housing, lens and tape rigid together.
+ * Hold the glass in the cabin frame. Fade dents in over the surrounding 16 cm,
+ * including seals on neighbouring panels and the wipers resting on the glass.
+ * Bin glass vertices once at assembly so impacts only need a weight per vertex.
  */
-export class LampPart extends DeformablePart {
+export function braceWindows(panels: DeformablePart[], details: DeformablePart[], glass: number) {
+  const reach = 0.16;
+  const cells = new Map<number, THREE.Vector3[]>();
+  const key = (x: number, y: number, z: number) =>
+    Math.floor(x / reach) + 64 * Math.floor(y / reach) + 4096 * Math.floor(z / reach);
+  let bottom = Infinity;
+  for (const p of panels) {
+    const mat = p.mesh.geometry.getAttribute('mat');
+    for (let i = 0; i < mat.count; i++) {
+      if (mat.getX(i) !== glass) continue;
+      const v = new THREE.Vector3().fromArray(p.orig, 3 * i);
+      bottom = Math.min(bottom, v.y);
+      const k = key(v.x, v.y, v.z);
+      if (!cells.has(k)) cells.set(k, []);
+      cells.get(k)!.push(v);
+    }
+  }
+  const v = new THREE.Vector3();
+  const offsets: number[] = [];
+  for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) for (let z = -1; z <= 1; z++) offsets.push(x + 64 * y + 4096 * z);
+  for (const p of [...panels, ...details.filter(d => /wiper|mirror|^(roof)?wing$/.test(d.mesh.name))]) {
+    for (let i = 0; i < p.orig.length; i += 3) {
+      v.fromArray(p.orig, i).add(p.at);
+      if (v.y < bottom - reach) continue;
+      const k = key(v.x, v.y, v.z);
+      let nearest = reach * reach;
+      for (const offset of offsets) {
+        const cell = cells.get(k + offset);
+        if (!cell) continue;
+        for (const point of cell) nearest = Math.min(nearest, point.distanceToSquared(v));
+        if (nearest === 0) break;
+      }
+      if (nearest >= reach * reach) continue;
+      p.flex ??= new Float32Array(p.orig.length / 3).fill(1);
+      p.flex[i / 3] = THREE.MathUtils.smoothstep(Math.sqrt(nearest), 0.015, reach);
+    }
+  }
+}
+
+/** Move a rigid part with two mounts. Sample the feet of a wing, or the two halves of a lamp. */
+export class RigidPart extends DeformablePart {
   override commit() {
+    const wing = /^(roof)?wing$/.test(this.mesh.name);
     const size = this.bounds.getSize(new THREE.Vector3());
-    const axis = size.x >= size.y && size.x >= size.z ? 0 : size.y >= size.z ? 1 : 2;
+    const axis = wing || (size.x >= size.y && size.x >= size.z) ? 0 : size.y >= size.z ? 1 : 2;
     const middle = (this.bounds.min.getComponent(axis) + this.bounds.max.getComponent(axis)) / 2;
     const a = new THREE.Vector3(), b = new THREE.Vector3();
     const da = new THREE.Vector3(), db = new THREE.Vector3();
     const point = new THREE.Vector3();
-    let count = 0;
+    let count = 0, other = 0;
     for (let i = 0; i < this.orig.length; i += 3) {
+      if (wing && this.orig[i + 1]! > this.bounds.min.y + size.y * 0.2) continue;
       const first = this.orig[i + axis]! < middle;
-      if (first) count++;
+      if (first) count++; else other++;
       (first ? a : b).add(point.fromArray(this.orig, i));
-      (first ? da : db).add(point.fromArray(this.disp, i));
+      (first ? da : db).addScaledVector(point.fromArray(this.disp, i), this.share[i / 3]!);
     }
-    const other = this.orig.length / 3 - count;
     if (!count || !other) return;
     a.divideScalar(count);
     b.divideScalar(other);
@@ -250,6 +295,47 @@ export class LampPart extends DeformablePart {
     const centre = a.add(b).multiplyScalar(0.5);
     this.mesh.position.copy(this.at).add(centre).addScaledVector(da, 0.5).addScaledVector(db, 0.5)
       .sub(centre.applyQuaternion(this.mesh.quaternion));
+  }
+}
+
+/** A glancing blow folds the housing around the inboard edge of its foot. */
+export class MirrorPart extends RigidPart {
+  private fold = 0;
+
+  override dent(local: THREE.Vector3, dir: THREE.Vector3, amount: number, radius: number, panelDent?: PanelDent) {
+    super.dent(local, dir, amount, radius, panelDent);
+    const side = Math.sign(this.at.x);
+    const pressure = Math.max(0, -side * dir.x);
+    const sweep = dir.z > 0.2 ? -1 : 1;
+    const reach = Math.min(radius, 0.38);
+    const hit = amount * Math.exp(-this.at.distanceToSquared(local) / (reach * reach));
+    this.fold += side * sweep * (pressure + Math.abs(dir.z)) * hit * 10;
+  }
+
+  override commit() {
+    const side = Math.sign(this.at.x);
+    const edge = side > 0 ? this.bounds.min.x : this.bounds.max.x;
+    const foot = new THREE.Vector3(), move = new THREE.Vector3(), point = new THREE.Vector3();
+    let count = 0;
+    for (let i = 0; i < this.orig.length; i += 3) {
+      if (Math.abs(this.orig[i]! - edge) > 0.012) continue;
+      foot.add(point.fromArray(this.orig, i));
+      move.addScaledVector(point.fromArray(this.disp, i), this.share[i / 3]!);
+      count++;
+    }
+    foot.divideScalar(count);
+    this.mesh.rotation.set(0, THREE.MathUtils.clamp(this.fold, -1.05, 1.05), 0);
+    this.mesh.position.copy(this.at).addScaledVector(move, 1 / count).add(foot).sub(foot.applyQuaternion(this.mesh.quaternion));
+  }
+
+  override reset() {
+    this.fold = 0;
+    super.reset();
+  }
+
+  override scale(k: number) {
+    this.fold *= k;
+    super.scale(k);
   }
 }
 
@@ -1250,8 +1336,8 @@ function crackTexture(): THREE.DataTexture {
 
 /**
  * `base` with the cracks of a damaged window over it, round each window's crack centre (the four vec4s of `cracks`): the
- * crack network (crackTexture) out to a reach that grows with the damage, white where it catches the light. A side window is
- * tempered: past a point it crazes into a grain of small cells, and past that the cells nearest its sill fall out, dark.
+ * crack network (crackTexture) out to a reach that grows with the damage, white where it catches the light. Side and rear glass are
+ * tempered: small cells form and fragments fall out near the hit.
  * A windscreen is laminated: it stays whole, and a hard blow sends a second, longer network along it.
  */
 function cracked(base: THREE.Node<'color'>, p: THREE.Node<'vec3'>, cracks: GlassCracks): THREE.Node<'color'> {
@@ -1263,6 +1349,7 @@ function cracked(base: THREE.Node<'color'>, p: THREE.Node<'vec3'>, cracks: Glass
     const out = base.toVar();
     If(w.greaterThan(0.001), () => {
     const side = pane.greaterThan(2.5);
+    const tempered = pane.greaterThan(1.5);
     const d = p.sub(hit.xyz);
     // Across the window and up it: a screen leans back, so its way up is up and back (front) or up and forward (rear).
     const up = select(side, d.y, d.y.mul(0.5).sub(d.z.mul(select(is(1), 0.87, -0.87))));
@@ -1279,24 +1366,22 @@ function cracked(base: THREE.Node<'color'>, p: THREE.Node<'vec3'>, cracks: Glass
     let veins = border.mul(smoothstep(0.04, 0.5, network));
     // The laminated screen's second network, longer and finer, from a hard blow.
     const inner = texture(crackTexture(), plane.mul(vec2(0.38, 0.44)).add(0.5)).r;
-    veins = max(veins, select(side, 0, smoothstep(0.05, 0.54, inner).mul(smoothstep(0.4, 0.93, w)).mul(0.85)));
+    veins = max(veins, select(tempered, 0, smoothstep(0.05, 0.54, inner).mul(smoothstep(0.4, 0.93, w)).mul(0.85)));
     const impact = smoothstep(0.03, 0.36, w).mul(influence);
     const rim = abs(normalView.z).oneMinus();
     const light = rim.mul(0.43).add(0.4);
-    let white = vec3(0.7, 0.85, 0.86).mul(light) as THREE.Node<'vec3'>;
+    const white = vec3(0.7, 0.85, 0.86).mul(light) as THREE.Node<'vec3'>;
     let colour = base as unknown as THREE.Node<'vec3'>;
     // Crazed glass: a grain of small cells, their joints white.
-    const craze = smoothstep(select(side, 0.17, 0.54), select(side, 0.66, 0.92), fracture);
-    const cells = mx_worley_noise_vec2(plane.mul(select(side, 64, 38)).add(0.63));
+    const craze = smoothstep(select(tempered, 0.17, 0.54), select(tempered, 0.66, 0.92), fracture);
+    const cells = mx_worley_noise_vec2(plane.mul(select(tempered, 64, 38)).add(0.63));
     const joint = smoothstep(0.22, 0.04, cells.y.sub(cells.x));
-    const sparkle = mx_noise_float(vec3(plane.mul(select(side, 64, 38)), 3)).add(0.5).clamp(0, 1);
+    const sparkle = mx_noise_float(vec3(plane.mul(select(tempered, 64, 38)), 3)).add(0.5).clamp(0, 1);
     colour = mix(colour, vec3(0.07, 0.1, 0.11).add(white.mul(sparkle.mul(sparkle)).mul(0.57)), craze.mul(0.8));
     veins = max(veins, joint.mul(craze).mul(0.9));
-    // Tempered fragments nearest the sill shake free first: dark cells where the glass is gone.
-    const loss = select(side, smoothstep(0.73, 0.97, fracture.add(mx_noise_float(vec3(plane.mul(30), 7)).mul(0.18))), 0);
-    colour = mix(colour, vec3(0.012, 0.017, 0.024), loss);
-    veins = veins.mul(loss.oneMinus());
-    white = white.mul(loss.oneMinus());
+    // Leave an irregular rim of crazed glass around a real opening. Laminated glass stays in place.
+    const broken = fracture.add(mx_noise_float(vec3(plane.mul(30), 7)).mul(0.16));
+    Discard(tempered.and(w.greaterThanEqual(GLASS_BROKEN)).and(broken.greaterThan(0.62)));
     colour = mix(colour, vec3(0.02, 0.035, 0.047), veins.mul(0.2).mul(impact));
     out.assign(mix(colour, white, veins.mul(impact).mul(0.95).min(0.91)));
     });
@@ -1485,7 +1570,7 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, model: 
     : b === henryHatch ? hatchScreens(data, panelColour, p) : panelColour;
   panelMaterial.clean = panelBase;
   const [panelDirt, thick, veil] = muddy(b === volpeTurbo ? volpeTrim(data, panelBase, p) : b === soraTurbo ? turboTrim(data, panelBase, p) : sideRepeater(data, panelBase, p, body), p);
-  panelMaterial.colorNode = cracked(panelDirt, p, cracks);
+  panelMaterial.colorNode = panelDirt;
   // Even the thin film takes most of the gloss.
   panelMaterial.coat = panelMaterial.coat.mul(thick.oneMinus().max(0));
   // The dust on the rear window mirrors as little as a sticker there does.
@@ -1493,7 +1578,7 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, model: 
   const windows = modelMaterial(data, paint, dirt, float(0), painted);
   windows.rain = panelMaterial.rain = rain;
   windows.clean = panelBase;
-  windows.colorNode = panelMaterial.colorNode;
+  windows.colorNode = cracked(panelDirt, p, cracks);
   windows.coat = panelMaterial.coat;
   windows.transparent = true;
   windows.alphaTest = 0; // modelMaterial normally cuts out lamp lenses below 50% opacity.
@@ -1766,7 +1851,8 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, model: 
       wheel.add(rim);
       continue;
     }
-    const Part = /light|lamp|blinker|reverse/.test(name) ? LampPart : DeformablePart;
+    const Part = name.startsWith('mirror_') ? MirrorPart
+      : /light|lamp|blinker|reverse|^(roof)?wing$/.test(name) ? RigidPart : DeformablePart;
     const detail = new Part(g, material, PANEL_SIDE, new THREE.Vector3(...part.at));
     detail.mesh.name = name;
     if (name === 'plate_front') detail.travel = FRONTS[body].beamTravel;
@@ -1782,6 +1868,7 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, model: 
     details.add(detail.mesh);
     bending.push(detail);
   }
+  braceWindows(panels, bending, data.materials.indexOf('glass'));
   rain.wipers = fitWipers(screen, wiperPart?.mesh.geometry ?? screen, wiperPart?.at ?? new THREE.Vector3());
   // Decor of the player's own comes loose and falls off as the model's details do.
   for (const { name, geometry, at, colour, material: of } of extras) {
@@ -2473,7 +2560,7 @@ export class CarMesh {
         this.headlampPositions[mesh.position.x > 0 ? 0 : 1] = mesh.position.clone();
       }
       let socket: THREE.Mesh | undefined;
-      if (part instanceof LampPart) {
+      if (/light|lamp|blinker|reverse/.test(mesh.name)) {
         // Inward: against the normal of an ellipse around the body, so a corner lamp goes in at the corner.
         const p = mesh.position;
         const at = new THREE.Vector3(-p.x / b.halfX, 0, -p.z / (p.z > 0 ? b.nose : -b.tail)).normalize().multiplyScalar(0.03).add(p);
@@ -2779,6 +2866,13 @@ export class CarMesh {
     return [...this.recorded.values()].map((h) => [...h.slice(0, 6), Math.round(h[6]!), h[7]!]);
   }
 
+  /** Preserve both the severity and the location of each crack across a service stop. */
+  glassDamage(): number[][] | undefined {
+    if (!this.car.glass.some(d => d > 0)) return undefined;
+    this.showGlass();
+    return this.cracks.map(c => c.value.toArray());
+  }
+
   /** The names of the details that have come off. */
   lost(): string[] {
     return this.details.filter((d) => d.loose).map((d) => d.mesh.name);
@@ -2827,7 +2921,7 @@ export class CarMesh {
     d.mesh.visible = true;
     d.mesh.position.copy(d.home);
     d.mesh.quaternion.identity();
-    if (d.part instanceof LampPart) d.part.commit();
+    if (d.part instanceof RigidPart) d.part.commit();
     this.detailGroup.add(d.mesh);
   }
 
@@ -2914,7 +3008,12 @@ export class CarMesh {
    * older saves without them from the damage numbers, with the same impulse that gave the number in Car.registerDamage.
    * `lost` are the details that had come off; without it (older saves) the redrawn dents decide.
    */
-  dentFrom(d: DamageState, lost?: string[], hits?: number[][]) {
+  dentFrom(d: DamageState, lost?: string[], hits?: number[][], glass?: number[][]) {
+    // Merged hits have lost their order. Restore the first crack on each pane exactly.
+    glass?.forEach((pane, i) => {
+      this.cracks[i]!.value.fromArray(pane);
+      this.glassSeen[i] = this.car.glass[i] = pane[3]!;
+    });
     const events: DamageEvent[] = [];
     if (hits) {
       for (const [x, y, z, nx, ny, nz, impulse, ground] of hits) {
@@ -2947,7 +3046,7 @@ export class CarMesh {
   /** Shrinks the dents towards k; called every frame during a repair. */
   heal(k: number) {
     for (const p of this.parts) p.scale(k);
-    for (const d of this.details) if (!d.loose || !(d.part instanceof LampPart)) d.part.scale(k);
+    for (const d of this.details) if (!d.loose || !(d.part instanceof RigidPart)) d.part.scale(k);
     this.followOutlet();
   }
 

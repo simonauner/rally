@@ -285,6 +285,8 @@ export interface CarDamage {
   powerFactor: number;
   /** Headlight damage [left, right], 0..1. Missing in progress saved before the lamps. */
   lamps?: number[];
+  /** Crack centre and damage [x, y, z, 0..1] for front, rear, left and right glass. */
+  glass?: number[][];
   /** Stored separately from the body so changing mounts cannot undo damage. 1 means lost. */
   lightBar?: number;
   /** Names of the model parts that have come off. Missing in progress saved before they were kept. */
@@ -517,7 +519,7 @@ export function repairCost(d: CarDamage, tier: Tier = 1): number {
 export function repairPart(d: CarDamage, part: RepairPart): CarDamage {
   // The headlights are a repair of their own: a lost one stays lost.
   if (part === 'lightBar') return { ...d, lightBar: 0 };
-  if (part === 'body') return { ...d, body: { front: 0, rear: 0, left: 0, right: 0, roof: 0 }, lost: d.lost?.filter((name) => name.startsWith('headlight')), hits: [] };
+  if (part === 'body') return { ...d, glass: undefined, body: { front: 0, rear: 0, left: 0, right: 0, roof: 0 }, lost: d.lost?.filter((name) => name.startsWith('headlight')), hits: [] };
   if (part === 'wheels') return { ...d, wheels: d.wheels.map(() => 0) };
   if (part === 'engine') return { ...d, powerFactor: 1 };
   return { ...d, lamps: [0, 0], lost: d.lost?.filter((name) => !name.startsWith('headlight')) };
@@ -552,6 +554,9 @@ export function isProgress(value: unknown): value is ChampionshipProgress {
   const d = p.damage;
   const parts = d && d.body ? [d.body.front, d.body.rear, d.body.left, d.body.right, d.body.roof] : [];
   const lamps = d.lamps === undefined ? [] : Array.isArray(d.lamps) && d.lamps.length === 2 ? d.lamps : [NaN];
+  if (d.glass !== undefined && !(Array.isArray(d.glass) && d.glass.length === 4 && d.glass.every(
+    pane => Array.isArray(pane) && pane.length === 4 && pane.every(Number.isFinite) && pane[3] >= 0 && pane[3] <= 1
+  ))) return false;
   if (d.lightBar !== undefined && !(Number.isFinite(d.lightBar) && d.lightBar >= 0 && d.lightBar <= 1)) return false;
   if (d.lost !== undefined && !(Array.isArray(d.lost) && d.lost.every((name) => typeof name === 'string'))) return false;
   if (d.hits !== undefined && !(Array.isArray(d.hits) && d.hits.every((h) => Array.isArray(h) && h.length === 8 && h.every(Number.isFinite)))) return false;

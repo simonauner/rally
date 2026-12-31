@@ -160,6 +160,11 @@ const OLD = { money: START_MONEY };
   const kept = (d: CarDamage) => d.lost?.join();
   check('championship: lost parts stay off until repaired', kept(repairPart(lost, 'wheels')) === 'headlight_L,taillight_R' && kept(repairPart(lost, 'lamps')) === 'taillight_R' && kept(repairPart(lost, 'body')) === 'headlight_L' && kept(repairPart(repairPart(lost, 'body'), 'lamps')) === '' && repairPart(noLamp, 'lamps').lost === undefined, kept(lost)!);
   const start = { id: def.id, car: 'Kvarn 240 GL', leg: 0, times: [], damage: null };
+  const cracked = { ...noLamp, glass: [[0, 0.4, 1, 0.4], [0, 0, 0, 0], [0.7, 0.5, 0, 1], [0, 0, 0, 0]] };
+  check('championship: glass follows body repairs', isProgress(afterLeg(start, 91.2, cracked, false))
+    && !isProgress(afterLeg(start, 91.2, { ...cracked, glass: [[1, 0]] }, false))
+    && repairPart(cracked, 'lamps').glass?.[2]?.[3] === 1 && repairPart(cracked, 'body').glass === undefined
+    && repairCost(cracked) === repairCost(noLamp), 'saved and repaired with the body');
   const next = afterLeg(start, 91.2, crashed, false);
   const fixed = afterLeg(start, 91.2, crashed, true);
   check('championship: progress', isProgress(start) && isProgress(next) && next.leg === 1 && next.damage === crashed && fixed.damage === null && !isProgress({ ...next, leg: 4, times: [1, 2, 3, 4] }) && isProgress(afterLeg(start, 91.2, noLamp, false)) && !isProgress(afterLeg(start, 91.2, { ...noLamp, lamps: [2, 0] }, false)) && isProgress(afterLeg(start, 91.2, lost, false)) && !isProgress(afterLeg(start, 91.2, { ...lost, lost: [1] as unknown as string[] }, false)) && !isProgress({ ...start, id: 'okänt' }), `stage ${next.leg + 1}, times ${next.times.join()}`);

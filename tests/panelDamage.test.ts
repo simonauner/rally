@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';
 import { CARS } from '../src/physics/params';
 import { holdUp } from '../src/render/cageHold';
-import { BODIES, DeformablePart, LampPart, MAX_DENT } from '../src/render/carMesh';
+import { BODIES, DeformablePart, MirrorPart, RigidPart, braceWindows, MAX_DENT } from '../src/render/carMesh';
 import { REARS } from '../src/render/rearDent';
 import { FRONTS } from '../src/render/frontDent';
 import { partGeometry, type ModelData } from '../src/render/models/model';
@@ -20,7 +20,7 @@ for (const model of CARS) for (const end of [1, -1]) {
   // An oblique corner strike moves the lamp with its mounts without warping the lens.
   for (const p of data.parts.filter(p => p.name.startsWith(end === 1 ? 'headlight_' : 'taillight_'))) {
     const home = new THREE.Vector3(...p.at);
-    const lamp = new LampPart(partGeometry(p), new THREE.Material(), 0.35, home.clone());
+    const lamp = new RigidPart(partGeometry(p), new THREE.Material(), 0.35, home.clone());
     const hit = new THREE.Vector3(Math.sign(home.x) * halfX, home.y, face);
     const dir = new THREE.Vector3(0, 0.65, -end).normalize();
     lamp.dent(hit, dir, 0.1, 0.75, profile.dent(hit, dir));
@@ -54,6 +54,47 @@ for (const model of CARS) for (const end of [1, -1]) {
   const bumper = panels.find(p => p.mesh.name === 'body_bumper_' + label)!;
   // Some cars carry the rear glass on the moving tailgate, others have a separate pane.
   const glass = data.materials.indexOf('glass');
+  const fittings = data.parts.filter(p => /^(mirror_[LR]|wing|roofwing)$/.test(p.name)).map(p => {
+    const Part = p.name.startsWith('mirror_') ? MirrorPart : RigidPart;
+    const part = new Part(partGeometry(p), new THREE.Material(), 0.35, new THREE.Vector3(...p.at));
+    part.mesh.name = p.name;
+    return part;
+  });
+  braceWindows(panels, fittings, glass);
+  if (end === 1) {
+    for (const part of fittings) {
+      const { mesh, at } = part;
+      const label = name + ' ' + mesh.name;
+      const mirror = part instanceof MirrorPart;
+      const impact = at.clone();
+      if (!mirror) impact.x = 0.54;
+      const dir = mirror ? new THREE.Vector3(-Math.sign(at.x), 0, 0) : new THREE.Vector3(0, -1, 0);
+      part.dent(impact, dir, 0.1, 0.5);
+      part.commit();
+      assert.deepEqual(mesh.geometry.getAttribute('position').array, part.orig, label);
+      assert.ok(mesh.quaternion.w < 0.999999, label + ' did not rotate');
+      if (mirror) assert.ok(mesh.position.z < at.z, label + ' folded the wrong way');
+      const turn = mesh.quaternion.w;
+      part.scale(0.5);
+      assert.ok(mesh.quaternion.w > turn, label + ' did not straighten');
+      part.reset();
+      assert.ok(mesh.position.distanceTo(at) < 1e-6 && mesh.quaternion.w === 1, label + ' repair');
+    }
+    for (const panel of panels) {
+      const mat = panel.mesh.geometry.getAttribute('mat');
+      const pos = panel.mesh.geometry.getAttribute('position');
+      const first = mat.array.indexOf(glass);
+      if (first < 0) continue;
+      const hit = new THREE.Vector3().fromBufferAttribute(pos, first);
+      panel.dent(hit, hit.clone().normalize().negate(), 0.25, 0.75);
+      panel.commit();
+      for (let i = 0; i < mat.count; i++) {
+        if (mat.getX(i) !== glass) continue;
+        assert.ok(new THREE.Vector3().fromBufferAttribute(pos, i).equals(centre.fromArray(panel.orig, i * 3)), name + ' bent glass');
+      }
+      panel.reset();
+    }
+  }
   const checkWindow = () => {
     for (const p of panels) {
       if (p !== lid && p.mesh.name !== 'body_backlight') continue;
