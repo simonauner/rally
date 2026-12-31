@@ -1,7 +1,7 @@
 <!doctype html>
-<!-- Takes the stages', the championships' and the classes' pictures (src/images.ts). Run `npm run photos` and open the address it
+<!-- Takes the stages', the championships', the classes', the cars' and the cups' pictures (src/images.ts). Run `npm run photos` and open the address it
      prints. ?only=Grinsbol,Botten takes those stages' again, ?champs the championships' only, ?classes the classes' only and ?cars the cars' only
-     (?cars&only=Kaze 1.8 R just that car's).
+     (?cars&only=Kaze 1.8 R just that car's), ?cups the cups' only.
      Keep the window in front: a hidden page renders nothing. -->
 <meta charset="UTF-8" />
 <title>Stage photos</title>
@@ -35,12 +35,12 @@
     'Stor-Jangen baklänges': { at: [1060, 0] },
     Åsjön: { at: [1500, 0.6], vinterrallyt: [220, 0.6] },
     Altarliden: { at: [4340, 0] },
-    Bergtjärnen: { at: [4220, 0.6] },
+    Bergtjärnen: { at: [4240, 0.6] },
     Torpet: { at: [4360, -0.6] },
     Trollberget: { at: [4200, 0] },
     'Trollberget baklänges': { at: [1850, 0] },
     Näs: { at: [1980, -0.15] },
-    Rickleån: { at: [3660, 0], forsrallyt: [3360, 0.35] },
+    Rickleån: { at: [3660, 0], forsrallyt: [3366, 0.35] },
     Valsfäboda: { at: [3040, 0] },
     'Valsfäboda baklänges': { at: [3200, 0] },
     'Södra Hulteby': { at: [3580, 0.6], tallmoklassikern: [3300, -0.6] },
@@ -125,6 +125,9 @@
   /** `?cam`'s numbers for them: the camera ahead of the car and to its right, looking past it to the left, so it stands in the right of the frame. */
   const CAR_CAM = [-2.6, 1.3, 8.4, -2.0, -0.2, 0.5, 40];
 
+  /** The pictures of the cups that have one of their own (`cupImage`): [stage, m along it, car, light, `?cam`'s numbers]. */
+  const CUPS = { midnight: ['Södra Hulteby', 3600, 'Kaze', 'night', [1.9, 1.9, -6.8, 1.35, 0.35, 3, 55]] };
+
   const status = document.getElementById('status');
   const query = new URLSearchParams(location.search);
   const only = query.get('only')?.split(',');
@@ -177,21 +180,23 @@
     if (query.has('webgl')) params.set('webgl', '');
     await new Promise((r) => ((frame.onload = r), (frame.src = `/?${params}`)));
     // The loading screen goes once the first frame has been drawn.
-    while (!frame.contentWindow.__photo || frame.contentDocument.querySelector('#menu .loading')) await wait(200);
+    while (!frame.contentWindow.__photo || frame.contentDocument.querySelector('#menu .readout')) await wait(200);
   };
 
   try {
     const champs = query.has('champs');
+    /** Whether one of the kinds without a stage's line in PHOTOS is taken: asked for, or in a run of everything. */
+    const wanted = (kind) => query.has(kind) || (!only && !['champs', 'classes', 'cars', 'cups'].some((k) => query.has(k)));
     // A stage's own picture is `at`; ?champs skips it and the stages with no championship's.
     const shots = (name) => Object.entries(PHOTOS[name]).filter(([of]) => !champs || of !== 'at');
-    const names = query.has('classes') || query.has('cars') ? [] : Object.keys(PHOTOS).filter((n) => (!only || only.includes(n)) && shots(n).length);
+    const names = ['classes', 'cars', 'cups'].some((k) => query.has(k)) ? [] : Object.keys(PHOTOS).filter((n) => (!only || only.includes(n)) && shots(n).length);
     for (const [i, name] of names.entries()) {
       status.textContent = `${i + 1} of ${names.length}: ${name}`;
       await load({ etapp: name, cam: cam(0) });
       for (const [of, [at, left]] of shots(name)) console.log(await take(at, cam(left), of === 'at' ? stageFile(name) : `champ-${of}`));
     }
-    const classes = query.has('classes') || (!only && !champs && !query.has('cars')) ? Object.entries(CLASSES) : [];
-    const cars = query.has('cars') || (!only && !champs && !query.has('classes')) ? Object.entries(CARS).filter(([n]) => !only || only.includes(n)) : [];
+    const classes = wanted('classes') ? Object.entries(CLASSES) : [];
+    const cars = wanted('cars') ? Object.entries(CARS).filter(([n]) => !only || only.includes(n)) : [];
     for (const [tier, [name, car]] of classes) {
       status.textContent = `Class ${tier}: ${car} on ${name}`;
       Object.assign(frame, CLASS_SIZE);
@@ -204,7 +209,14 @@
       await load({ etapp: stage, car: name, ljus: 'day', lampor: '', cam: CAR_CAM });
       console.log(await take(CLASS_AT, CAR_CAM, carFile(name), { '4k': CLASS_4K }));
     }
-    status.textContent = `Saved ${names.length} stages', ${classes.length} classes' and ${cars.length} cars' to src/assets`;
+    const cups = wanted('cups') ? Object.entries(CUPS) : [];
+    for (const [cup, [stage, at, car, ljus, view]] of cups) {
+      status.textContent = `Cup ${cup}: ${car} on ${stage}`;
+      Object.assign(frame, SIZE);
+      await load({ etapp: stage, car, ljus, cam: view });
+      console.log(await take(at, view, `cup-${cup}`));
+    }
+    status.textContent = `Saved ${names.length} stages', ${classes.length} classes', ${cars.length} cars' and ${cups.length} cups' to src/assets`;
   } catch (e) {
     status.textContent = `Failed: ${e}`;
     throw e;
