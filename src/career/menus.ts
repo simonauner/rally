@@ -1197,15 +1197,19 @@ function openInClasses(career: CareerState, def: ChampionshipDef) {
   return `<div class="open-in"><h3>${t("Öppet i klass", "Open in class")}</h3><div class="class-chips">${chips}</div>${open.length ? "" : `<p>${unlockHint(career, def, closestTier(career, def))}</p>`}</div>`;
 }
 
+/** Lucide's wrench (ISC). */
+const WRENCH_ICON =
+  '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>';
+
 /** What a championship is, on the list and on the class page: only the class page has room for its `stages` one by one. */
 function championshipFacts(career: CareerState, def: ChampionshipDef, stages = false) {
   const { legs, intro, surface, light } = championshipPreview(def);
   const mark = rallyMark(def.id);
   const badge = mark ? `<svg aria-hidden="true" viewBox="0 0 24 24"><path fill="${mark.ink}" d="${mark.path}"/></svg>` : "";
-  const service = legs[0]!.service ? t("Service mellan etapperna", "Service between stages") : "";
+  const service = legs[0]!.service ? `<div class="class-chips"><span class="class-chip">${WRENCH_ICON}${t("Service mellan etapperna", "Service between stages")}</span></div>` : "";
   return `<div class="facts">${factTile(t(`${legs.length} etapper`, `${legs.length} stages`), `${decimal(championshipKm(def))} km`)}${factTile(t("Underlag", "Surface"), surface)}${factTile(t("Ljus", "Light"), light)}</div>
     <div class="rally-route">${intro ? `<div class="rally-intro">${badge}${intro}</div>` : ""}
-    <div class="note-line">${service}</div>
+    ${service}
     ${stages ? `<ol class="leg-list">${legs.map(l => `<li>${tn(l.name)} <small>${decimal(l.km)}&nbsp;km</small></li>`).join("")}</ol>` : ""}</div>${openInClasses(career, def)}`;
 }
 
