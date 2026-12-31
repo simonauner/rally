@@ -137,7 +137,7 @@ import {
 } from "./achievements";
 import { DEAL_FINISHES, DEAL_WINS, dealLevel, declineOffer, endDeal, finishesLeft, mainOffers, partsGain, replacedBy, signDeal, sponsorOffers, winCount, withOffers } from "./deals";
 import { companyOf, mainSponsor, partners, rateOf, type Company } from "./sponsors";
-import { carLevel, LEVEL_RIMS, levelProgress, levelRewards, levelSales, statsOf, topLevel } from "./levels";
+import { carLevel, LEVEL_DECOR, LEVEL_RIMS, levelProgress, levelRewards, levelSales, statsOf, topLevel } from "./levels";
 import {
   isRacing,
   loadCareer,
@@ -160,12 +160,65 @@ import type { RaceSpec } from "./garage";
 import { dealerQuote } from "./purchase";
 import { equipment, factoryLoan, loanModel, type DealerOrigin, type DealerReturn } from "./testDrive";
 
+function garageGift(name: string) {
+  const label = LEVEL_DECOR.some((d) => d.name === name) ? t("Ny dekor", "New decal")
+    : LEVEL_RIMS.some((r) => r.name === name) ? t("Nya fälgar", "New rims")
+    : t("Ny lackfärg", "New paint colour");
+  return `${label}: ${tn(name).toLocaleLowerCase(locale)}`;
+}
+
 /** What a car can now wear for the levels it climbed. A works car only gets the rims. */
-function earned({ car, from, level }: Extract<Award, { kind: "level" }>) {
-  if (isWorks(car)) return LEVEL_RIMS.some((r) => !r.metal && r.level > from && r.level <= level) ? ` ${t("Nya fälgar i garaget.", "New rims in the garage.")}` : "";
+function levelGifts({ car, from, level }: Extract<Award, { kind: "level" }>) {
   const levels = Array.from({ length: level - from }, (_, i) => from + 1 + i);
-  const [names, sales] = [levels.flatMap((l) => levelRewards(car, l)), levels.flatMap(levelSales)];
-  return `${names.length ? ` ${t("Nytt i garaget", "New in the garage")}: ${list(names)}.` : ""}${sales.length ? ` ${t("Kan nu köpas", "Now for sale")}: ${list(sales)}.` : ""}`;
+  const garage = isWorks(car)
+    ? LEVEL_RIMS.filter((r) => !r.metal && levels.includes(r.level)).map((r) => r.name)
+    : levels.flatMap((l) => levelRewards(car, l));
+  const sales = isWorks(car) ? [] : levels.flatMap(levelSales);
+  return [
+    { label: t("Du har fått", "You’ve received"), names: garage, format: garageGift },
+    { label: t("Kan nu köpas", "Now for sale"), names: sales, format: tn },
+  ].filter((group) => group.names.length);
+}
+
+/** Two crossed sprigs. Each pointed leaf folds along a curved central vein. */
+const laurelSprig = `<path d="M17 79 Q9 73 0 70 A70 70 0 0 1 -49.5 -49.5" fill="none" stroke="#dc9d20" stroke-width="2.5"/>
+  ${Array.from({ length: 10 }, (_, i) => {
+    const leaf = (angle: number, size: number) => `<g transform="rotate(${angle}) scale(${size})">
+      <path d="M0 0 Q-10 -13 -33 0 Q-12 10 0 0"/>
+      <path fill="#fff1a0" d="M0 0 Q-10 -13 -33 0 Q-14 -4 0 0"/>
+    </g>`;
+    return `<g transform="rotate(${9 + i * 14}) translate(0 70)">
+      ${i === 9 ? leaf(14, 1) : leaf(-30, 1 - i * .025) + leaf(48, .85 - i * .02)}
+    </g>`;
+  }).join("")}`;
+const levelWreath = `<svg viewBox="-100 -100 200 200" aria-hidden="true">${laurelSprig}<g transform="scale(-1 1)">${laurelSprig}</g></svg>`;
+
+/** Between a championship stage and its standings, including the final stage. */
+async function celebrateLevels(awards: Award[]) {
+  for (const award of awards) {
+    if (award.kind !== "level") continue;
+    const gifts = levelGifts(award).map(({ label, names, format }) => factTile(label, names.map((name) => format(name)).join("<br>")));
+    const motion = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const done = showMenu({
+      title: t("Ny nivå!", "Level up!"),
+      subtitle: award.car,
+      side: true,
+      hero: true,
+      body: `<div class="placing level-up">
+        <div class="level-wreath">${levelWreath}
+          <span>${t("Nivå", "Level")}<b>${award.level}</b></span>
+        </div>
+        <div class="prize"><small>${t("Nivåbonus", "Level bonus")}</small><b>+${formatMoney(award.prize)}</b></div>
+      </div>${gifts.length ? `<div class="facts">${gifts.join("")}</div>` : ""}`,
+      items: [{ label: t("Fortsätt", "Continue"), value: 0 }],
+    });
+    coins();
+    if (motion) {
+      confetti(3);
+      countUp(0, award.prize, (amount) => `+${amount}`, "#menu .level-up .prize b");
+    }
+    await done;
+  }
 }
 
 /** The notices for what a career earned: each car's new level, and the achievements, one by one or, when many come at once, together. */
@@ -173,7 +226,7 @@ function awardNotices(awards: Award[]): Notice[] {
   const notices: Notice[] = awards
     .filter((a) => a.kind === "level")
     .map((a) => ({
-      html: `${t(`${a.car} nådde nivå ${a.level}!`, `The ${a.car} reached level ${a.level}!`)} <span class="ahead">+${formatMoney(a.prize)}</span>${earned(a)}`,
+      html: `${t(`${a.car} nådde nivå ${a.level}!`, `The ${a.car} reached level ${a.level}!`)} <span class="ahead">+${formatMoney(a.prize)}</span>${levelGifts(a).map(({ label, names }) => ` ${label}: ${list(names)}.`).join("")}`,
       garage: a.car,
     }));
   const met = awards.flatMap((a) => (a.kind === "achievement" ? (achievementById(a.id) ?? []) : []));
@@ -2249,8 +2302,9 @@ export async function championshipLegDone(
       side: true,
       hero: true,
       body: `${resultBody}${legResultHtml(table)}`,
-      items: [{ label: t("Se slutresultat", "See the final result"), value: 0 }],
+      items: [{ label: earned.awards.some((a) => a.kind === "level") ? t("Fortsätt", "Continue") : t("Se slutresultat", "See the final result"), value: 0 }],
     });
+    await celebrateLevels(earned.awards);
     // Three screens of their own, the final result, its numbers and its money: just the car and them, no other UI.
     document.body.classList.add("final-results");
     applause();
@@ -2261,7 +2315,7 @@ export async function championshipLegDone(
       subtitle: t("Slutresultat", "Final result"),
       side: true,
       hero: true,
-      body: `${placingHtml(place, table.length, t("Du kom", "You finished"), headline)}${place !== 1 && headline ? `<b>${headline}</b>` : ""}${prizeLine(prize)}${bonus ? `<div class="note-line">${mainOn(career, p.car)!.sponsor.name} <span class="ahead">+${formatMoney(bonus)}</span></div>` : ""}${awardLines(earned.awards)}<div class="section"><h2>${t("Slutställning", "Final standings")}</h2>${standingsHtml(table)}</div><div class="section"><h2>${t("Dina etapper", "Your stages")}</h2><table class="specs standings">${legRows}<tr class="total"><th>${t("Totalt", "Total")}</th><td>${formatTime(total)}</td></tr></table></div>`,
+      body: `${placingHtml(place, table.length, t("Du kom", "You finished"), headline)}${place !== 1 && headline ? `<b>${headline}</b>` : ""}${prizeLine(prize)}${bonus ? `<div class="note-line">${mainOn(career, p.car)!.sponsor.name} <span class="ahead">+${formatMoney(bonus)}</span></div>` : ""}${awardLines(earned.awards.filter((a) => a.kind !== "level"))}<div class="section"><h2>${t("Slutställning", "Final standings")}</h2>${standingsHtml(table)}</div><div class="section"><h2>${t("Dina etapper", "Your stages")}</h2><table class="specs standings">${legRows}<tr class="total"><th>${t("Totalt", "Total")}</th><td>${formatTime(total)}</td></tr></table></div>`,
       items: [{ label: t("Se siffrorna", "See the numbers"), value: 0 }],
     });
     await showMenu({
@@ -2297,9 +2351,10 @@ export async function championshipLegDone(
     side: true,
     hero: true,
     subtitle: tn(def.legs[times.length - 1]!),
-    body: `${resultBody}${earned ? awardLines(earned.awards) : ""}${legResultHtml(table)}`,
+    body: `${resultBody}${earned ? awardLines(earned.awards.filter((a) => a.kind !== "level")) : ""}${legResultHtml(table)}`,
     items: [{ label: t("Fortsätt", "Continue"), value: 0 }],
   });
+  if (earned) await celebrateLevels(earned.awards);
   // The standings on a screen of their own after the stage result, as the final result follows the last stage.
   await showMenu({
     title: t("Ställning", "Standings"),

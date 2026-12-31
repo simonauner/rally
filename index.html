@@ -1169,6 +1169,13 @@
       #menu .guide li[aria-current] small { color: var(--pick); }
       #menu .facts > div.hurt { border-left-color: #ff7a70; }
       #menu .facts > div.hurt b { color: #ff7a70; }
+      #menu .placing.level-up { display: flex; align-items: center; justify-content: center; gap: 5%; margin-bottom: 12px; }
+      #menu .level-wreath { position: relative; width: min(40%, 180px); }
+      #menu .level-wreath svg { display: block; fill: var(--pick); }
+      #menu .level-wreath span { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; font-size: var(--fs-s); }
+      #menu .level-up .level-wreath b { font-size: min(5vw, 58px); line-height: .9; }
+      #menu .level-up .prize { min-width: 38%; margin: 0; text-transform: none; font-variant-numeric: tabular-nums; }
+      #menu .level-up .prize b { font-size: min(5vw, 60px); white-space: nowrap; }
       #menu .placing { margin-bottom: 4px; font: 600 var(--fs-m)/1.2 var(--display); letter-spacing: 0.04em; text-transform: uppercase; }
       #menu .placing b { font: italic 700 var(--fs-xl)/1 var(--display); text-transform: none; color: var(--pick); }
       #menu .standings tr.head td { font: 600 var(--fs-xs)/1.3 var(--display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-secondary); }
