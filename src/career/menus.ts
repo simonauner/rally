@@ -80,6 +80,8 @@ import {
   finishedCount,
   wonDifficulties,
   DIFFICULTIES,
+  STANDARD_DIFFICULTIES,
+  historyDifficulty,
   legWeather,
   newProgress,
   newUnlocks,
@@ -102,6 +104,7 @@ import { accountFor } from "./ledger";
 import { isCup } from "./cupDefs";
 import { MASTERS } from "./mastersDef";
 import { celebrateQualification, finishMasters, MASTERS_QUALIFIED, MASTERS_TROPHY, qualification } from "./masters";
+import { mastersEnding } from "./mastersEnding";
 import { mastersTrophy } from "./mastersMenu";
 import { finishCup } from "./cups";
 import { cupReward, specialMenu, specialTitle } from "./cupMenu";
@@ -137,7 +140,7 @@ import {
 } from "./achievements";
 import { DEAL_FINISHES, DEAL_WINS, dealLevel, declineOffer, endDeal, finishesLeft, mainOffers, partsGain, replacedBy, signDeal, sponsorOffers, winCount, withOffers } from "./deals";
 import { companyOf, mainSponsor, partners, rateOf, type Company } from "./sponsors";
-import { carLevel, LEVEL_DECOR, LEVEL_RIMS, levelProgress, levelRewards, levelSales, statsOf, topLevel } from "./levels";
+import { carLevel, ELITE_RIMS, LEVEL_DECOR, LEVEL_RIMS, levelProgress, levelRewards, levelSales, statsOf, topLevel } from "./levels";
 import {
   isRacing,
   loadCareer,
@@ -1240,6 +1243,7 @@ function describe(e: HistoryEntry): [string, string] {
     return [
       tn(e.name),
       parts(
+        e.elite && DIFFICULTY_LABEL.elite,
         !!e.place && `${trophy(e.place)}${ordinal(e.place)} ${t("av", "of")} ${e.of}`,
         e.time !== undefined && formatTime(e.time),
         e.car,
@@ -1251,12 +1255,20 @@ function describe(e: HistoryEntry): [string, string] {
   return [`${e.amount > 0 ? t("Sålde", "Sold") : t("Köpte", "Bought")} ${e.name}`, money];
 }
 
+/** An amethyst crown sits beside the standard trophies without adding a missing award to a complete shelf. */
+function eliteTrophy() {
+  return `<svg class="trophy" viewBox="0 0 24 24" role="img" aria-label="${t("Elitpokal", "Elite trophy")}">
+    <path d="M2 5L8 9L12 2L16 9L22 5L19 17H5Z" fill="#af80ff" stroke="#e5d6ff" stroke-width="1.2"/>
+    <path d="M12 5L15 12L12 16L9 12Z" fill="#fff"/><path d="M5 19H19L21 22H3Z" fill="#e1caff"/></svg>`;
+}
+
 /** A gold trophy per difficulty the championship is won on in the class, with 1–3 stars for easy, medium and hard (not medal colours, which read as places). `all` shows the missing ones dimmed. */
 function difficultyTrophies(career: CareerState, def: ChampionshipDef, tier: Tier, all = false) {
   const on = wonDifficulties(career, def, tier);
-  return DIFFICULTIES.filter((d) => all || on.includes(d))
+  const standard = STANDARD_DIFFICULTIES.filter((d) => all || on.includes(d))
     .map((d) => `<span class="won ${on.includes(d) ? "" : "missing"}" title="${tn(def.name)}, ${t("klass", "class")} ${tier}: ${on.includes(d) ? t("vunnet", "won") : t("inte vunnet", "not won")} ${t("på", "on")} ${DIFFICULTY_LABEL[d]}">${rallyTrophy(def)}<span class="stars">${"★".repeat(DIFFICULTIES.indexOf(d) + 1)}</span></span>`)
     .join("");
+  return standard + (on.includes("elite") ? `<span class="won" title="${tn(def.name)} · ${DIFFICULTY_LABEL.elite}">${eliteTrophy()}<span class="stars" style="color:#e1caff">◆</span></span>` : "");
 }
 
 /** The player's results in a championship in a class: the difficulties won, and the best place and total time with its car. */
@@ -1290,14 +1302,15 @@ function championshipPrizesHtml(career: CareerState, def: ChampionshipDef, tier:
 function trophyCabinet(career: CareerState): string | undefined {
   if (!CHAMPIONSHIPS.some((ch) => wonTiers(career, ch).length)) return undefined;
   const shelves = TIERS.map((k) => ({ k, shown: CHAMPIONSHIPS.filter((ch) => entryTiers(career, ch).includes(k)) })).filter(({ shown }) => shown.length);
-  const won = shelves.reduce((n, { k, shown }) => n + shown.reduce((m, ch) => m + wonDifficulties(career, ch, k).length, 0), 0);
-  const all = shelves.reduce((n, { shown }) => n + shown.length * DIFFICULTIES.length, 0);
+  const won = shelves.reduce((n, { k, shown }) => n + shown.reduce((m, ch) => m + wonDifficulties(career, ch, k).filter(d => d !== "elite").length, 0), 0);
+  const elite = career.eliteWins?.length ?? 0;
+  const all = shelves.reduce((n, { shown }) => n + shown.length * STANDARD_DIFFICULTIES.length, 0);
   const html = shelves
     .map(({ k, shown }) => `<div class="chip">${classLabel(k)}</div><div class="cabinet">${shown
       .map((ch) => `<button data-keys="press" data-trophy="${ch.id}" data-tier="${k}"><small>${tn(ch.name)}</small><span>${difficultyTrophies(career, ch, k, true)}</span></button>`)
       .join("")}</div>`)
     .join("");
-  return `<h1>${t("Pokalskåp", "Trophy cabinet")}</h1><div class="subtitle">${won}/${all} ${t("pokaler", "trophies")}</div><div class="body trophy-cabinet">${html}</div>`;
+  return `<h1>${t("Pokalskåp", "Trophy cabinet")}</h1><div class="subtitle">${won}/${all} ${elite ? t("vanliga pokaler", "standard trophies") : t("pokaler", "trophies")}${elite ? ` · ${elite} ${DIFFICULTY_LABEL.elite}` : ""}</div><div class="body trophy-cabinet">${html}</div>`;
 }
 
 const dateOf = (at: number) =>
@@ -1799,7 +1812,11 @@ async function pickClass(def: ChampionshipDef, pick: Pick, showCar: ShowCar, pho
     const about = (k: Tier) => championshipCard(career, def) + whyNot(k) + (open(k) ? classCards(career, k) : "");
     // The other rows keep the cars of the class picked, or last driven, until the prize money needs the room.
     const shown = tier ?? (open(lastTier) ? lastTier : TIERS.find(open)!);
-    const row = (value: Choice, label: string, detail?: string) => ({ label, detail, title: "", note: ready ? card : about(shown), value });
+    const eliteNote = `<div class="note-line">${eliteTrophy()}${t("Snabbt och jämnt tempo som inte anpassas efter dig.", "Fast, consistent pace unaffected by your times.")}${career.eliteWins?.length ? "" : " " + t("Första segern ger elitvioletta fälgar.", "First win unlocks Elite violet rims.")}</div>`;
+    const row = (value: Choice, label: string, detail?: string) => ({
+      label, detail, title: "", value,
+      note: (value === "elite" || (value === "go" && settings.difficulty === "elite") ? eliteNote : "") + (ready ? card : about(shown)),
+    });
     const k: Choice = await showMenu<Choice>({
       title: tn(def.name),
       path: [t("Karriär", "Career"), t("Mästerskap", "Championships")],
@@ -2236,6 +2253,11 @@ export async function championshipLegDone(
         ? cupReward(cup) + " · " + t("Upplåst i garaget under Utseende", "Unlocked in the garage under Looks")
         : mastersTrophy();
       const victory = cup ? t("Du vann cupen!", "You won the cup!") : t("Du vann Mästarfinalen!", "You won the Masters Final!");
+      const firstMastersWin = !cup && claimed;
+      if (firstMastersWin) {
+        applause();
+        await mastersEnding(settled, p.car, player.total);
+      }
       await showMenu({
         title: tn(def.legs[p.leg]!),
         subtitle: tn(def.name),
@@ -2244,7 +2266,7 @@ export async function championshipLegDone(
         body: `${resultBody}${legResultHtml(table)}`,
         items: [{ label: t("Se slutresultat", "See the final result"), value: 0 }],
       });
-      if (cup || place <= 3) applause();
+      if (!firstMastersWin && (cup || place <= 3)) applause();
       if (place === 1) confetti();
       await showMenu({
         title: tn(def.name),
@@ -2281,7 +2303,7 @@ export async function championshipLegDone(
         place,
         of: table.length,
         time: total,
-        difficulty: difficultyOf(p),
+        ...historyDifficulty(difficultyOf(p)),
         amount: prize + bonus,
       },
     );
@@ -2310,12 +2332,14 @@ export async function championshipLegDone(
     applause();
     if (place === 1) confetti();
     const headline = finishHeadline(story, career.logbooks?.[p.car]?.closest?.value);
+    const eliteAward = place === 1 && difficultyOf(p) === "elite"
+      ? `<div class="note-line">${eliteTrophy()}${t("Elitseger", "Elite win")}${career.eliteWins?.length ? "" : " · " + tn(ELITE_RIMS.name) + " " + t("upplåsta i garaget", "unlocked in the garage")}</div>` : "";
     await showMenu({
       title: tn(def.name),
       subtitle: t("Slutresultat", "Final result"),
       side: true,
       hero: true,
-      body: `${placingHtml(place, table.length, t("Du kom", "You finished"), headline)}${place !== 1 && headline ? `<b>${headline}</b>` : ""}${prizeLine(prize)}${bonus ? `<div class="note-line">${mainOn(career, p.car)!.sponsor.name} <span class="ahead">+${formatMoney(bonus)}</span></div>` : ""}${awardLines(earned.awards.filter((a) => a.kind !== "level"))}<div class="section"><h2>${t("Slutställning", "Final standings")}</h2>${standingsHtml(table)}</div><div class="section"><h2>${t("Dina etapper", "Your stages")}</h2><table class="specs standings">${legRows}<tr class="total"><th>${t("Totalt", "Total")}</th><td>${formatTime(total)}</td></tr></table></div>`,
+      body: `${placingHtml(place, table.length, t("Du kom", "You finished"), headline)}${place !== 1 && headline ? `<b>${headline}</b>` : ""}${eliteAward}${prizeLine(prize)}${bonus ? `<div class="note-line">${mainOn(career, p.car)!.sponsor.name} <span class="ahead">+${formatMoney(bonus)}</span></div>` : ""}${awardLines(earned.awards.filter((a) => a.kind !== "level"))}<div class="section"><h2>${t("Slutställning", "Final standings")}</h2>${standingsHtml(table)}</div><div class="section"><h2>${t("Dina etapper", "Your stages")}</h2><table class="specs standings">${legRows}<tr class="total"><th>${t("Totalt", "Total")}</th><td>${formatTime(total)}</td></tr></table></div>`,
       items: [{ label: t("Se siffrorna", "See the numbers"), value: 0 }],
     });
     await showMenu({

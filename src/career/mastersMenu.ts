@@ -8,7 +8,7 @@ import { DIFFICULTY_LABEL, settings } from '../settings';
 import { pickTyre } from '../tyreMenu';
 import { fittedLevels, formatMoney } from './career';
 import { carClass } from './carClass';
-import { championshipKm, DIFFICULTIES, eventWeather, type Difficulty } from './championship';
+import { championshipKm, STANDARD_DIFFICULTIES, eventWeather, type Difficulty } from './championship';
 import { championshipPreview } from './championshipPreview';
 import { eventStage, nextService } from './eventRules';
 import { MASTERS_PODIUM, MASTERS_TROPHY, mastersEntry, qualification } from './masters';
@@ -80,7 +80,7 @@ function terms(c: CareerState) {
 export async function mastersMenu(): Promise<Launch | null> {
   const seed = Math.floor(Math.random() * 2 ** 31);
   let car: string | undefined;
-  let difficulty = settings.difficulty;
+  let difficulty: Difficulty = settings.difficulty === 'elite' ? 'hard' : settings.difficulty;
   let focus: 'start' | 'car' | 'difficulty' | undefined;
   const route = routeCard();
   while (!loadChampionship()) {
@@ -115,7 +115,7 @@ export async function mastersMenu(): Promise<Launch | null> {
     } else if (choice === 'difficulty') {
       difficulty = await showMenu<Difficulty>({
         title: t('Svårighet', 'Difficulty'), side: true, initial: difficulty,
-        items: DIFFICULTIES.map(value => ({ label: DIFFICULTY_LABEL[value], value })), cancel: difficulty,
+        items: STANDARD_DIFFICULTIES.map(value => ({ label: DIFFICULTY_LABEL[value], value })), cancel: difficulty,
       });
     } else {
       const now = Date.now();

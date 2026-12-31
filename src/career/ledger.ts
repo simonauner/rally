@@ -26,6 +26,7 @@ export function bookOf(c: CareerState, car: string): Logbook {
       book.costs.prizes += Math.max(0, e.amount);
       if (e.place === 1) {
         book.firstWin ??= e.name;
+        if (e.tier && e.elite) (book.firstElite ??= {})[e.tier] ??= e.name;
         if (e.tier && e.difficulty) book.firstWins[e.tier + '-' + e.difficulty] ??= e.name;
       }
     } else if (e.kind === 'upgrade' && e.amount < 0) {
@@ -58,6 +59,8 @@ export function prizeEntry(c: CareerState, e: Omit<HistoryEntry, 'at'>): CareerS
   if (!e.car || e.name === 'Veckans utmaning' || (e.kind !== 'championship' && e.kind !== 'stage')) return c;
   const b = bookOf(c, e.car);
   const win = e.kind === 'championship' && e.place === 1;
-  return withBook(c, e.car, { ...b, firstEvent: b.firstEvent ?? e.name,
+  const firstElite = win && e.elite && e.tier && !b.firstElite?.[e.tier]
+    ? { firstElite: { ...b.firstElite, [e.tier]: e.name } } : {};
+  return withBook(c, e.car, { ...b, ...firstElite, firstEvent: b.firstEvent ?? e.name,
     ...(win && !b.firstWin && { firstWin: e.name }), costs: { ...b.costs, prizes: b.costs.prizes + Math.max(0, e.amount) } });
 }

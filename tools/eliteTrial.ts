@@ -1,6 +1,6 @@
 /** Paired replays use production weather, pace, style and random draws. No career writes. */
 import { STAGE_TARGETS, TIER_PACE } from '../src/career/career';
-import { DIFFICULTY_PACE, eventWeather, newProgress, type ChampionshipDef } from '../src/career/championship';
+import { DIFFICULTY_PACE, eventWeather, newProgress, raceRivals, type ChampionshipDef } from '../src/career/championship';
 import type { RaceSpec } from '../src/career/garage';
 import { raceLeg, stagePace, standings } from '../src/career/rivals';
 import { rng, mix } from '../src/physics/rng';
@@ -75,4 +75,20 @@ export function paired(t: Trial, times: number[], faster: number[]) {
   const retained = baseline.gap - improved.gap;
   const fixedGain = fixed.gap - staticImproved.gap;
   return { baseline, fixed, plain, improved, saved, retained, fixedGain };
+}
+
+/** Rerun the same stage inputs through the production Elite field, including forecasts and weather. */
+export function eliteResult(t: Trial, times: number[], history?: RivalHistory) {
+  let p = newProgress(t.def, t.spec.car, t.seed, 'elite', t.spec, history);
+  let leader = '', change = false;
+  for (const time of times) {
+    const next = raceRivals(p, time);
+    p = { ...next, leg: next.leg + 1, times: [...p.times, time] };
+    const first = standings(p.rivals!, p.times)[0]!.name;
+    if (leader && leader !== first) change = true;
+    leader = first;
+  }
+  const table = standings(p.rivals!, times);
+  const gap = table.find(r => r.player)!.total - table.find(r => !r.player)!.total;
+  return { gap, place: 1 + table.findIndex(r => r.player), change };
 }

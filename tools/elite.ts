@@ -6,7 +6,7 @@ import { decider } from '../src/career/drama';
 import { STAGE_LENGTHS } from '../src/physics/real/lengths';
 import { stageTraits, standings } from '../src/career/rivals';
 import { mix } from '../src/physics/rng';
-import { expectation, inputs, paired, replay, trial } from './eliteTrial';
+import { eliteResult, expectation, inputs, paired, replay, trial } from './eliteTrial';
 import { builds, driveSeason, measuredSeason, reportSeason } from './eliteDrive';
 
 if (process.argv.includes('--drive')) {
@@ -74,4 +74,30 @@ for (const [key, rows] of groups) {
   console.log(key, rows.length, pct('win'), pct('fixed'), pct('plain'), pct('faster'), dist,
     pct('retained', sum('saved')), pct('fixedGain', sum('saved')), sum('lost'), sum('worse'),
     pct('leadChange'), pct('podium'), pct('beat'), pct('beatTarget'), sum('third'));
+}
+
+// Faster test profiles around the Elite finish threshold. Use fresh fields under identical weather.
+console.log('Pace | surface | N | Hard wins % | Elite wins % | Elite lead changes % | Elite gap p05 / p50 / p95');
+for (const pace of [0.90, 0.87, 0.85]) for (const snow of [false, true]) {
+  const gaps: number[] = [];
+  let hard = 0, wins = 0, changes = 0;
+  for (const def of CHAMPIONSHIPS) {
+    if ((def.legs.filter(name => stageTraits(name).snow).length > def.legs.length / 2) !== snow) continue;
+    for (const car of cars) {
+      const spec = raceSpec(car, levelsOf(car, { fitted: {} }));
+      for (let n = 1; n <= 100; n++) {
+        const t = trial(def, spec, mix(n));
+        const times = inputs(t, pace);
+        const elite = eliteResult(t, times);
+        if (replay(t, times).place === 1) hard++;
+        if (elite.place === 1) wins++;
+        if (elite.change) changes++;
+        gaps.push(elite.gap);
+      }
+    }
+  }
+  gaps.sort((a, b) => a - b);
+  const pct = (n: number) => (n * 100 / gaps.length).toFixed(1);
+  console.log(pace, snow ? 'snow' : 'gravel/mixed', gaps.length, pct(hard), pct(wins), pct(changes),
+    [0.05, 0.5, 0.95].map(q => gaps[Math.floor(gaps.length * q)]!.toFixed(2)).join('/'));
 }

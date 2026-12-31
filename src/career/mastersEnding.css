@@ -1,0 +1,69 @@
+.masters-ending {
+  position: fixed; inset: 0; z-index: 2100; isolation: isolate; overflow: hidden;
+  color: white; font-family: var(--display); background: #0002;
+}
+.masters-ending img, .masters-ending section, .masters-ending section::before {
+  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 69% 50%;
+}
+.masters-ending section { animation: ending-in .65s both; }
+.masters-ending section.ending-out { animation: ending-out .65s both; }
+.masters-ending section::before {
+  content: ''; background: linear-gradient(90deg, #050810d9, transparent 80%), linear-gradient(transparent 35%, #050810b0);
+}
+.masters-ending section:first-child::before {
+  background: linear-gradient(transparent 45%, #030712b8 92%);
+}
+.masters-ending section > div {
+  position: absolute; bottom: 18%; left: 7%; width: 70%; text-shadow: 0 2px 12px #0007;
+  animation: ending-rise .8s both;
+}
+.masters-ending small {
+  display: inline-block; padding: .25em .8em; transform: skewX(-10deg);
+  font: 800 clamp(15px, 2.4vmin, 36px)/1.1 var(--display); text-transform: uppercase;
+  letter-spacing: .12em; color: #141414; background: var(--pick); text-shadow: none;
+}
+.masters-ending strong {
+  display: block; margin: .14em 0; font: italic 900 min(8vw, 11vh)/.98 var(--display);
+  text-transform: uppercase; text-wrap: balance;
+}
+.masters-ending p { margin: 0; white-space: pre-line; font: 600 clamp(17px, 3.6vmin, 56px)/1.3 var(--display); }
+.masters-ending .ending-trophy::before { background: #030712bf; }
+.masters-ending .ending-trophy > div { left: 5%; width: 90%; bottom: 50%; translate: 0 50%; text-align: center; }
+.masters-ending .ending-trophy span { display: block; font-size: 0; }
+.masters-ending .ending-trophy svg { width: auto !important; height: 23vmin !important; filter: drop-shadow(0 6px 20px #0007); }
+.masters-ending .ending-trophy small { background: transparent; color: var(--pick); margin-top: .6em; }
+.masters-ending .ending-trophy p { font-size: clamp(14px, 2.5vmin, 36px); color: #f1f1f1; }
+.masters-ending button {
+  position: absolute; right: 4%; bottom: 3%; padding: .6em 1em; background: #060810b3; color: white;
+  border: none; transform: skewX(-10deg); cursor: pointer; font: 700 clamp(16px, 2.3vmin, 30px) var(--display);
+}
+.masters-ending button:hover { color: black; background: var(--pick); }
+.ending-progress { position: absolute; bottom: 0; left: 0; width: 100%; height: 3px; background: var(--pick); transform-origin: left; animation: ending-clock linear both; }
+@keyframes ending-clock { from { transform: scaleX(0); } }
+@keyframes ending-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes ending-out { to { opacity: 0; } }
+@keyframes ending-rise { from { transform: translateY(3vh); opacity: 0; } }
+@media (orientation: portrait) {
+  .masters-ending section > div { width: 88%; left: 6%; bottom: 14%; }
+  .masters-ending section::before { background: linear-gradient(transparent 33%, #030712eb 85%); }
+  .masters-ending strong { font-size: 11vw; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .masters-ending section, .masters-ending section > div, .ending-progress { animation: none; transition: none; }
+  .masters-ending section.ending-out, .ending-progress { display: none; }
+}
+.masters-ending button:focus-visible { outline: 1px solid #fff6; }
+.masters-ending .ending-trophy ~ button { color: var(--on-pick); background: var(--pick); }
+.masters-ending .ending-portrait { background: #101724 center / cover; }
+.masters-ending .ending-portrait::before {
+  backdrop-filter: blur(9px);
+  background: linear-gradient(90deg, #050810e6, transparent 80%), linear-gradient(#05081040, #080c18ed 82%);
+}
+.masters-ending .ending-portrait img {
+  inset: 49% 5% auto auto; translate: 0 -50%; width: min(45vw, 85vh); height: auto; object-fit: contain;
+}
+.masters-ending .ending-portrait strong { font-size: min(6.6vw, 10vh); }
+@media (orientation: portrait) {
+  .masters-ending .ending-portrait img { width: 90%; top: 36%; }
+  .masters-ending .ending-portrait strong { font-size: 10vw; }
+}

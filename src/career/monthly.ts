@@ -1,4 +1,4 @@
-/** A proposed four-round calendar. The example has no season IDs or saved results. */
+/** Four-round calendar and ranking shared by the dev preview and the monthly server. */
 import { weekEnd, weekOf } from '../account/protocol';
 
 /** Select the month by a UTC instant. A fifth Monday belongs only to the weekly challenge. */
@@ -16,7 +16,7 @@ export function monthCalendar(at: number) {
 
 export const MONTH_POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1] as const;
 
-/** One weekly result per driver, in seconds. In the preview all IDs and times are fictional. */
+/** Each account's best verified time for a week, in seconds. */
 type Times = ReadonlyMap<string, number>;
 interface Finish {
   place: number;
@@ -37,7 +37,7 @@ function classify(times: Times) {
   return places;
 }
 
-/** Pass completed weeks in order, including empty ones. Absent finishes are zero, future weeks have no column. */
+/** Pass started weeks in order, including empty ones. Seal awards only after round four closes. Absent finishes are zero, future weeks have no column. */
 export function monthStandings(weeks: readonly Times[]) {
   if (weeks.length > 4) throw new RangeError('A monthly cup has four rounds');
   const results = weeks.map(classify);

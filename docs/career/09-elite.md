@@ -12,8 +12,8 @@ See [the paired style benchmark](01-rivals.md#measurements-for-elite) for the in
 
 ## B · Optional Elite prototype
 
-- [ ] If the trials show room, add a selectable fast, consistent and predictable field with little margin for mistakes. Preserve the benefit of upgrades. Avoid a hidden last-leg catch-up. Keep existing modes available.
-- [ ] Audit Difficulty, saved pace, result keys, trophies, repeat payouts, class unlocks, achievements, old clients and validation. Give the first Elite win a distinct trophy and exclusive cosmetic. Preserve existing completion awards. Keep Elite optional for the final.
+- [x] If the trials show room, add a selectable fast, consistent and predictable field with little margin for mistakes. Preserve the benefit of upgrades. Avoid a hidden last-leg catch-up. Keep existing modes available.
+- [x] Audit Difficulty, saved pace, result keys, trophies, repeat payouts, class unlocks, achievements, old clients and validation. Give the first Elite win a distinct trophy and exclusive cosmetic. Preserve existing completion awards. Keep Elite optional for the final.
 
 ## Prove it
 
@@ -73,3 +73,25 @@ On the two NORDVOLT winter routes, 43.2% of 2,400 runs met the podium condition 
 - Run `node --import tsx tools/rivalBalance.ts`, then `node --import tsx tools/elite.ts`. The latter prints the frozen builds, field IDs, traits, opening pace, stage versions, weather, light, tyres, excursions, times, pace relative to weather-adjusted class 1 gold, stage and cumulative gaps, leaders and distributions. `tools/eliteTrial.ts` holds the paired replay logic.
 - `tools/eliteDrive.ts` generated `tools/eliteSeason.ndjson`. To resample the physics, run `node --import tsx tools/elite.ts --drive > tools/eliteSeason.ndjson`. This takes several minutes. Refresh after material physics changes. The report checks route, conditions and build identity.
 - `npm run typecheck` and `node --import tsx tests/elite.test.ts` passed. The test compares production race results, fixed-field invariance and last-leg gains. No gameplay, save, trophy or payout changes.
+
+## Slice B handoff
+
+Elite is a selectable experiment on regular championships. Its starting multiplier is 0.90 against Hard's 0.94. Drivers keep their identities, specialities and seeded mistakes. Scatter is halved and mistakes cost 35% of their usual time. No stage responds to player pace. Forecasts, on-road times and classifications use the same fixed field. Existing modes are unchanged.
+
+`node --import tsx tools/elite.ts` now also runs 21,600 paired Hard and Elite comparisons. These faster profiles use the same input model as A. Median gaps are against the best rival in seconds, with a negative sign for a player win.
+
+| Profile | Majority | Starts | Hard wins | Elite wins | Elite median gap | Elite lead changes |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 0.90 | Gravel or mixed | 5,200 | 47.3% | 3.1% | +61.78 | 12.7% |
+| 0.90 | Snow | 2,000 | 28.6% | 0.0% | +57.60 | 8.8% |
+| 0.87 | Gravel or mixed | 5,200 | 89.3% | 33.9% | +12.94 | 31.9% |
+| 0.87 | Snow | 2,000 | 86.7% | 5.8% | +20.34 | 25.6% |
+| 0.85 | Gravel or mixed | 5,200 | 99.1% | 75.1% | −17.13 | 31.5% |
+| 0.85 | Snow | 2,000 | 99.0% | 68.0% | −6.29 | 43.0% |
+
+The original physics fixture's two paired finishes retained all 53.43 seconds gained with the upgrade. Stock winning margins fell from 39.35 to 16.06 seconds in Skogsrallyt and from 131.54 to 109.34 in Vinterrallyt. Keep Elite optional. The sharp drop at 0.87 on snow needs human trials on winter tyres before any further pace adjustment.
+
+- `championship.ts`, `rivals.ts` and `settings.ts` freeze the mode at entry. The class picker explains the fixed pace. The cups and Masters final stay on the original three difficulties and default to Hard if the preference is Elite. Elite is never a qualification requirement.
+- `protocol.ts` keeps `wonOn` and ordinary history difficulty values intact. Optional `eliteWins` stores distinct event and class keys, and an Elite history row has `elite: true`. The two logbook modules, ledger and logbook menu keep first Elite wins per class separate from legacy keys. Pre-Elite clients can validate the career but cannot display those trophies or resume a local Elite race.
+- `deals.ts` and `achievements.ts` count a route once per class towards progression. A new difficulty can earn an offer. Hard-specific achievements still require Hard. Both modes pay the same purse, with the usual 30% repeat schedule applied independently. `menus.ts` adds a violet crown outside the standard trophy count. The first Elite victory unlocks violet rims for every car through `levels.ts` and `i18n.ts`. The entitlement follows the wins, so no additional grant or repeated payout is needed.
+- `tests/elite.test.ts` covers old and new progress, forecasts, full retention of a five-second first-leg gain, passing opponents, sponsor and class counts, repeat rewards, logbooks, late-game achievements and qualification. Typecheck passed. WebGPU checks at 1280×720 and 390×844 covered the selector and crown. `?profil=elit` in `devProfiles.ts` gives a stock Kvarn with the first Elite win. Check Appearance → Rim colour in its workshop.

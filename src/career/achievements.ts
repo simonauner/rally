@@ -141,7 +141,7 @@ export function seeded(career: CareerState): CareerState {
  */
 export function guideStep(career: CareerState, ongoing: boolean): 1 | 2 | 3 | null {
   const driven = Object.values(seeded(career).cars ?? {}).some((s) => s.stages > 0);
-  if (driven || Object.keys(career.finished ?? {}).length || Object.keys(career.wonOn ?? {}).length) return null;
+  if (driven || career.eliteWins?.length || Object.keys(career.finished ?? {}).length || Object.keys(career.wonOn ?? {}).length) return null;
   if (!Object.keys(career.garage).length) return 1;
   return ongoing ? 3 : 2;
 }

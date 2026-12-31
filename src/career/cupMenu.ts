@@ -9,7 +9,7 @@ import { DIFFICULTY_LABEL, settings } from '../settings';
 import { pickTyre } from '../tyreMenu';
 import { eventStage, rulesOf, rulesSummary } from './eventRules';
 import { formatMoney } from './career';
-import { carUnlocked, championshipKm, DIFFICULTIES, legWeather, type Difficulty } from './championship';
+import { carUnlocked, championshipKm, STANDARD_DIFFICULTIES, legWeather, type Difficulty } from './championship';
 import { cupSpecs, LJUNG, SMALL_MAX_HP, SMALL_MAX_KG, type Cup } from './cupDefs';
 import { CUP_PRIZES } from './cupPrizes';
 import { cupAvailable, cupBuilds, cupEntry, factoryEntries, visibleCups } from './cups';
@@ -163,7 +163,7 @@ export async function selectCar(cup: Cup): Promise<Launch | { dealer: string } |
 
 async function selectBuild(cup: Cup, car: string): Promise<Launch | null> {
   let focus = 0;
-  let difficulty = settings.difficulty;
+  let difficulty: Difficulty = settings.difficulty === 'elite' ? 'hard' : settings.difficulty;
   const seed = Math.floor(Math.random() * 2 ** 31);
   const stage = eventStage(cup, 0);
   for (;;) {
@@ -189,7 +189,7 @@ async function selectBuild(cup: Cup, car: string): Promise<Launch | null> {
     if (index === -2) {
       difficulty = await showMenu<Difficulty>({
         title: t('Svårighet', 'Difficulty'), side: true, initial: difficulty,
-        items: DIFFICULTIES.map(value => ({ label: DIFFICULTY_LABEL[value], value })), cancel: difficulty,
+        items: STANDARD_DIFFICULTIES.map(value => ({ label: DIFFICULTY_LABEL[value], value })), cancel: difficulty,
       });
       continue;
     }

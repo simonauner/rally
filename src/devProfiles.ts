@@ -7,7 +7,9 @@
 import type { CareerState } from './account/protocol';
 import { catchUp, championshipEvent, recordChampionship, recordRun } from './career/achievements';
 import { carWith, isWorks, localDay, logged, newCareer, serviceBill, stageTargets, tierOf, upgradesFor, type Tier } from './career/career';
-import { CHAMPIONSHIPS, championshipKm, championshipPrize, withFinish, withWin, type CarDamage, type Difficulty } from './career/championship';
+import { CHAMPIONSHIPS, championshipKm, championshipPrize, historyDifficulty, withFinish, withWin, type CarDamage, type Difficulty } from './career/championship';
+import { bookOf, withBook } from './career/ledger';
+import { MASTERS_QUALIFIED, MASTERS_TROPHY } from './career/masters';
 import { careerStoreKey, keyFor } from './career/store';
 import { devProfile, setDevProfile } from './dev';
 import { t } from './i18n';
@@ -44,6 +46,10 @@ export const PROFILES: Profile[] = [
   { id: '8-segrar', name: t('8 segrar', '8 wins'), about: t('Tre bilar i klass 1 och 2. Avtal med fyra sponsorer, fler hör av sig.', 'Three cars in classes 1 and 2. Deals with four sponsors, more call.'), money: 120_000, cars: { [GL]: 'all', [KAZE]: 'half', 'Bayern 3 Sport': 'none' }, wins: [{ car: GL, count: 5 }, { car: KAZE, count: 3 }], deals: ['STOPPA', 'Andas Filter', 'BRUMM', 'Lyktglas'] },
   { id: '15-segrar', name: t('15 segrar', '15 wins'), about: t('Klass 4 öppen, med en fabriksbil i garaget. Huvudsponsorn att välja, avtal med fem sponsorer.', 'Class 4 open, with a works car in the garage. The main sponsor to choose, deals with five sponsors.'), money: 300_000, cars: { [GL]: 'all', [KAZE]: 'all', [SORA]: 'half', [HOSHI]: 'none' }, wins: [{ car: GL, count: 5 }, { car: KAZE, count: 5 }, { car: SORA, count: 5 }], deals: ['STOPPA', 'VäxelVerket', 'Andas Filter', 'Kulörverket', 'Lyktglas'] },
   { id: 'utokat', name: t('Utökat avtal', 'Extended deal'), about: t('8 segrar. STOPPA och Kolvex vill utöka samarbetet, Lyktglas vill synas på bilen.', '8 wins. STOPPA and Kolvex want to extend their deals, Lyktglas its name on the car.'), money: 120_000, cars: { [GL]: 'half', [KAZE]: 'half' }, wins: [{ car: GL, count: 5 }, { car: KAZE, count: 3 }], deals: ['STOPPA', 'Kolvex'], extensions: { Kolvex: 1 }, offers: ['STOPPA', 'Kolvex', 'Lyktglas'] },
+  { id: 'elit', name: t('Första elitsegern', 'First Elite win'), about: t('240 GL med elitpokalen från Skogsrallyt och en ny fälgfärg i garaget.', 'A 240 GL with the Forest Rally Elite trophy and a new rim colour in the garage.'), money: 60_000, cars: { [GL]: 'none' }, wins: [{ car: GL, count: 1, difficulty: 'elite' }] },
+  { id: 'mastare', name: t('Mästarfinalens slutsekvens', 'Masters Final ending'), about: t('Visa slutsekvensen direkt efter första segern.', 'Preview the ending after the first win.'),
+    money: 500_000, cars: { [GL]: 'half', [KAZE]: 'none', [SORA]: 'half', [HOSHI]: 'none' },
+    wins: [{ car: GL, count: 5 }, { car: KAZE, count: 5 }, { car: SORA, count: 14 }, { car: HOSHI, count: 1 }] },
   { id: 'allt', name: t('Allt vunnet på lätt', 'Everything won on easy'), about: t('Alla bilar, fullbyggda, och alla mästerskap i alla klasser. Inga avtal än.', 'Every car, fully built, and every championship in every class. No deals yet.'), money: 5_000_000, cars: Object.fromEntries(ALL.map((car) => [car, 'all'])), wins: [GL, KAZE, SORA, HOSHI].map((car) => ({ car, count: CHAMPIONSHIPS.length })) },
 ];
 
@@ -70,19 +76,32 @@ export function buildProfile(p: Profile, now = Date.now()): CareerState {
     c = { ...c, garage: { ...c.garage, [car]: { ...c.garage[car]!, metres: end } } };
     // An hour apart, the last one an hour ago.
     const { prize } = championshipPrize(def, tier, 1, difficulty);
-    c = logged(c, { kind: 'championship', name: def.name, car, place: 1, of: 8, time: total, difficulty, amount: prize }, now - (wins.length - i) * 3_600_000);
+    c = logged(c, { kind: 'championship', name: def.name, car, place: 1, of: 8, time: total, tier, ...historyDifficulty(difficulty), amount: prize }, now - (wins.length - i) * 3_600_000);
   });
+  if (p.id === 'mastare') {
+    c = withBook(c, GL, { ...bookOf(c, GL), firstCar: true });
+    c = withBook(c, KAZE, { ...bookOf(c, KAZE), closest: { event: CHAMPIONSHIPS[0]!.name, value: 0.18 } });
+    c = { ...c, masters: { car: HOSHI, tier: 4, time: 2147.62, place: 1 },
+      specialClaims: [MASTERS_QUALIFIED, MASTERS_TROPHY, 'masters-podium'],
+      rivalHistory: { r05: { wins: 4, losses: 3, ties: 0, tier: 2, gap: -0.18, event: CHAMPIONSHIPS[0]!.id } } };
+  }
   // The levels and achievements are met, but their money is not wanted: the profile says how much there is.
   c = { ...catchUp(c, now).career, money: p.money };
   return p.deals ? { ...c, sponsors: { deals: p.deals.map((name) => ({ name, since: 0, level: p.extensions?.[name] })), called: p.deals, wins: p.offers ? wins.length : p.deals.length, ...(p.offers && { offers: p.offers }) } } : c;
 }
 
 /** Switches to a profile from its start, or with null to the browser's own career, and opens the career menu. */
-export function startProfile(id: string | null) {
+export async function startProfile(id: string | null) {
   const p = PROFILES.find((x) => x.id === id);
   if (p) {
     for (const key of Object.keys(localStorage)) if (key.endsWith(keyFor('', p.id))) localStorage.removeItem(key);
-    localStorage.setItem(keyFor(careerStoreKey, p.id), JSON.stringify({ career: buildProfile(p), updatedAt: Date.now() }));
+    const career = buildProfile(p);
+    localStorage.setItem(keyFor(careerStoreKey, p.id), JSON.stringify({ career, updatedAt: Date.now() }));
+    if (p.id === 'mastare' && career.masters) {
+      const { mastersEnding } = await import('./career/mastersEnding');
+      document.getElementById('boot')?.remove();
+      await mastersEnding(career, career.masters.car, career.masters.time, true);
+    }
   }
   setDevProfile(p?.id ?? null);
   location.href = `${location.pathname}?karriar=0${new URLSearchParams(location.search).has('webgl') ? '&webgl' : ''}`;

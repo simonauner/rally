@@ -20,9 +20,12 @@ type Sponsors = NonNullable<CareerState['sponsors']>;
 const NONE: Sponsors = { deals: [] };
 
 /** The championships won, once per class whatever the difficulty. */
-export const winCount = (career: CareerState) => Object.values(career.wonOn ?? {}).filter((on) => on.length).length;
+export const winCount = (career: CareerState) => new Set([
+  ...Object.keys(career.wonOn ?? {}).filter(key => career.wonOn![key]!.length),
+  ...(career.eliteWins ?? []),
+]).size;
 /** The wins that are drawn for: each championship in each class and on each difficulty. */
-const drawCount = (career: CareerState) => Object.values(career.wonOn ?? {}).reduce((sum, on) => sum + on.length, 0);
+const drawCount = (career: CareerState) => Object.values(career.wonOn ?? {}).reduce((sum, on) => sum + on.length, career.eliteWins?.length ?? 0);
 /** The championships finished, every time counted. */
 export const finishCount = (career: CareerState) => Object.values(career.finished ?? {}).reduce((sum, f) => sum + f.driven, 0);
 

@@ -1,6 +1,6 @@
 # A career worth coming back to
 
-A driver should remember a close finish, recognise a rival, miss an old car and know what the next one feels like before saving for it. Keep the route through the classes free. A player can keep building a starter car, return to a lower class to finance a new build, or chase trophies after the credits.
+A driver should remember a close finish, recognise a rival, miss an old car and know what the next one feels like before saving for it. Keep the route through the classes free. A player can keep building a starter car, return to a lower class to finance a new build, or chase trophies after the final.
 
 This is the dispatch board. A checked box means slice A is integrated. Slice B has its own checklist in each brief. Give an agent one linked brief and a slice letter. Each slice should leave a playable game. Mark the slice here when integrated and record the checks and any remaining work in its brief. Numbers identify the original ideas, not their order of delivery.
 
@@ -8,7 +8,15 @@ Wave 1 also has slice B integrated across all four briefs. See each handoff for 
 
 Wave 2 slice B covers event rules and Special events, where invitations and factory tests appear above cups and prizes. The purchase stays at the dealer after review. The optional early long-stage preview from the calendar study remains a separate experiment.
 
-Wave 3 slice A adds the Masters Final under Special events. On the dev server, use `?profil=allt` to enter or `?profil=15-segrar` to check the requirements. Open Weekly challenge with `?manad` to simulate monthly standings. The Elite study uses synthetic drivers and leaves Hard unchanged. Server standings, an optional Elite field and the replayable career story belong to slice B.
+Wave 3 slices A and B are integrated. The monthly cup uses verified weekly times. Elite is optional in regular championships. The first Masters victory plays a skippable ending before the results. To review on the dev server, use these isolated examples.
+
+| Address query | Where to look |
+|---|---|
+| `?manad` | Weekly challenge opens a simulated monthly table. Omit the query for the server board under Weekly challenge → Monthly cup. |
+| `?profil=elit` | The first Elite win, its trophy and the violet rim colour. |
+| `?profil=15-segrar` | Special events → Masters Final shows the remaining requirements. |
+| `?profil=allt` | Enter the Masters Final with a qualified driver. |
+| `?profil=mastare` | Preview the ending immediately with example results and a still of the winning car. |
 
 | Wave | Brief | First playable result | Integration dependency |
 |---|---|---|---|
@@ -22,7 +30,7 @@ Wave 3 slice A adds the Masters Final under Special events. On the dev server, u
 | 2 | [7 · Special cups](07-cups.md) | [x] Find a use for an overlooked car | 6 for rules, 3 for shared rewards |
 | 3 | [8 · Monthly cup](08-monthly.md) | [x] Follow four weekly rounds together | Independent server track |
 | 3 | [9 · Elite](09-elite.md) | [x] Measure the challenge on Hard | 1 and 4 before tuning |
-| 3 | [10 · Masters final](10-final.md) | [x] Finish a career and see its story | 2, 1, 6, 4 and 3's reward handling |
+| 3 | [10 · Masters final](10-final.md) | [x] Win the Masters Trophy | 2, 1, 6, 4 and 3's reward handling |
 
 ## Handoff between agents
 

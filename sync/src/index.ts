@@ -7,6 +7,8 @@
  */
 
 import { DurableObject } from 'cloudflare:workers';
+import { latestMonth, validMonth, type MonthlyResponse } from '../../src/account/monthly';
+import { monthlyBoard, PAGE_SIZE, type Run } from './monthly';
 import { accountIdFor, isDriverName, isRecordKey, isRunTime, isSecret, MAX_BODY_BYTES, replaces, sanitize, weekOf, type AccountData, type BoardEntry, type BoardGhost, type BoardResponse, type BoardRun, type LeadsResponse, type Stamped, type SyncResponse, type WeeklyResponse } from '../../src/account/protocol';
 import { boardRules, boardStage, checkBoardRun } from '../../src/career/board';
 import { currentCarName } from '../../src/career/career';
@@ -115,13 +117,35 @@ const MIN_SUBMIT_GAP_MS = 20_000;
 
 /** One week's leaderboard for the weekly challenge, one row per account with its best time. Runs are checked before they get here. */
 export class Weekly extends DurableObject<Env> {
+  private runs() {
+    this.ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS runs (account TEXT PRIMARY KEY, name TEXT NOT NULL, time REAL NOT NULL, submitted_at INTEGER NOT NULL)');
+  }
+
+  /** Internal RPC only. Seal the finished week before its first page, including empty weeks. */
+  monthPage(week: number, after: string, close: boolean): Run[] {
+    this.runs();
+    if (close && !this.ctx.storage.kv.get('sealed')) {
+      if (weekOf() <= week) throw new Error('Round still open');
+      this.ctx.storage.kv.put('sealed', true);
+    }
+    return this.ctx.storage.sql.exec<Run>('SELECT account, name, time FROM runs WHERE account > ? ORDER BY account LIMIT ?', after, PAGE_SIZE).toArray();
+  }
+
+  /** Month objects use a disjoint name from the numeric week objects. */
+  monthly(month: string, account: string): Promise<MonthlyResponse> {
+    return monthlyBoard(this.ctx.storage, month, account, Date.now(), (week, after, close) =>
+      this.env.WEEKLY.get(this.env.WEEKLY.idFromName(String(week))).monthPage(week, after, close));
+  }
+
   /** The leaderboard, after storing `run` if given; 'too-often' if the account submitted a run just before. */
-  board(week: number, account: string, run?: { time: number; name: string }): WeeklyResponse | 'too-often' {
+  board(week: number, account: string, run?: { time: number; name: string }): WeeklyResponse | 'too-often' | 'week-over' {
     const sql = this.ctx.storage.sql;
     return this.ctx.storage.transactionSync(() => {
-      sql.exec('CREATE TABLE IF NOT EXISTS runs (account TEXT PRIMARY KEY, name TEXT NOT NULL, time REAL NOT NULL, submitted_at INTEGER NOT NULL)');
+      this.runs();
       if (run) {
         const now = Date.now();
+        // Recheck at the write, since validation and the RPC can straddle Monday midnight.
+        if (weekOf(now) !== week || this.ctx.storage.kv.get('sealed')) return 'week-over';
         const [last] = sql.exec<{ submitted_at: number }>('SELECT submitted_at FROM runs WHERE account = ?', account).toArray();
         if (last && now - last.submitted_at < MIN_SUBMIT_GAP_MS) return 'too-often';
         sql.exec(
@@ -444,6 +468,15 @@ async function handle(request: Request, env: Env): Promise<unknown> {
     const id = await accountIdFor(secret);
     return env.ACCOUNTS.get(env.ACCOUNTS.idFromName(id)).sync(since, sanitize(body.changes));
   }
+  if (pathname === '/v1/monthly' && request.method === 'POST') {
+    const secret = secretOf(request);
+    const body = await readJson(request);
+    const latest = latestMonth(Date.now());
+    const month = body.month === undefined ? latest : body.month;
+    if (!validMonth(month) || month > latest || Object.keys(body).some(k => k !== 'month')) throw new HttpError(400, 'Bad month');
+    const id = env.WEEKLY.idFromName('monthly-v1-' + month);
+    return env.WEEKLY.get(id).monthly(month, await accountIdFor(secret));
+  }
   if (pathname === '/v1/weekly' && request.method === 'POST') {
     const secret = secretOf(request);
     const body = await readJson(request);
@@ -461,6 +494,7 @@ async function handle(request: Request, env: Env): Promise<unknown> {
     }
     const id = await accountIdFor(secret);
     const board = await env.WEEKLY.get(env.WEEKLY.idFromName(String(week))).board(week, id, run);
+    if (board === 'week-over') throw new HttpError(409, board);
     if (board === 'too-often') throw new HttpError(429, 'too-often');
     return board;
   }

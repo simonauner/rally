@@ -163,10 +163,12 @@ export async function weeklyMenu(): Promise<WeeklyChallenge | null> {
   }
   const c = weeklyChallenge(weekOf());
   const [paid, board] = await Promise.all([settleLastWeek(), weeklyBoard({ week: c.week })]);
+  type Choice = 'go' | 'name' | 'monthly' | 'back';
+  let monthly = false;
   const ends = new Date(weekEnd(c.week)).toLocaleString(locale, { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
   for (;;) {
     const driver = loadCareer().career.driver;
-    const choice = await showMenu<'go' | 'name' | 'back'>({
+    const choice: Choice = await showMenu<Choice>({
       // The challenge and its deadline above both panels, so the stage and car line up with the rules' heading.
       heading: `<h1>${tn('Veckans utmaning')}</h1><div class="subtitle">${t('slutar', 'ends')} ${ends}</div>`,
       title: `${tn(c.stage.name)} · ${c.model.make().name}`,
@@ -181,12 +183,15 @@ export async function weeklyMenu(): Promise<WeeklyChallenge | null> {
       )}</div>${prizesHtml('board' in board ? board.board.you?.place : undefined)}${syncAvailable ? '' : `<div>${t('Topplistan kräver synkservern; utan den räknas bara dina egna tider.', 'The leaderboard needs the sync server; without it only your own times count.')}</div>`}</div>${stageMapHtml(c.stage, c.weather)}`,
       items: [
         { label: t('Kör', 'Drive'), detail: driver ? `${t('som', 'as')} ${driver}` : t('välj förarnamn först', 'pick a driver name first'), value: 'go' },
+        { label: t('Månadscup', 'Monthly cup'), detail: t('tre bästa av fyra', 'best three of four'), value: 'monthly' },
         ...(driver ? [{ label: t('Byt förarnamn', 'Change driver name'), value: 'name' as const }] : []),
         backItem('back'),
       ],
-      cancel: 'back',
+      initial: monthly ? 'monthly' : 'go', cancel: 'back',
     });
     if (choice === 'back') return null;
+    monthly = choice === 'monthly';
+    if (monthly) await (await import('./monthlyLive')).liveMonthlyMenu();
     if (choice === 'name') await askName();
     if (choice === 'go' && (driver || (await askName()))) return c;
   }

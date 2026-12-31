@@ -20,6 +20,7 @@ async function photograph(renderer: THREE.WebGPURenderer, model: CarModel): Prom
   camera.position.copy(car.pos).add(new THREE.Vector3(8.7, 2.2, 6.7));
   camera.lookAt(car.pos.x, 0.71, car.pos.z);
   const mesh = new CarMesh(car, model, false);
+  mesh.fitLightBar('off');
   const shadow = contactShadowSheet();
   scene.add(shadow);
   const target = new THREE.RenderTarget(width, height, { samples: 4, colorSpace: THREE.SRGBColorSpace });
@@ -119,11 +120,31 @@ function display(card: HTMLElement, blob: Blob) {
 
 let cache: Promise<IDBDatabase | undefined> | undefined;
 
+// Only portraits with a roof bar need to be redrawn after hiding it in the garage.
+const portraitKey = (model: CarModel) => carModelKey(model) + (model.make().lightBar ? ':no-bar' : '');
+
+async function photoCache() {
+  const db = await (cache ??= openCache().catch(() => undefined));
+  const saved = db && await cached(db).catch(() => undefined);
+  return { db, saved };
+}
+
+/** A read-only pass for the ending. A cache miss must never start a 3D render. */
+export async function savedGaragePhotos(models: Map<string, CarModel>) {
+  const found = new Map<string, Blob>();
+  if (!models.size) return found;
+  const { saved } = await photoCache();
+  if (saved) for (const [name, model] of models) {
+    const photo = saved.get(name);
+    if (photo?.key === portraitKey(model)) found.set(name, photo.blob);
+  }
+  return found;
+}
+
 export function garagePhotos(renderer: THREE.WebGPURenderer) {
   return async (cards: HTMLElement, models: Map<string, CarModel>) => {
     const active = () => cards.isConnected && !cards.closest('.gone, .out-fwd, .out-back');
-    const db = await (cache ??= openCache().catch(() => undefined));
-    const saved = db && await cached(db).catch(() => undefined);
+    const { db, saved } = await photoCache();
     if (!active()) return;
 
     // Show every cache hit before spending time on the first new car.
@@ -132,7 +153,7 @@ export function garagePhotos(renderer: THREE.WebGPURenderer) {
       const name = card.dataset.garageCar!;
       const model = models.get(name);
       if (!model) continue;
-      const key = carModelKey(model);
+      const key = portraitKey(model);
       const photo = saved?.get(name);
       if (photo?.key === key) display(card, photo.blob);
       else missing.push({ card, name, model, key });

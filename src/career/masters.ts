@@ -34,7 +34,7 @@ export function celebrateQualification(c: CareerState) {
 
 /** Qualification belongs to the driver. Race whatever is in the garage against its actual class. */
 export function mastersEntry(c: CareerState, car: string, difficulty: Difficulty, seed: number, now: number): ChampionshipProgress | null {
-  if (!qualification(c).qualified || !c.garage[car] || !CARS.some(m => m.make().name === car)) return null;
+  if (difficulty === 'elite' || !qualification(c).qualified || !c.garage[car] || !CARS.some(m => m.make().name === car)) return null;
   const spec = raceSpec(car, fittedLevels(c, car));
   if (!isRaceSpec(spec)) return null;
   return { ...newProgress(MASTERS, car, seed, difficulty, spec, c.rivalHistory), attemptId: 'masters-' + now.toString(36) + '-' + seed };

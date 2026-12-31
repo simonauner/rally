@@ -22,7 +22,7 @@ export async function showLogbook(c: CareerState, car: string) {
   const running = active?.car === car && !isCup(active.id) ? championshipById(active.id) : null;
   const firstEvent = b.firstEvent ?? running?.name;
   const wins = TIERS.flatMap(tier => DIFFICULTIES.flatMap(d => {
-    const event = b.firstWins[tier + '-' + d];
+    const event = d === 'elite' ? b.firstElite?.[tier] : b.firstWins[tier + '-' + d];
     return event ? [row(t('Klass', 'Class') + ' ' + tier + ' · ' + DIFFICULTY_LABEL[d], tn(event))] : [];
   }));
   const partial = b.partial ? note(t('Äldre uppgifter är ofullständiga. Endast kända resultat och belopp visas.', 'Earlier records are incomplete. Only known results and amounts are shown.')) : '';

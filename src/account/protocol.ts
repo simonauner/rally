@@ -193,6 +193,8 @@ export interface CareerState {
   history?: HistoryEntry[];
   /** The difficulties each championship is won on in each class (resultKey, 'skogsrallyt:2' → easy/medium/hard); unlocks championships and classes. */
   wonOn?: Record<string, ('easy' | 'medium' | 'hard')[]>;
+  /** Elite uses independent event:class keys to preserve the three-value wonOn format. */
+  eliteWins?: string[];
   /** Per championship and class (resultKey): how many times it is finished and won, and the best total time (s) with its car. */
   finished?: Record<string, { driven: number; won: number; best?: number; car?: string }>;
   /** The name on the weekly challenge's leaderboard. */
@@ -269,6 +271,8 @@ export interface HistoryEntry {
   time?: number;
   /** The difficulty a championship was driven on (missing on rows from before it was logged). */
   difficulty?: 'easy' | 'medium' | 'hard';
+  /** Older clients can still display the row without knowing this difficulty. */
+  elite?: true;
   /** The class it was driven in. Missing on rows from before cars could change class, meaning the model's own (tierOf). */
   tier?: 1 | 2 | 3 | 4;
   amount: number;
@@ -313,6 +317,7 @@ function isHistoryEntry(value: unknown): value is HistoryEntry {
     (e.medal === null || str(e.medal)) &&
     [e.place, e.of, e.time].every(num) &&
     (e.difficulty === undefined || ['easy', 'medium', 'hard'].includes(e.difficulty)) &&
+    (e.elite === undefined || (e.elite === true && e.kind === 'championship' && e.difficulty === undefined)) &&
     isTier(e.tier) &&
     Number.isInteger(e.amount) &&
     Math.abs(e.amount) <= MAX_MONEY
@@ -400,6 +405,9 @@ function isCareer<Car>(value: unknown, isCar: (car: Car) => boolean): value is o
   if (typeof c !== 'object' || c === null) return false;
   if (!(Number.isInteger(c.money) && c.money >= 0 && c.money <= MAX_MONEY)) return false;
   if (c.bonusDay !== undefined && !(typeof c.bonusDay === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(c.bonusDay))) return false;
+  if (c.eliteWins !== undefined && (!Array.isArray(c.eliteWins) || c.eliteWins.length > MAX_CHAMPIONSHIPS ||
+    new Set(c.eliteWins).size !== c.eliteWins.length ||
+    !c.eliteWins.every(key => typeof key === 'string' && /^[a-z0-9-]{1,38}:[1-4]$/.test(key)))) return false;
   if (c.history !== undefined && !(Array.isArray(c.history) && c.history.length <= MAX_HISTORY && c.history.every(isHistoryEntry))) return false;
   if (
     c.wonOn !== undefined &&

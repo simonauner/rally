@@ -56,9 +56,12 @@ export const LEVEL_RIMS: { name: string; color: number; level: number; metal?: t
   { name: 'Svarta fälgar', color: 0x0a0a0a, level: 5 }, // darker than the tyre (0x242424), or the rim disappears into it
 ];
 
+export const ELITE_RIMS = { name: 'Elitvioletta fälgar', color: 0x9c59ff, level: 1 };
+
 export const availableRims = (c: CareerState): typeof LEVEL_RIMS => [
   ...LEVEL_RIMS,
   ...(c.specialClaims?.includes('hoshi-1') ? [{ name: 'Hoshiblå fälgar', color: 0x197dd6, level: 1 }] : []),
+  ...(c.eliteWins?.length ? [ELITE_RIMS] : []),
   ...cupColours(c, 'rims'),
 ];
 

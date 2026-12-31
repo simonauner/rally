@@ -38,6 +38,7 @@ assert(!TIERS.some(k => championshipUnlocked(celebrated, MASTERS, k)));
 const launch = (c: CareerState, seed = 12) => mastersEntry(c, car, 'easy', seed, 2000)!;
 const p = launch(celebrated);
 assert(isProgress(p));
+assert.equal(mastersEntry(celebrated, car, 'elite', 2, 1), null);
 assert(p.spec!.tier > 1 && p.spec!.parts.turbokit);
 assert(!isProgress({ ...p, rules: { ...p.rules, weather: ['clear'] } }));
 assert(!isProgress({ ...p, spec: undefined }));

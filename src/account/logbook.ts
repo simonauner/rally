@@ -8,6 +8,8 @@ export interface Logbook {
   firstEvent?: string;
   firstWin?: string;
   firstWins: Record<string, string>;
+  /** Separate from firstWins so older clients accept a new logbook. */
+  firstElite?: Record<string, string>;
   streak: number;
   longest: number;
   retired: number;
@@ -35,6 +37,8 @@ export function isLogbook(value: unknown): value is Logbook {
     [b.firstEvent, b.firstWin].every(s => s === undefined || name(s)) &&
     !!b.firstWins && typeof b.firstWins === 'object' && !Array.isArray(b.firstWins) &&
     Object.entries(b.firstWins).every(([k, v]) => /^[1-4]-(easy|medium|hard)$/.test(k) && name(v)) &&
+    (b.firstElite === undefined || (!!b.firstElite && typeof b.firstElite === 'object' && !Array.isArray(b.firstElite) &&
+      Object.entries(b.firstElite).every(([k, v]) => /^[1-4]$/.test(k) && name(v)))) &&
     [b.streak, b.longest, b.retired, b.hp].every(count) && b.streak <= b.longest &&
     [b.closest, b.widest, b.comeback].every(m => m === undefined || (!!m && name(m.event) && Number.isFinite(m.value) && m.value >= 0)) &&
     !!b.costs && [b.costs.purchase, b.costs.parts, b.costs.service, b.costs.repairs, b.costs.cosmetics, b.costs.prizes, b.costs.saved].every(count);

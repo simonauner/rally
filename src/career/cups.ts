@@ -39,7 +39,7 @@ export function cupBuilds(c: CareerState, cup: Cup, car: string) {
 
 /** Recheck the selected build against the current garage after the tyre menu and any sync. */
 export function cupEntry(c: CareerState, cup: Cup, selected: ReturnType<typeof cupBuilds>[number], difficulty: Difficulty, seed: number, now: number) {
-  if (!cupAvailable(c, cup)) return null;
+  if (difficulty === 'elite' || !cupAvailable(c, cup)) return null;
   const { car, parts } = selected.spec;
   const live = cupBuilds(c, cup, car).find(b => b.source === selected.source && b.name === selected.name);
   if (!live || live.reason || Object.keys(parts).length !== Object.keys(live.spec.parts).length ||

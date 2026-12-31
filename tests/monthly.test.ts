@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { isMonthly, latestMonth, validMonth, type MonthlyResponse } from '../src/account/monthly';
 import { weekEnd, weekOf } from '../src/account/protocol';
 import { MONTH_POINTS, monthCalendar, monthStandings } from '../src/career/monthly';
 import { exampleMonth } from '../src/career/monthlyExample';
@@ -73,4 +74,22 @@ for (const round of [...previous.rounds, ...pending.rounds]) {
   assert.equal(round.car, challenge.model.make().name);
   assert.equal(round.stage, challenge.stage.name);
 }
-console.log('Monthly example passed: 96 UTC months, score ties, one dropped result and victory after missing a round.');
+
+// A cached view is never an award. Keep incompatible and corrupt data out of the visible table.
+assert.equal(latestMonth(Date.UTC(2028, 0, 3) - 1), '2027-12');
+assert.equal(latestMonth(Date.UTC(2028, 0, 3)), '2028-01');
+assert.equal(latestMonth(Date.UTC(2027, 10, 30)), '2027-11');
+assert(validMonth('2026-12'));
+for (const id of [null, 202701, '2026-11', '2027-00', '2027-13', '2027-1', '2028-01-01']) assert(!validMonth(id));
+const leader = { name: 'Frost', points: 75, place: 1, rounds: [null, ...Array(3).fill({ time: 160, place: 1, points: 25 })] };
+const board: MonthlyResponse = {
+  version: 1, month: '2027-12', at: Date.UTC(2028, 0, 3), final: true, count: 1, top: [leader],
+  you: leader, index: 0, trophy: { id: 'monthly-v1-2027-12', place: 1 },
+};
+assert(isMonthly(JSON.parse(JSON.stringify(board))));
+for (const change of [
+  { version: 2 }, { month: '2027-13' }, { you: { ...leader, name: '<img>' } }, { top: Array(11).fill(leader) },
+  { final: false }, { trophy: { id: 'monthly-v1-2027-11', place: 1 } }, { you: null }, { index: 1 },
+  { top: [{ ...leader, rounds: Array(5).fill(null) }] },
+]) assert(!isMonthly({ ...board, ...change }));
+console.log('Monthly standings passed: 96 UTC months, ties, missed rounds, versioned responses and trophies.');

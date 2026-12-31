@@ -252,6 +252,7 @@ export const EN_NAMES: Record<string, string> = {
   Silverpil: 'Silver arrow',
   Mästarpurpur: 'Champion purple',
   Veteranlack: 'Veteran paint',
+  'Elitvioletta fälgar': 'Elite violet rims',
   'Hoshiblå fälgar': 'Hoshi blue rims',
   'Vita fälgar': 'White rims',
   Bronsfälgar: 'Bronze rims',

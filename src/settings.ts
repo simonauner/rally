@@ -4,7 +4,7 @@ import { channels, changeVolume, volume, type Channel } from './volume';
 import { keyTip } from './keybinds';
 import { lang, languagePicked, locale, saveLanguage, t } from './i18n';
 import { backItem, onOff, showMenu, stepValue, type ShowMenu } from './menu';
-import { DIFFICULTY_PACE, type Difficulty } from './career/championship';
+import { DIFFICULTIES, DIFFICULTY_PACE, type Difficulty } from './career/championship';
 import type { LightBarMode } from './physics/params';
 import type { Light } from './physics/stage';
 import type { Lang } from './physics/pacenotes';
@@ -57,13 +57,12 @@ const savedTouch = read(TOUCH_KEY);
 let touch: boolean | null = savedTouch === 'on' ? true : savedTouch === 'off' ? false : null;
 let touchSteer: SteerMode = read(TOUCH_STEER_KEY) === 'tilt' ? 'tilt' : 'slider';
 const savedDifficulty = read(DIFFICULTY_KEY);
-let difficulty: Difficulty = savedDifficulty && savedDifficulty in DIFFICULTY_PACE ? (savedDifficulty as Difficulty) : 'easy';
+let difficulty: Difficulty = savedDifficulty && Object.hasOwn(DIFFICULTY_PACE, savedDifficulty) ? (savedDifficulty as Difficulty) : 'easy';
 
 /** Set at build time in vite.config.ts. */
 const VERSION = `version ${import.meta.env.VITE_COMMIT} · ${t('byggd', 'built')} ${new Date(import.meta.env.VITE_BUILT_AT).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' })}`;
 
-const DIFFICULTIES: Difficulty[] = ['easy', 'medium', 'hard'];
-export const DIFFICULTY_LABEL: Record<Difficulty, string> = { easy: t('lätt', 'easy'), medium: t('medel', 'medium'), hard: t('svår', 'hard') };
+export const DIFFICULTY_LABEL: Record<Difficulty, string> = { easy: t('lätt', 'easy'), medium: t('medel', 'medium'), hard: t('svår', 'hard'), elite: t('elit', 'elite') };
 
 export const settings = {
   get splitMode(): SplitMode {
@@ -295,7 +294,7 @@ export async function showSettings(mainMenu: boolean, show: ShowMenu = showMenu)
         { label: t('Ljudnivåer', 'Volume levels'), value: 'levels' },
         { label: t('Menyljud', 'Menu sounds'), detail: onOff(settings.menuSound, !settings.sound), value: 'menuSound', step },
         { label: t('Kartläsarens röst', 'Co-driver voice'), detail: voiceIds.length === 2 ? onOff(voiceId !== 'off') : stepValue(voiceLabel), note: t('Noterna visas på skärmen ändå.', 'The notes are shown on screen anyway.'), value: 'voice', step },
-        { label: t('Motståndare', 'Opponents'), detail: stepValue(DIFFICULTY_LABEL[settings.difficulty]), note: t('Gäller mästerskap som startas efter ändringen.', 'Applies to championships started after the change.'), value: 'difficulty', step },
+        { label: t('Motståndare', 'Opponents'), detail: stepValue(DIFFICULTY_LABEL[settings.difficulty]), note: settings.difficulty === 'elite' ? t('Snabbt, jämnt tempo som inte anpassas efter dig. Gäller nya mästerskap.', 'Fast, consistent pace unaffected by your times. Applies to new championships.') : t('Gäller mästerskap som startas efter ändringen.', 'Applies to championships started after the change.'), value: 'difficulty', step },
         { label: t('Sista etappen', 'Final stage'), detail: stepValue(settings.splitMode === 'off' ? t('av', 'off') : settings.splitMode === 'hud' ? t('bild', 'HUD') : t('bild och röst', 'HUD and voice')),
           note: t('Uppskattat läge i mästerskapet vid mellantiderna. Kartläsaren kan ge besked mellan noterna.', 'Estimate of the championship standings at each split. The co-driver can call it between notes.'), value: 'splitMode', step },
         { label: t('Instrument', 'Gauges'), detail: stepValue(settings.compactGauges ? t('kompakt', 'compact') : t('klassisk', 'classic')), value: 'gauges', step },

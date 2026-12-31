@@ -1,6 +1,6 @@
 # 10 · A finish line for the career
 
-Give the player a distant ambition and an ending they can revisit. A career remains playable after the celebration.
+Give the driver a final rally to aim for. The career stays playable after victory.
 
 ## A · Earn a place
 
@@ -8,15 +8,15 @@ Give the player a distant ambition and an ending they can revisit. A career rema
 - [x] Use 6's event rules for 10–12 hand-picked stages spanning gravel, snow, asphalt, daylight, rain and darkness. Check actual stage and weather compatibility, tyre changes, lighting and limited service. Publish distance and stops before entry. Invite the strongest familiar rivals from 1, with seeded alternatives for short histories.
 - [x] Define podium, victory, retirement, retry and repeat reward terms. Give the winner a unique trophy via 3. Keep the final outside normal championship counts. Use 4's decider and preserve local resume between legs.
 
-## B · The driver's story
+## B · First victory
 
-- [ ] Present a skippable, replayable championship celebration and credits. Use 2's history for the starter car, kilometres, stages, victories, cars, most-used car, closest win and greatest rival. Specify selection and tie rules. Omit unsupported claims on older saves.
-- [ ] Show the player's cars in their recorded colours, wheels, parts and decor. Use available previews when an old build cannot be reconstructed. Save a compact snapshot at victory so a later sale cannot rewrite the ending.
-- [ ] Return to free career play with the garage, records, collection, remaining trophies and rematches intact. Let the player revisit the finale and summary.
+- [x] After the trophy claim is saved, play an automatic montage over the finish camera and hold the final trophy and credits until Continue. The existing trophy claim is the only trigger. Another victory, a podium or an interrupted reload cannot award or trigger it again.
+- [x] Reuse local garage portraits matching the current build for the starter, distance leader and closest win. Fall back to catalogue images for missing, stale or sold cars. Never wait for the cache or build a car during the montage. Show recorded figures and the most frequent rival where available. Finish with the trophy and credits. No additional 3D models, save snapshots or replay menu are needed.
+- [x] Skip by touch, keyboard or gamepad and continue to the ordinary results. Reduced motion uses cuts. On the dev server `?profil=mastare` opens the same sequence with a winner photograph in place of the live finish camera and then opens the isolated career.
 
 ## Prove it
 
-Test qualification from an older profile, a class-crossing build, missing history, failure on the last leg, reload during celebration, replay, later sale and repeat victory. Confirm one trophy, unchanged ordinary unlocks and a working return to the first car. Time the entire event including service.
+Test qualification from an older profile, a class-crossing build, missing history, failure on the last leg, reload after settlement, replay, later sale and repeat victory. Confirm one trophy, unchanged ordinary unlocks and a working return to the first car. Time the entire event including service.
 
 See the [dispatch board](README.md) for shared contracts, checks and handoff.
 

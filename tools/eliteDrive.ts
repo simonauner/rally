@@ -1,6 +1,6 @@
 /** Synthetic stage inputs for tools/elite.ts. No saved career or human driving logs. */
 import { readFileSync } from 'node:fs';
-import { trial, replay } from './eliteTrial';
+import { trial, replay, eliteResult } from './eliteTrial';
 import { recordRivalMeetings } from '../src/career/rivals';
 import { raceSpec } from '../src/career/carClass';
 import { applyUpgrades, carWith, levelsOf, newCareer } from '../src/career/career';
@@ -88,7 +88,8 @@ export function reportSeason(season: Season) {
   console.log('Frozen builds', JSON.stringify(builds));
   for (const { id, seed, legs } of season) {
     const def = CHAMPIONSHIPS.find(d => d.id === id)!;
-    const t = trial(def, builds[0]!, seed, career.rivalHistory);
+    const history = career.rivalHistory;
+    const t = trial(def, builds[0]!, seed, history);
     console.log(id, seed, t.field.map(r => [r.id, r.style ?? '-', r.pace.toFixed(5)].join(':')).join(' '));
     const results = builds.map((spec, i) => {
       if (spec.tier !== t.spec.tier) throw new Error('Cannot reuse a field from another class');
@@ -103,11 +104,12 @@ export function reportSeason(season: Season) {
       const result = times.length ? replay(t, times) : null;
       const fixed = times.length ? replay(t, times, false) : null;
       const complete = times.length === legs.length;
+      const elite = complete ? eliteResult(t, times, history) : null;
       const total = times.reduce((a, b) => a + b, 0);
       if (i === 0 && result && complete)
         career = recordRivalMeetings(career, { id, tier: spec.tier, rivals: result.rivals, times });
       console.log(i ? 'Improved' : 'Stock', complete ? [result!.place, total.toFixed(2), result!.gap.toFixed(2), fixed!.gap.toFixed(2)] : 'DNF',
-        'offs', offs, 'lead changes', result?.legs.filter(l => l.change).length ?? 0);
+        'Elite margin', elite?.gap.toFixed(2) ?? 'DNF', 'offs', offs, 'lead changes', result?.legs.filter(l => l.change).length ?? 0);
       return { result, total, complete };
     });
     const [stock, upgraded] = results;

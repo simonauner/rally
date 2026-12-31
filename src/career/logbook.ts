@@ -59,7 +59,9 @@ export function recordFinish(c: CareerState, facts: ReturnType<typeof finishFact
   if (place === 1) {
     b.firstWin ??= event;
     const key = tier + '-' + difficulty;
-    if (!b.firstWins[key]) b.firstWins = { ...b.firstWins, [key]: event };
+    if (difficulty === 'elite') {
+      if (!b.firstElite?.[tier]) b.firstElite = { ...b.firstElite, [tier]: event };
+    } else if (!b.firstWins[key]) b.firstWins = { ...b.firstWins, [key]: event };
     const value = Math.abs(margin);
     if (!b.closest || value < b.closest.value) b.closest = { event, value };
     if (!b.widest || value > b.widest.value) b.widest = { event, value };

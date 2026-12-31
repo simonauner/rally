@@ -3,6 +3,8 @@
  * Takes about half a minute, most of it waiting until the weekly board takes a second run.
  */
 
+import { isMonthly, latestMonth, type MonthlyResponse } from '../src/account/monthly';
+import { monthCalendar } from '../src/career/monthly';
 import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { createServer, type AddressInfo } from 'node:net';
@@ -11,7 +13,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { pack } from '../src/custom/ground';
 import type { CustomStage } from '../src/custom/protocol';
-import { CAREER_KEY, CAREER_VERSION, newSecret, OLD_CAREER_KEY, recordKey, weekOf, type AccountData, type BoardGhost, type BoardResponse, type LeadsResponse, type Stamped, type SyncResponse, type WeeklyResponse } from '../src/account/protocol';
+import { accountIdFor, CAREER_KEY, CAREER_VERSION, newSecret, OLD_CAREER_KEY, recordKey, weekOf, type AccountData, type BoardGhost, type BoardResponse, type LeadsResponse, type Stamped, type SyncResponse, type WeeklyResponse } from '../src/account/protocol';
 import { stageTargets, tierOf } from '../src/career/career';
 import { fullBuild, SAVES } from './garageSaves';
 import { CLASS_RULES } from '../src/career/carClass';
@@ -39,7 +41,7 @@ const url = `http://127.0.0.1:${port}`;
 // In a process group of its own, so that wrangler's server processes stop with it.
 const server = spawn(
   join(dir, 'node_modules/.bin/wrangler'),
-  ['dev', '--ip', '127.0.0.1', '--port', String(port), '--inspector-port', String(await freePort()), '--persist-to', state],
+  ['dev', '../tests/syncServer.worker.js', '--config', 'wrangler.jsonc', '--ip', '127.0.0.1', '--port', String(port), '--inspector-port', String(await freePort()), '--persist-to', state],
   { cwd: dir, detached: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, CI: 'true', WRANGLER_SEND_METRICS: 'false' } },
 );
 let log = '';
@@ -62,6 +64,7 @@ for (const deadline = Date.now() + 60_000; ; await new Promise((r) => setTimeout
 
 async function post<T>(path: string, secret: string | null, body: unknown) {
   const res = await fetch(`${url}${path}`, { method: 'POST', headers: secret ? { Authorization: `Bearer ${secret}` } : {}, body: JSON.stringify(body) });
+  if (!res.headers.get('Content-Type')?.includes('application/json')) throw new Error(`Unexpected ${res.status} from ${path}\n${log.slice(-2500)}`);
   return { status: res.status, body: (await res.json()) as T & { error?: string } };
 }
 const sync = (secret: string, since: number, changes: AccountData = {}) => post<SyncResponse>('/v1/sync', secret, { since, changes });
@@ -156,10 +159,53 @@ const moneyOf = (s: Stamped | undefined) => s && (JSON.parse(s[0]) as { money: n
   check('weekly: not too often', again.status === 429 && again.body.error === 'too-often', `${again.status} ${again.body.error}`);
   const tooFast = await post<WeeklyResponse>('/v1/weekly', newSecret(), run(gold * 0.4));
   check('weekly: impossible run refused', tooFast.status === 422, `${tooFast.status} ${tooFast.body.error}`);
+  // Current weekly objects also feed the monthly read-only endpoint.
+  const unsigned = await post('/v1/monthly', null, {});
+  const bad = await post('/v1/monthly', secret, { place: 1 });
+  const future = await post('/v1/monthly', secret, { month: '9999-12' });
+  check('monthly: account required, client places and future months rejected',
+    unsigned.status === 401 && bad.status === 400 && future.status === 400, [unsigned.status, bad.status, future.status].join(', '));
+  const other = newSecret();
+  const [backup, tied] = await Promise.all([
+    post<WeeklyResponse>('/v1/weekly', other, { ...best, name: 'Another' }),
+    post<WeeklyResponse>('/v1/weekly', newSecret(), { ...best, name: 'Third' }),
+  ]);
+  const late = await post('/v1/weekly', other, { ...best, week: week - 1 });
+  check('weekly: simultaneous verified ties and late run', backup.body.you?.place === 1 && tied.body.you?.place === 1 && late.status === 409, String(late.status));
+  const live = await post<MonthlyResponse>('/v1/monthly', secret, {});
+  const month = latestMonth(Date.now());
+  const fifth = monthCalendar(Date.parse(month + '-01T00:00:00Z')).rounds.every(r => r.week !== week);
+  check('monthly: verified times, shared places, fifth week excluded, no provisional trophies',
+    live.status === 200 && isMonthly(live.body) && live.body.month === month && live.body.trophy === null &&
+    (fifth ? !live.body.you && live.body.final : live.body.count === 3 && live.body.you?.points === 25 && !live.body.final),
+    JSON.stringify(live.body).slice(0, 200));
+  check('monthly: no private identifiers', !JSON.stringify(live.body).includes(secret) && !JSON.stringify(live.body).includes(await accountIdFor(secret)) && !JSON.stringify(live.body).includes('account'), String(live.body.count));
+  const simulate = (mode: string, key = secret) => post<MonthlyResponse>('/test/month', key, { mode });
+  const five = await simulate('five');
+  check('monthly: fifth Monday leaves the four-round November trophy intact',
+    isMonthly(five.body) && five.body.trophy?.id === 'monthly-v1-2027-11' && five.body.you?.rounds.length === 4, String(five.status));
+  const provisional = await simulate('live');
+  const interrupted = await simulate('fail');
+  check('monthly: no claim before midnight or on a partial read',
+    provisional.status === 200 && !provisional.body.final && !provisional.body.trophy && interrupted.status === 503, String(interrupted.status));
+  const [phone, laptop] = await Promise.all([simulate('final'), simulate('final')]);
+  // A delayed save from an old game cannot erase a final trophy or add a second weekly payout.
+  const overwritten = await sync(secret, 0, { [CAREER_KEY]: career(1500, 123) });
+  const recovered = await simulate('archived');
+  const unchanged = await sync(secret, 0);
+  check('monthly: loading a trophy leaves an older client save unchanged',
+    moneyOf(unchanged.body.changes[CAREER_KEY]) === 1500 && unchanged.body.cursor === overwritten.body.cursor, String(unchanged.body.cursor));
+  const stranger = await simulate('archived', newSecret());
+  check('monthly: paged full field, missed round, ties, renamed driver, one durable award across devices',
+    isMonthly(phone.body) && phone.body.final && phone.body.you?.name === 'Renamed' && phone.body.count === 514 &&
+    phone.body.top.length === 10 && phone.body.top[1]?.place === 1 && phone.body.you.points === 75 && phone.body.you.rounds[2] === null &&
+    phone.body.trophy?.id === 'monthly-v1-2027-12' && phone.body.trophy.place === 1 &&
+    JSON.stringify(phone.body) === JSON.stringify(laptop.body) && JSON.stringify(phone.body) === JSON.stringify(recovered.body) &&
+    stranger.status === 200 && stranger.body.trophy === null && stranger.body.you === null, JSON.stringify(recovered.body.trophy));
   // The server takes one run per account every 20 s.
   await new Promise((r) => setTimeout(r, 20_500));
   const slower = await post<WeeklyResponse>('/v1/weekly', secret, run(gold * 1.2));
-  check('weekly: the best time stays', slower.status === 200 && slower.body.you?.time === best.time && slower.body.top.length === 1, `${slower.status}, ${slower.body.you?.time?.toFixed(1)} s after a slower run`);
+  check('weekly: the best time stays', slower.status === 200 && slower.body.you?.time === best.time && slower.body.top.length === 3, `${slower.status}, ${slower.body.you?.time?.toFixed(1)} s after a slower run`);
 }
 
 // 3b. The stage leaderboards, with their ghosts. From addresses of their own, so they don't count against the other tests' limit.

@@ -10,3 +10,7 @@
   #menu.side .panels:has(.monthly-table) h1 { font-size: var(--fs-xl); }
   #menu.side .panels:has(.monthly-table) { justify-content: center; }
 }
+#menu .monthly-table th:first-child { white-space: normal; overflow-wrap: anywhere; }
+#menu .monthly-trophy { display: flex; align-items: center; gap: 12px; background: #ffcd3122; border-left: 3px solid var(--pick); padding: 8px; }
+#menu .monthly-trophy .trophy { width: 44px; height: 44px; }
+#menu .monthly-trophy b { display: block; font: italic 700 var(--fs-l)/1.15 var(--display); }

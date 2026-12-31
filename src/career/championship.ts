@@ -150,7 +150,11 @@ const fieldPace = (def: ChampionshipDef, tier: Tier) => def.pace * TIER_PACE[tie
 export const resultKey = (def: ChampionshipDef, tier: Tier) => `${def.id}:${tier}`;
 
 /** The difficulties the championship is won on in the class. */
-export const wonDifficulties = (career: CareerState, def: ChampionshipDef, tier: Tier): Difficulty[] => career.wonOn?.[resultKey(def, tier)] ?? [];
+export function wonDifficulties(career: CareerState, def: ChampionshipDef, tier: Tier): Difficulty[] {
+  const key = resultKey(def, tier);
+  const on = career.wonOn?.[key] ?? [];
+  return career.eliteWins?.includes(key) ? [...on, 'elite'] : on;
+}
 
 /** Won in the class on the difficulty, or on any difficulty without one. */
 export const hasWon = (career: CareerState, def: ChampionshipDef, tier: Tier, difficulty?: Difficulty) => {
@@ -267,7 +271,8 @@ export const withFinish = (career: CareerState, def: ChampionshipDef, place: num
 /** The career with the championship won in the class on the difficulty. */
 export const withWin = (career: CareerState, def: ChampionshipDef, tier: Tier, difficulty: Difficulty = 'easy'): CareerState => {
   if (hasWon(career, def, tier, difficulty)) return career;
-  const on = DIFFICULTIES.filter((d) => d === difficulty || hasWon(career, def, tier, d));
+  if (difficulty === 'elite') return { ...career, eliteWins: [...(career.eliteWins ?? []), resultKey(def, tier)] };
+  const on = STANDARD_DIFFICULTIES.filter((d) => d === difficulty || hasWon(career, def, tier, d));
   return { ...career, wonOn: { ...career.wonOn, [resultKey(def, tier)]: on } };
 };
 
@@ -326,11 +331,15 @@ export function enteredEvent(p: ChampionshipProgress): ChampionshipDef {
 export const raceTier = (p: ChampionshipProgress): Tier => p.spec?.tier ?? tierOf(p.car);
 
 /** The field's pace per difficulty, as a factor on the championship's base pace (lower = faster). */
-export const DIFFICULTY_PACE = { easy: 1, medium: 0.97, hard: 0.94 } as const;
+export const DIFFICULTY_PACE = { easy: 1, medium: 0.97, hard: 0.94, elite: 0.9 } as const;
 export type Difficulty = keyof typeof DIFFICULTY_PACE;
-export const DIFFICULTIES = Object.keys(DIFFICULTY_PACE) as Difficulty[];
+export const STANDARD_DIFFICULTIES = ['easy', 'medium', 'hard'] as const;
+export const DIFFICULTIES: Difficulty[] = [...STANDARD_DIFFICULTIES, 'elite'];
+/** Older history readers accept a missing difficulty and ignore the extra flag. */
+export const historyDifficulty = (difficulty: Difficulty) =>
+  difficulty === 'elite' ? { elite: true as const } : { difficulty };
 /** Medal money per difficulty: harder fields pay more, easier less (Skogsrallyt: 20 500 / 27 000 / 34 000). */
-const DIFFICULTY_PRIZE: Record<Difficulty, number> = { easy: 0.75, medium: 1, hard: 1.25 };
+const DIFFICULTY_PRIZE: Record<Difficulty, number> = { easy: 0.75, medium: 1, hard: 1.25, elite: 1.25 };
 /** The difficulty the championship was started with; progress saved before it counts as easy. */
 export const difficultyOf = (p: ChampionshipProgress) =>
   DIFFICULTIES.find((k) => DIFFICULTY_PACE[k] === (p.difficulty ?? 1))!;
@@ -441,7 +450,7 @@ export function raceRivals(p: ChampionshipProgress, time: number): ChampionshipP
   let rivals = p.rivals ?? newRivals(seed, pace, raceTier(p), undefined, true);
   const times = [...p.times, time];
   const slowdown = legSlowdown({ ...p, seed });
-  for (let leg = p.rivals ? p.leg : 0; leg <= p.leg; leg++) rivals = raceLeg(rivals, def.legs, leg, times.slice(0, leg + 1), seed, slowdown, pace - 0.015);
+  for (let leg = p.rivals ? p.leg : 0; leg <= p.leg; leg++) rivals = raceLeg(rivals, def.legs, leg, times.slice(0, leg + 1), seed, slowdown, pace - 0.015, difficultyOf(p) === 'elite');
   return { ...p, seed, rivals };
 }
 
@@ -466,7 +475,7 @@ export function startOrder(p: ChampionshipProgress): string[] {
 export function aheadOnRoad(p: ChampionshipProgress): { name: string; time: number }[] {
   if (!p.rivals || p.seed === undefined) return [];
   const def = championshipById(p.id)!;
-  const raced = raceLeg(p.rivals, def.legs, p.leg, p.times, p.seed, legSlowdown(p));
+  const raced = raceLeg(p.rivals, def.legs, p.leg, p.times, p.seed, legSlowdown(p), undefined, difficultyOf(p) === 'elite');
   const order = startOrder(p);
   return order.slice(0, order.indexOf('Du')).map((name) => ({ name, time: raced.find((v) => v.name === name)!.times[p.leg]! }));
 }
@@ -535,6 +544,7 @@ export function isProgress(value: unknown): value is ChampionshipProgress {
   if (p.attemptId !== undefined && !(typeof p.attemptId === 'string' && /^[a-z0-9-]{1,60}$/.test(p.attemptId))) return false;
   if (p.seed !== undefined && !Number.isFinite(p.seed)) return false;
   if (p.difficulty !== undefined && !Object.values(DIFFICULTY_PACE).includes(p.difficulty as never)) return false;
+  if (p.difficulty === DIFFICULTY_PACE.elite && (cup || p.id === MASTERS.id || p.seed === undefined || p.rivals?.length !== RIVAL_COUNT)) return false;
   if (p.repairs !== undefined && !(Number.isInteger(p.repairs) && p.repairs >= 0)) return false;
   if (p.scuffed !== undefined && typeof p.scuffed !== 'boolean') return false;
   if (p.firsts !== undefined && !(Array.isArray(p.firsts) && p.firsts.every(Number.isInteger))) return false;

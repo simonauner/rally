@@ -168,14 +168,16 @@ export function stagePace(v: Rival, stage: string): number {
 
 /** Draw exactly as before for all drivers. Changing one driver's risk must not shift
  * the random sequence for the next driver or the adaptation after the finish. */
-function legTime(stage: string, v: Rival, slowdown: number, r: () => number): number {
+function legTime(stage: string, v: Rival, slowdown: number, r: () => number, elite: boolean): number {
   const risk = r();
   const loss = risk < 0.1 ? r() : 0;
   let mistake = risk < 0.1 ? 4 + loss * 14 : 0;
   if (v.style === 'steady') mistake = risk < 0.04 ? 4 + loss * 8 : 0;
   // The extra tenth of the risk draw is uniform on [0.1, 0.2) when it fires.
   if (v.style === 'attack') mistake = risk < 0.2 ? 8 + (risk < 0.1 ? loss : (risk - 0.1) * 10) * 16 : 0;
-  const noise = gauss(r) * (v.style === 'steady' ? 0.005 : 0.012);
+  // Elite keeps each rival's strengths and risk draws. Smaller errors and less scatter reward precision.
+  if (elite) mistake *= 0.35;
+  const noise = gauss(r) * (v.style === 'steady' ? 0.005 : 0.012) * (elite ? 0.5 : 1);
   const pace = stagePace(v, stage) * slowdown;
   return Math.round((goldTime(stage) * pace * (1 + noise) + mistake) * 100) / 100;
 }
@@ -186,10 +188,12 @@ function legTime(stage: string, v: Rival, slowdown: number, r: () => number): nu
  * two of the fastest close in, usually to just behind, so the lead does not come for free. They never get faster than
  * the floor `floor`, so a player whose car is good enough to go below the floor wins by driving consistently.
  */
-export function raceLeg(rivals: Rival[], legs: string[], leg: number, playerTimes: number[], seed: number, slowdown: number[] = [], floor = 0.97): Rival[] {
+export function raceLeg(rivals: Rival[], legs: string[], leg: number, playerTimes: number[], seed: number, slowdown: number[] = [], floor = 0.97, elite = false): Rival[] {
   const r = rng(mix(seed + 7919 * (leg + 1)));
   // Weather slows everyone down; the player's pace is computed without the weather, so a rainy run doesn't look slow.
-  const raced = rivals.map((v) => ({ ...v, times: [...v.times.slice(0, leg), legTime(legs[leg]!, v, slowdown[leg] ?? 1, r)] }));
+  const raced = rivals.map((v) => ({ ...v, times: [...v.times.slice(0, leg), legTime(legs[leg]!, v, slowdown[leg] ?? 1, r, elite)] }));
+  // No pursuit at any checkpoint. Even a quicker first split cannot change a later Elite time.
+  if (elite) return raced;
   const playerPace = playerTimes.reduce((sum, t, i) => sum + t / (slowdown[i] ?? 1), 0) / playerTimes.reduce((sum, _, i) => sum + goldTime(legs[i]!), 0);
   const best = Math.min(...raced.map((v) => v.pace));
   if (playerPace >= best) return raced;
