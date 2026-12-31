@@ -160,7 +160,7 @@ function distantStick(geo: THREE.BufferGeometry): number[] {
 export const towards = (yaw: number, pitch: number) => new THREE.Vector3(Math.sin(pitch) * Math.cos(yaw), Math.cos(pitch), Math.sin(pitch) * Math.sin(yaw));
 
 /** The material of trees in their own colours. */
-export const treeMaterial = (winter = false): THREE.Material => cardMaterial(false, false, winter);
+export const treeMaterial = (winter = false, roughBark = false): THREE.Material => cardMaterial(false, false, winter, roughBark);
 
 /** A flat geometry of triangles `v` (three points each) with a place `uvs` in the foliage picture and a normal `normals` per point. */
 function cards(v: number[], uvs: number[], normals: number[]): THREE.BufferGeometry {
@@ -212,18 +212,22 @@ export function leafClump(at: THREE.Vector3, radius: number, r: () => number, co
 
 /** Tilt sprays of small leaves out from staggered roots. Each frond
  * uses one strip from the leaf atlas and is lit mainly from above. */
-export function fernPatch(): THREE.BufferGeometry {
+export function fernPatch(arched = false): THREE.BufferGeometry {
   const v: number[] = [];
   const uvs: number[] = [];
   const normals: number[] = [];
-  for (let i = 0; i < 6; i++) {
+  // Four bent fronds in the same twelve triangles as six flat ones.
+  const quad = [[-1, 0], [1, 0], [1, 1], [-1, 0], [1, 1], [-1, 1]] as const;
+  const frond = [[-1, 0], [1, 0], [1, 0.58], [-1, 0], [1, 0.58], [-1, 0.58], [-1, 0.58], [1, 0.58], [0, 1]] as const;
+  for (let i = 0; i < (arched ? 4 : 6); i++) {
     const yaw = i * 2.4;
     const c = Math.cos(yaw), s = Math.sin(yaw);
     const reach = 0.41 + 0.17 * Math.cos(i * 1.7);
-    for (const [x, y] of [[-1, 0], [1, 0], [1, 1], [-1, 0], [1, 1], [-1, 1]] as const) {
+    for (const [x, y] of arched ? frond : quad) {
       const along = 0.06 + reach * y;
+      const height = arched ? (y === 1 ? 0.24 : y * 0.83) * (1.12 - reach * 0.4) : y * (0.63 - reach * 0.52);
       const across = x * (0.06 + 0.095 * y) + 0.13 * Math.sin(i * 3.8);
-      v.push(c * along - s * across, y * (0.63 - reach * 0.52) - 0.04, s * along + c * across);
+      v.push(c * along - s * across, height - 0.04, s * along + c * across);
       uvs.push(...cellUv(SPRAY, 0.5 + x * 0.24, 0.08 + y * 0.42));
       normals.push(c * 0.25, 0.95, s * 0.25);
     }
@@ -255,7 +259,7 @@ export function groundCover(color: number, leafy = false): THREE.BufferGeometry 
  * Drooping boughs in `tiers` round a stem between the heights y0 and y1, `count` of them and `reach` m long at k = 0 (the
  * lowest tier) to 1: the needles in `color` as a card of the bough's drawing folded along its back, and in `top` the snow that lies on the back (TREE_SNOW), if any.
  */
-function boughs(kind: 'spruce' | 'pine', tiers: number, y0: number, y1: number, reach: (k: number) => number, count: (k: number) => number, color: number, top: number, simple = false): TreePart[] {
+function boughs(kind: 'spruce' | 'pine', tiers: number, y0: number, y1: number, reach: (k: number) => number, count: (k: number) => number, color: number, top: number, simple = false, irregularStand = false): TreePart[] {
   const r = rng(91);
   const green: number[] = [];
   const uvs: number[] = [];
@@ -275,7 +279,7 @@ function boughs(kind: 'spruce' | 'pine', tiers: number, y0: number, y1: number, 
     const k = 1 - (1 - t / (tiers - 1)) ** 1.25;
     const n = Math.round(count(k));
     for (let b = 0; b < n; b++) {
-      const yaw = ((b + r() * 0.7) / n) * Math.PI * 2 + t * 1.3;
+      const yaw = ((b + r() * (irregularStand ? 1.15 : 0.7)) / n) * Math.PI * 2 + t * 1.3;
       // Shorter groups of branches leave a notch in one side of the crown.
       const notch = Math.max(0, Math.cos(yaw * 2 + k * 5)) ** 3;
       // A loaded side hangs lower. Offset the tips and stagger the whorls without
@@ -289,7 +293,7 @@ function boughs(kind: 'spruce' | 'pine', tiers: number, y0: number, y1: number, 
       const shelter = snowy ? 1 : 1 - (kind === 'pine' ? 0.32 : 0.16) * Math.max(0, Math.sin(yaw + k * 1.7));
       const len = shelter * reach(k) * (0.66 + r() * 0.34) * (1 - 0.32 * notch);
       const [c, s] = [Math.cos(yaw), Math.sin(yaw)];
-      const y = Math.min(6, y0 + (y1 - y0 - 0.3) * k + (r() - 0.5) * (0.55 - 0.35 * k) + (irregular ? (load - 0.5) * (0.56 - 0.35 * k) : 0));
+      const y = Math.min(6, y0 + (y1 - y0 - 0.3) * k + (r() - 0.5) * (irregularStand ? 0.98 - 0.71 * k : 0.55 - 0.35 * k) + (irregular ? (load - 0.5) * (0.56 - 0.35 * k) : 0));
       // Preserve the two samples once used for a separate snow cap, including on summer trees.
       const spread = 0.78 + 0.49 * r();
       const exposure = 0.25 + 0.48 * r();
@@ -419,32 +423,38 @@ function spruceCore(base: number, color: number): TreePart {
 }
 
 /** Older spruces in a closed stand have shed their shaded lower branches. */
-export function spruce(fine: boolean, winter: boolean, mature = false): THREE.BufferGeometry {
+export function spruce(fine: boolean, winter: boolean, mature = false, irregularStand = false): THREE.BufferGeometry {
   const c = conifers(winter);
-  const base = mature ? (winter ? 1.95 : 2.45) : 0.5;
+  const base = mature ? (winter ? 1.95 : irregularStand ? 2.85 : 2.45) : 0.5;
   const reach = (k: number) => (SPRUCE_REACH - 0.2) * (1 - k) ** 0.75 + 0.2;
   return treeGeometry([
     // Up to the top shoot, or the uppermost boughs hang in the air.
-    { geo: trunk('spruce', fine, winter), color: c.bark, shade: trunkShade },
+    { geo: trunk('spruce', fine, winter), color: irregularStand ? 0x968579 : c.bark, shade: trunkShade },
+    // Broken lower whorls on stems shaded by their neighbours.
+    ...(irregularStand && mature && fine && !lite ? Array.from({ length: 10 }, (_, i) => {
+      const y = 0.6 + i * 0.23;
+      const geo = stick(new THREE.Vector3(stemOffset('spruce', y / 6.3), y, 0), towards(i * 2.41, 1.53 + 0.18 * Math.sin(i)), 0.32 + 0.035 * i + 0.14 * Math.cos(i * 3), 0.022, 3);
+      return { geo, distant: distantStick(geo), color: 0x776551 };
+    }) : []),
     spruceCore(base, winter ? 0xc5cbd1 : c.spruceTop),
-    ...(fine && !lite ? boughs('spruce', mature ? 8 : 11, base, 6.25, reach, (k) => 12 - 6 * k, c.spruce, c.spruceTop) : boughs('spruce', 6, base + 0.1, 6.1, reach, (k) => 6 - 3 * k, c.spruce, c.spruceTop, true)),
+    ...(fine && !lite ? boughs('spruce', mature ? 8 : 11, base, 6.25, reach, (k) => 12 - 6 * k, c.spruce, c.spruceTop, false, irregularStand) : boughs('spruce', 6, base + 0.1, 6.1, reach, (k) => 6 - 3 * k, c.spruce, c.spruceTop, true)),
   ]);
 }
 
 /** A pine in the tree's scale: dead boughs up a tall stem, and a ragged crown of needles at the top. */
-export function pine(fine: boolean, winter: boolean): THREE.BufferGeometry {
+export function pine(fine: boolean, winter: boolean, irregularStand = false): THREE.BufferGeometry {
   const c = conifers(winter);
   const full = fine && !lite;
   const r = rng(97);
   const dead: TreePart[] = Array.from({ length: full ? 14 : 3 }, (_, i) => {
     const y = 1.5 + 2.8 * (i / (full ? 13 : 2));
-    const geo = stick(new THREE.Vector3(fine ? stemOffset('pine', y / 6.3) : 0, y, 0), towards(i * 2.4 + r() * 0.5, 1.45 + r() * 0.2), winter ? 0.28 + r() * 0.98 : 0.9 + r() * 0.8, winter ? 0.023 : 0.035);
+    const geo = stick(new THREE.Vector3(fine ? stemOffset('pine', y / 6.3) : 0, y, 0), towards(i * 2.4 + r() * 0.5, 1.45 + r() * 0.2), winter ? 0.28 + r() * 0.98 : irregularStand ? 0.16 + r() * 0.58 : 0.9 + r() * 0.8, winter || irregularStand ? 0.023 : 0.035);
     return { geo, distant: distantStick(geo), color: c.bark, snowy: winter };
   });
   return treeGeometry([
-    { geo: trunk('pine', fine, winter), color: c.pineBark, shade: winter ? pineShade : trunkShade },
+    { geo: trunk('pine', fine, winter), color: irregularStand ? 0xab8d79 : c.pineBark, shade: winter ? pineShade : trunkShade },
     ...dead,
-    ...boughs('pine', full ? 5 : 3, winter ? 3.95 : 4.3, 6.1, (k) => 1.7 * Math.sqrt(1 - (winter ? 0.52 : 0.8) * k), () => (full ? 7 : 4), c.pine, c.pineTop, !full),
+    ...boughs('pine', full ? 5 : 3, winter ? 3.95 : 4.3, 6.1, (k) => 1.7 * Math.sqrt(1 - (winter ? 0.52 : 0.8) * k), () => (full ? 7 : 4), c.pine, c.pineTop, !full, irregularStand),
   ]);
 }
 
@@ -573,12 +583,22 @@ export const TONES = [0xffffff, 0xe8e8e8, 0xd4d4d4, 0xf6f0cc, 0xccdcd8];
  * What the trees beyond the corridor look like: a shape and a material per sort, in the tree's scale. The spruces and
  * pines are as the ones along the road but with a tenth of the triangles; the birches take their leaves' colour.
  */
-export function edgeLooks(winter: boolean): { kind: TreeKind; geo: THREE.BufferGeometry; mat: THREE.Material }[] {
+export function edgeLooks(winter: boolean, mixed = false): { kind: TreeKind; geo: THREE.BufferGeometry; mat: THREE.Material }[] {
   const c = conifers(winter);
   const r = rng(101);
   const tiers: TreePart[] = [];
   for (const [radius, y, h] of [[1.9, 2.1, 3.6], [1.45, 4.1, 3.2], [0.9, 6.2, 3.4]] as const) {
-    tiers.push({ geo: new THREE.ConeGeometry(radius, h, 6, 1, true).translate(0, y, 0), color: c.spruce, card: FAR });
+    const skirt = new THREE.ConeGeometry(radius, h, 6, 1, true).translate(0, y, 0);
+    if (mixed) {
+      const points = skirt.getAttribute('position');
+      for (let i = 0; i < points.count; i++) {
+        const shift = Math.sin(points.getX(i) * 3 + points.getZ(i) * 4 + y);
+        points.setY(i, points.getY(i) + shift * 0.46);
+        points.setX(i, points.getX(i) + shift * 0.21);
+      }
+      skirt.computeVertexNormals();
+    }
+    tiers.push({ geo: skirt, color: c.spruce, card: FAR });
     // Snow or lighter needles on two of the sides of each tier, a little outside the others.
     for (const turn of [r() * 2, 3 + r() * 2]) tiers.push({ geo: new THREE.ConeGeometry(radius * 0.95, h * 0.8, 1, 1, true, turn, 1).translate(0, y + h * 0.1 + 0.08, 0), color: c.spruceTop, card: PLAIN });
   }

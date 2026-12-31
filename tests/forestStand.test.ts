@@ -30,6 +30,17 @@ for (const name of ['Grinsbol', 'Rickleån']) {
     }
   }
   if (name === 'Grinsbol') {
+    // Count physical stems in the same strips seen from the road. A field
+    // average alone loses the row of fine stems between road and pasture.
+    const stems = stage.trunks.filter(t => !t.hidden).map(t => {
+      const hit = stage.roadAt(t.x, t.z);
+      assert.ok(hit.d >= hit.width / 2 + 3, 'a trunk encroaches on a road');
+      return { ...stage.project(t.x, t.z), scale: t.scale };
+    }).filter(t => t.d < 16);
+    const belt = stems.filter(t => t.s >= 1630 && t.s < 1740 && t.side > 0);
+    assert.ok(belt.length > 70 && belt.reduce((sum, t) => sum + t.scale, 0) / belt.length < 0.8);
+    const crest = stems.filter(t => t.s >= 2920 && t.s < 3020);
+    assert.ok(crest.filter(t => t.side > 0).length > crest.filter(t => t.side < 0).length);
     assert.ok(at(520, 10)!.birch > 0.7);
     assert.ok(at(2960, 10)!.pine > at(2960, 30)!.pine + 0.15);
   } else {

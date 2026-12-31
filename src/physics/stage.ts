@@ -1195,29 +1195,58 @@ export class Stage extends World {
    * near the road, a little off its centre, kept as often as the crown cover there says.
    */
   private placeTrees() {
-    // The squares the corridor touches, walked along the road on both sides, in a fixed order.
+    // Try finer cells close to the car. Thin the extra candidates back out at
+    // distance, where the original crown footprint is a better approximation.
+    const local = isGrinsbol(this.def);
+    const spacing = local ? 2.35 : TREE_SPACING;
     const cells = new Set<number>();
     const W = 1 << 15;
     for (let k = 0; k < this.xs.length; k++) {
       const p = this.poseAt(k);
       const [lx, lz] = [Math.cos(p.heading), -Math.sin(p.heading)];
-      for (let off = -STAGE_CORRIDOR; off <= STAGE_CORRIDOR; off += TREE_SPACING / 2) {
-        cells.add((Math.floor((p.x + lx * off) / TREE_SPACING) + W / 2) * W + Math.floor((p.z + lz * off) / TREE_SPACING) + W / 2);
+      for (let off = -STAGE_CORRIDOR; off <= STAGE_CORRIDOR; off += spacing / 2) {
+        cells.add((Math.floor((p.x + lx * off) / spacing) + W / 2) * W + Math.floor((p.z + lz * off) / spacing) + W / 2);
       }
     }
     const treeEdge = this.packedSnow ? BANK_WALL_AT + BANK_WALL_THICKNESS : TREE_EDGE;
     for (const cell of cells) {
       const r = rng(mix(cell));
-      const x = (Math.floor(cell / W) - W / 2 + 0.15 + r() * 0.7) * TREE_SPACING;
-      const z = ((cell % W) - W / 2 + 0.15 + r() * 0.7) * TREE_SPACING;
-      const { d, width, s, side } = this.roadAt(x, z, STAGE_CORRIDOR);
-      if (d < width / 2 + treeEdge || d > STAGE_CORRIDOR - 2 || !this.wooded(s, side, d - width / 2) || this.clearAt(x, z) > 0 || r() > this.forestAt(x, z, s, d)) continue;
+      const x = (Math.floor(cell / W) - W / 2 + 0.15 + r() * 0.7) * spacing;
+      const z = ((cell % W) - W / 2 + 0.15 + r() * 0.7) * spacing;
+      const centre = this.project(x, z, STAGE_CORRIDOR);
+      const centreDistance = centre.d; // withWays changes the hit in place.
+      const { d, width, s, side } = this.withWays(centre, x, z);
+      if (d < width / 2 + treeEdge || d > STAGE_CORRIDOR - 2 || !this.wooded(s, side, d - width / 2) || this.clearAt(x, z) > 0) continue;
+      // Forest rows are measured from the stage, even where a side road
+      // lies closer to the tree (the road by the lake, for example).
+      let cover = this.forestAt(x, z, s, local ? centreDistance : d);
+      const near = local ? smooth(24, 11, d) : 0;
+      const fringe = local && side > 0 && s >= 1630 && s <= 1740 && d < 16;
+      if (local) {
+        // Concentrate the field cell's sparse cover in its narrow roadside belt.
+        // Leave irregular gaps between groups of slender stems.
+        const patch = Math.sin(x * 0.53 + z * 0.23) * Math.cos(z * 0.45);
+        cover *= (spacing / TREE_SPACING) ** 2 + near * (0.39 + 0.36 * patch);
+        // Cluster trees along the edge of the garden in the sparse lakeside
+        // stand, keeping a window to the water across the lower ground.
+        if (side < 0 && s > 240 && s < 290 && centreDistance > 17) {
+          cover *= 0.1 + 1.65 * smooth(253, 270, s);
+        }
+        if (fringe) cover = Math.min(0.85, cover * 4.7);
+        // Group the short stand on the right of the crest around open pockets.
+        // Leave the taller opposite stand continuous.
+        if (side < 0 && s > 2870 && s < 3060) {
+          const opening = smooth(2870, 2930, s) * smooth(3060, 3005, s);
+          cover *= 1 - opening * (0.32 + 0.37 * Math.cos(x * 0.35 - z * 0.24));
+        }
+      }
+      if (r() > cover) continue;
       const thick = 0.7 + r() * 0.9;
       // Where the laser data gives the height of the tallest trees, most trees are a little lower; young
       // forest is slim too, but old forest grows taller, not wider.
       const h = this.treeHeightAt(x, z, s);
       const tall = h === null ? thick : Math.max(0.4, (h / TREE_TOP) * (0.7 + r() * 0.35));
-      const scale = Math.min(thick, tall);
+      const scale = Math.min(thick, tall) * (fringe ? 0.52 : 1 - 0.25 * near);
       if (this.inStream(x, z) || (this.lakeAt(x, z) && this.waterAt(x, z) !== null)) continue;
       // Only the height as drawn: the trunk is as thick, and stands where it stood.
       this.trunks.push({ x, z, y: this.heightAt(x, z), r: 0.33 * scale, scale, tall: tall * standHeight(x, z) });
@@ -2386,7 +2415,7 @@ export const [STAGE_GRINSBOL, STAGE_TOLLESRUD, STAGE_ASTERUD] = realStages(`Vär
   // narrow both copies without changing the source data used by the full stage.
   def.name === 'Grinsbol' ? {
     ...def,
-    version: '1.12.0',
+    version: '1.13.0',
     recordsSince: '1.8.0',
     gravelShoulder: 0.5,
     // OSM 431765874 is L-shaped. Fit its wings separately beside the smoothed bend,
@@ -2398,7 +2427,7 @@ export const [STAGE_GRINSBOL, STAGE_TOLLESRUD, STAGE_ASTERUD] = realStages(`Vär
       // Approximate farm footprint from the low, level return across the slope
       // at 3.6 km and the view from the road. The paddock shelter faces the field.
       { x: 259, z: -3230, yaw: 0.02, hl: 14.5, hd: 5, kind: 'house', id: 900000003600 },
-      { x: 310, z: -3220, yaw: 0.15, hl: 3.4, hd: 1.8, kind: 'shed', id: 900000003590 },
+      { x: 306, z: -3242, yaw: 0.15, hl: 3.4, hd: 1.8, kind: 'shed', id: 900000003590 },
       { x: 218.5, z: -264.5, yaw: 0.07, hl: 3.1, hd: 3.2, kind: 'shed', id: 431765873 },
     ],
     points: def.points.map(p => ({ ...p, width: p.surface === 'asphalt' ? 7.6 : 5 })),

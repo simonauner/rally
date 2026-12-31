@@ -121,7 +121,8 @@ export function buildHouses(stage: Stage, list: [Prop, HouseLook][]): THREE.Mesh
 
   for (const [p, look] of list) {
     const [hx, hz] = [p.hl!, p.hd!];
-    const [cos, sin] = [Math.cos(look.yaw), Math.sin(look.yaw)];
+    const yaw = grinsbol && p.id === 1189168079352 ? p.yaw : look.yaw;
+    const [cos, sin] = [Math.cos(yaw), Math.sin(yaw)];
     const world = (x: number, z: number) => [p.x + x * cos + z * sin, p.z - x * sin + z * cos] as const;
     const ground = (x: number, z: number) => stage.sceneryHeightAt(...world(x, z)) - p.y;
     /** Where the walls begin (m), which their dirt goes by. */
@@ -146,7 +147,7 @@ export function buildHouses(stage: Stage, list: [Prop, HouseLook][]): THREE.Mesh
         // The roadside shed has horizontal siding.
         if (p.id === 431765874 && surface === Surface.boards) uvs.push(v, u);
         else uvs.push(u, v);
-        kinds.push(surface, look.wear, look.seed, glow);
+        kinds.push(surface, grinsbol && p.id === 431765874 ? 1.2 : look.wear, look.seed, glow);
       }
       for (let i = 1; i + 1 < points.length; i++) index.push(first, first + i, first + i + 1);
     };
@@ -246,22 +247,86 @@ export function buildHouses(stage: Stage, list: [Prop, HouseLook][]): THREE.Mesh
     const floor = Math.min(hillside ? Infinity : farm ? 1.2 : 2, Math.max(0, front, ...around)) + (farm ? 0 : 0.25);
     const wall = floor + (p.kind === 'shed' ? 2.2 : farm ? Math.min(6, 3.5 + hz * 0.25) : HOUSE_SIZE.house[2] + (look.floors - 1) * 2.7) - (farm ? 0 : 0.25);
     const ridge = hall ? Math.min(3, Math.max(1, hz * 0.3)) : Math.min(5, Math.max(1, hz * 0.8));
-    const paint = hillside ? PAINT.falu : hall ? SHEETS[Math.floor(look.seed) % SHEETS.length]! : PAINT[look.facade];
+    const paint = lakeside ? 0xb34632 : p.id === 431765874 && grinsbol ? 0xbb5542 : hillside ? PAINT.falu : hall ? SHEETS[Math.floor(look.seed) % SHEETS.length]! : PAINT[look.facade];
     const skin = hall ? Surface.sheet : look.facade === 'plaster' ? Surface.smooth : Surface.boards;
     const foot = lowest - 1;
     const plinth = floor + (farm ? 0.3 : 0);
     sill = plinth;
 
+    if (grinsbol && p.id === 900000003590) {
+      // Low paddock shelter with a single sloping roof.
+      const back = floor + 1.95, front = floor + 1.35;
+      box(-hx, hx, foot, front, -hz, hz, 0x684338, Surface.boards);
+      face([[-hx, front, hz], [hx, front, hz], [hx, back, hz], [-hx, back, hz]], 0x684338, Surface.boards);
+      for (const dir of [-1, 1]) {
+        const x = dir * hx;
+        const gable: P3[] = [[x, front, hz], [x, front, -hz], [x, back, hz]];
+        face(dir > 0 ? gable : gable.reverse(), 0x684338, Surface.boards);
+      }
+      const w = hx + 0.26, d = hz + 0.24;
+      face([[-w, front - 0.04, -d], [-w, back + 0.04, d], [w, back + 0.04, d], [w, front - 0.04, -d]], 0x9b9589, Surface.sheet);
+      // A folded edge catches the light even from below the shed.
+      box(-w, w, front - 0.16, front - 0.04, -d - 0.02, -d + 0.02, 0xb8b1a1);
+      box(-w, w, back - 0.08, back + 0.04, d - 0.02, d + 0.02, 0xb8b1a1);
+      for (const dir of [-1, 1]) {
+        const x = dir * w;
+        const lip: P3[] = [[x, back - 0.08, d], [x, front - 0.16, -d], [x, front - 0.04, -d], [x, back + 0.04, d]];
+        face(dir > 0 ? lip : lip.reverse(), 0xb8b1a1);
+      }
+      continue;
+    }
     // Walls, the gables up to the ridge, and the plinth.
     face([[hx, foot, -hz], [-hx, foot, -hz], [-hx, wall, -hz], [hx, wall, -hz]], paint, skin);
     face([[-hx, foot, hz], [hx, foot, hz], [hx, wall, hz], [-hx, wall, hz]], paint, skin);
     face([[-hx, foot, -hz], [-hx, foot, hz], [-hx, wall, hz], [-hx, wall + ridge, 0], [-hx, wall, -hz]], paint, skin);
     face([[hx, foot, hz], [hx, foot, -hz], [hx, wall, -hz], [hx, wall + ridge, 0], [hx, wall, hz]], paint, skin);
     for (const [side, w] of [[0, hx], [1, hx], [2, hz], [3, hz]] as const) panel(side, 0, foot, w * 2 + 0.08, plinth - foot, 0.05, STONE);
+    if (lakeside) {
+      // Cross gable on the garden facade, with white corner boards and bargeboards.
+      const y = wall - 0.3;
+      const apex = y + 2.05;
+      const z = -hz - 1.1;
+      box(-1.6, 4.4, foot, y, z, -hz, paint, Surface.boards);
+      face([[4.4, y, z], [-1.6, y, z], [1.4, apex, z]], paint, Surface.boards);
+      for (const dir of [-1, 1]) {
+        const x = 1.4 + dir * 3.25;
+        const top: P3[] = [[1.4, apex, z - 0.25], [x, y - 0.17, z - 0.25], [x, y - 0.17, -hz + 2.5], [1.4, apex, -hz + 2.5]];
+        face(dir > 0 ? top.slice().reverse() : top, 0xabb3b7, Surface.sheet);
+        const trim: P3[] = [top[0]!, top[1]!, [x, y - 0.36, z - 0.25], [1.4, apex - 0.19, z - 0.25]];
+        face(dir > 0 ? trim : trim.reverse(), WHITE);
+        box(1.34 + dir * 2.95, 1.46 + dir * 2.95, plinth, y, z - 0.08, z, WHITE);
+      }
+      for (const h of [plinth + 0.9, y + 0.16]) {
+        box(0.82, 1.98, h, h + 1.02, z - 0.05, z, WHITE);
+        for (const u of [0.91, 1.44]) box(u, u + 0.45, h + 0.09, h + 0.93, z - 0.07, z - 0.05, GLASS);
+      }
+    }
     // The farm above the lake has a limewashed lower storey with three small gable windows.
     if (dairy) {
       for (const side of [0, 1, 2, 3]) panel(side, 0, plinth, 2 * (side < 2 ? hx : hz), 2.45, 0.012, 0xdedbc8);
-      for (const side of [2, 3]) for (const u of [-3.2, 0, 3.2]) pane(side, u, plinth + 1, 1.35, 0.76);
+      for (const side of [2, 3]) {
+        for (const u of [-3.2, 0, 3.2]) pane(side, u, plinth + 1, 1.35, 0.76);
+        for (const u of [-0.56, 0, 0.56]) panel(side, u, wall + ridge * 0.48, 0.23, 0.85, 0.04, 0x392c28);
+      }
+      for (const side of [0, 1]) {
+        for (const u of [-hx + 3.6, hx - 3.6]) {
+          panel(side, u, plinth, 2.45, 2.9, 0.08, 0x302725);
+          panel(side, u - 1.66, plinth, 0.92, 2.9, 0.13, 0x894435, Surface.boards);
+        }
+      }
+    }
+    if (grinsbol && p.id === 431765874) {
+      // Weathered boards, corner downpipes and iron straps on the trackside shed.
+      for (const dir of [-1, 1]) {
+        const z = dir * (hz + 0.32);
+        box(-hx - 0.21, hx + 0.21, wall - 0.32, wall - 0.19, z - 0.06, z + 0.06, 0x534c40);
+        for (const x of [-hx + 0.12, hx - 0.12]) box(x - 0.055, x + 0.055, plinth, wall - 0.23, z - 0.055, z + 0.055, 0x6a645f);
+      }
+      for (const side of [0, 1, 2, 3]) {
+        const w = side < 2 ? hx : hz;
+        for (let h = plinth; h < wall - 0.2; h += 0.19) panel(side, 0, h, w * 2, 0.023, 0.018, 0x512d25);
+        for (const h of [plinth + 0.4, wall - 0.44]) panel(side, w - 0.47, h, 0.8, 0.068, 0.039, 0x755446);
+      }
     }
     // White boards at the corners, but on plaster, sheet and plain barns.
     if (skin === Surface.boards && !look.plain) for (const x of [-1, 1]) for (const z of [-1, 1]) {
@@ -273,12 +338,17 @@ export function buildHouses(stage: Stage, list: [Prop, HouseLook][]): THREE.Mesh
     const eave = 0.3;
     const thick = 0.12;
     const [rx, rz, low] = [hx + eave, hz + eave, wall - (ridge * eave) / hz];
-    const roof = lakeside || p.id === 431765873 || p.id === 431765874 || p.id === 900000000874 || p.id === 900000003590 ? 2 : look.roof;
-    const cover = lakeside ? 0xa2abb2 : p.id === 431765874 ? 0x967965 : hall ? 0x777d7f : ROOFS[roof]!;
+    const roof = lakeside || p.id === 431765873 || p.id === 431765874 || p.id === 900000000874 ? 2 : look.roof;
+    const cover = lakeside ? 0xbac7cd : p.id === 431765874 ? 0xb49883 : hall ? 0x777d7f : ROOFS[roof]!;
     const tiled = hall || roof === 2 ? Surface.sheet : Surface.tiles;
     const edge = skin === Surface.boards ? trim : cover;
     for (const s of [-1, 1]) {
       const top = (x: number, z: 0 | 1, y = thick): P3 => [x * s, (z ? low : wall + ridge) + y, z * rz * s];
+      if (grinsbol && p.id === 431765874) {
+        for (let x = -rx + 0.24; x < rx - 0.05; x += 0.64) {
+          face([top(x, 1, 0.14), top(x + 0.04, 1, 0.14), top(x + 0.04, 0, 0.14), top(x, 0, 0.14)], 0x483e33);
+        }
+      }
       if (!winter) face([top(-rx, 1), top(rx, 1), top(rx, 0), top(-rx, 0)], cover, tiled);
       face([top(rx, 1, 0), top(-rx, 1, 0), top(-rx, 0, 0), top(rx, 0, 0)], 0x4a4038);
       face([top(-rx, 1, -0.06), top(rx, 1, -0.06), top(rx, 1), top(-rx, 1)], edge);
@@ -356,7 +426,7 @@ export function buildHouses(stage: Stage, list: [Prop, HouseLook][]): THREE.Mesh
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geo.setAttribute('house', new THREE.Float32BufferAttribute(kinds, 4));
   geo.setIndex(index);
-  const mesh = new THREE.Mesh(geo, houseMaterial(dark));
+  const mesh = new THREE.Mesh(geo, houseMaterial(dark, grinsbol));
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   return mesh;
@@ -371,7 +441,7 @@ const PROUD = 0.022;
  * The faces' colours with boards, ribs or tiles drawn on, fading out before they are too fine to show, and weathering. The
  * boards' battens stand out and catch the light, and each board has its own tone and grain.
  */
-function houseMaterial(dark: boolean): THREE.MeshToonNodeMaterial {
+function houseMaterial(dark: boolean, grinsbol: boolean): THREE.MeshToonNodeMaterial {
   const house = attribute('house', 'vec4');
   const [surface, wear, seed, glow] = [house.x, house.y, house.z, house.w];
   const on = (s: Surface) => surface.sub(s).abs().lessThan(0.5).toFloat();
@@ -412,6 +482,14 @@ function houseMaterial(dark: boolean): THREE.MeshToonNodeMaterial {
   // Where the paint has worn thin along the grain, grey wood shows.
   const bare = smoothstep(0, 0.6, grain.add(patches.mul(0.5))).mul(wear).mul(fine).mul(0.3);
   material.colorNode = mix(attribute('color', 'vec3'), color(WOOD), bare).mul(drawn.oneMinus()).mul(stains.add(planks).add(1));
+  if (grinsbol) {
+    // Mottled oxidation along the seams of the old shed, and faded boards.
+    const weathered = smoothstep(1, 1.15, wear);
+    const streak = groundNoise(vec2(p.x.mul(4), p.y.mul(0.85)));
+    const rust = smoothstep(-0.15, 0.38, patches.add(streak.mul(0.66))).mul(on(Surface.sheet)).mul(weathered);
+    material.colorNode = material.colorNode.mul(mix(vec3(1), vec3(1.06, 0.65, 0.49), rust))
+      .mul(tone.mul(0.53).add(streak.mul(0.32)).add(0.24).mul(weathered).mul(fine).add(1));
+  }
   const lumps = groundNoise(p.mul(2.3).add(seed)).mul(0.02).add(groundNoise(p.mul(9)).mul(0.004)).mul(snowy);
   material.normalNode = bumped(normalViewGeometry, relief.add(lumps));
   // By day the panes mirror the sky over a dark treeline, each a little askew as old glass is.

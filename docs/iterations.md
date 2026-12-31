@@ -1,6 +1,6 @@
 # How the graphics have changed
 
-Twenty-eight pictures, one per significant change in how the game is drawn; new features, stages and map content are left out. All
+Twenty-nine pictures, one per significant change in how the game is drawn; new features, stages and map content are left out. All
 are taken with WebGPU. Unless a section says otherwise they are of the same place: the Sora 2.0 Turbo seen from behind and to the
 left, 1500 m into Grinsbol, by day with no rain. Only the game changes between those; the stage, the car, the camera and the window
 are the same. Dates are December 2026 unless stated.
@@ -230,6 +230,16 @@ reach are unchanged. Taken at the address below with `&ljus=dusk&ramp&taau=0`.
 The short stage has five metres of gravel between loose shoulders. The packed tracks run down the middle, with a thin
 ridge of darker grit between them. The fine aggregate shows through the tracks and the larger stones gather at the edges.
 The verge has smaller rocks and a narrower strip of bare soil. The long stage keeps the earlier road for comparison.
+Captured with WebGPU at 1600 × 900 in sunny weather.
+
+## 29. Roadside forest and field edges on Grinsbol, 31 Dec
+
+![The Sora between the summer stands on Grinsbol](iterations/29-roadside.jpg)
+
+The short stage uses smaller tree placement cells and slimmer stems near the road. Narrow belts of woods
+break up the view into fields. Broken branches, rough bark and younger trees fill the space below mature
+crowns. Close to the wheels, smaller stones and irregular patches of grass soften the boundary between
+gravel and soil. Farther away, groups of mixed crowns vary the skyline over the valley.
 Captured with WebGPU at 1600 × 900 in sunny weather.
 
 ## How the pictures were taken

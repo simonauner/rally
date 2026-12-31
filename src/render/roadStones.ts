@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { color, mix } from 'three/tsl';
 import { rng } from '../physics/rng';
-import type { Stage } from '../physics/stage';
+import { isGrinsbol, type Stage } from '../physics/stage';
 import { lite } from '../quality';
 import { photoSurfaces } from './photoSurfaces';
 import { roadNoise, TRACK_DRIFT, TRACK_MID, unpavedLaneMiddle } from './roadShape';
@@ -87,6 +87,7 @@ export class RoadStones {
         const z = pose.z + lx * ds + lz * off;
         const size = paved ? 0.025 + r() * r() * 0.055 : (0.046 + r() * r() * 0.11) * Math.max(0.4, Math.min(1.38, 0.95 + deposit));
         scale.set(size * (0.8 + r() * 0.5), size * (0.4 + r() * 0.3), size * (0.8 + r() * 0.5));
+        if (isGrinsbol(stage.def)) scale.multiplyScalar(0.37);
         q.setFromEuler(e.set((r() - 0.5) * 0.6, r() * Math.PI * 2, (r() - 0.5) * 0.6));
         // A little sunk into the gravel.
         pos.set(x, stage.heightAt(x, z) + scale.y * 0.3, z);

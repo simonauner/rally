@@ -3,7 +3,7 @@ import { bool, fwidth, materialColor, mx_noise_float, normalViewGeometry, positi
 import { Grid, wellPacked } from '../physics/ground';
 import type { GroundPacked } from '../physics/real/ground';
 import { rng } from '../physics/rng';
-import type { Stage, StageDef } from '../physics/stage';
+import { isGrinsbol, type Stage, type StageDef } from '../physics/stage';
 import { farHaze, throughHaze } from './lighting';
 import { TILE_NAME } from './tiles';
 
@@ -91,7 +91,7 @@ const CLUMP = 16;
 const CLUMP_REACH = 26;
 const SPRUCE_WIDTH = 7;
 
-function clump(): THREE.BufferGeometry {
+function clump(mixed: boolean): THREE.BufferGeometry {
   const r = rng(41);
   const v: number[] = [];
   const colors: number[] = [];
@@ -99,6 +99,19 @@ function clump(): THREE.BufferGeometry {
     // Evenly over the clump's round, each turned its own way.
     const [a, d, turn, top] = [k * 2.4, CLUMP_REACH * Math.sqrt((k + 0.5) / CLUMP), k * 1.1, 0.75 + r() * 0.45];
     const [x, z, w] = [Math.cos(a) * d, Math.sin(a) * d, (SPRUCE_WIDTH / 2) * (0.8 + r() * 0.5)];
+    if (mixed && k % 3 !== 0) {
+      // Broad crowns among the pointed tops. Keep the distant canopy continuous.
+      const a = w * Math.cos(turn), b = w * Math.sin(turn);
+      const lean = 0.34 * Math.sin(turn * 5);
+      const left = top * (0.74 + 0.17 * Math.cos(turn));
+      const right = top * (0.74 + 0.18 * Math.sin(turn));
+      v.push(x - a * 0.7, 0, z - b * 0.7, x + a * 0.8, 0, z + b * 0.8, x - a, left, z - b,
+        x - a, left, z - b, x + a * 0.8, 0, z + b * 0.8, x + a, right, z + b,
+        x - a, left, z - b, x + a, right, z + b, x + a * lean, top, z + b * lean);
+      const tone = 0.8 + r() * 0.4;
+      for (const shade of [0.45, 0.45, 1, 1, 0.45, 1, 1, 1, 1.15]) colors.push(tone * shade, tone * shade, tone * shade);
+      continue;
+    }
     v.push(x - Math.cos(turn) * w, 0, z - Math.sin(turn) * w, x + Math.cos(turn) * w, 0, z + Math.sin(turn) * w, x, top, z);
     const tone = 0.75 + r() * 0.5;
     // Dark between the trunks, light at the tops.
@@ -190,7 +203,7 @@ export function buildFarLand(stage: Stage, far: FarLand): THREE.Group {
     return material;
   };
   const [grounds, forests] = [[ground(), beyond(ground())], [spruces(), beyond(spruces())]] as const;
-  const shape = clump();
+  const shape = clump(isGrinsbol(stage.def));
   const m = new THREE.Matrix4();
   const turn = new THREE.Matrix4();
   const r = rng(29);
@@ -208,7 +221,8 @@ export function buildFarLand(stage: Stage, far: FarLand): THREE.Group {
     if (!clumps.length) continue;
     const trees = new THREE.InstancedMesh(shape, forests[look]!, clumps.length);
     clumps.forEach(([x, y, z, height], n) => {
-      trees.setMatrixAt(n, m.makeScale(1, height, 1).premultiply(turn.makeRotationY(r() * 6.28)).setPosition(x, y, z));
+      const width = isGrinsbol(stage.def) ? 1 + 0.25 * Math.sin(z * 0.4 + x) : 1;
+      trees.setMatrixAt(n, m.makeScale(width, height, width).premultiply(turn.makeRotationY(r() * 6.28)).setPosition(x, y, z));
       trees.setColorAt(n, c.copy(forest).multiplyScalar(0.85 + r() * 0.3));
     });
     trees.computeBoundingSphere();
