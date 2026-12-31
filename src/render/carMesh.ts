@@ -119,7 +119,7 @@ export class DeformablePart implements Dented {
   /** How far the guarded vertices have moved at most since `share` was worked out (m). */
   moved = 0;
   /** Round the undamaged part. */
-  private bounds = new THREE.Box3();
+  protected bounds = new THREE.Box3();
   /** Dent strength per vertex, from smooth spatial noise: vertices at the same position (at a colour edge) get the same. */
   private noise: Float32Array;
   /** Local travel before this part bottoms out on a backing beam. */
@@ -216,6 +216,40 @@ export class DeformablePart implements Dented {
   scale(k: number) {
     for (let i = 0; i < this.disp.length; i++) this.disp[i]! *= k;
     this.commit();
+  }
+}
+
+/**
+ * Treat the two halves of a lamp as mounting points. Follow their midpoint and
+ * the direction between them, leaving the housing, lens and tape rigid together.
+ */
+export class LampPart extends DeformablePart {
+  override commit() {
+    const size = this.bounds.getSize(new THREE.Vector3());
+    const axis = size.x >= size.y && size.x >= size.z ? 0 : size.y >= size.z ? 1 : 2;
+    const middle = (this.bounds.min.getComponent(axis) + this.bounds.max.getComponent(axis)) / 2;
+    const a = new THREE.Vector3(), b = new THREE.Vector3();
+    const da = new THREE.Vector3(), db = new THREE.Vector3();
+    const point = new THREE.Vector3();
+    let count = 0;
+    for (let i = 0; i < this.orig.length; i += 3) {
+      const first = this.orig[i + axis]! < middle;
+      if (first) count++;
+      (first ? a : b).add(point.fromArray(this.orig, i));
+      (first ? da : db).add(point.fromArray(this.disp, i));
+    }
+    const other = this.orig.length / 3 - count;
+    if (!count || !other) return;
+    a.divideScalar(count);
+    b.divideScalar(other);
+    da.divideScalar(count);
+    db.divideScalar(other);
+    const span = point.subVectors(b, a);
+    const moved = new THREE.Vector3().subVectors(db, da).add(span);
+    this.mesh.quaternion.setFromUnitVectors(span.normalize(), moved.normalize());
+    const centre = a.add(b).multiplyScalar(0.5);
+    this.mesh.position.copy(this.at).add(centre).addScaledVector(da, 0.5).addScaledVector(db, 0.5)
+      .sub(centre.applyQuaternion(this.mesh.quaternion));
   }
 }
 
@@ -1732,7 +1766,8 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, model: 
       wheel.add(rim);
       continue;
     }
-    const detail = new DeformablePart(g, material, PANEL_SIDE, new THREE.Vector3(...part.at));
+    const Part = /light|lamp|blinker|reverse/.test(name) ? LampPart : DeformablePart;
+    const detail = new Part(g, material, PANEL_SIDE, new THREE.Vector3(...part.at));
     detail.mesh.name = name;
     if (name === 'plate_front') detail.travel = FRONTS[body].beamTravel;
     if (name === 'plate_rear') detail.travel = REARS[body].plateTravel;
@@ -2438,7 +2473,7 @@ export class CarMesh {
         this.headlampPositions[mesh.position.x > 0 ? 0 : 1] = mesh.position.clone();
       }
       let socket: THREE.Mesh | undefined;
-      if (/light|lamp|blinker|reverse/.test(mesh.name)) {
+      if (part instanceof LampPart) {
         // Inward: against the normal of an ellipse around the body, so a corner lamp goes in at the corner.
         const p = mesh.position;
         const at = new THREE.Vector3(-p.x / b.halfX, 0, -p.z / (p.z > 0 ? b.nose : -b.tail)).normalize().multiplyScalar(0.03).add(p);
@@ -2691,8 +2726,10 @@ export class CarMesh {
       }
       for (const part of this.parts) part.dent(e.local, e.normal, amount, radius, panelDent);
       for (const d of this.details) {
-        if (d.loose) continue;
+        // Keep tracking the mounts for a replacement headlamp even after the old one falls off.
+        if (d.loose && !d.mesh.name.startsWith('headlight')) continue;
         d.part.dent(e.local, e.normal, amount, radius, panelDent);
+        if (d.loose) continue;
         // The mud flap sits at the body's lower edge: measure only sideways and lengthways.
         const d2 = d.flap ? (d.home.x - e.local.x) ** 2 + (d.home.z - e.local.z) ** 2 : d.home.distanceToSquared(e.local);
         d.dent += amount * Math.exp(-d2 / (radius * radius));
@@ -2705,7 +2742,7 @@ export class CarMesh {
       for (const p of this.parts) p.moved = 0;
     }
     for (const part of this.parts) part.commit(UNSEEN);
-    for (const d of this.details) d.part.commit(UNSEEN);
+    for (const d of this.details) if (!d.loose) d.part.commit(UNSEEN);
     this.followOutlet();
   }
 
@@ -2748,6 +2785,7 @@ export class CarMesh {
   }
 
   private detach(d: Detail, fall: boolean) {
+    d.part.commit();
     d.loose = true;
     if (!fall || !this.group.parent) {
       d.mesh.visible = false;
@@ -2789,6 +2827,7 @@ export class CarMesh {
     d.mesh.visible = true;
     d.mesh.position.copy(d.home);
     d.mesh.quaternion.identity();
+    if (d.part instanceof LampPart) d.part.commit();
     this.detailGroup.add(d.mesh);
   }
 
@@ -2908,7 +2947,7 @@ export class CarMesh {
   /** Shrinks the dents towards k; called every frame during a repair. */
   heal(k: number) {
     for (const p of this.parts) p.scale(k);
-    for (const d of this.details) d.part.scale(k);
+    for (const d of this.details) if (!d.loose || !(d.part instanceof LampPart)) d.part.scale(k);
     this.followOutlet();
   }
 

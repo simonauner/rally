@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';
 import { CARS } from '../src/physics/params';
 import { holdUp } from '../src/render/cageHold';
-import { BODIES, DeformablePart, MAX_DENT } from '../src/render/carMesh';
+import { BODIES, DeformablePart, LampPart, MAX_DENT } from '../src/render/carMesh';
 import { REARS } from '../src/render/rearDent';
 import { FRONTS } from '../src/render/frontDent';
 import { partGeometry, type ModelData } from '../src/render/models/model';
@@ -17,6 +17,28 @@ for (const model of CARS) for (const end of [1, -1]) {
   const profile = end === 1 ? FRONTS[body] : REARS[body];
   const { nose, tail, halfX } = BODIES[body];
   const face = end === 1 ? nose : tail;
+  // An oblique corner strike moves the lamp with its mounts without warping the lens.
+  for (const p of data.parts.filter(p => p.name.startsWith(end === 1 ? 'headlight_' : 'taillight_'))) {
+    const home = new THREE.Vector3(...p.at);
+    const lamp = new LampPart(partGeometry(p), new THREE.Material(), 0.35, home.clone());
+    const hit = new THREE.Vector3(Math.sign(home.x) * halfX, home.y, face);
+    const dir = new THREE.Vector3(0, 0.65, -end).normalize();
+    lamp.dent(hit, dir, 0.1, 0.75, profile.dent(hit, dir));
+    lamp.commit();
+    const { geometry, position, quaternion } = lamp.mesh;
+    assert.deepEqual(geometry.getAttribute('position').array, lamp.orig, name);
+    // High lamps on the rear pillars can be outside the crumple zone.
+    if (lamp.disp.some(v => v !== 0)) assert.ok(position.distanceTo(home) > 0, name + ' lamp stayed behind');
+    assert.ok(Math.abs(quaternion.length() - 1) < 1e-6, name);
+    if (body === 'henryTurbo4x4' && end === 1) assert.ok(quaternion.w < 0.99999, name + ' lamp did not turn');
+    lamp.dent(home, new THREE.Vector3(-Math.sign(home.x), 0, 0), 0.08, 0.75);
+    lamp.commit();
+    assert.ok(position.distanceTo(home) > 0.001, name + ' side strike');
+    lamp.scale(0.5);
+    assert.deepEqual(geometry.getAttribute('position').array, lamp.orig, name);
+    lamp.reset();
+    assert.ok(position.distanceTo(home) < 1e-6 && quaternion.w === 1, name + ' lamp repair');
+  }
   const trim = model.trim ?? BODIES[body].trim;
   const panels = data.parts.filter(p => {
     if (!p.name.startsWith('body_') || p.name === 'body_floor') return false;
