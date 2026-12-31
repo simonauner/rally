@@ -223,6 +223,15 @@ The narrow beam used to wash out the wheel tracks on rising ground. On stages wi
 at 35% strength and returns smoothly to full strength between 45 and 120 m. The wide beam and the 480 m
 reach are unchanged. Taken at the address below with `&ljus=dusk&ramp&taau=0`.
 
+## 28. A single pair of tracks on Grinsbol, 31 Dec
+
+![The Sora on the narrower gravel road in Grinsbol](iterations/28-grinsbol.jpg)
+
+The short stage has five metres of gravel between loose shoulders. The packed tracks run down the middle, with a thin
+ridge of darker grit between them. The fine aggregate shows through the tracks and the larger stones gather at the edges.
+The verge has smaller rocks and a narrower strip of bare soil. The long stage keeps the earlier road for comparison.
+Captured with WebGPU at 1600 × 900 in sunny weather.
+
 ## How the pictures were taken
 
 Pictures 1–16 each show a checkout of the commit named above, run on the dev server and photographed in headless Chrome with

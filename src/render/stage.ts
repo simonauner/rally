@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { abs, attribute, BRDF_Lambert, cameraPosition, cameraViewMatrix, color, cos, diffuseColor, float, If, luminance, materialColor, max, mix, mx_cell_noise_float, normalView, normalViewGeometry, normalWorldGeometry, positionLocal, positionView, positionViewDirection, positionWorld, reflect, sin, smoothstep, step, uniform, vec2, vec3, vec4, vertexColor } from 'three/tsl';
 import { sceneTime } from './sceneTime';
-import { DECK_EDGE, FENCE_OFFSET, isMeadow, RING_SINK, STAGE_CORRIDOR, standHeight, START_S, STREAM_STRAIGHT, type Landmark, type Stage, type Stream } from '../physics/stage';
+import { isGrinsbol, DECK_EDGE, FENCE_OFFSET, isMeadow, RING_SINK, STAGE_CORRIDOR, standHeight, START_S, STREAM_STRAIGHT, type Landmark, type Stage, type Stream } from '../physics/stage';
 import { bankExposure, type BankExposure } from './bankExposure';
 import { forestStand } from './forestStand';
 import type { Landscape, RingData } from './groundCache';
@@ -434,7 +434,12 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
     nearSpruces.push(...exposed);
     farSpruces = distant.filter((t) => !exposed.has(t));
   }
-  const mature = (t: typeof all[number]) => (t.tall ?? t.scale) > 1.45 &&
+  // Raised crowns leave the field visible through the trunks and open up the
+  // uphill stand. Preserve the measured height, species mix and trunk positions.
+  const raisedCrown = (t: typeof all[number]) => isGrinsbol(stage.def) && (
+    (t.s > 1630 && t.s < 1740) || (t.s > 2920 && t.s < 3020 && stage.project(t.x, t.z).side < 0)
+  );
+  const mature = (t: typeof all[number]) => raisedCrown(t) || (t.tall ?? t.scale) > 1.45 &&
     Math.sin(t.x * 0.18) + Math.sin(t.z * 0.21) + 1.4 * (t.stand?.competition ?? 0) > (winter ? 0.32 : -0.45);
   const stands = [
     { some: nearSpruces.filter((t) => !mature(t)), fine: true, high: false },
@@ -449,7 +454,8 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
       const wide = Math.min(t.scale, (t.room - 0.3) / SPRUCE_REACH);
       // Vary crown width within the available clearance, keeping the trunk centred.
       const breadth = wide * (1 - 0.22 * (t.stand?.competition ?? 0)) * (1 - (winter ? 0.09 : 0.05) * (1 - Math.sin(t.x * 2.7 + t.z)));
-      scale.set(breadth, t.tall ?? t.scale, wide);
+      const spread = raisedCrown(t) ? 0.78 : 1;
+      scale.set(breadth * spread, t.tall ?? t.scale, wide * spread);
       q.setFromAxisAngle(up, tr() * Math.PI * 2);
       spruces.setMatrixAt(i, mat.compose(pos.set(t.x, t.y, t.z), q, scale));
       // Not the snow on them.
@@ -548,7 +554,8 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
             scale.y *= 1 - 0.55 * bank;
           }
         }
-        if (k.mossy) scale.multiplyScalar(1 + 0.42 * bank);
+        // The maintained verges here have scattered stones, not rows of boulders.
+        if (k.mossy) scale.multiplyScalar(isGrinsbol(stage.def) ? 0.24 + 0.45 * bank : 1 + 0.42 * bank);
         // Embed the plough debris in the bank and break up the even spacing of the scrub.
         if (k.youngSpruce) {
           const edge = road.d - road.width / 2;
@@ -898,6 +905,23 @@ function buildBushes(stage: Stage, keep: (s: number) => boolean, exposureAt: Ban
       lists[kind]!.push({ m: new THREE.Matrix4().compose(at, q, scale), c });
     }
   }
+  if (isGrinsbol(stage.def)) {
+    // Bushes along the garden and the recently cut verge join the existing leaf batch.
+    const shrub = (x: number, z: number, size: number) => {
+      const hit = stage.roadAt(x, z);
+      if (!keep(hit.s) || hit.d < hit.width / 2 + size || stage.inHouse(x, z, size)) return;
+      at.set(x, stage.sceneryHeightAt(x, z) - 0.12, z);
+      scale.set(size, size * 0.9, size);
+      q.setFromAxisAngle(up, r() * 6.28);
+      lists[0]!.push({ m: new THREE.Matrix4().compose(at, q, scale), c: new THREE.Color(0x91af58).multiplyScalar(0.65 + r() * 0.3) });
+    };
+    for (const [x, z, size] of [[129, -98, 1.6], [132, -97, 1.3], [144, -109, 2.4], [151, -110, 2], [124, -119, 1.2]] as const) shrub(x, z, size);
+    for (let s = 275; s < 359; s += 1.6) {
+      const p = stage.poseAt(s);
+      const off = (r() < 0.5 ? 1 : -1) * (4 + r() * 6);
+      shrub(p.x + Math.cos(p.heading) * off, p.z - Math.sin(p.heading) * off, 0.45 + r() * 0.85);
+    }
+  }
   return lists.flatMap((list, kind) => {
     if (!list.length) return [];
     const inst = new THREE.InstancedMesh(kinds[kind]!.geo, kinds[kind]!.mat, list.length);
@@ -935,7 +959,8 @@ function buildMeadows(stage: Stage, keep: (s: number) => boolean): THREE.Instanc
       const [lx, lz] = [Math.cos(p.heading) * lm.side, -Math.sin(p.heading) * lm.side];
       const hw = stage.widths[Math.min(stage.widths.length - 1, Math.round(s))]! / 2;
       // Only beyond the fence, seen from the road: the verge inside it is mown.
-      for (let off = hw + FENCE_OFFSET + 1 + r() * TUFT_STEP; off < STAGE_CORRIDOR; off += TUFT_STEP) {
+      const fringe = isGrinsbol(stage.def) && lm.from === 1630 ? 14 : FENCE_OFFSET + 1;
+      for (let off = hw + fringe + r() * TUFT_STEP; off < STAGE_CORRIDOR; off += TUFT_STEP) {
         const x = p.x + lx * off + (r() - 0.5) * TUFT_STEP;
         const z = p.z + lz * off + (r() - 0.5) * TUFT_STEP;
         // Thinning out where the meadow begins and ends and towards the corridor's edge, where the ring's meadow colour
@@ -1728,8 +1753,9 @@ function buildFineEdge(stage: Stage, keep: (s: number) => boolean, exposureAt: B
   if (run.length > 1) runs.push(run);
 
   const meshes: THREE.Mesh[] = [];
-  const unpaved = new FineEdgeMaterial(verge, winter, trackReach);
-  const paved = new FineEdgeMaterial(verge, winter, trackReach, false, true);
+  const fineGravel = isGrinsbol(stage.def);
+  const unpaved = new FineEdgeMaterial(verge, winter, trackReach, false, false, fineGravel);
+  const paved = new FineEdgeMaterial(verge, winter, trackReach, false, true, fineGravel);
   const c = new THREE.Color();
   const snow = new THREE.Color(verge);
   const turf = new THREE.Color(stage.def.autumn ? AUTUMN_FLOOR.grass : FLOOR.grass);
@@ -1770,7 +1796,7 @@ function buildFineEdge(stage: Stage, keep: (s: number) => boolean, exposureAt: B
           const hit = stage.withWays(stage.project(x, z), x, z, false);
           const noise = 0.93 + cellNoise(Math.round(row.s / FINE_ROW), k) * 0.14;
           // The nearest road's surface (this one or an unpaved crossing road), and the ground beside it past the earth.
-          c.setHex(COLORS[hit.surface]!).multiplyScalar(noise);
+          c.setHex(fineGravel && hit.surface === 'asphalt' ? 0x99928e : COLORS[hit.surface]!).multiplyScalar(noise);
           colors.push(c.r, c.g, c.b);
           floor(x, z, hit.s, c);
           if (winter) c.lerpColors(snow, c, smooth(hit.width / 2 + 2, hit.width / 2 + 6, hit.d));
@@ -1787,6 +1813,10 @@ function buildFineEdge(stage: Stage, keep: (s: number) => boolean, exposureAt: B
             c.b *= 1 - weight * open * 0.09;
             // Reuse the lip attribute to carry changing widths of exposed soil.
             bareWidth = Math.max(0.22, bareWidth * (1.3 - growth) + 0.34 - growth * 0.45);
+          }
+          if (fineGravel) {
+            bareWidth = Math.min(0.24, bareWidth);
+            if (row.s > 250 && row.s < 365) c.lerp(turf, 0.46 * smooth(250, 280, row.s) * smooth(365, 345, row.s));
           }
           shadeBank(c, bank, winter);
           c.multiplyScalar(noise);
@@ -1976,7 +2006,7 @@ function buildPavedWays(stage: Stage, ringY: (x: number, z: number) => number | 
   /** Per vertex, m left of the road's middle and m along it, and 0 or 1 for the centre line and the edge line on its side. */
   const lanes: number[] = [];
   const idx: number[] = [];
-  const asphalt = new THREE.Color(COLORS.asphalt!);
+  const asphalt = new THREE.Color(isGrinsbol(stage.def) ? 0x99928e : COLORS.asphalt!);
   const edgeGravel = new THREE.Color(COLORS.gravel!);
   // Inside the corridor on whichever ground is highest within a metre, so the grid's triangles don't poke through; from
   // a little inside it at least the ribbon's height (buildRibbons), which lies level across. Set per sample along the road.
@@ -2029,7 +2059,8 @@ function buildPavedWays(stage: Stage, ringY: (x: number, z: number) => number | 
         }
         road = hit.d > STAGE_CORRIDOR - 4 ? profile(ys, i, t / len) + 0.08 : -Infinity;
         inside = hit.d < STAGE_CORRIDOR;
-        sink = along(hit.s) && hit.d < hit.width / 2 ? 0.06 : 0;
+        // Keep the continuous asphalt on top as the stage peels away onto gravel.
+        sink = along(hit.s) && hit.d < hit.width / 2 ? 0.06 * (isGrinsbol(stage.def) ? smooth(140, 123, hit.s) : 1) : 0;
         // The lines (PavedMaterial paints them), 0 or 1 per vertex. A road too narrow for a shoulder outside its lanes is
         // unmarked, as a minor road is. The edge lines are broken where another road meets it: the stage's, where it isn't
         // this one, or another way's. Right then left.
@@ -2209,6 +2240,9 @@ function buildUnpavedWays(stage: Stage, ringY: (x: number, z: number) => number 
       const [ux, uz] = [(ix - ox) / ul, (iz - oz) / ul];
       const { s: s0, width, side: entrySide } = stage.project(ix, iz);
       const h0 = stage.poseAt(s0).heading;
+      // Straight through the last crossroads: the two turning decals otherwise
+      // overlap across the whole single lane and cut through each other.
+      if (isGrinsbol(stage.def) && Math.abs(s0 - 4530) < 15) return;
       // Not where the stage runs along it, nor where it forks off at a slant.
       if (along(s0) || Math.abs(ux * Math.sin(h0) + uz * Math.cos(h0)) > 0.8 || !keep(s0)) return;
       // A wide through road keeps both pairs across the junction. Start each
@@ -2282,7 +2316,7 @@ function buildUnpavedWays(stage: Stage, ringY: (x: number, z: number) => number 
   geo.setAttribute('wet', new THREE.Float32BufferAttribute(wet, 1));
   geo.setIndex(idx);
   geo.computeVertexNormals();
-  const mesh = new THREE.Mesh(geo, Object.assign(new FineEdgeMaterial(verge, winter, trackReach, true), { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  const mesh = new THREE.Mesh(geo, Object.assign(new FineEdgeMaterial(verge, winter, trackReach, true, false, isGrinsbol(stage.def)), { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
   mesh.receiveShadow = true;
   return mesh;
 }
@@ -2884,6 +2918,7 @@ class FineEdgeMaterial extends WetMaterial {
     private readonly reach: number,
     private readonly frayed = false,
     private readonly paved = false,
+    private readonly fineGravel = false,
   ) {
     super();
     if (winter) outsideCabin(this);
@@ -2895,7 +2930,7 @@ class FineEdgeMaterial extends WetMaterial {
 
   /** The verge's colour (and with it the season), the reach and the paving are baked into the shader, and three.js would otherwise reuse another's. */
   override customProgramCacheKey(): string {
-    return `${super.customProgramCacheKey()}${this.verge}${this.frayed}${this.reach}${this.paved}`;
+    return `${super.customProgramCacheKey()}${this.verge}${this.frayed}${this.reach}${this.paved}${this.fineGravel}`;
   }
 
   protected override get icy(): boolean {
@@ -3151,18 +3186,20 @@ class FineEdgeMaterial extends WetMaterial {
     // passes. Only the finish changes, not the ruts or water in roadShape.
     const patch = groundNoise(p.mul(0.35).add(3.1));
     const fans = loose.mul(sweep.mul(0.72).add(fray).add(0.96)).add(patch.mul(0.52).sub(0.085).max(0).mul(gravel));
-    const scatter = mix(fans.mul(rubber.mul(-0.74).add(1)).saturate(), loose, wetness);
+    const scattered = mix(fans.mul(rubber.mul(-0.74).add(1)).saturate(), loose, wetness);
+    const scatter = this.fineGravel ? mix(loose, scattered, 0.25) : scattered;
     // The stones themselves, small in the packed gravel and larger in the loose; the texture's mipmaps fade them out with distance.
     const fine = detailTexture(STONES, p.mul(1 / 0.7));
     const coarse = detailTexture(STONES, vec2(p.y, p.x.negate()).mul(1 / 2).add(0.37));
-    const strewn = smoothstep(0.05, 0.45, scatter);
+    // Fine, pale aggregate through the wheel paths, coarse stone at the margins.
+    const strewn = this.fineGravel ? smoothstep(0.36, 1, scatter) : smoothstep(0.05, 0.45, scatter);
     // Soaked, the stones darken less than the gaps between them, which fill with water and mud.
     const stones = shot ? float(0) : mix(fine.r.sub(STONES_MEAN).mul(0.5), coarse.r.sub(STONES_MEAN).mul(1.4), loose).mul(gravel).mul(wetness.mul(0.8).add(1));
     // The gravel's relief in metres, which GroundLighting lights as the sun falls on it: the wheel tracks worn into the
     // road with the loose ridge between, lumps and hollows, and the stones standing out of the gravel. On the road only,
     // and faded out with distance, where the lumps would glitter from pixel to pixel. Graphics only: the tyres don't feel it.
     const ruts = packed.mul(GRAVEL_RUT).add(ridge.mul(GRAVEL_RIDGE));
-    const pebbles = shot ? mix(shot.tracks.height.mul(0.008), shot.strewn.height.mul(0.04), strewn) : mix(fine.g.mul(0.003), coarse.g.mul(0.03), loose);
+    const pebbles = shot ? mix(shot.tracks.height.mul(this.fineGravel ? 0.003 : 0.008), shot.strewn.height.mul(this.fineGravel ? 0.016 : 0.04), strewn) : mix(fine.g.mul(0.003), coarse.g.mul(0.03), loose);
     // Asphalt is smoother: shallow ruts worn by studded tyres, faint swells, and the grains of its stone.
     const paving = packed.mul(ASPHALT_RUT).add(lumps.mul(ASPHALT_LUMPS)).add(tarmac ? tarmac.height.mul(0.006) : fine.g.mul(0.0003));
     // In rain only the tallest stones stand above the ponds. The shallow asphalt ruts' water is deep at a few millimetres.
@@ -3182,15 +3219,20 @@ class FineEdgeMaterial extends WetMaterial {
     const looseGloss = gravelGloss.mul(sheen);
     const gloss = asphalt ? looseGloss.add(mix(0.7, 0.95, packed).mul((tarmac ? tarmac.height : fine.g).mul(0.3).oneMinus()).mul(asphalt).mul(sheen.mul(0.4).add(0.6))) : looseGloss;
     this.glossNode = gloss.mul(wetness).mul(this.offRoad().oneMinus());
-    const tone = mix(vec3(1, 1, 1), color(LOOSE_TONE), scatter);
+    const tone = mix(vec3(1, 1, 1), color(this.fineGravel ? 0xe5e4df : LOOSE_TONE), scatter);
     // The asphalt's stone grains, and its tracks polished a little darker, as buildTracks' ribbons were.
     const grains = shot || !asphalt ? float(0) : fine.r.sub(STONES_MEAN).mul(0.12).mul(asphalt);
     const polished = (asphalt ? packed.mul(0.16).add(rubber.mul(0.36)).mul(asphalt).oneMinus() : float(1))
       .add(packed.mul(gravel).mul(0.09)).sub(scuff.mul(rake.mul(0.16).add(0.26)));
-    const varied = mix(vec3(1, 1, 1), gravelHue(p, patch), gravel);
-    const drawn = vertexColor().rgb.mul(tone).mul(polished).mul(varied).mul(streaks.add(stones).add(grains).add(patch.mul(0.05)).add(1));
+    const hue = gravelHue(p, patch);
+    const varied = mix(vec3(1, 1, 1), this.fineGravel ? mix(hue, vec3(1.29, 1.33, 1.39), 0.75) : hue, gravel);
+    const paths = this.fineGravel
+      ? packed.mul(patch.mul(0.09).add(0.085)).sub(ridge.mul(0.075)).mul(gravel).add(0.98)
+      : float(1);
+    const drawn = vertexColor().rgb.mul(paths).mul(tone).mul(polished).mul(varied).mul(streaks.add(stones).add(grains).add(patch.mul(0.05)).add(1));
     // The photographs' grain on the road's own colour. Of the asphalt's only its light and dark: its hue would brown the road.
-    const grained = shot ? drawn.mul(mix(vec3(1, 1, 1), mix(shot.tracks.tone, shot.strewn.tone, strewn), gravel)) : drawn;
+    const grain = this.fineGravel ? gravel.mul(shoulder.mul(0.36).add(0.48)) : gravel;
+    const grained = shot ? drawn.mul(mix(vec3(1, 1, 1), mix(shot.tracks.tone, shot.strewn.tone, strewn), grain)) : drawn;
     const base = tarmac && asphalt ? grained.mul(mix(float(1), luminance(tarmac.tone), asphalt)) : grained;
     // Lines on asphalt wide enough for a shoulder, as on a paved road (PavedMaterial), except where a paved road draws its
     // own (lane.w). Half the road's width is twice the lane tracks' distance from the middle.

@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { attribute, color, float, fract, fwidth, mix, normalViewGeometry, reflectVector, smoothstep, uv, vec2, vec3 } from 'three/tsl';
 import { FARMS, HOUSE_TAGS } from '../physics/real/houseIds';
 import { hashText, rng } from '../physics/rng';
-import { HOUSE_SIZE, type Prop, type Stage } from '../physics/stage';
+import { isGrinsbol, HOUSE_SIZE, type Prop, type Stage } from '../physics/stage';
 import { groundNoise } from './groundNoise';
 import { bumped, schlick, skyAt } from './lighting';
 import { buildLusthus, LUSTHUS } from './lusthus';
@@ -108,6 +108,7 @@ export type Face = (points: P3[], hex: number, surface?: Surface, glow?: number)
  */
 export function buildHouses(stage: Stage, list: [Prop, HouseLook][]): THREE.Mesh {
   const winter = !!stage.def.winter;
+  const grinsbol = isGrinsbol(stage.def);
   const dark = (stage.def.light ?? 'day') !== 'day';
   const at: number[] = [];
   const normals: number[] = [];
@@ -140,7 +141,11 @@ export function buildHouses(stage: Stage, list: [Prop, HouseLook][]): THREE.Mesh
         normals.push(n.x * cos + n.z * sin, n.y, -n.x * sin + n.z * cos);
         colors.push(c.r, c.g, c.b);
         // Metres along and up the face, from the building's own middle.
-        uvs.push(q[0] * ab.x + q[1] * ab.y + q[2] * ab.z, q[0] * ac.x + (q[1] - sill) * ac.y + q[2] * ac.z);
+        const u = q[0] * ab.x + q[1] * ab.y + q[2] * ab.z;
+        const v = q[0] * ac.x + (q[1] - sill) * ac.y + q[2] * ac.z;
+        // The roadside shed has horizontal siding.
+        if (p.id === 431765874 && surface === Surface.boards) uvs.push(v, u);
+        else uvs.push(u, v);
         kinds.push(surface, look.wear, look.seed, glow);
       }
       for (let i = 1; i + 1 < points.length; i++) index.push(first, first + i, first + i + 1);
@@ -229,15 +234,19 @@ export function buildHouses(stage: Stage, list: [Prop, HouseLook][]): THREE.Mesh
       buildLusthus(face, sill, ground, winter);
       continue;
     }
+    const dairy = grinsbol && p.id === 431765872;
+    const lakeside = grinsbol && p.id === 1189168079352;
+    const hillside = p.id === 900000003600;
     const farm = p.kind === 'barn';
     const hall = look.facade === 'hall';
     // The ground at the corners and in the middle of the front and back.
     const [front, ...around] = [[0, -hz], [0, hz], [-hx, -hz], [hx, -hz], [-hx, hz], [hx, hz]].map(([x, z]) => ground(x!, z!)) as [number, ...number[]];
     const lowest = Math.min(0, front, ...around);
-    const floor = Math.min(farm ? 1.2 : 2, Math.max(0, front, ...around)) + (farm ? 0 : 0.25);
+    // The uphill end stands more than three metres above the low corner.
+    const floor = Math.min(hillside ? Infinity : farm ? 1.2 : 2, Math.max(0, front, ...around)) + (farm ? 0 : 0.25);
     const wall = floor + (p.kind === 'shed' ? 2.2 : farm ? Math.min(6, 3.5 + hz * 0.25) : HOUSE_SIZE.house[2] + (look.floors - 1) * 2.7) - (farm ? 0 : 0.25);
     const ridge = hall ? Math.min(3, Math.max(1, hz * 0.3)) : Math.min(5, Math.max(1, hz * 0.8));
-    const paint = hall ? SHEETS[Math.floor(look.seed) % SHEETS.length]! : PAINT[look.facade];
+    const paint = hillside ? PAINT.falu : hall ? SHEETS[Math.floor(look.seed) % SHEETS.length]! : PAINT[look.facade];
     const skin = hall ? Surface.sheet : look.facade === 'plaster' ? Surface.smooth : Surface.boards;
     const foot = lowest - 1;
     const plinth = floor + (farm ? 0.3 : 0);
@@ -249,6 +258,11 @@ export function buildHouses(stage: Stage, list: [Prop, HouseLook][]): THREE.Mesh
     face([[-hx, foot, -hz], [-hx, foot, hz], [-hx, wall, hz], [-hx, wall + ridge, 0], [-hx, wall, -hz]], paint, skin);
     face([[hx, foot, hz], [hx, foot, -hz], [hx, wall, -hz], [hx, wall + ridge, 0], [hx, wall, hz]], paint, skin);
     for (const [side, w] of [[0, hx], [1, hx], [2, hz], [3, hz]] as const) panel(side, 0, foot, w * 2 + 0.08, plinth - foot, 0.05, STONE);
+    // The farm above the lake has a limewashed lower storey with three small gable windows.
+    if (dairy) {
+      for (const side of [0, 1, 2, 3]) panel(side, 0, plinth, 2 * (side < 2 ? hx : hz), 2.45, 0.012, 0xdedbc8);
+      for (const side of [2, 3]) for (const u of [-3.2, 0, 3.2]) pane(side, u, plinth + 1, 1.35, 0.76);
+    }
     // White boards at the corners, but on plaster, sheet and plain barns.
     if (skin === Surface.boards && !look.plain) for (const x of [-1, 1]) for (const z of [-1, 1]) {
       const [a, b] = [x * (hx - 0.04), z * (hz - 0.04)];
@@ -259,8 +273,9 @@ export function buildHouses(stage: Stage, list: [Prop, HouseLook][]): THREE.Mesh
     const eave = 0.3;
     const thick = 0.12;
     const [rx, rz, low] = [hx + eave, hz + eave, wall - (ridge * eave) / hz];
-    const cover = hall ? 0x777d7f : ROOFS[look.roof]!;
-    const tiled = hall || look.roof === 2 ? Surface.sheet : Surface.tiles;
+    const roof = lakeside || p.id === 431765873 || p.id === 431765874 || p.id === 900000000874 || p.id === 900000003590 ? 2 : look.roof;
+    const cover = lakeside ? 0xa2abb2 : p.id === 431765874 ? 0x967965 : hall ? 0x777d7f : ROOFS[roof]!;
+    const tiled = hall || roof === 2 ? Surface.sheet : Surface.tiles;
     const edge = skin === Surface.boards ? trim : cover;
     for (const s of [-1, 1]) {
       const top = (x: number, z: 0 | 1, y = thick): P3 => [x * s, (z ? low : wall + ridge) + y, z * rz * s];
@@ -325,6 +340,9 @@ export function buildHouses(stage: Stage, list: [Prop, HouseLook][]): THREE.Mesh
       if (winter) snow(-u - 0.8, -u + 0.8, -hz - 0.9, -hz, 0.12, () => floor - 0.04);
       if (look.chimney !== null) {
         if (hz > 2.8) for (const side of [2, 3]) pane(side, 0, wall + ridge * 0.12, 0.9, Math.min(1, ridge * 0.4));
+        if (lakeside) {
+          for (const side of [2, 3]) for (const u of [-2.4, 2.4]) pane(side, u, floor + 0.8, 1.3, 1.45);
+        }
         const x = look.chimney * hx;
         box(x - 0.35, x + 0.35, wall + ridge - 0.4, wall + ridge + 0.95, -0.35, 0.35, 0x7d4a3c, Surface.smooth, winter ? SNOW : 0x3a3432);
       }

@@ -248,6 +248,8 @@ export function houses(data: number[] | undefined, ox = 0, oz = 0, have: House[]
 
 export interface StageDef {
   profile?: string;
+  /** Level strip of loose soil outside each gravel edge, in metres. */
+  gravelShoulder?: number;
   name: string;
   /**
    * The stage version, major.minor.patch. Major: records and ghost are always reset.
@@ -1328,7 +1330,13 @@ export class Stage extends World {
   /** Does forest grow here? `edge` is the distance from the road edge. */
   wooded(s: number, side: number, edge: number, d = 0): boolean {
     const area = this.areaAt(s, side);
-    if (area && d <= (area.lm.depth ?? Infinity)) return false;
+    // A mapped field or lake can have a wooded strip between it and the road.
+    // The local canopy samples still decide which trees grow there.
+    const fringe = isGrinsbol(this.def) && (
+      (side > 0 && s >= 1630 && s <= 1740 && edge < 14) ||
+      (side < 0 && (s < 80 || s > 240) && edge < 18 && area?.lm.kind === 'lake')
+    );
+    if (!fringe && area && d <= (area.lm.depth ?? Infinity)) return false;
     for (const lm of this.landmarks) {
       const ds = Math.abs(s - lm.from);
       if (lm.kind === 'power' && ds < 16) return false; // the power line corridor
@@ -1409,6 +1417,16 @@ export class Stage extends World {
           }
         }
       } else if (lm.kind === 'power') {
+        if (isGrinsbol(this.def)) {
+          // The mapped crossing runs obliquely to the bend. Paired timber poles
+          // stand either side of the three suspended conductors.
+          for (const [x, z] of [[253.56, -215.06], [151.44, -219.34], [46.1, -291.78]] as const) {
+            const yaw = -0.042;
+            this.props.push({ kind: 'pylon', x, z, y: this.sceneryHeightAt(x, z), yaw });
+            for (const off of [-2.5, 2.5]) hidden(x + Math.sin(yaw) * off, z + Math.cos(yaw) * off, 0.18);
+          }
+          continue;
+        }
         for (const side of [-1, 1]) {
           const p = this.beside(lm.from, side * (hw(lm.from) + 17));
           if (!free(p.x, p.z, 10)) continue;
@@ -1723,7 +1741,8 @@ export class Stage extends World {
     // How far outside the nearest road's edge, and not how far from its middle and how wide it is: those two jump where
     // the nearest road changes, and the ground would step with them.
     const roads = this.roadsAt(x, z, stageD - stageHw);
-    const out = Math.min(stageD - stageHw, roads.out);
+    const shoulder = stage.surface === 'gravel' ? this.def.gravelShoulder ?? 0 : 0;
+    const out = Math.min(stageD - stageHw - shoulder, roads.out);
     // Beyond the stage's road edge the terrain follows an average of the surrounding road, not just the nearest
     // point: otherwise there is a ridge on the inside of tight corners and hairpins, where the nearest
     // point jumps to another part of the road. The distance is measured to the stage even next to a crossing
@@ -1731,7 +1750,7 @@ export class Stage extends World {
     const blend = smooth(stageHw + 2, stageHw + 12, stageD);
     const roadY = blend > 0 ? nearY + (this.nearbyRoadY(x, z, stageD, nearY) - nearY) * blend : nearY;
     // Winter roads have ploughed snowbanks where other roads have a ditch.
-    const edge = this.def.winter ? snowbankHeight(out) : -0.35 * smooth(0.3, 1.5, out) * (1 - smooth(2.5, 4.5, out));
+    const edge = this.def.winter ? snowbankHeight(out) : -0.35 * smooth(shoulder ? 0 : 0.3, 1.5, out) * (1 - smooth(2.5, 4.5, out));
     const bank = smooth(2.5, 8, out) * 0.12 * (out - 2.5);
     // The real ground where there is some, eased in from the stage's road edge (the road and the ways keep their own
     // height there, and the map is fitted to the road to within a few metres); else a made-up bank and hills.
@@ -2097,7 +2116,9 @@ export class Stage extends World {
 
   override surfaceAt(x: number, z: number): SurfaceId {
     const { d, width, surface } = this.roadAt(x, z);
-    if (d <= width / 2 + 0.3) return surface;
+    // On roads with an explicit shoulder the loose soil starts at the visible edge.
+    const margin = surface === 'gravel' && this.def.gravelShoulder ? 0 : 0.3;
+    if (d <= width / 2 + margin) return surface;
     // Beside a winter road there is the ploughed bank, hard enough to drive along, and then deep snow: the wheels dig in.
     if (this.def.winter) return d <= width / 2 + BANK_WALL_AT + BANK_WALL_THICKNESS ? 'snow' : 'snowbank';
     if (this.landmarks.length && this.waterAt(x, z) !== null) return 'water';
@@ -2352,13 +2373,37 @@ function ploughWinterRoad(def: StageDef) {
   def.ways = ways;
 }
 
+// Lighting overrides copy the definition, and custom stages may share its name.
+export const isGrinsbol = (def: StageDef) => !def.id && def.name === 'Grinsbol';
+
 const ROYAL = 'i Royal Rally of Scandinavia';
 
 /** Värmskog in three parts (see real/varmskog.ts). The last part is run at dusk. */
 // 1.4.0: heights from Lantmäteriet's laser scan, so older records don't apply. 1.5.0: hand-drawn obstacles (real/hazards.ts) on Grinsbol.
 // Grinsbol 1.7.0: its start on S 668 is asphalt, so older records don't apply. 1.9.0: the hand-drawn obstacles are gone; records still apply.
 export const [STAGE_GRINSBOL, STAGE_TOLLESRUD, STAGE_ASTERUD] = realStages(`Värmskog ${ROYAL}`, VARMSKOG, 'summer', [undefined, undefined, 'dusk'], '1.9.0', '1.7.0').map((def) =>
-  def.name === 'Grinsbol' ? { ...def, version: '1.11.0', recordsSince: '1.8.0' } : def,
+  // Trial on the short stage only. The mapped ways also set a minimum width, so
+  // narrow both copies without changing the source data used by the full stage.
+  def.name === 'Grinsbol' ? {
+    ...def,
+    version: '1.12.0',
+    recordsSince: '1.8.0',
+    gravelShoulder: 0.5,
+    // OSM 431765874 is L-shaped. Fit its wings separately beside the smoothed bend,
+    // keeping the nearest corner clear of the shoulder. The second id is local.
+    houses: [
+      ...(def.houses ?? []),
+      { x: 206, z: -301.2, yaw: -0.13, hl: 5.3, hd: 3.2, kind: 'shed', id: 431765874 },
+      { x: 197.6, z: -309.3, yaw: 1.47, hl: 6.7, hd: 3.5, kind: 'barn', id: 900000000874 },
+      // Approximate farm footprint from the low, level return across the slope
+      // at 3.6 km and the view from the road. The paddock shelter faces the field.
+      { x: 259, z: -3230, yaw: 0.02, hl: 14.5, hd: 5, kind: 'house', id: 900000003600 },
+      { x: 310, z: -3220, yaw: 0.15, hl: 3.4, hd: 1.8, kind: 'shed', id: 900000003590 },
+      { x: 218.5, z: -264.5, yaw: 0.07, hl: 3.1, hd: 3.2, kind: 'shed', id: 431765873 },
+    ],
+    points: def.points.map(p => ({ ...p, width: p.surface === 'asphalt' ? 7.6 : 5 })),
+    ways: def.ways?.map(w => ({ ...w, width: w.surface === 'asphalt' ? 7.6 : w.width === 6 ? 4.5 : 5 })),
+  } : def,
 ) as [
   StageDef,
   StageDef,

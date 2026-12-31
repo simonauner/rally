@@ -2,11 +2,25 @@
 // pools here and there in the tracks, as the ground's shader draws them.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { Stage, STAGES } from '../src/physics/stage';
+import { Stage, STAGES, stageByName } from '../src/physics/stage';
 import { roadUnder, roadNoise, TRACK_DRIFT, TRACK_MID, unpavedLaneMiddle } from '../src/render/roadShape';
 
 const def = STAGES.find((s) => s.name.startsWith('Grinsbol'))!;
 const stage = new Stage(def);
+// The short Grinsbol trial has a single gravel lane and loose shoulders.
+const full = new Stage(stageByName('Grinsbol–Åsterud')!);
+for (const s of [310, 410, 1100, 1670, 2950, 3560, 4500]) {
+  const { x, z, heading } = stage.poseAt(s);
+  assert.equal(stage.project(x, z).width, 5);
+  const old = full.poseAt(s);
+  assert.equal(full.project(old.x, old.z).width, 7);
+  for (const side of [-1, 1]) {
+    const surface = (d: number) => stage.surfaceAt(x + side * d * Math.cos(heading), z - side * d * Math.sin(heading));
+    assert.equal(surface(2.4), 'gravel');
+    assert.equal(surface(2.75), 'mud');
+  }
+}
+
 const seen = { track: { n: 0, loose: 0, pool: 0, pools: 0 }, ridge: { n: 0, loose: 0, pool: 0, pools: 0 }, edge: { n: 0, loose: 0, pool: 0, pools: 0 } };
 const wet = { track: false, ridge: false, edge: false };
 for (let s = 50; s < stage.length - 50; s += 0.1) {

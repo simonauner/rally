@@ -202,6 +202,8 @@ export function buildBarriers(barriers: Barriers, stageGroup: THREE.Object3D) {
       setInstance(key, HIDDEN);
       const m = single(f.kind, all ?? []);
       if (f.kind !== 'tree' && (!all || f.kind === 'fencePost' || f.kind === 'fenceSlat')) m.scale.copy(f.size);
+      // A broken wire fence loses its strands without throwing a wooden rail.
+      if (f.kind === 'fenceSlat' && all?.[0]?.mesh.userData.wire) m.visible = false;
       m.userData.key = key;
       group.add(m);
       fallen.push(m);

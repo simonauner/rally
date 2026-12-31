@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { attribute, color, diffuseColor, float, fwidth, max, mix, mx_noise_float, positionWorld, reflectVector, smoothstep, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { sceneTime } from './sceneTime';
-import { BRIDGE_SPAN, DECK_EDGE, HOUSE_SIZE, RAIL_REACH, RAIL_SPAN, STAGE_CORRIDOR, STREAM_STRAIGHT, type Crossing, type Prop, type Stage } from '../physics/stage';
+import { isGrinsbol, BRIDGE_SPAN, DECK_EDGE, HOUSE_SIZE, RAIL_REACH, RAIL_SPAN, STAGE_CORRIDOR, STREAM_STRAIGHT, type Crossing, type Prop, type Stage } from '../physics/stage';
 import type { Landscape } from './groundCache';
 import type { StageProfile } from './stageProfile';
 import { rng } from '../physics/rng';
@@ -294,6 +294,7 @@ export function buildLandmarks(stage: Stage, keep: (s: number) => boolean, profi
   const dark = (stage.def.light ?? 'day') !== 'day';
   const box = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
   const waterMat = waterMaterial(stage, { color: waterColor(stage), side: THREE.DoubleSide });
+  const local = isGrinsbol(stage.def);
   const hwAt = (s: number) => stage.widths[Math.min(stage.xs.length - 1, Math.max(0, Math.round(s)))]! / 2;
   const beside = (s: number, off: number) => {
     const p = stage.poseAt(s);
@@ -598,12 +599,22 @@ export function buildLandmarks(stage: Stage, keep: (s: number) => boolean, profi
     } else if (p.kind === 'fence') {
       // Roundpole fence: slanted rails between pairs of stakes.
       add('fencePost', part(p, 0, 0, 0, FENCE_POST.w, FENCE_POST.h, FENCE_POST.w), propIndex);
-      add('fenceSlat', part(p, 0, FENCE_SLAT.y, 0, FENCE_SLAT.w, FENCE_SLAT.w, FENCE_SLAT.len, tilt(FENCE_SLAT.tilt)), propIndex);
+      if (local) {
+        const ahead = stage.heightAt(p.x + Math.sin(p.yaw) * 1.25, p.z + Math.cos(p.yaw) * 1.25);
+        const behind = stage.heightAt(p.x - Math.sin(p.yaw) * 1.25, p.z - Math.cos(p.yaw) * 1.25);
+        for (const h of [0.48, 0.93]) add('fenceSlat', part(p, 0, h, 0, 0.015, 0.015, 2.55, tilt(Math.atan2(behind - ahead, 2.5))), propIndex);
+      } else add('fenceSlat', part(p, 0, FENCE_SLAT.y, 0, FENCE_SLAT.w, FENCE_SLAT.w, FENCE_SLAT.len, tilt(FENCE_SLAT.tilt)), propIndex);
     } else if (p.kind === 'bale') {
       add(p.drawn ? 'hazardBale' : 'bale', part(p, 0, BALE_RADIUS, 0, 1, 1, 1, lying), propIndex);
     } else if (p.kind === 'pylon') {
-      add('pylon', part(p, 0, 0, 0, 1, 1, 1));
-      add('steel', part(p, 0, 15, 0, 0.4, 0.5, 12));
+      if (local) {
+        for (const k of [-2.5, 2.5]) add('pylon', part(p, 0, -1.5, k, 1, 1, 1));
+        for (const k of [-5, 0, 5]) add('steel', part(p, 0, 12.6, k, 0.22, 1.4, 0.22));
+        add('steel', part(p, 0, 14, 0, 0.22, 0.22, 10.6));
+      } else {
+        add('pylon', part(p, 0, 0, 0, 1, 1, 1));
+        add('steel', part(p, 0, 15, 0, 0.4, 0.5, 12));
+      }
     } else if (p.kind === 'rail') {
       add('railPost', part(p, 0, 0, 0, 0.14, 0.95, 0.14));
       add('rail', part(p, 0, 0.7, 0, 0.08, 0.28, 1.45));
@@ -619,8 +630,8 @@ export function buildLandmarks(stage: Stage, keep: (s: number) => boolean, profi
   for (const lm of stage.landmarks) {
     if (lm.kind !== 'power' || !keep(lm.from)) continue;
     const near = hwAt(lm.from) + 17; // where Stage puts the two pylons beside the road
-    const towers: Prop[] = [];
-    for (const side of [-1, 1]) {
+    const towers: Prop[] = local ? stage.props.filter(p => p.kind === 'pylon') : [];
+    if (!local) for (const side of [-1, 1]) {
       const row: Prop[] = [];
       for (let off = near; off < 300; off += 60) {
         const p = beside(lm.from, side * off);
@@ -643,8 +654,9 @@ export function buildLandmarks(stage: Stage, keep: (s: number) => boolean, profi
       const sag = 0.05 * Math.hypot(t1.x - t0.x, t1.z - t0.z);
       for (const k of [-5, 0, 5]) {
         const end = (u: number) => {
-          const y0 = t0.y + 14.8 + (k === 0 ? 0.6 : 0);
-          const y1 = t1.y + 14.8 + (k === 0 ? 0.6 : 0);
+          const attachment = local ? 12.6 : 14.8 + (k === 0 ? 0.6 : 0);
+          const y0 = t0.y + attachment;
+          const y1 = t1.y + attachment;
           return new THREE.Vector3(
             t0.x + (t1.x - t0.x) * u + Math.sin(t0.yaw) * k,
             y0 + (y1 - y0) * u - sag * 4 * u * (1 - u),
@@ -730,7 +742,7 @@ export function buildLandmarks(stage: Stage, keep: (s: number) => boolean, profi
     fencePost: [box, 0x857a68],
     fenceSlat: [box, 0x9a8f7a],
     bale: HAZARD_LOOK.bale,
-    pylon: [pylonGeo, 0x8f969c],
+    pylon: local ? [new THREE.CylinderGeometry(0.14, 0.19, 15.5, 7).translate(0, 7.75, 0), 0x654b36] : [pylonGeo, 0x8f969c],
     steel: [box, 0x8f969c],
     railPost: [box, 0x4a4a48],
     rail: [box, 0xa9adb0],
@@ -760,6 +772,7 @@ export function buildLandmarks(stage: Stage, keep: (s: number) => boolean, profi
     if (key === 'fencePost' || key === 'fenceSlat' || key === 'bale' || key === 'hazardBale') {
       mesh.userData.fallKind = key === 'hazardBale' ? 'bale' : key;
       mesh.userData.fallIds = propIds[key];
+      if (local && key === 'fenceSlat') mesh.userData.wire = true;
     }
     group.add(mesh);
   }

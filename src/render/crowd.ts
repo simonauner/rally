@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { attribute, color, diffuseColor, fract, fwidth, hash, instanceColor, instanceIndex, materialReference, mix, normalLocal, positionGeometry, positionLocal, positionPrevious, smoothstep, uniform, uv, vec3 } from 'three/tsl';
 import { sceneTime } from './sceneTime';
-import type { Stage } from '../physics/stage';
+import { isGrinsbol, type Stage } from '../physics/stage';
 import { besideRoad, groundAlong, type CrowdSpot, type Ground } from '../physics/crowdSpots';
 import { rng } from '../physics/rng';
 import boyPicture from '../assets/crowd/boy.webp';
@@ -114,7 +114,8 @@ function buildTape(stage: Stage, spot: CrowdSpot, ground: Ground, material: THRE
     const tied: (THREE.Vector3 | null)[] = [];
     for (let s = spot.from - 5; s <= spot.to + 5; s += POST_GAP) {
       const p = besideRoad(stage, s, side, spot.tape);
-      const post = ground.free(p.x, p.z) ? new THREE.Vector3(p.x, stage.heightAt(p.x, p.z) + TIED, p.z) : null;
+      // Leave space between the tape and the facade for the front row.
+      const post = ground.free(p.x, p.z) && (!isGrinsbol(stage.def) || !stage.inHouse(p.x, p.z, 3)) ? new THREE.Vector3(p.x, stage.heightAt(p.x, p.z) + TIED, p.z) : null;
       tied.push(post);
       if (post) posts.push(new THREE.Matrix4().makeTranslation(p.x, post.y - TIED, p.z));
     }
