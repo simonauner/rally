@@ -4,13 +4,22 @@ import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
+// RAPID=1 exercises repeated five-key bursts at the dealer, including direction changes.
+const rapid = process.env.RAPID === '1';
 const ports = process.argv.slice(2);
 if (!ports.length) ports.push(process.env.PERF_PORT ?? '5173');
 
 async function instrument(page) {
   await page.addInitScript(() => {
-    const t = window.probe = { tasks: [], gaps: [], rows: [] };
+    const t = window.probe = { frames: [], tasks: [], gaps: [], rows: [] };
     new PerformanceObserver(b => t.tasks.push(...b.getEntries())).observe({ entryTypes: ['longtask'] });
+    let frame = performance.now();
+    requestAnimationFrame(function tick() {
+      const now = performance.now();
+      t.frames.push([now, now - frame]);
+      frame = now;
+      requestAnimationFrame(tick);
+    });
     let last = performance.now();
     setInterval(() => {
       const now = performance.now();
@@ -27,12 +36,13 @@ async function instrument(page) {
     for (const [anchor, extra] of [
       ['const id = ++request;', `
         window.probe.rows.push({
-          name: m.body, start: window.probe.key ?? performance.now(),
+          name: m.body, empty: 0, start: window.probe.key ?? performance.now(),
           cached: built.has(carModelKey(m))
         });
         window.probe.key = null;`],
       ['pipeline.render();', `
         const row = window.probe.rows.at(-1);
+        if (row && !row.draw && away) row.empty++;
         if (state === 'ready' && row && !row.draw) {
           row.draw = performance.now();
           row.body = mesh.model.body;
@@ -65,7 +75,11 @@ async function browse(page, port, name) {
   // Measure from the last key in a burst, including background work in the responsiveness window.
   for (const [label, keys, delay] of [
     ['forward', 'R', 1800], ['forward', 'R', 1800], ['reverse', 'L', 1800],
-    ['burst', 'RRRRR', 500], ['back', 'L', 1800], ['early', 'L', 600],
+    ['burst', 'RRRRR', 500],
+    ...(rapid ? [
+      ['burst', 'RRRRR', 1400], ['burst', 'RRRRR', 1400],
+      ['return', 'LLLLL', 1400], ['reverseBurst', 'RRRLL', 1400],
+    ] : [['back', 'L', 1800], ['early', 'L', 600]]),
   ]) {
     await page.waitForTimeout(delay);
     const scores = await page.locator('#menu .car-card .bars .score').allTextContents();
@@ -80,10 +94,17 @@ async function browse(page, port, name) {
     const result = await page.evaluate(before => {
       const t = window.probe;
       const row = t.rows.at(-1);
+      const presses = t.rows.slice(before);
+      const frames = t.frames.filter(([at]) => at >= t.from).map(([, gap]) => gap);
+      const active = t.frames.filter(([at]) => at >= presses[0].start && at <= row.end + 20).map(([, gap]) => gap);
       const gaps = t.gaps.filter(([at]) => at >= t.from).map(([, gap]) => gap);
       const tasks = t.tasks.filter(l => l.startTime >= t.from);
       t.from = performance.now();
       return {
+        maxFrameMs: Math.round(Math.max(...frames)), slowFrames: frames.filter(ms => ms > 1000 / 30).length,
+        activeMaxMs: Math.round(Math.max(0, ...active)), activeSlow: active.filter(ms => ms > 1000 / 30).length,
+        emptyFrames: presses.reduce((sum, p) => sum + p.empty, 0),
+        cachedFlashes: presses.filter(p => p.cached && p.empty).length,
         name: row.name, actual: row.body, steps: t.rows.length - before, cached: row.cached,
         submitMs: Math.round(row.draw - row.start), gpuMs: Math.round(row.end - row.start),
         maxGapMs: Math.round(Math.max(...gaps)), longTasks: tasks.map(l => l.duration),
@@ -112,7 +133,7 @@ try {
     await instrument(page);
     await page.goto('http://127.0.0.1:' + port + '/?profil=8-segrar');
     await page.waitForURL(url => !url.searchParams.has('profil'));
-    for (const name of ['Garage', 'Bilhandlare']) await browse(page, port, name);
+    for (const name of rapid ? ['Bilhandlare'] : ['Garage', 'Bilhandlare']) await browse(page, port, name);
     await page.close();
     assert.deepEqual(errors, []);
   }

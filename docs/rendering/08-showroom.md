@@ -57,3 +57,23 @@ Including the dealer's first backward step after the burst, all 15 first visits 
 Across 36 measurement windows per version, including the waiting periods between selections, Chrome reported 22 long tasks in A and zero in B. The largest interval on an 8 ms timer fell from 93 to 45 ms for the 15 first visits. During dealer bursts the worst gap increased from 29 to 65 ms. A responsive event loop can still miss a refresh.
 
 A separate check compared the first car to the right in each room. Both the card and the full specifications matched as text. Full-window RGB SSIM was 0.99927 for the garage and 0.99950 for the dealer.
+
+## Rapid browsing at the dealer
+
+A zero-delay timer allowed an empty showroom to reach the render pipeline before a cached car appeared. Ready cars now mount in the same turn. During a run of cache misses the dealer waits 115 ms before starting a new build, enough to skip the intervening selections in the 100 ms key test. A stationary empty view stops drawing after three frames. The camera, quality changes and the arrival of the new car invalidate that view. The complete car still gets 32 frames to settle.
+
+Shader compilation alone left work for the first draw. Try that draw on the room's existing off-screen target in a separate idle frame after preparing each neighbour. A new selection drops any pending draw. Reuse the existing model cache and leave the visible image and post-processing alone.
+
+Repeat against `f5760b8` on port 5173 with the change on 5174 using `RAPID=1 node tools/perfBrowse.mjs 5173 5174 5174 5173 5173 5174`. Chrome 159 on Apple Metal, WebGPU, 3024 × 1536 at DPR 2. Each run starts with two steps forward and one back, followed by three five-key bursts forward, one backward and one changing direction. The script waits 100 ms between presses. It checks the number of selections, final rendered model and card scores.
+
+| Median from last press to GPU queue completion | Samples per version | Before (ms) | After (ms) |
+| --- | ---: | ---: | ---: |
+| Five keys ending on a cached car | 9 | 35 | 24 |
+| Five keys ending on an uncached car | 6 | 488 | 440.5 |
+| Single step forward after 1.8 s | 6 | 87.5 | 57.5 |
+
+The 15 bursts per version produced 380 empty draws before and 54 after. A cached selection submitted at least one empty frame 42 times before and zero times after. These are render submissions, not a count of physical display refreshes. From the first key through 20 ms after GPU completion the maximum animation frame interval fell from 34 to 26 ms. Two intervals exceeded 33.3 ms before and none after. Including pauses, the maximum was 34 versus 33 ms and the largest gap on an 8 ms timer was 41 versus 44 ms. Neither version recorded a browser long task during these bursts.
+
+Earlier diagnostic runs showed occasional GPU queue delays above 500 ms while the JavaScript timer still ran. They did not recur in the final paired runs, including the baseline, so these results cannot establish that such stalls are gone.
+
+Full-window RGB SSIM ranged from 0.99906 to 0.99949 across four pairs. Check a single step, a five-key burst, a rotated view with high beams on, and reopening the dealer after leaving mid-switch. The card text and title matched in all four cases.

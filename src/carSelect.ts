@@ -380,21 +380,28 @@ export function showroom(renderer: THREE.WebGPURenderer, place: Place, stageLigh
   const poseFull = POSE.from.distanceTo(POSE.look);
   const poseDistance = inside ? Math.min(poseFull, Math.min(inside.x, inside.z) - 0.8) : poseFull;
   const poseFov = THREE.MathUtils.radToDeg(2 * Math.atan((Math.tan(THREE.MathUtils.degToRad(POSE.fov / 2)) * poseFull) / poseDistance));
-  // The staged car contains no lights. Use the actual camera, room lights and MRT,
-  // so three prepares the same render objects as the scene pass.
+  // Use the room's attachments for both compilation and the first off-screen draw.
+  const withSceneTarget = <T>(run: () => T) => {
+    const target = renderer.getRenderTarget();
+    const was = renderer.getMRT();
+    renderer.setRenderTarget(scenePass.renderTarget);
+    renderer.setMRT(scenePass.getMRT());
+    try {
+      return run();
+    } finally {
+      renderer.setRenderTarget(target);
+      renderer.setMRT(was);
+    }
+  };
+  // The staged car contains no lights. Use the actual camera and room lights.
   const compile = (staged: THREE.Object3D, current?: () => boolean) => {
-    const run = () => {
+    const run = async () => {
       if (closed || (current && !current())) return;
-      const target = renderer.getRenderTarget();
-      const was = renderer.getMRT();
-      renderer.setRenderTarget(scenePass.renderTarget);
-      renderer.setMRT(scenePass.getMRT());
+      display.busy = true;
       try {
-        display.busy = true;
-        return renderer.compileAsync(staged, camera, scene).finally(() => { display.busy = false; });
+        await withSceneTarget(() => renderer.compileAsync(staged, camera, scene));
       } finally {
-        renderer.setRenderTarget(target);
-        renderer.setMRT(was);
+        display.busy = false;
       }
     };
     const next = compiling.then(run);
@@ -603,28 +610,39 @@ export function showroom(renderer: THREE.WebGPURenderer, place: Place, stageLigh
   let request = 0;
   let selected: string | null = null;
   let queue: CarModel[] = [];
+  let firstDraw: string | undefined;
   let warming: { key: string; done: Promise<void> } | undefined;
   const show = (m: CarModel, damage?: CarDamage | null, neighbours: readonly CarModel[] = []) => {
     if (closed) return;
     const id = ++request;
     selected = damage ? null : carModelKey(m);
     queue = [...neighbours];
+    firstDraw = undefined;
     retry = () => show(m, damage, neighbours);
-    if (car && car.params.name !== m.make().name) {
+    const ready = selected !== null && built.has(selected);
+    const hide = place !== 'dealer' || (!away && !ready);
+    if (car && hide && car.params.name !== m.make().name) {
       setAway(true);
       live = 0;
       lamps();
     }
     setState('loading');
     // Skip cars browsed past quickly and leave the arrows responsive.
-    // One built already is shown at once.
     clearTimeout(browsing);
-    browsing = window.setTimeout(() => {
+    const start = () => {
       build(id, m, damage).catch((e: unknown) => {
         console.error(e);
         if (id === request && state === 'loading') setState('failed');
       });
-    }, car && (!selected || (!built.has(selected) && warming?.key !== selected)) ? 150 : 0);
+    };
+    // A zero-delay timer can run after the next draw, flashing an empty showroom
+    // between two cached cars. Mount the ready car in this turn instead.
+    if (place === 'dealer' && ready) {
+      start();
+      return;
+    }
+    const wait = car && !ready && warming?.key !== selected;
+    browsing = window.setTimeout(start, wait ? (place === 'dealer' ? 115 : 150) : 0);
   };
   // Construct off-screen. Only the foreground request may change the visible car or loading notice.
   const prepare = async (m: CarModel, damage: CarDamage | null | undefined, current: () => boolean) => {
@@ -673,7 +691,29 @@ export function showroom(renderer: THREE.WebGPURenderer, place: Place, stageLigh
   // Only one neighbour at a time. If selected mid-build, let the same work finish.
   // An unrelated selection cancels it at the next boundary before expensive GPU work.
   const warmNext = () => {
-    if (!queue.length || warming || acting || !picker || document.hidden) return;
+    if (warming || acting || !picker || document.hidden) return;
+    // compileAsync leaves first-use work such as shadow draws. Use a separate
+    // idle frame for it, without post-processing or presenting the result.
+    if (firstDraw) {
+      const key = firstDraw;
+      firstDraw = undefined;
+      const next = built.get(key);
+      if (!next) return;
+      const staged = new THREE.Group();
+      next.mesh.addTo(staged);
+      scene.add(staged);
+      try {
+        withSceneTarget(() => renderer.render(scene, camera));
+      } catch {
+        // Retry normally on selection, as for a failed background compile.
+        built.delete(key);
+        next.mesh.dispose();
+      } finally {
+        scene.remove(staged);
+      }
+      return;
+    }
+    if (!queue.length) return;
     const m = queue.shift()!;
     const key = carModelKey(m);
     const cached = built.get(key);
@@ -685,8 +725,10 @@ export function showroom(renderer: THREE.WebGPURenderer, place: Place, stageLigh
       if (!current() || !carModelReady(m) || key !== carModelKey(m)) return;
       const next = await prepare(m, null, current);
       if (!next) return;
-      if (current() && !built.has(key)) keep(key, next);
-      else next.mesh.dispose();
+      if (current() && !built.has(key)) {
+        keep(key, next);
+        if (place === 'dealer' && id === request) firstDraw = key;
+      } else next.mesh.dispose();
     };
     const done = warm().catch(() => {
       // A speculative fetch can fail. Selecting the car retries with the normal error UI.
@@ -1018,7 +1060,10 @@ export function showroom(renderer: THREE.WebGPURenderer, place: Place, stageLigh
     camera.setViewOffset(innerWidth, innerHeight, innerWidth * drawn.x, innerHeight * drawn.y, innerWidth, innerHeight);
     // Give temporal anti-aliasing time to converge, then keep the finished picture.
     // Continuing to jitter a stationary car makes fine edges crawl.
-    if (posed && state === 'ready' && !away && live <= 0 && healing <= 0) {
+    // While skipping cars the dealer can stay empty across several key presses.
+    // Reuse that view until the camera moves or the selected model arrives.
+    const empty = place === 'dealer' && away;
+    if (posed && (empty || (state === 'ready' && !away)) && live <= 0 && healing <= 0) {
       camera.updateMatrix();
       const share = drawnShare(renderer);
       if (share !== lastShare || !lastPose.equals(camera.matrix) || !lastProjection.equals(camera.projectionMatrix)) {
@@ -1027,8 +1072,8 @@ export function showroom(renderer: THREE.WebGPURenderer, place: Place, stageLigh
         lastPose.copy(camera.matrix);
         lastProjection.copy(camera.projectionMatrix);
       }
-      if (stillFrames >= 32) {
-        warmNext();
+      if (stillFrames >= (empty ? 3 : 32)) {
+        if (!empty) warmNext();
         return;
       }
       stillFrames++;
