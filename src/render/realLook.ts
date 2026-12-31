@@ -224,13 +224,21 @@ export function realPicture(scenePass: THREE.PassNode, camera: THREE.Perspective
   const small = rtt(vec4(lit, colour.a));
   sized.push((scale) => small.setResolutionScale(scale));
   const gathered = (upscale ? gatheredPicture : traa)(small, depth, scenePass.getTextureNode('velocity'), camera);
-  followSceneScale((scale) => sized.forEach((set) => set(scale)));
+  const unfollow = followSceneScale((scale) => sized.forEach((set) => set(scale)));
   // In speed the road and verges near the camera streak past, the car left sharp; none in the lite mode. After the
   // gathering, which would take the streaks' noise for detail, and before the glare, so a streaked light glows as one.
   const sharp = (at: THREE.Node<'vec2'>) => step(STREAK_OVER, scenePass.getTextureNode('velocity').sample(at).b);
   const smooth = lite ? gathered : speedBlurred((gathered as unknown as { getTextureNode(): THREE.TextureNode }).getTextureNode(), depth, camera, sharp, budget?.effects); // three has it, its types don't
   // What is brighter than white paper in the sun (the sky round the sun, glints, lamps) spills a little light around it.
   const glare = bloom(smooth, 0.3, 0.7, 1);
+  // The scene pass owns the lifetime of these targets, including a parked showroom's.
+  scenePass.addEventListener('dispose', () => {
+    unfollow();
+    occlusion.dispose();
+    small.dispose();
+    gathered.dispose();
+    glare.dispose();
+  });
   if (budget) budget.glare = glare;
   if (budget?.effects) {
     const { effects } = budget;

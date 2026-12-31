@@ -57,7 +57,7 @@ import { loadGhosts, loadRecord, saveRecord } from './records';
 import { loadStage } from './custom/client';
 import { BODIES, CarMesh, loadCarModel } from './render/carMesh';
 import { garagePhotos } from './render/garagePhotos';
-import { pickCar, type PickOptions, type Showroom, showroom } from './carSelect';
+import { pickCar, type PickOptions, type Showroom, showroom, releaseShowroom } from './carSelect';
 import { awaitsFirstCar, currentCarName, fittedLevels, formatMoney, levelsOf, TIERS } from './career/career';
 import { raceSpec } from './career/carClass';
 import { runBuild, type RaceSpec } from './career/garage';
@@ -101,7 +101,7 @@ import { updatePlantMask } from './render/plantMask';
 import { advanceSceneTime } from './render/sceneTime';
 import { setWind } from './render/wind';
 import { applyWeather, followFog, Precipitation, wetness } from './render/weather';
-import { garageRoom, serviceTent } from './render/workshop';
+import { serviceTent } from './render/workshop';
 import { Lightning } from './render/lightning';
 import { fogLayer, rollWeather, wetRoad, type Weather } from './physics/weather';
 import { lite, upscale } from './quality';
@@ -363,10 +363,10 @@ async function main() {
     choice = 'stage';
   } else if (query.has('mastarskap')) choice = 'career';
   /** The player's workshop. */
-  const garage = () => showroom(renderer, garageRoom(CARS.filter((c) => freeCars().includes(c.make().name)).map((c) => c.body)));
+  const garage = () => showroom(renderer, { garage: CARS.filter((c) => freeCars().includes(c.make().name)).map((c) => c.body) });
   /** The car in the tent at the championship's service, in the season and light of the stage just driven; before the first stage (none driven) in the garage. */
   const showCar = (m: CarModel, d: CarDamage | null, stage?: StageDef) => {
-    const room = stage ? showroom(renderer, serviceTent(!!stage.winter, m.body), stage.light ?? 'day') : garage();
+    const room = stage ? showroom(renderer, { tent: serviceTent(!!stage.winter, m.body) }, stage.light ?? 'day') : garage();
     room.show(m, d);
     return room;
   };
@@ -575,6 +575,7 @@ async function main() {
   const mount = model.make().lightBar && champ?.damage?.lightBar !== 1 ? stageLights(stageDef) : 'off';
   const lightBar = mount !== 'off';
   carRoom?.close();
+  releaseShowroom();
   // The slow-GPU tip (gpuNotice.ts) is for the menus only.
   document.body.classList.add('racing');
   // Removed after the first rendered frame, once the terrain is built and shaders compiled.

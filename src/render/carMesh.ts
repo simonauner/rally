@@ -10,7 +10,7 @@ import { buildFrontLights, FRONT_LIGHTS } from './frontLights';
 import type { CarModel, Decor, ExhaustTip, LightBarMode, WheelDef } from '../physics/params';
 import { wetRoad } from '../physics/weather';
 import { rng } from '../physics/rng';
-import { tierOf } from '../career/career';
+import { tierOf, type Tier } from '../career/career';
 import { bodyDecals, decalTexture, releaseDecals, roofDecals, startNumber } from './decals';
 import type { BodyShape, Range } from './bodies/shape';
 import { buildCabin } from './cabin';
@@ -462,7 +462,7 @@ const rimOf = (model: CarModel) => model.rim ?? model.body;
 export const RIM_OUT: Partial<Record<CarModel['body'], number>> = { ljung1600: 0.008 };
 
 /** Everything used to build a car in the showroom or on a garage card. */
-export const carModelKey = (m: CarModel) => JSON.stringify([m.make(), m.body, m.rim, m.paint, m.metallic, m.rims, m.sponsors?.(), m.carbon?.(), m.livery?.(), m.decor?.()]);
+export const carModelKey = (m: CarModel) => JSON.stringify([m.make(), m.trim ? [m.body, m.trim] : m.body, m.rim, m.paint, m.metallic, m.rims, m.sponsors?.(), m.carbon?.(), m.livery?.(), m.decor?.()]);
 
 /** True when the car's Blender model and its rim are fetched. */
 export function carModelReady(model: CarModel): boolean {
@@ -1493,7 +1493,7 @@ function modelMaterial(data: ModelData, paint: THREE.Color, dirt: Dirt, tail: TH
  * is only on a car with that career part among `fitted`, where it takes the plain part's place too (worn()). The rim is a
  * model of its own, `rimData`, seated with its lip where the car's own rim has it, or `rimOut` m further out.
  */
-function buildModel(data: ModelData, rimData: ModelData, rimOut: number, model: CarModel, b: BodyShape, wheelZ: Range, paint: THREE.Color, feeds: FrontFeeds, tailGlow: LampGlow, brakeGlow: LampGlow, stopGlow: FloatUniform, reverseGlow: LampGlow, decals: THREE.Texture, carbon: { parts: ModelData['parts']; decals: THREE.Texture } | undefined, pod: boolean, wing: boolean, fitted: readonly string[], dirt: Dirt, rain: CarRain, cracks: GlassCracks, rims?: THREE.Color, decor: Decor = {}, glass: GlassDecals | null = null, extras: ReturnType<typeof extraParts> = [], mounts: Mounts = {}) {
+function* buildModel(data: ModelData, rimData: ModelData, rimOut: number, model: CarModel, b: BodyShape, wheelZ: Range, paint: THREE.Color, feeds: FrontFeeds, tailGlow: LampGlow, brakeGlow: LampGlow, stopGlow: FloatUniform, reverseGlow: LampGlow, decals: THREE.Texture, carbon: { parts: ModelData['parts']; decals: THREE.Texture } | undefined, pod: boolean, wing: boolean, fitted: readonly string[], dirt: Dirt, rain: CarRain, cracks: GlassCracks, rims?: THREE.Color, decor: Decor = {}, glass: GlassDecals | null = null, extras: ReturnType<typeof extraParts> = [], mounts: Mounts = {}) {
   const { body } = model;
   // Decals on the paint: the sides below the belt line, the hood, the boot lid and the roof.
   const p = attribute('rest', 'vec3');
@@ -1554,6 +1554,7 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, model: 
   const bottom = uniform(0);
   // The dirt over a colour at `q` in car coordinates, and how thick it is there (0 clean, 1 and up covered).
   const muddy = (clean: THREE.Node<'color'>, q: THREE.Node<'vec3'>): [THREE.Node<'color'>, THREE.Node<'float'>, THREE.Node<'float'>] => {
+    if (dirt.showroom) return [clean, float(0), float(0)];
     // Up from the sills to the belt line, higher towards the back where the wheels throw most, and most behind the rear wheels.
     const rear = q.z.div(-b.tail).clamp(0, 1).mul(0.15).add(smoothstep(wheelZ[1], b.tail, q.z).mul(0.25));
     const soiled = soil(q, q.y.sub(bottom).div(bottom.negate().add(b.belt).mul(1.1)).sub(rear), dirt);
@@ -1576,7 +1577,7 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, model: 
   // The dust on the rear window mirrors as little as a sticker there does.
   panelMaterial.sticker = panelMaterial.sticker ? max(panelMaterial.sticker, veil) : veil;
   const windows = modelMaterial(data, paint, dirt, float(0), painted);
-  windows.rain = panelMaterial.rain = rain;
+  if (!dirt.showroom) windows.rain = panelMaterial.rain = rain;
   windows.clean = panelBase;
   windows.colorNode = cracked(panelDirt, p, cracks);
   windows.coat = panelMaterial.coat;
@@ -1608,6 +1609,7 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, model: 
   const onCar = data.parts.filter((part) => (part.name.includes('@') ? part.name.endsWith('@' + b.trim) : !own.has(part.name)));
   const wears = worn(onCar.map(variant), fitted);
   for (const part of onCar) {
+    if (dirt.showroom) yield;
     if (!wears.has(variant(part))) continue;
     const name = variant(part).split('+')[0]!;
     if (name.startsWith('pod') && !pod) continue;
@@ -1703,7 +1705,7 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, model: 
     material.finish = flapColour ? 'matte' : decor.finish;
     if (name === 'wing' || name === 'roofwing') {
       labelPanes(g, data.materials.indexOf('glass')); // the rain's shader reads it
-      material.rain = rain;
+      if (!dirt.showroom) material.rain = rain;
       material.at = part.at;
     }
     const clearIndicator = b === kaze18r && name.startsWith('blinker');
@@ -1868,7 +1870,9 @@ function buildModel(data: ModelData, rimData: ModelData, rimOut: number, model: 
     details.add(detail.mesh);
     bending.push(detail);
   }
+  if (dirt.showroom) yield;
   braceWindows(panels, bending, data.materials.indexOf('glass'));
+  if (dirt.showroom) yield;
   rain.wipers = fitWipers(screen, wiperPart?.mesh.geometry ?? screen, wiperPart?.at ?? new THREE.Vector3());
   // Decor of the player's own comes loose and falls off as the model's details do.
   for (const { name, geometry, at, colour, material: of } of extras) {
@@ -1892,7 +1896,7 @@ function wheelPiece(data: ModelData, g: THREE.BufferGeometry, lip: number, dirt:
   const inward = p.yz.length().div(lip).oneMinus();
   const tyre = abs(attribute('mat', 'float').sub(data.materials.indexOf('rubber'))).lessThan(0.5).or(inward.lessThan(-0.01));
   const clean = material.colorNode as THREE.Node<'color'>;
-  material.colorNode = select(tyre, clean, color(mix(clean, dirt.color, soil(p.mul(4), inward, dirt))));
+  if (!dirt.showroom) material.colorNode = select(tyre, clean, color(mix(clean, dirt.color, soil(p.mul(4), inward, dirt))));
   const mesh = new THREE.Mesh(g, material);
   mesh.castShadow = true;
   return mesh;
@@ -1900,6 +1904,8 @@ function wheelPiece(data: ModelData, g: THREE.BufferGeometry, lip: number, dirt:
 
 /** Dirt thrown up from the road: how far it has reached (0–1 of the way from the sills to the belt line, or from a rim's lip to its hub), its colour and how dark its spots are (0–1, DIRT). */
 interface Dirt {
+  /** Dry indoor display, with no accumulation of road dirt. */
+  showroom?: boolean;
   level: FloatUniform;
   /** Deposits from each wheel in wheel order (front left, front right, rear left, rear right). */
   spatter: THREE.UniformNode<'vec4', THREE.Vector4>;
@@ -2059,6 +2065,7 @@ const POLISHED = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
 /** Wheel spray wraps around the exhaust. Dust settles evenly, mud and snow leave extra patches underneath. */
 function exhaustCover(dirt: Dirt, p: THREE.Node<'vec3'>, height: THREE.Node<'float'>) {
   const flecks = smoothstep(-0.15, 0.15, mx_noise_float(p.mul(55)).sub(height.sub(0.5).mul(0.4)));
+  if (dirt.showroom) return float(0);
   const rear = dirt.spatter.z.add(dirt.spatter.w).mul(0.5);
   const spray = rear.mul(0.91).add(flecks.mul(rear).mul(0.36)).saturate();
   return mix(dirt.level, spray, dirt.dark);
@@ -2438,6 +2445,8 @@ type FloatUniform = THREE.UniformNode<'float', number>;
 type LampGlow = [FloatUniform, FloatUniform];
 type FrontFeeds = [ReturnType<typeof frontFeeds>, ReturnType<typeof frontFeeds>];
 
+const SHOWROOM = Symbol('showroom');
+
 export class CarMesh {
   readonly group = new THREE.Group();
   /** What has fallen off the car, in the world's coordinates. */
@@ -2471,15 +2480,15 @@ export class CarMesh {
   readonly wheels: THREE.Group[] = [];
   /** Half way up the windscreen, just ahead of it in the dry. In rain the driver looks through the glass. */
   readonly eye: THREE.Vector3;
-  private parts: DeformablePart[];
+  private parts!: DeformablePart[];
   private hits: Record<keyof DamageState, Hit[]>;
   private qSteer = new THREE.Quaternion();
   private qSpin = new THREE.Quaternion();
   private yAxis = new THREE.Vector3(0, 1, 0);
   private xAxis = new THREE.Vector3(1, 0, 0);
-  private detailGroup: THREE.Group;
-  private details: Detail[];
-  private readonly mudflaps: (Detail | undefined)[];
+  private detailGroup!: THREE.Group;
+  private details!: Detail[];
+  private mudflaps!: (Detail | undefined)[];
   private wiperDetail?: Detail;
   /** Every hit so far, merged (record). */
   private recorded = new Map<string, number[]>();
@@ -2515,8 +2524,9 @@ export class CarMesh {
   constructor(
     private car: Car,
     private readonly model: CarModel,
-    crew = true,
+    crew: boolean | typeof SHOWROOM = true,
   ) {
+    this.dirt.showroom = crew === SHOWROOM;
     const c = new THREE.Color(model.paint);
     const shape = BODIES[model.body];
     const b = model.trim ? { ...shape, ...shape.trims?.[model.trim], trim: model.trim } : shape;
@@ -2541,18 +2551,47 @@ export class CarMesh {
     if (panels.length) this.carbonDecals = decalTexture(b, wheelZ, DECAL_KEY, number, model.sponsors?.() ?? [], model.livery?.());
     this.glass = glassDecals(decor, mounts, model.body);
     const tier = tierOf(car.params.name);
-    const built = buildModel(data, rimData, rimOf(model) === model.body ? 0 : (RIM_OUT[rimOf(model)] ?? 0), model, b, wheelZ, c, this.feeds, this.tailGlow, this.brakeGlow, this.stopGlow, this.reverseGlow, decals, this.carbonDecals ? { parts: panels, decals: this.carbonDecals } : undefined, tier >= 2, !!car.params.roofWing, car.params.fitted ?? [], this.dirt, this.rain, this.cracks, model.rims === undefined ? undefined : new THREE.Color(model.rims), decor, this.glass, extraParts(data, mounts, decor), mounts);
+    const parts = buildModel(data, rimData, rimOf(model) === model.body ? 0 : (RIM_OUT[rimOf(model)] ?? 0), model, b, wheelZ, c, this.feeds, this.tailGlow, this.brakeGlow, this.stopGlow, this.reverseGlow, decals, this.carbonDecals ? { parts: panels, decals: this.carbonDecals } : undefined, tier >= 2, !!car.params.roofWing, car.params.fitted ?? [], this.dirt, this.rain, this.cracks, model.rims === undefined ? undefined : new THREE.Color(model.rims), decor, this.glass, extraParts(data, mounts, decor), mounts);
+    const assembly = this.assemble(parts, data, b, tier, crew === true);
+    if (crew === SHOWROOM) this.pending = assembly;
+    else if (!assembly.next().done) throw new Error('Unexpected pause building a driving car');
+  }
+
+  private pending?: Generator<void>;
+
+  /** Let the browser handle input between batches of panels. Only expose the completed mesh. */
+  static async forShowroom(car: Car, model: CarModel) {
+    const mesh = new CarMesh(car, model, SHOWROOM);
+    let start = performance.now();
+    while (!mesh.pending!.next().done) {
+      if (performance.now() - start < 7) continue;
+      await new Promise<void>((done) => setTimeout(done, 0));
+      start = performance.now();
+    }
+    mesh.pending = undefined;
+    return mesh;
+  }
+
+  private *assemble(parts: ReturnType<typeof buildModel>, data: ModelData, b: BodyShape, tier: Tier, crew: boolean) {
+    const { car, model } = this;
+    const wheels = car.params.wheels;
+    const built = yield* parts;
+    if (this.dirt.showroom) yield;
     const clear = CLEAR.map((name) => data.materials.indexOf(name));
     this.reverseIn = ['taillight', 'reverse'].find((part) => built.bending.some(({ mesh }) => mesh.name === `${part}_L` && mesh.geometry.getAttribute('mat').array.some((m) => clear.includes(m))));
     this.parts = built.panels;
     const cage = cageBalls(rollCage(model.body, tier));
     const supports = cage.concat(FRONTS[model.body].supports, REARS[model.body].supports);
     // The wheel wells are part of the floor and surround the supports at rest.
-    for (const p of this.parts) p.brace(p.mesh.name === 'body_floor' ? cage : supports);
+    for (const p of this.parts) {
+      if (this.dirt.showroom) yield;
+      p.brace(p.mesh.name === 'body_floor' ? cage : supports);
+    }
     this.parts.push(cabinDeck(b));
     this.parts.forEach((p) => this.group.add(p.mesh));
     this.detailGroup = built.details;
     this.group.add(this.detailGroup);
+    if (this.dirt.showroom) yield;
     this.group.add(buildCabin(model.body, b, crew, tier, car.params.fitted));
     this.details = built.bending.map((part) => {
       const mesh = part.mesh;
@@ -2715,7 +2754,7 @@ export class CarMesh {
       tip.add(pipe.home);
       this.exhaust = { detail: pipe, tip, outlet, follow };
       // Always in the scene, dark between the bangs: adding a light rebuilds every shader.
-      this.group.add(this.flameLight);
+      if (!this.dirt.showroom) this.group.add(this.flameLight);
     }
     if (!b.modelUnderbody) this.group.add(buildUnderbody(b, wheels, car.params.frontShare, !pipe && !b.hiddenExhaust));
     // Just behind the tail, so the body lies behind the light cone.
@@ -2729,7 +2768,7 @@ export class CarMesh {
       const bumper = this.bumperLights[i]!;
       bumper.position.set(s * tailLightX, b.bumperY[1], b.tail - 0.6);
       bumper.target.position.set(s * tailLightX, b.bumperY[1], b.tail);
-      this.group.add(spot, spot.target, bumper, bumper.target);
+      if (!this.dirt.showroom) this.group.add(spot, spot.target, bumper, bumper.target);
     });
     if (car.params.lightBar) {
       this.lightBar = buildLightBar(model.body, this.barGlow);
@@ -2931,6 +2970,22 @@ export class CarMesh {
    */
   dropTailGlow() {
     for (const l of [...this.tailLights, ...this.bumperLights]) this.group.remove(l, l.target);
+  }
+
+  /** Transfer the car's lamp positions and current power to the room's fixed set of lights. */
+  projectRearLights(lights: THREE.SpotLight[]) {
+    const sources = [...this.tailLights, ...this.bumperLights];
+    lights.forEach((lamp, i) => {
+      const source = sources[i]!;
+      lamp.position.copy(source.position);
+      lamp.target.position.copy(source.target.position);
+      lamp.color.copy(source.color);
+      lamp.intensity = source.intensity;
+      lamp.distance = source.distance;
+      lamp.angle = source.angle;
+      lamp.penumbra = source.penumbra;
+      lamp.decay = source.decay;
+    });
   }
 
   private showLightBar(visible: boolean) {

@@ -157,11 +157,12 @@ export function splitShare(share: number, upscaled = upscale) {
 }
 
 let sceneScale = 1;
-const followers: ((scale: number) => void)[] = [];
+const followers = new Set<(scale: number) => void>();
 /** Calls `follow` with the scene's share of the picture's size, now and each time it changes. */
 export function followSceneScale(follow: (scale: number) => void) {
-  followers.push(follow);
+  followers.add(follow);
   follow(sceneScale);
+  return () => followers.delete(follow);
 }
 /** The share of the screen's full resolution the scene is drawn at. */
 export const drawnShare = (renderer: THREE.WebGPURenderer) => (renderer.getPixelRatio() * sceneScale) / fullPixelRatio();

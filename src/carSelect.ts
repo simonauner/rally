@@ -33,8 +33,9 @@ const LAMP_CHOICES: ['off' | Beams, string][] = [
 
 /** How strong a room's lamps are in the dark. */
 const ROOM_LAMP = 3;
-/** How many built cars a showroom keeps (about 5 MB each): the whole car shop, fewer on a phone. */
+/** How many built cars a showroom keeps (about 5 MB each): most of the car shop, fewer on a phone. */
 const KEEP_BUILT = lite ? 6 : 14;
+const KEEP_ROOM_MS = 60_000;
 const UP = new THREE.Vector3(0, 1, 0);
 const _r = new THREE.Vector3();
 const _a = new THREE.Vector3();
@@ -260,20 +261,18 @@ const PART_VIEWS = {
 export type PartView = keyof typeof PART_VIEWS;
 const POSE = { from: new THREE.Vector3(-1.6, 0.8, 6.2), look: new THREE.Vector3(-1.0, 0.9, 0.4), fov: 36 };
 
-/**
- * The turntable behind the menu: the car spins slowly and can be turned with the mouse. The
- * `room` (render/workshop.ts) stands around the turntable and turns with the camera, so the car is what spins in it; in one seen from `inside` the
- * car stands still and only the player moves the camera. `stageLight` is the time of day of the stage it is shown for.
- */
-export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?: Light): Showroom {
+type Stand = { at: THREE.Vector3; top: THREE.Vector3; front: boolean };
+type Built = { car: Car; mesh: CarMesh; stands: Stand[] };
+
+type Place = 'dealer' | { garage: CarModel['body'][] } | { tent: Room };
+
+// Keep the last room and its bounded car cache together. A different room has different
+// lights, and adding a car to the garage changes the sponsors on the walls.
+function createDisplay(renderer: THREE.WebGPURenderer, place: Place, key: string | null) {
+  const room = place === 'dealer' ? dealerRoom() : 'garage' in place ? garageRoom(place.garage) : place.tent;
   const scene = new THREE.Scene();
   const inside = room.inside;
-  setShowroomActive(true);
   const camera = new THREE.PerspectiveCamera(32, 1, 0.1, inside ? 600 : 100);
-  // Inside the tent the pose's camera stops a step in from the nearest wall, its view widened to frame the car the same.
-  const poseFull = POSE.from.distanceTo(POSE.look);
-  const poseDistance = inside ? Math.min(poseFull, Math.min(inside.x, inside.z) - 0.8) : poseFull;
-  const poseFov = THREE.MathUtils.radToDeg(2 * Math.atan((Math.tan(THREE.MathUtils.degToRad(POSE.fov / 2)) * poseFull) / poseDistance));
   // The game's own picture (main.ts).
   const scenePass = pass(scene, camera, { samples: 0 });
   const pipeline = new THREE.RenderPipeline(renderer, scenePass);
@@ -300,49 +299,98 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
   // in the scene itself: hung in the turning room, the photographic look's car paint went black in their light.
   scene.add(room.group, ...roomLamps);
   Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, far: 40 });
-  /**
-   * Compiles the scene with a new car for the scene pass, which draws it with its glow layer. A plain compileAsync
-   * compiles for the screen, which only the finished picture is drawn into, so the first frame still compiled the
-   * car's shaders and froze the page. It is the whole scene as the next frame draws it, as the car's lamps are lights:
-   * a new car changes every lit material's shaders, the turntable's and the stage's too. compileAsync takes the target
-   * and MRT as they are when it is called, and sets them again each time it pauses for a frame, so every render loop
-   * on this renderer (here, the main menu's and the game's) sets the screen as its target before drawing. Two compiles
-   * at once mix up three's compile state and leave broken shaders, so they run one after the other. It looks through
-   * a camera of its own: three keeps one list of lights per scene and camera, which the frames drawn meanwhile (with
-   * the old car's lamps, or none) would overwrite before the shaders are built.
-   * shortcut: the shadow maps' shaders (small) are still compiled at the first frame, as compileAsync cannot match
-   * three's shared shadow material; compile them too if a first view still stutters.
-   */
-  let compiling = Promise.resolve();
-  const compileCamera = camera.clone();
-  const compile = (staged: THREE.Group) => {
+  // Three keys lit materials by light identity. Move the same four spots between cars
+  // so a new car does not invalidate the room's shaders or the previous cars' shaders.
+  const rear = new THREE.Group();
+  const spots = Array.from({ length: 4 }, () => new THREE.SpotLight(0xb00800, 0));
+  for (const spot of spots) rear.add(spot, spot.target);
+  scene.add(rear);
+
+  const holder = new THREE.Group();
+  const headlights = new Headlights();
+  scene.add(holder, headlights.group);
+
+  const built = new Map<string, Built>();
+  function dispose() {
+    for (const b of built.values()) b.mesh.dispose();
+    built.clear();
+    pipeline.dispose();
+    scenePass.dispose();
+    glow.dispose();
+    turntable.geometry.dispose();
+    turntable.material.dispose();
+    sun.shadow.dispose();
+    // The room is made for this showroom alone; its sponsor boards have textures of their own.
+    room.group.traverse((o) => {
+      if (!(o instanceof THREE.Mesh)) return;
+      o.geometry.dispose();
+      for (const m of [o.material].flat() as THREE.MeshLambertMaterial[]) {
+        m.map?.dispose();
+        m.dispose();
+      }
+    });
+  }
+  return { renderer, key, room, scene, camera, scenePass, pipeline, glow, hemi, sun, turntable,
+    lampsAt, roomLamps, rear, spots, holder, headlights, built, dispose };
+}
+
+let parked: ReturnType<typeof createDisplay> | undefined;
+let expiry: number;
+export function releaseShowroom() {
+  clearTimeout(expiry);
+  parked?.dispose();
+  parked = undefined;
+}
+
+// A compile can still be finishing after its menu closes. Three shares compile state across scenes.
+let compiling = Promise.resolve();
+
+/**
+ * The turntable behind the menu: the car spins slowly and can be turned with the mouse. The
+ * `room` (render/workshop.ts) stands around the turntable and turns with the camera, so the car is what spins in it; in one seen from `inside` the
+ * car stands still and only the player moves the camera. `stageLight` is the time of day of the stage it is shown for.
+ */
+export function showroom(renderer: THREE.WebGPURenderer, place: Place, stageLight?: Light): Showroom {
+  setShowroomActive(true);
+  const roomKey = place === 'dealer' ? 'dealer' : 'garage' in place ? JSON.stringify(place.garage) : null;
+  if (!roomKey || parked?.renderer !== renderer || parked.key !== roomKey) releaseShowroom();
+  let roomReady = !!parked;
+  const display = parked ?? createDisplay(renderer, place, roomKey);
+  parked = undefined;
+  clearTimeout(expiry);
+  const { room, scene, camera, scenePass, pipeline, glow, hemi, sun, turntable, lampsAt, roomLamps,
+    rear, spots, holder, headlights, built } = display;
+  const inside = room.inside;
+  // Inside the tent the pose's camera stops a step in from the nearest wall, its view widened to frame the car the same.
+  const poseFull = POSE.from.distanceTo(POSE.look);
+  const poseDistance = inside ? Math.min(poseFull, Math.min(inside.x, inside.z) - 0.8) : poseFull;
+  const poseFov = THREE.MathUtils.radToDeg(2 * Math.atan((Math.tan(THREE.MathUtils.degToRad(POSE.fov / 2)) * poseFull) / poseDistance));
+  // The staged car contains no lights. Use the actual camera, room lights and MRT,
+  // so three prepares the same render objects as the scene pass.
+  let busy = false;
+  const compile = (staged: THREE.Object3D, id?: number) => {
     const run = () => {
-      compileCamera.copy(camera);
+      if (closed || (id !== undefined && id !== request)) return;
       const target = renderer.getRenderTarget();
       const was = renderer.getMRT();
       renderer.setRenderTarget(scenePass.renderTarget);
       renderer.setMRT(scenePass.getMRT());
-      holder.visible = false;
-      scene.add(staged);
-      const done = renderer.compileAsync(scene, compileCamera);
-      scene.remove(staged);
-      holder.visible = true;
-      renderer.setRenderTarget(target);
-      renderer.setMRT(was);
-      return done;
+      try {
+        busy = true;
+        return renderer.compileAsync(staged, camera, scene).finally(() => { busy = false; });
+      } finally {
+        renderer.setRenderTarget(target);
+        renderer.setMRT(was);
+      }
     };
     const next = compiling.then(run);
     compiling = next.catch(() => undefined);
     return next;
   };
-  const holder = new THREE.Group();
-  const headlights = new Headlights();
-  scene.add(holder, headlights.group);
-
   // The camera is to the left of the panel, which sits on the right; on a narrow or tall screen the panel is at
   // the bottom (the same media query as in index.html), so the car moves up instead.
   const bottom = matchMedia('(max-width: 899px), (max-aspect-ratio: 4/3)');
-  const baseFov = camera.fov;
+  const baseFov = 32;
   /** Under a full-screen page (showMenu's hero): the car as in the class pictures, see POSE. */
   let posed = false;
   /** See Showroom.hold. */
@@ -431,7 +479,7 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
   /** Seconds left of an ongoing repair. */
   let healing = 0;
   /** The damaged car's jack stands: where under the body each holds it (car coordinates), its saddle (world), and which end it holds up. */
-  let stands: { at: THREE.Vector3; top: THREE.Vector3; front: boolean }[] = [];
+  let stands: Stand[] = [];
   let standMesh: THREE.Mesh | null = null;
   /** The damage of the car shown, as repaired so far. */
   let mending: CarDamage | null = null;
@@ -502,7 +550,7 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
     standMesh = stands.length ? jackStands(stands.map((s) => s.top)) : null;
     if (standMesh) holder.add(standMesh);
   };
-  let wanted: CarModel | null = null;
+  let closed = false;
   let browsing = 0;
   let state: CarState = 'loading';
   let changed = () => {};
@@ -537,14 +585,11 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
     changing(next === 'loading' && !!car && !away);
     if (!same) changed();
   };
-  /**
-   * Undamaged cars already built, by what they are built from, most recently shown last: building and compiling a car
-   * freezes the page for up to a second, putting a built one back takes a frame. A garage model reads its paint, rims
-   * and upgrades anew each time, so a change is a new key. Damaged cars (the service tent) are built every time.
-   */
-  const built = new Map<string, { car: Car; mesh: CarMesh; stands: typeof stands }>();
+  // The same model can be requested again while its paint or parts are being rebuilt.
+  let request = 0;
   const show = (m: CarModel, damage?: CarDamage | null) => {
-    wanted = m;
+    if (closed) return;
+    const id = ++request;
     retry = () => show(m, damage);
     if (car && car.params.name !== m.make().name) {
       setAway(true);
@@ -552,21 +597,21 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
       lamps();
     }
     setState('loading');
-    // Building a car takes tens of milliseconds, so cars browsed past quickly are never built and the arrows stay quick.
+    // Skip cars browsed past quickly and leave the arrows responsive.
     // One built already is shown at once.
     clearTimeout(browsing);
     browsing = window.setTimeout(() => {
-      build(m, damage).catch((e: unknown) => {
+      build(id, m, damage).catch((e: unknown) => {
         console.error(e);
-        // An earlier build of the same car may have put it there meanwhile.
-        if (wanted === m && state === 'loading') setState('failed');
+        if (id === request && state === 'loading') setState('failed');
       });
     }, car && (damage || !built.has(carModelKey(m))) ? 150 : 0);
   };
   // If you browse on during loading or compiling, only the last car is shown.
-  const build = async (m: CarModel, damage?: CarDamage | null) => {
-    while (!carModelReady(m)) await loadCarModel(m); // Again if its rims were changed meanwhile.
-    if (wanted !== m) return;
+  const build = async (id: number, m: CarModel, damage?: CarDamage | null) => {
+    while (id === request && !carModelReady(m)) await loadCarModel(m); // Again if its rims were changed meanwhile.
+    if (id !== request) return;
+    // Damaged cars are never shared. Read paint, wheels and upgrades afresh on every visit.
     const key = damage ? null : carModelKey(m);
     let next = key === null ? undefined : built.get(key);
     if (!next) {
@@ -580,23 +625,25 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
       settle(c);
       const on = damage ? jack(c, damage) : [];
       settle(c, on);
-      const nextMesh = new CarMesh(c, m, false);
+      const nextMesh = await CarMesh.forShowroom(c, m);
+      if (id !== request) return nextMesh.dispose();
       const staged = new THREE.Group();
       nextMesh.addTo(staged);
       if (damage) nextMesh.dentFrom(damage.body, damage.lost, damage.hits, damage.glass);
       nextMesh.update();
-      // Lit as it will be shown: a lamp that shows or hides is a light, which changes the shaders.
+      // Compile with the lamp meshes in their normal state.
       nextMesh.setLamps(false, c.lamps, false);
       // Compiled off-screen while the old car keeps turning: compiled at its first frame, the shaders froze the page for up to a second.
-      await compile(staged);
+      try {
+        await compile(staged, id);
+      } catch (error) {
+        nextMesh.dispose();
+        throw error;
+      }
       // Again: the first update leaves the dark holes behind the lamps showing, to be compiled with the rest.
       nextMesh.update();
-      // The showroom has closed and freed the cars it kept.
-      if (!wanted) return nextMesh.dispose();
+      if (id !== request) return nextMesh.dispose();
       next = { car: c, mesh: nextMesh, stands: on };
-      // Kept even if browsed past meanwhile: it is compiled, and the player may come back to it.
-      if (key !== null) built.set(key, next);
-      else if (wanted !== m) return nextMesh.dispose();
     }
     if (key !== null) {
       // Last in the map is the most recently shown; the oldest one goes beyond the limit.
@@ -609,13 +656,13 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
         old.mesh.dispose();
       }
     }
-    if (wanted !== m) return;
     // A damaged car is never shown again.
     if (mesh && ![...built.values()].some((b) => b.mesh === mesh)) mesh.dispose();
     car = next.car;
     mesh = next.mesh;
     holder.clear();
     mesh.addTo(holder);
+    mesh.group.add(rear);
     healing = 0;
     live = 0;
     stands = next.stands;
@@ -649,6 +696,7 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
       car.params.lightBar = beams === 'bar';
       if (beams !== 'off' && !away) headlights.update(car, mesh.lampWarmth, mesh.frontBeam, beams === 'low');
       mesh.setLamps(beams === 'off' ? false : beams === 'low' ? 'dipped' : true, car.lamps, false);
+      mesh.projectRearLights(spots);
     }
     if (beams === 'off' || away) headlights.off();
     glow.strength.value = beams === 'off' ? LIGHTS[light].bloom : Math.max(LIGHTS[light].bloom, LIGHTS.dawn.bloom);
@@ -842,8 +890,11 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
   const lastPose = new THREE.Matrix4();
   const lastProjection = new THREE.Matrix4();
   let lastShare = 0;
+  // Compile the room before its first draw too. The car can be assembled in parallel.
+  if (!roomReady) void compile(scene).catch(console.error).finally(() => { roomReady = true; });
   let last = performance.now();
   renderer.setAnimationLoop((now: number) => {
+    if (!roomReady) return;
     const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
     last = now;
     idle += dt;
@@ -999,15 +1050,24 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
     },
     retry: () => retry(),
     close() {
+      if (closed) return;
       clearTimeout(browsing);
+      slow(false);
       status.remove();
       changing(false);
-      wanted = null;
+      request++;
+      closed = true;
       roomMirror.on.value = 0;
       renderer.setAnimationLoop(null);
       setShowroomActive(false);
       lights.remove();
-      scene.remove(holder, headlights.group);
+      camera.updateProjectionMatrix = updateProjectionMatrix;
+      camera.position.set(0, 0, 0);
+      scene.add(rear);
+      for (const spot of spots) spot.intensity = 0;
+      holder.clear();
+      holder.position.y = 0;
+
       removeEventListener('resize', resize);
       removeEventListener('keydown', key, true);
       removeEventListener('keyup', key, true);
@@ -1018,27 +1078,16 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
       menu.removeEventListener('wheel', wheel);
       menu.removeEventListener('dblclick', resetZoom);
       for (const type of gestures) menu.removeEventListener(type, gesture);
-      // The pipeline frees only its own material: the passes' render targets go with their own dispose.
-      pipeline.dispose();
-      scenePass.dispose();
-      glow.dispose();
-      turntable.geometry.dispose();
-      turntable.material.dispose();
-      sun.shadow.dispose();
-      // The room is made for this showroom alone; its sponsor boards have textures of their own.
-      room.group.traverse((o) => {
-        if (!(o instanceof THREE.Mesh)) return;
-        o.geometry.dispose();
-        for (const m of [o.material].flat() as THREE.MeshLambertMaterial[]) {
-          m.map?.dispose();
-          m.dispose();
-        }
-      });
       stands = [];
       placeStands();
-      for (const b of built.values()) b.mesh.dispose();
       if (mesh && ![...built.values()].some((b) => b.mesh === mesh)) mesh.dispose();
-      built.clear();
+      // Three can still be uploading to the scene pass after the menu has closed.
+      if (busy) void compiling.then(display.dispose);
+      else if (!roomKey || lite || !built.size) display.dispose();
+      else {
+        parked = display;
+        expiry = window.setTimeout(releaseShowroom, KEEP_ROOM_MS);
+      }
     },
   };
 }
@@ -1048,7 +1097,7 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
  * the player backs out.
  */
 export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], opts: PickOptions = {}): Promise<CarModel | null> {
-  const room = opts.room ?? showroom(renderer, opts.dealer ? dealerRoom() : garageRoom(cars.map((m) => m.body)));
+  const room = opts.room ?? showroom(renderer, opts.dealer ? 'dealer' : { garage: cars.map((m) => m.body) });
   if (opts.dealer) room.lightBar('off');
   // Never the car itself: in the garage the cars compared with are the ones browsed.
   const others = () => (opts.compare ?? []).filter((o) => o !== cars[current]);
