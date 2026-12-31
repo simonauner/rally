@@ -19,7 +19,7 @@ import { dealerRoom, garageRoom, jackStands, type Room } from './render/workshop
 import { team } from './render/sponsorSigns';
 import type { Light } from './physics/stage';
 import type { Beams } from './beams';
-import { drawnShare, setTurntableActive } from './resolution';
+import { drawnShare, setShowroomActive } from './resolution';
 import { lite, SHADOW_SIZE } from './quality';
 import { slowLoading } from './slowLoading';
 
@@ -270,7 +270,7 @@ const POSE = { from: new THREE.Vector3(-1.6, 0.8, 6.2), look: new THREE.Vector3(
 export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?: Light): Showroom {
   const scene = new THREE.Scene();
   const inside = room.inside;
-  setTurntableActive(!inside);
+  setShowroomActive(true);
   const camera = new THREE.PerspectiveCamera(32, 1, 0.1, inside ? 600 : 100);
   // Inside the tent the pose's camera stops a step in from the nearest wall, its view widened to frame the car the same.
   const poseFull = POSE.from.distanceTo(POSE.look);
@@ -920,7 +920,7 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
     camera.setViewOffset(innerWidth, innerHeight, innerWidth * drawn.x, innerHeight * drawn.y, innerWidth, innerHeight);
     // Give temporal anti-aliasing time to converge, then keep the finished picture.
     // Continuing to jitter a stationary car makes fine edges crawl.
-    if (posed && !inside && state === 'ready' && !away && live <= 0 && healing <= 0) {
+    if (posed && state === 'ready' && !away && live <= 0 && healing <= 0) {
       camera.updateMatrix();
       const share = drawnShare(renderer);
       if (share !== lastShare || !lastPose.equals(camera.matrix) || !lastProjection.equals(camera.projectionMatrix)) {
@@ -1007,7 +1007,7 @@ export function showroom(renderer: THREE.WebGPURenderer, room: Room, stageLight?
       wanted = null;
       roomMirror.on.value = 0;
       renderer.setAnimationLoop(null);
-      setTurntableActive(false);
+      setShowroomActive(false);
       lights.remove();
       scene.remove(holder, headlights.group);
       removeEventListener('resize', resize);

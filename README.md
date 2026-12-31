@@ -19,7 +19,7 @@ Requires WebGPU: Chrome/Edge, Firefox 141+ (Windows, ARM Mac) or Safari 26.
 
 Settings → Resolution renders at 100, 75, 50 or 25 % of the screen's resolution. While driving, Auto targets 60 fps
 in 1.2 s windows and caps the scene at one rendered pixel per CSS pixel (50% on a 2× display).
-On desktop, Auto uses full resolution on the garage and dealer turntables without changing the driving budget.
+On desktop, Auto uses full resolution in the garage, dealership and service tent without changing the driving budget.
 On desktop the initial budget is 3.6 million pixels with 5% tolerance. Lite starts at the cap.
 Later loads use the learned pixel budget (`rally.autoPixels`) within the same cap.
 Auto steps down under GPU pressure and tries a higher scale after six calm seconds.

@@ -133,10 +133,10 @@ function remember(scale: number) {
 }
 
 let chosen = read();
-// The turntable owns the renderer until its room closes. Keep the stage's learned budget intact.
-let onTurntable = false;
-export function setTurntableActive(active: boolean) {
-  onTurntable = active;
+// The showroom owns the renderer in the garage, dealership and service tent. Keep the stage's learned budget intact.
+let inShowroom = false;
+export function setShowroomActive(active: boolean) {
+  inShowroom = active;
 }
 
 /** What 'auto' has come down to in this page; each page load (after every stage) starts from what the last one came to. */
@@ -193,7 +193,7 @@ export function watchResolution(renderer: THREE.WebGPURenderer, fixed: number | 
       cap = scales[0]!;
       auto = { scales, scale: startScale(managed(), pixels, scales), ceiling: cap, calm: 0, tried: false };
     }
-    const automatic = onTurntable && !lite ? 1 : auto.scale;
+    const automatic = inShowroom && !lite ? 1 : auto.scale;
     const share = fixed !== null ? fixed / fullPixelRatio() : chosen === 'auto' ? automatic : chosen;
     const { picture, scene } = splitShare(share);
     const target = fullPixelRatio() * picture;
