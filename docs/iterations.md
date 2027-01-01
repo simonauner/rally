@@ -1,6 +1,6 @@
 # How the graphics have changed
 
-Twenty-seven pictures, one per significant change in how the game is drawn; new features, stages and map content are left out. All
+Twenty-eight pictures, one per significant change in how the game is drawn; new features, stages and map content are left out. All
 are taken with WebGPU. Unless a section says otherwise they are of the same place: the Sora 2.0 Turbo seen from behind and to the
 left, 1500 m into Grinsbol, by day with no rain. Only the game changes between those; the stage, the car, the camera and the window
 are the same. Dates are December 2026 unless stated.
@@ -214,6 +214,14 @@ The headlights light the needles, the grass and brush on the verges and the fall
 they are shaded as facing up. Dark colours keep their light and their greys at night: bark was rust red and spruces emerald. Fitted to
 photographs of a gravel road in low and high beam. The leaves, plants and trees are lit so at dawn and dusk too.
 Taken with WebGPU drawn in software, at the address below with `&ljus=night&taau=0`.
+
+## 28. Gravel under the light bar, 1 Jan 2027
+
+![The Sora with a roof bar on Grinsbol at dusk](iterations/28-light-bar.jpg)
+
+The narrow beam used to wash out the wheel tracks on rising ground. On stages without snow it now starts
+at 35% strength and returns smoothly to full strength between 45 and 120 m. The wide beam and the 480 m
+reach are unchanged. Taken at the address below with `&ljus=dusk&ramp&taau=0`.
 
 ## How the pictures were taken
 

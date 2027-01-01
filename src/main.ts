@@ -573,7 +573,8 @@ async function main() {
   // ?ljus=day|dawn|dusk|night (dev server only) lights the stage as at that time, to see a change in every light.
   const forcedLight = import.meta.env.DEV ? query.get('ljus') : null;
   if (forcedLight && forcedLight in LIGHTS) stageDef = { ...stageDef, light: forcedLight as keyof typeof LIGHTS };
-  const mount = model.make().lightBar && champ?.damage?.lightBar !== 1 ? stageLights(stageDef) : 'off';
+  const photoBar = photoAt !== null && query.has('ramp');
+  const mount = photoBar ? 'roof' : model.make().lightBar && champ?.damage?.lightBar !== 1 ? stageLights(stageDef) : 'off';
   const lightBar = mount !== 'off';
   carRoom?.close();
   releaseShowroom();

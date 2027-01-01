@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { BRDF_Lambert, cameraPosition, cos, cubeTexture, diffuseColor, dot, faceDirection, float, Fn, fog, frameId, fwidth, If, interleavedGradientNoise, max, mix, mx_fractal_noise_float, normalView, positionLocal, positionView, positionViewDirection, positionWorld, rangeFogFactor, renderGroup, screenCoordinate, select, sin, smoothstep, uniform, uniformArray, vec2, vec3, vec4 } from 'three/tsl';
+import { BRDF_Lambert, cameraPosition, cos, cubeTexture, diffuseColor, dot, faceDirection, float, Fn, fog, frameId, fwidth, If, interleavedGradientNoise, lightViewPosition, max, mix, mx_fractal_noise_float, normalView, positionLocal, positionView, positionViewDirection, positionWorld, rangeFogFactor, renderGroup, screenCoordinate, select, sin, smoothstep, uniform, uniformArray, vec2, vec3, vec4 } from 'three/tsl';
 import { sceneTime } from './sceneTime';
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
 import { LAMP_BROKEN, type Car } from '../physics/car';
@@ -683,7 +683,12 @@ export class Headlights {
       colorNode: Fn(([at]: [THREE.Node<'vec3'>]) => {
         const from = at.xy.sub(0.5).mul(2 * Math.tan(BAR_ANGLE));
         const out = from.div(vec2(BAR_CORE_SIZE.side, select(from.y.greaterThan(0), BAR_CORE_SIZE.up, BAR_CORE_SIZE.down)));
-        return vec3(out.dot(out).negate().exp().mul(BAR_CORE).add(1));
+        // Keep the spread and the distant beam. Close to the car the centre washes out pale gravel.
+        const core = out.dot(out).negate().exp().mul(BAR_CORE);
+        if (this.snow) return vec3(core.add(1));
+        const distance = lightViewPosition(this.bar).sub(positionView).length();
+        const strength = mix(0.35, 1, smoothstep(45, HIGH_REACH, distance));
+        return vec3(core.mul(strength).add(1));
       }),
     });
     this.group.add(this.bar, this.bar.target);
