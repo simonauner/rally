@@ -223,18 +223,18 @@ The narrow beam used to wash out the wheel tracks on rising ground. On stages wi
 at 35% strength and returns smoothly to full strength between 45 and 120 m. The wide beam and the 480 m
 reach are unchanged. Taken at the address below with `&ljus=dusk&ramp&taau=0`.
 
-## 28. A single pair of tracks on Grinsbol, 31 Dec
+## 29. A single pair of tracks on Grinsbol, 31 Dec
 
-![The Sora on the narrower gravel road in Grinsbol](iterations/28-grinsbol.jpg)
+![The Sora on the narrower gravel road in Grinsbol](iterations/29-grinsbol.jpg)
 
 The short stage has five metres of gravel between loose shoulders. The packed tracks run down the middle, with a thin
 ridge of darker grit between them. The fine aggregate shows through the tracks and the larger stones gather at the edges.
 The verge has smaller rocks and a narrower strip of bare soil. The long stage keeps the earlier road for comparison.
 Captured with WebGPU at 1600 × 900 in sunny weather.
 
-## 29. Roadside forest and field edges on Grinsbol, 31 Dec
+## 30. Roadside forest and field edges on Grinsbol, 31 Dec
 
-![The Sora between the summer stands on Grinsbol](iterations/29-roadside.jpg)
+![The Sora between the summer stands on Grinsbol](iterations/30-roadside.jpg)
 
 The short stage uses smaller tree placement cells and slimmer stems near the road. Narrow belts of woods
 break up the view into fields. Broken branches, rough bark and younger trees fill the space below mature
@@ -242,9 +242,9 @@ crowns. Close to the wheels, smaller stones and irregular patches of grass softe
 gravel and soil. Farther away, groups of mixed crowns vary the skyline over the valley.
 Captured with WebGPU at 1600 × 900 in sunny weather.
 
-## 30. Gravel shoulders and wooded shores, 1 Jan
+## 31. Gravel shoulders and wooded shores, 1 Jan
 
-![The Sora on Grinsbol with fine gravel and low roadside foliage](iterations/30-gravel.jpg)
+![The Sora on Grinsbol with fine gravel and low roadside foliage](iterations/31-gravel.jpg)
 
 The gravel surface now has a lighter strip of loose stone where it meets the grass.
 Clusters of crossed leaf cards fill gaps under the trees. The same ground tiles
@@ -253,9 +253,9 @@ to the waterline. Grinsbol retains its five-metre lane. Other built-in gravel ro
 use local estimates from the terrain cross-sections where available.
 Captured with WebGPU at 1600 × 900 in sunny weather.
 
-## 31. Patches of low growth on the forest floor, 1 Jan
+## 32. Patches of low growth on the forest floor, 1 Jan
 
-![The Sora on Grinsbol between patches of grass and low scrub](iterations/31-forest-floor.jpg)
+![The Sora on Grinsbol between patches of grass and low scrub](iterations/32-forest-floor.jpg)
 
 Moss, needle litter and dry soil follow the same patches as the low vegetation.
 Grass and bilberry use crossed leaf cards, with shorter growth at the shoulder and
@@ -263,9 +263,9 @@ under pines. The plants extend farther between the trunks, spaced more widely
 beyond the first nine metres. The ground colour carries the patches into the distance.
 Captured with WebGPU at 1600 × 900 in sunny weather.
 
-## 32. Roadside stands and distant crowns, 1 Jan
+## 33. Roadside stands and distant crowns, 1 Jan
 
-![The Sora between roadside stands on Grinsbol](iterations/32-forest-stands.jpg)
+![The Sora between roadside stands on Grinsbol](iterations/33-forest-stands.jpg)
 
 On roads with forest surveys, dense cover now puts more slender stems near the road than sparse cover does.
 Farther back the sampling keeps the previous expected number per hectare. Each tree's position seeds its species
@@ -273,9 +273,9 @@ choice within the local mix. Outside winter, spruces have irregular boughs and t
 leave more light between the pines. The distant tree line mixes pointed and broad tops at full detail.
 Grass grows in uneven tufts close to the verge and the shading of mapped fields follows shallow furrows.
 
-## 33. Woodland edges, fields and roadside structures, 1 Jan
+## 34. Woodland edges, fields and roadside structures, 1 Jan
 
-![The Sora on the surveyed gravel road through Grinsbol](iterations/33-woodland-edges.jpg)
+![The Sora on the surveyed gravel road through Grinsbol](iterations/34-woodland-edges.jpg)
 
 Outside winter, low shrubs cluster at the feet of trees, with more gaps beneath pines. Fallen twigs also
 collect on cut banks. Ground shading varies more across patches while the small-scale relief is softer.
