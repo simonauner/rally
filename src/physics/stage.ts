@@ -104,6 +104,13 @@ export function isMeadow(lm: Landmark): boolean {
 /** How far beyond the road's edge the fence along a field runs (m). */
 export const FENCE_OFFSET = 6;
 
+type Guardrail = [x: number, z: number, endX: number, endZ: number];
+
+// Fixed in the road part's map frame, including on reverse runs. Estimated
+// extent of the straight lakeside beam seen near 3622 m, shared by both routes.
+const lakeside: Guardrail[] = [[323.72, 3297.43, 341.24, 3391.82]];
+const guardrails: Record<string, Guardrail[]> = { Ytterkolksele: lakeside, Pengfors: lakeside };
+
 /** Houses, barns, sheds, ruins, posts, rails, bales, rocks and stumps along the stage. They collide; drawn by the renderer. */
 export interface Prop {
   kind: 'house' | 'barn' | 'shed' | 'pylon' | 'rail' | 'bale' | 'fence' | 'rock' | 'stump' | 'pillar' | 'kiln';
@@ -116,6 +123,8 @@ export interface Prop {
   drawn?: boolean;
   /** Rotation about y (rad). Made-up houses stand at 0 or 90° in an axis-aligned collision box; real ones at any angle. */
   yaw: number;
+  /** Midpoint of a mapped steel beam. Post offsets run along its horizontal projection. */
+  beam?: { length: number; rise: number; post: boolean; last: boolean };
   /** A real building's half length (along its local x) and half depth; made-up ones have HOUSE_SIZE. */
   hl?: number;
   hd?: number;
@@ -285,6 +294,7 @@ export interface StageDef {
   /** The last RUNOUT_EXTRA m of the runout is a made-up straight, not a road on the map. */
   straightRunout?: boolean;
   landmarks?: Landmark[];
+  guardrails?: Guardrail[];
   /** A whole special stage stitched from these stages (StageDef.name), in running order. */
   legs?: string[];
   /** The real forest's crown cover along the road, in the format of real/forest.ts; patches of noise if absent. */
@@ -935,6 +945,20 @@ export class Stage extends World {
       if (def.gravelShoulder && this.surfaces[i] === 'gravel') return;
       if (this.wayAlong[n]!.some(([a, b]) => i * SAMPLE_STEP >= a && i * SAMPLE_STEP <= b)) this.widths[i] = Math.max(this.widths[i]!, this.ways[n]!.width);
     });
+    // Nominal way widths can widen the ploughed road. Taper the snow
+    // corridor before each fixed rail, leaving the beam outside the lane.
+    if (def.winter) for (const [x, z, ex, ez] of def.guardrails ?? []) {
+      const length = Math.hypot(ex - x, ez - z);
+      const c = (ex - x) / length, sn = (ez - z) / length;
+      for (let i = 0; i < xs.length; i++) {
+        const dx = xs[i]! - x, dz = zs[i]! - z;
+        const along = dx * c + dz * sn;
+        const taper = Math.max(0, -along, along - length);
+        if (taper > 20) continue;
+        const d = Math.abs(dx * sn - dz * c);
+        if (d > 2.5) this.widths[i] = Math.min(this.widths[i]!, 2 * (d - 0.35) + taper * 0.1);
+      }
+    }
     this.segs = { ax: Float64Array.from(segList[0]!), az: Float64Array.from(segList[1]!), ex: Float64Array.from(segList[2]!), ez: Float64Array.from(segList[3]!), way: Int32Array.from(segList[4]!), at: Int32Array.from(segList[5]!) };
     this.overReach = overReach;
     this.realGround = def.ground ? groundOf(def.ground) : () => null;
@@ -1393,6 +1417,25 @@ export class Stage extends World {
       this.trunks.push(t);
       return t;
     };
+    for (const [x, z, ex, ez] of this.def.guardrails ?? []) {
+      // Two beam pieces per post spacing keep spark hits close to a prop.
+      const count = 2 * Math.max(1, Math.round(Math.hypot(ex - x, ez - z) / 3));
+      const dx = (ex - x) / count, dz = (ez - z) / count;
+      const yaw = Math.atan2(dx, dz), length = Math.hypot(dx, dz);
+      let y = this.heightAt(x, z);
+      hidden(x, z, 0.12, yaw);
+      for (let i = 1; i <= count; i++) {
+        const bx = x + i * dx, bz = z + i * dz;
+        const by = this.heightAt(bx, bz);
+        this.props.push({
+          kind: 'rail', x: bx - dx / 2, z: bz - dz / 2, y: (y + by) / 2, yaw,
+          beam: { length, rise: by - y, post: i % 2 === 1, last: i === count },
+        });
+        hidden(bx - dx / 2, bz - dz / 2, 0.12, yaw);
+        hidden(bx, bz, 0.12, yaw);
+        y = by;
+      }
+    }
     for (const { stacks, side } of this.def.landings ?? []) {
       for (const [start, length, height, diameter] of stacks) {
         const s = start + length / 2;
@@ -2347,6 +2390,7 @@ function realStages(
       // Past the part's own points (the runout) the surface of its last one.
       points: (onward ?? withRunout(a)).map(([x, z, y, width = 6], j) => ({ x, z, y, width, surface: surface === 'gravel' && part.surfaces?.[Math.min(j, a.length - 1)] === 'a' ? ('asphalt' as const) : surface })),
       ways: partWays(part, surface),
+      guardrails: guardrails[part.name],
       runout: FINISH_MARGIN + RUNOUT_EXTRA,
       ...(onward ? {} : { straightRunout: true }),
       ...(LANDMARKS[part.name] ? { landmarks: LANDMARKS[part.name] } : {}),
@@ -2644,6 +2688,7 @@ function fullStage(source: string, parts: RealStagePart[], winter: boolean, vers
   const ground: GroundPart[] = [];
   const starts: number[] = [];
   const landings: TimberLanding[] = [];
+  const rails: Guardrail[] = [];
   let [ox, oz, oy, os] = [0, 0, 0, 0];
   parts.forEach((part, i) => {
     const a = part.road;
@@ -2655,6 +2700,7 @@ function fullStage(source: string, parts: RealStagePart[], winter: boolean, vers
     road.push(...a.slice(0, k).map(([x, z, y, w = 6]) => [x + ox, z + oz, y + oy, w] as [number, number, number, number]));
     paved.push(...a.slice(0, k).map((_, j) => !winter && part.surfaces?.[j] === 'a'));
     ways.push(partWays(part, surface, ox, oz));
+    for (const [x, z, ex, ez] of guardrails[part.name] ?? []) rails.push([x + ox, z + oz, ex + ox, ez + oz]);
     real.push(...houses(ROADSIDE[part.name]?.houses, ox, oz, real, HOUSE_IDS[part.name]));
     const ruin = RUINS[part.name];
     if (ruin) {
@@ -2692,6 +2738,7 @@ function fullStage(source: string, parts: RealStagePart[], winter: boolean, vers
     credit: `${source}, hela sträckan · kartdata © OpenStreetMap contributors (ODbL) · höjd © Lantmäteriet (CC BY 4.0)${forest ? FOREST_CREDIT : ''}`,
     points: withRunout(road).map(([x, z, y, width = 6], i) => ({ x, z, y, width, surface: paved[Math.min(i, paved.length - 1)] ? ('asphalt' as const) : surface })),
     ways: mergeWays(ways),
+    ...(rails.length ? { guardrails: rails } : {}),
     ...(landings.length ? { landings } : {}),
     runout: FINISH_MARGIN + RUNOUT_EXTRA,
     straightRunout: true,
@@ -2942,7 +2989,7 @@ for (const def of [...STAGES, ...FULL_STAGES]) {
   // Angle-based closures, winter ploughing and the new shoreline/road profiles.
   // Keep recordsSince unchanged so existing times still count.
   const [major, minor] = def.version.split('.');
-  def.version = `${major}.${Number(minor) + 2 + (def.winter ? 1 : 0)}.0`;
+  def.version = `${major}.${Number(minor) + 2 + (def.winter ? 1 : 0) + (def.guardrails?.length ? 1 : 0)}.0`;
   const profile = ROAD_PROFILES[def.name];
   if (profile) def.profile = profile;
 }

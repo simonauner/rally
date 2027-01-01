@@ -39,3 +39,27 @@ for (const def of routes) {
   assert.ok(peak > 0 && peak <= 0.450001, def.name);
 }
 console.log('Checked road profiles on', routes.length, 'routes');
+
+// A mapped barrier stays on its bank when the road is reversed or ploughed.
+{
+  const forward = STAGES.find(d => d.name === 'Ytterkolksele')!;
+  const winter = FULL_STAGES.find(d => d.name === 'Pengfors–Mjösjö')!;
+  const reverse = { ...forward, points: [...forward.points].reverse(), profile: undefined };
+  let reference: number[][] | undefined;
+  for (const def of [forward, reverse, winter]) {
+    await loadGround(def.ground);
+    const stage = new Stage(def);
+    const beams = stage.props.filter(p => p.beam);
+    const coords = beams.map(p => [p.x, p.z, p.yaw]);
+    if (reference) assert.deepEqual(coords, reference);
+    else reference = coords;
+    const contacts = stage.trunks.filter(t => t.hidden && t.line !== undefined);
+    if (def !== reverse) assert.ok(beams.some(p => Math.abs(stage.project(p.x, p.z).s - 3622) < 1));
+    for (const p of beams) {
+      const h = stage.project(p.x, p.z);
+      assert.equal(h.side, def === reverse ? 1 : -1);
+      assert.ok(h.d > h.width / 2 + 0.3);
+      assert.ok(contacts.some(t => t.x === p.x && t.z === p.z && t.line === p.yaw));
+    }
+  }
+}

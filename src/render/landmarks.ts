@@ -615,6 +615,16 @@ export function buildLandmarks(stage: Stage, keep: (s: number) => boolean, profi
         add('pylon', part(p, 0, 0, 0, 1, 1, 1));
         add('steel', part(p, 0, 15, 0, 0.4, 0.5, 12));
       }
+    } else if (p.kind === 'rail' && p.beam) {
+      const { length, rise, post, last } = p.beam;
+      // The posts stand behind the beam in map order, regardless of driving direction.
+      if (post) add('guardrail', part(p, -0.103, -0.28 - rise / 2, -length / 2, 0.14, 1.08, 0.14));
+      if (last) add('guardrail', part(p, -0.103, -0.28 + rise / 2, length / 2, 0.14, 1.08, 0.14));
+      for (let j = 0; j < 4; j++) {
+        const fold = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), j % 2 ? 0.62 : -0.62);
+        add('guardrail', part(p, j % 2 ? 0.028 : -0.028, 0.50 + j * 0.078, 0, 0.018, 0.098, Math.hypot(length, rise) + 0.025,
+          tilt(-Math.atan2(rise, length)).multiply(fold)));
+      }
     } else if (p.kind === 'rail') {
       add('railPost', part(p, 0, 0, 0, 0.14, 0.95, 0.14));
       add('rail', part(p, 0, 0.7, 0, 0.08, 0.28, 1.45));
@@ -744,6 +754,7 @@ export function buildLandmarks(stage: Stage, keep: (s: number) => boolean, profi
     bale: HAZARD_LOOK.bale,
     pylon: local ? [new THREE.CylinderGeometry(0.14, 0.19, 15.5, 7).translate(0, 7.75, 0), 0x654b36] : [pylonGeo, 0x8f969c],
     steel: [box, 0x8f969c],
+    guardrail: [box, 0xd4d8da],
     railPost: [box, 0x4a4a48],
     rail: [box, 0xa9adb0],
     ballast: [box, 0x7a756d],
