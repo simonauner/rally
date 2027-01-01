@@ -5,15 +5,24 @@ import { readFileSync } from 'node:fs';
 import { Stage, STAGES, stageByName } from '../src/physics/stage';
 import { roadUnder, roadNoise, TRACK_DRIFT, TRACK_MID, unpavedLaneMiddle } from '../src/render/roadShape';
 
+// Check actual road hits, so a wider OSM way cannot silently undo the scan.
+for (const [name, s, expected] of [['Ämten', 3010, 4.5], ['Ämten', 432, 5.7], ['Ytterkolksele', 3622, 5.18]] as const) {
+  const route = new Stage(stageByName(name)!);
+  const p = route.poseAt(s);
+  const hit = route.roadAt(p.x, p.z);
+  assert.equal(hit.surface, 'gravel');
+  assert.ok(Math.abs(hit.width - expected) < 0.1, name + ' at ' + s + ' m: ' + hit.width);
+}
+
 const def = STAGES.find((s) => s.name.startsWith('Grinsbol'))!;
 const stage = new Stage(def);
-// The short Grinsbol trial has a single gravel lane and loose shoulders.
+// Grinsbol in both layouts has a single gravel lane and loose shoulders.
 const full = new Stage(stageByName('Grinsbol–Åsterud')!);
 for (const s of [310, 410, 1100, 1670, 2950, 3560, 4500]) {
   const { x, z, heading } = stage.poseAt(s);
   assert.equal(stage.project(x, z).width, 5);
   const old = full.poseAt(s);
-  assert.equal(full.project(old.x, old.z).width, 7);
+  assert.equal(full.project(old.x, old.z).width, 5);
   for (const side of [-1, 1]) {
     const surface = (d: number) => stage.surfaceAt(x + side * d * Math.cos(heading), z - side * d * Math.sin(heading));
     assert.equal(surface(2.4), 'gravel');

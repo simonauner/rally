@@ -85,3 +85,30 @@ for (const name of ['Åsterud baklänges', 'Näs–Valsfäboda']) {
     }
   }
 }
+
+// A lake landmark describes a stretch along the road, not the position
+// of the waterline. Keep sampled forest on the dry side of the shore.
+for (const [name, start, side] of [['Ämten', 342, 1], ['Ytterkolksele', 3642, -1]] as const) {
+  const def = stageByName(name)!;
+  await loadGround(def.ground);
+  const stage = new Stage(def);
+  let count = 0;
+  for (const t of stage.trunks) {
+    if (t.hidden) continue;
+    const h = stage.project(t.x, t.z);
+    if (h.s < start || h.s > start + 60 || h.side !== side || h.d > 16) continue;
+    assert.equal(stage.waterAt(t.x, t.z), null, name);
+    if (stage.areaAt(h.s, side)?.lm.kind === 'lake') count++;
+  }
+  assert.ok(count >= 3, name + ' dry shore has ' + count + ' trees');
+}
+
+{
+  const def = stageByName('Stor-Jangen')!;
+  await loadGround(def.ground);
+  const stage = new Stage(def);
+  for (const s of [4000, 4300]) {
+    assert.equal(stage.areaAt(s, 1)?.lm.kind, 'bog');
+    assert.ok(stage.wooded(s, 1, 7), 'surveyed bog margin at ' + s);
+  }
+}

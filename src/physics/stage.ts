@@ -1,3 +1,4 @@
+import { GRAVEL_PLATFORMS } from './real/gravelWidths';
 import { applyRoadProfile } from './roadProfile';
 import { ROAD_PROFILES } from './real/profiles';
 import { CatmullRomCurve3, Vector3 } from 'three';
@@ -930,6 +931,8 @@ export class Stage extends World {
     own.forEach((n, i) => {
       if (n < 0) return;
       this.surfaces[i] = this.ways[n]!.surface;
+      // A nominal way width must not overwrite the scanned gravel profile.
+      if (def.gravelShoulder && this.surfaces[i] === 'gravel') return;
       if (this.wayAlong[n]!.some(([a, b]) => i * SAMPLE_STEP >= a && i * SAMPLE_STEP <= b)) this.widths[i] = Math.max(this.widths[i]!, this.ways[n]!.width);
     });
     this.segs = { ax: Float64Array.from(segList[0]!), az: Float64Array.from(segList[1]!), ex: Float64Array.from(segList[2]!), ez: Float64Array.from(segList[3]!), way: Int32Array.from(segList[4]!), at: Int32Array.from(segList[5]!) };
@@ -1227,11 +1230,6 @@ export class Stage extends World {
         // Leave irregular gaps between groups of slender stems.
         const patch = Math.sin(x * 0.53 + z * 0.23) * Math.cos(z * 0.45);
         cover *= (spacing / TREE_SPACING) ** 2 + near * (0.39 + 0.36 * patch);
-        // Cluster trees along the edge of the garden in the sparse lakeside
-        // stand, keeping a window to the water across the lower ground.
-        if (side < 0 && s > 240 && s < 290 && centreDistance > 17) {
-          cover *= 0.1 + 1.65 * smooth(253, 270, s);
-        }
         if (fringe) cover = Math.min(0.85, cover * 4.7);
         // Group the short stand on the right of the crest around open pockets.
         // Leave the taller opposite stand continuous.
@@ -1247,7 +1245,7 @@ export class Stage extends World {
       const h = this.treeHeightAt(x, z, s);
       const tall = h === null ? thick : Math.max(0.4, (h / TREE_TOP) * (0.7 + r() * 0.35));
       const scale = Math.min(thick, tall) * (fringe ? 0.52 : 1 - 0.25 * near);
-      if (this.inStream(x, z) || (this.lakeAt(x, z) && this.waterAt(x, z) !== null)) continue;
+      if (this.inStream(x, z) || this.waterAt(x, z) !== null) continue;
       // Only the height as drawn: the trunk is as thick, and stands where it stood.
       this.trunks.push({ x, z, y: this.heightAt(x, z), r: 0.33 * scale, scale, tall: tall * standHeight(x, z) });
     }
@@ -1361,11 +1359,16 @@ export class Stage extends World {
     const area = this.areaAt(s, side);
     // A mapped field or lake can have a wooded strip between it and the road.
     // The local canopy samples still decide which trees grow there.
-    const fringe = isGrinsbol(this.def) && (
-      (side > 0 && s >= 1630 && s <= 1740 && edge < 14) ||
-      (side < 0 && (s < 80 || s > 240) && edge < 18 && area?.lm.kind === 'lake')
-    );
-    if (!fringe && area && d <= (area.lm.depth ?? Infinity)) return false;
+    const fringe = isGrinsbol(this.def) && side > 0 && s >= 1630 && s <= 1740 && edge < 14;
+    if (area && area.lm.kind !== 'lake' && !fringe && d <= (area.lm.depth ?? Infinity)) {
+      // A bog may have a forested margin. Require measured cover on this
+      // side before allowing the usual tree and understorey sampling.
+      if (area.lm.kind !== 'bog' || !this.def.forest) return false;
+      const i = Math.max(0, Math.min(this.xs.length - 2, Math.round(s)));
+      const x = this.xs[i]! + side * (this.zs[i + 1]! - this.zs[i]!);
+      const z = this.zs[i]! - side * (this.xs[i + 1]! - this.xs[i]!);
+      if (this.forestAt(x, z, s, edge + this.widths[i]! / 2) < 0.2) return false;
+    }
     for (const lm of this.landmarks) {
       const ds = Math.abs(s - lm.from);
       if (lm.kind === 'power' && ds < 16) return false; // the power line corridor
@@ -1807,7 +1810,10 @@ export class Stage extends World {
       const move = (at(this.fineShift!) * fade) / (Math.hypot(ex, ez) || 1);
       const y = this.fineGround!.at(x + ez * move, z - ex * move, stageS);
       const lifted = y + at(this.fineLift!) * near;
-      let ground = Number.isNaN(y) ? real! : lifted + (real! - lifted) * smooth(stageHw + 5.5, stageHw + 8.5, stageD);
+      // Ease across a wider strip on scanned gravel roads. The narrower road
+      // can bring the join between terrain resolutions onto a steep bank.
+      const transition = shoulder ? smooth(5.25, 8.75, stageD - stageHw) : smooth(5.5, 8.5, stageD - stageHw);
+      let ground = Number.isNaN(y) ? real! : lifted + (real! - lifted) * transition;
       // On the stage's road the tilted plane; a crossing road leaves it for the real ground, which its sides then meet,
       // over FINE_EDGE m from the stage's edge and either side of where the crossing road is the nearer.
       // How far left of the middle; past the stage's ends that is less than stageD, whose side flips there.
@@ -2232,8 +2238,31 @@ function runOnto(road: Road, path: Road): Road | null {
 }
 
 /** A part's roads from the map (roadside.ts), moved by (ox, oz); under snow snow. */
+// The original 6/7/8 m classes distinguish tracks, minor and larger roads.
+// Use them only where the terrain scan cannot resolve the road edges.
+const nominalGravel = (width: number) => 2 + width / 2;
+const GRAVEL_SHOULDER = 0.25;
+
+function summerPart(part: RealStagePart): RealStagePart {
+  const scan = GRAVEL_PLATFORMS[part.name];
+  const road: Road = part.road.map(([x, z, y, width = 6], i) => {
+    const paved = part.surfaces?.[i] === 'a';
+    if (part.name === 'Grinsbol') return [x, z, y, paved ? 7.6 : 5];
+    if (paved) return [x, z, y, width];
+    const sample = scan?.length === part.road.length ? scan[i] : undefined;
+    const lane = sample && sample !== '-' ? 5 + (sample.charCodeAt(0) - 65) / 4 - 2 * GRAVEL_SHOULDER : nominalGravel(width);
+    return [x, z, y, lane];
+  });
+  return { ...part, road };
+}
+
 const partWays = (part: RealStagePart, surface: 'snow' | 'gravel', ox = 0, oz = 0): Way[] =>
-  (ROADSIDE[part.name]?.ways ?? []).map((w) => ({ points: roads([w.points], ox, oz)[0]!, width: w.width, surface: surface === 'gravel' && w.surface === 'a' ? 'asphalt' : surface, rank: w.rank }));
+  (ROADSIDE[part.name]?.ways ?? []).map(w => {
+    const material = surface === 'gravel' && w.surface === 'a' ? 'asphalt' : surface;
+    let width = material === 'gravel' ? nominalGravel(w.width) : w.width;
+    if (part.name === 'Grinsbol' && surface === 'gravel') width = material === 'asphalt' ? 7.6 : w.width === 6 ? 4.5 : 5;
+    return { points: roads([w.points], ox, oz)[0]!, width, surface: material, rank: w.rank };
+  });
 
 /**
  * Ways from several parts in one frame, where the parts overlap and so do their roads: each way's points within 3 m of a
@@ -2295,6 +2324,7 @@ function realStages(
   recordsSince = version,
 ): StageDef[] {
   const surface = season === 'winter' ? ('snow' as const) : ('gravel' as const);
+  if (season !== 'winter') parts = parts.map(summerPart);
   return parts.map((part, i) => {
     // Past the finish the road goes on as the next part's, with its ground, where there is a next part.
     const a = part.road;
@@ -2430,8 +2460,6 @@ export const [STAGE_GRINSBOL, STAGE_TOLLESRUD, STAGE_ASTERUD] = realStages(`Vär
       { x: 306, z: -3242, yaw: 0.15, hl: 3.4, hd: 1.8, kind: 'shed', id: 900000003590 },
       { x: 218.5, z: -264.5, yaw: 0.07, hl: 3.1, hd: 3.2, kind: 'shed', id: 431765873 },
     ],
-    points: def.points.map(p => ({ ...p, width: p.surface === 'asphalt' ? 7.6 : 5 })),
-    ways: def.ways?.map(w => ({ ...w, width: w.surface === 'asphalt' ? 7.6 : w.width === 6 ? 4.5 : 5 })),
   } : def,
 ) as [
   StageDef,
@@ -2602,6 +2630,7 @@ const STAGE_VINSATTER_BACK = reversed(STAGE_VINSATTER);
  * (tools/stages/footprints.py) and no fence in a house; the records are kept.
  */
 function fullStage(source: string, parts: RealStagePart[], winter: boolean, version = '1.1.0', recordsSince = version): StageDef {
+  if (!winter) parts = parts.map(summerPart);
   const surface = winter ? ('snow' as const) : ('gravel' as const);
   const road: RealStagePart['road'] = [];
   // Asphalt under snow is snow too.
@@ -2909,10 +2938,11 @@ export const STAGES: StageDef[] = [
 for (const def of [...STAGES, ...FULL_STAGES]) {
   // Apply once after assembling full stages and creating reversed versions.
   if (def.winter) ploughWinterRoad(def);
-  // One minor version for angle-based closures on all routes, plus the earlier winter ploughing.
+  else def.gravelShoulder ??= GRAVEL_SHOULDER;
+  // Angle-based closures, winter ploughing and the new shoreline/road profiles.
   // Keep recordsSince unchanged so existing times still count.
   const [major, minor] = def.version.split('.');
-  def.version = `${major}.${Number(minor) + 1 + (def.winter ? 1 : 0)}.0`;
+  def.version = `${major}.${Number(minor) + 2 + (def.winter ? 1 : 0)}.0`;
   const profile = ROAD_PROFILES[def.name];
   if (profile) def.profile = profile;
 }

@@ -318,7 +318,7 @@ export function buildLandmarks(stage: Stage, keep: (s: number) => boolean, profi
         if (hit.d < STAGE_CORRIDOR || hit.d > EDGE_FOREST) continue;
         const k = Math.min(stage.xs.length - 1, Math.max(0, Math.round(hit.s)));
         const { edge, area } = stage.outerHeight(x, z, k, hit.d);
-        if (area || !stage.wooded(edge.s, edge.side, hit.d - STAGE_CORRIDOR, hit.d) || stage.clearAt(x, z) || (stage.lakeAt(x, z) && stage.waterAt(x, z) !== null) || stage.forestAt(x, z, k, hit.d) < 0.35) continue;
+        if ((area && area.lm.kind !== 'lake') || !stage.wooded(edge.s, edge.side, hit.d - STAGE_CORRIDOR, hit.d) || stage.clearAt(x, z) || stage.waterAt(x, z) !== null || stage.forestAt(x, z, k, hit.d) < 0.35) continue;
         tops.push([x, z, stage.sceneryHeightAt(x, z) - level + 0.85 * (stage.treeHeightAt(x, z, k) ?? SHORE_TREES)]);
       }
     return (x: number, z: number, vx: number, vz: number, rx: number, rz: number, nx: number, nz: number) => {

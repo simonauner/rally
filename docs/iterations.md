@@ -242,6 +242,17 @@ crowns. Close to the wheels, smaller stones and irregular patches of grass softe
 gravel and soil. Farther away, groups of mixed crowns vary the skyline over the valley.
 Captured with WebGPU at 1600 × 900 in sunny weather.
 
+## 30. Gravel shoulders and wooded shores, 1 Jan
+
+![The Sora on Grinsbol with fine gravel and low roadside foliage](iterations/30-gravel.jpg)
+
+The gravel surface now has a lighter strip of loose stone where it meets the grass.
+Clusters of crossed leaf cards fill gaps under the trees. The same ground tiles
+carry them without a separate shadow pass. Dry banks can support trees all the way
+to the waterline. Grinsbol retains its five-metre lane. Other built-in gravel roads
+use local estimates from the terrain cross-sections where available.
+Captured with WebGPU at 1600 × 900 in sunny weather.
+
 ## How the pictures were taken
 
 Pictures 1–16 each show a checkout of the commit named above, run on the dev server and photographed in headless Chrome with
