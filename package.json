@@ -15,6 +15,7 @@
     "preview": "vite preview",
     "build:single": "vite build --config vite.single.config.ts",
     "photos": "tsx tools/photos.ts",
+    "scenery": "node tools/scenery/run.mjs",
     "balance": "tsx tools/sponsorBalance.ts",
     "test:geometry": "tsx tests/treeLod.test.ts && tsx tests/forestStand.test.ts && tsx tests/roadProfile.test.ts && tsx tests/groundCache.test.ts && tsx tests/bankExposure.test.ts && tsx tests/stageProfile.test.ts && tsx tests/stageGeometry.test.ts",
     "test:account": "tsx tests/account.test.ts",
