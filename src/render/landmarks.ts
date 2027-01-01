@@ -487,7 +487,8 @@ export function buildLandmarks(stage: Stage, keep: (s: number) => boolean, profi
   }
   // A stream's real course: a strip of water along it at the water's own level, in the channel dug for it wherever it
   // runs in the corridor, also along the road; under the road's embankment where it has no bridge.
-  for (const { points: p } of stage.courses) {
+  for (const { points: p, bed } of stage.courses) {
+    const halfWidth = bed + 2;
     // A point every 4 m or less, the strip across each square to the course's direction past it.
     const line = p.flatMap((a, i) => {
       const b = p[i + 1];
@@ -506,7 +507,7 @@ export function buildLandmarks(stage: Stage, keep: (s: number) => boolean, profi
       }
       const [a, b] = [line[Math.max(0, i - 1)]!, line[Math.min(line.length - 1, i + 1)]!];
       const len = Math.hypot(b.x - a.x, b.z - a.z) || 1;
-      for (const side of [6, -6]) v.push(q.x + ((b.z - a.z) / len) * side, q.y, q.z - ((b.x - a.x) / len) * side);
+      for (const side of [halfWidth, -halfWidth]) v.push(q.x + ((b.z - a.z) / len) * side, q.y, q.z - ((b.x - a.x) / len) * side);
       const at = v.length / 3 - 2;
       if (prev) idx.push(...facingUp(v, [at - 2, at - 1, at]), ...facingUp(v, [at, at - 1, at + 1]));
       prev = true;
@@ -613,6 +614,24 @@ export function buildLandmarks(stage: Stage, keep: (s: number) => boolean, profi
       add(p.drawn ? 'hazardBale' : 'bale', part(p, 0, BALE_RADIUS, 0, 1, 1, 1, lying), propIndex);
     } else if (p.kind === 'pylon') {
       polePair(p);
+    } else if (p.kind === 'retainingWall' && p.wall) {
+      // A recessed mortar core closes the gaps between staggered fieldstones.
+      const { length, rise } = p.wall;
+      const slope = tilt(-Math.atan2(rise, length));
+      add('mortar', part(p, -0.07, -0.55, 0, 0.39, 1.03, Math.hypot(length, rise) + 0.02, slope));
+      const random = rng(Math.round(length * 1000));
+      for (let row = 0; row < 4; row++) {
+        let z = -length / 2;
+        while (z < length / 2) {
+          const left = length / 2 - z;
+          const width = left < 0.88 ? left : 0.36 + random() * 0.36;
+          const mid = z + width / 2;
+          const y = mid * rise / length - 0.40 + row * 0.266;
+          add(random() < 0.5 ? 'granite' : 'gneiss', part(p, 0.055, y, mid, 0.48,
+            0.28 + random() * 0.06, width * 1.09, tilt(random() * 0.32 - 0.16)));
+          z += width;
+        }
+      }
     } else if (p.kind === 'rail' && p.beam) {
       const { length, rise, post, last, raised } = p.beam;
       // A second rail above the folded beam only across the bridge deck.
@@ -740,6 +759,15 @@ export function buildLandmarks(stage: Stage, keep: (s: number) => boolean, profi
       add('steel', new THREE.Matrix4().compose(lift(base, 5.45, 1.6), q, scl.set(4.2, 0.12, 0.12)));
     });
   }
+  // Flatten the stone faces while keeping the chipped corners.
+  const fieldstone = (seed: number) => {
+    const geo = stone(0.5, seed, 1);
+    const v = geo.getAttribute('position');
+    const flatten = (x: number) => Math.sign(x) * 0.5 * Math.pow(2 * Math.abs(x), 0.52);
+    for (let i = 0; i < v.count; i++) v.setXYZ(i, flatten(v.getX(i)), flatten(v.getY(i)), flatten(v.getZ(i)));
+    geo.computeVertexNormals();
+    return geo;
+  };
   const prism = gable();
   const look: Record<string, [THREE.BufferGeometry, number]> = {
     wall: [box, FALU_RED],
@@ -754,6 +782,9 @@ export function buildLandmarks(stage: Stage, keep: (s: number) => boolean, profi
     bale: HAZARD_LOOK.bale,
     pylon: [new THREE.CylinderGeometry(0.14, 0.19, 15.5, 7).translate(0, 7.75, 0), 0x654b36],
     steel: [box, 0x8f969c],
+    mortar: [box, 0x666357],
+    granite: [fieldstone(23), 0xb9b6ae],
+    gneiss: [fieldstone(39), 0x999994],
     guardrail: [box, 0xd4d8da],
     railPost: [box, 0x4a4a48],
     rail: [box, 0xa9adb0],
@@ -776,6 +807,7 @@ export function buildLandmarks(stage: Stage, keep: (s: number) => boolean, profi
     if (key === 'pane') (mesh.material as THREE.MeshToonMaterial).emissive.set(0xffb45a).multiplyScalar(1.6);
     if (key === 'dwarfPine') mesh.material = treeMaterial();
     // Long where it lies: moss on it, or the winter's snow.
+    if (key === 'granite' || key === 'gneiss') mesh.material = stoned(new THREE.MeshToonNodeMaterial({ color: look[key]![1] }));
     if (key === 'rock') mesh.material = stoned(new THREE.MeshToonNodeMaterial({ color: HAZARD_LOOK.rock[1] }), winter ? COLORS.snow! : MOSS);
     if (key === 'bale' || key === 'hazardBale') (mesh.material as THREE.MeshToonMaterial).map = film;
     // The obstacle editor (src/hazardEditor.ts) hides these and draws the ones it is editing.

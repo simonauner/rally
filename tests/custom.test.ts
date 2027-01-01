@@ -85,6 +85,12 @@ const features: OsmElement[] = [
   { type: 'way', id: 501, tags: { power: 'line' }, geometry: [ll(-500, 2000), ll(500, 2000)] },
   ...[2700, 2730].map((z, i): OsmElement => ({ type: 'way', id: 502 + i, tags: { building: 'house' }, geometry: [ll(trackX(z) + 20, z), ll(trackX(z) + 28, z), ll(trackX(z) + 28, z + 8), ll(trackX(z) + 20, z + 8)] })),
 ];
+for (const waterway of ['river', 'stream']) {
+  const way = { type: 'way' as const, id: 510, tags: { waterway, name: 'Brook' }, geometry: [ll(-500, 2000), ll(500, 2000)] };
+  const pipe = { ...way, tags: { ...way.tags, tunnel: 'culvert' } };
+  check(`culvert under the road (${waterway})`, landmarksOf(route, [way])[0]?.kind === 'bridge' &&
+    landmarksOf(route, [pipe]).length === 0, 'only an open crossing gets a bridge');
+}
 const lm = landmarksOf(route, features);
 const field = lm.find((l) => l.kind === 'field'), power = lm.find((l) => l.kind === 'power'), farm = lm.find((l) => l.kind === 'farm');
 check(

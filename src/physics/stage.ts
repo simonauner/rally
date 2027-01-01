@@ -82,7 +82,7 @@ interface StagePoint {
  * the road on a bridge, crest) have from = to and side 0.
  */
 export interface Landmark {
-  kind: 'field' | 'farm' | 'lake' | 'bog' | 'clearcut' | 'power' | 'bridge' | 'railway' | 'crest';
+  kind: 'field' | 'farm' | 'lake' | 'bog' | 'clearcut' | 'power' | 'bridge' | 'culvert' | 'railway' | 'crest';
   side: -1 | 0 | 1;
   from: number;
   to: number;
@@ -110,7 +110,7 @@ export const FENCE_OFFSET = 6;
 
 /** Houses, barns, sheds, ruins, posts, rails, bales, rocks and stumps along the stage. They collide; drawn by the renderer. */
 export interface Prop {
-  kind: 'house' | 'barn' | 'shed' | 'pylon' | 'rail' | 'bale' | 'fence' | 'rock' | 'stump' | 'pillar' | 'kiln';
+  kind: 'house' | 'barn' | 'shed' | 'pylon' | 'rail' | 'retainingWall' | 'bale' | 'fence' | 'rock' | 'stump' | 'pillar' | 'kiln';
   x: number;
   z: number;
   y: number;
@@ -120,6 +120,7 @@ export interface Prop {
   drawn?: boolean;
   /** Rotation about y (rad). Made-up houses stand at 0 or 90° in an axis-aligned collision box; real ones at any angle. */
   yaw: number;
+  wall?: { length: number; rise: number };
   /** Midpoint of a mapped steel beam. Post offsets run along its horizontal projection. */
   beam?: { length: number; rise: number; post: boolean; last: boolean; raised: boolean; deckEnd: boolean };
   /** A real building's half length (along its local x) and half depth; made-up ones have HOUSE_SIZE. */
@@ -493,6 +494,8 @@ export interface Stream extends Crossing {
  * (real/ground.ts), and the box round its points near the corridor, where its channel is dug (null if none is).
  */
 export interface Course {
+  /** Half bed width in metres. A culverted brook has no measured cross-section. */
+  bed: number;
   points: StreamPoint[];
   box: [number, number, number, number] | null;
 }
@@ -501,7 +504,7 @@ export interface Course {
 const byBox = ({ box }: Course, x: number, z: number, m: number) => !!box && x > box[0] - m && z > box[1] - m && x < box[2] + m && z < box[3] + m;
 
 /** A stream's channel `off` m from its middle, where its water lies at `y`: the flat bed, and the banks sloping up from it. */
-const channelY = (y: number, off: number) => y - STREAM_DEPTH + Math.max(0, off - STREAM_BED) / 1.2;
+const channelY = (y: number, off: number, bed = STREAM_BED) => y - STREAM_DEPTH + Math.max(0, off - bed) / 1.2;
 
 /** Each value averaged with up to r on either side. */
 function mean(a: Float32Array, r: number): Float32Array {
@@ -996,10 +999,10 @@ export class Stage extends World {
           if (lake.contains(p.x + Math.cos(p.heading) * off * side, p.z - Math.sin(p.heading) * off * side)) lake.y = Math.min(lake.y, this.ys[i]! - LAKE_BELOW_ROAD);
       }
     for (const { part, points } of def.ground ? streamsOf(def.ground) : []) {
-      let course: Course = { points: [], box: null };
+      let course: Course = { points: [], box: null, bed: STREAM_BED };
       const end = () => {
         if (course.points.length > 1) this.courses.push(course);
-        course = { points: [], box: null };
+        course = { points: [], box: null, bed: STREAM_BED };
       };
       for (const q of points) {
         const { s, d } = this.project(q.x, q.z);
@@ -1017,14 +1020,20 @@ export class Stage extends World {
     // From there on down the water lies no nearer the game's road than a deck has room for, whatever the scan has.
     const crossings = new Map<Landmark, Course>();
     this.landmarks = (def.landmarks ?? []).map((lm) => {
-      const c = lm.kind === 'bridge' ? this.crossing(lm.from) : null;
+      const c = lm.kind === 'bridge' || lm.kind === 'culvert' ? this.crossing(lm.from) : null;
       if (!c) return lm;
       const at = { ...lm, from: c.s, to: c.s };
+      if (lm.kind === 'culvert') {
+        c.course.bed = 0.6;
+        return at;
+      }
       crossings.set(at, c.course);
       const top = this.ys[Math.round(c.s)]! - BRIDGE_CLEAR;
       for (const q of c.course.points.slice(c.i)) q.y = Math.min(q.y, top);
       return at;
     });
+    // A longer watercourse can have both kinds of crossing. Keep its bridge span clear.
+    for (const course of crossings.values()) course.bed = STREAM_BED;
     this.area = [new Int16Array(xs.length).fill(-1), new Int16Array(xs.length).fill(-1)];
     this.landmarks.forEach((lm, k) => {
       if (lm.side === 0) return;
@@ -1414,8 +1423,20 @@ export class Stage extends World {
       this.props.push({ kind: 'pylon', x, z, y: this.sceneryHeightAt(x, z), yaw });
       for (const off of [-POLE_OFFSET, POLE_OFFSET]) hidden(x + Math.sin(yaw) * off, z + Math.cos(yaw) * off, 0.18);
     };
-    for (const { points, deck } of this.def.guardrails ?? []) for (let k = 1; k < points.length; k++) {
+    for (const { points, deck, masonry } of this.def.guardrails ?? []) for (let k = 1; k < points.length; k++) {
       const [x, z] = points[k - 1]!, [ex, ez] = points[k]!;
+      if (masonry) {
+        const length = Math.hypot(ex - x, ez - z);
+        const yaw = Math.atan2(ex - x, ez - z);
+        const start = this.heightAt(x, z), end = this.heightAt(ex, ez);
+        this.props.push({ kind: 'retainingWall', x: (x + ex) / 2, z: (z + ez) / 2, y: (start + end) / 2,
+          yaw, wall: { length, rise: end - start } });
+        const steps = Math.ceil(length / 0.4);
+        for (let i = k === 1 ? 0 : 1; i <= steps; i++) {
+          hidden(x + (ex - x) * i / steps, z + (ez - z) * i / steps, 0.28, yaw);
+        }
+        continue;
+      }
       const raised = !!deck && k > deck[0] && k <= deck[1];
       // Two beam pieces per post spacing keep spark hits close to a prop.
       const count = 2 * Math.max(1, Math.round(Math.hypot(ex - x, ez - z) / 3));
@@ -1900,7 +1921,7 @@ export class Stage extends World {
       // Beside its bridge's deck the ground falls straight to the water; elsewhere the road's embankment slopes 1:1.5
       // down to it, also where the stream passes under the road with no bridge, as in a culvert.
       const deck = this.streams.some((r) => r.course === c && Math.abs(stageS - r.s) < BRIDGE_SPAN);
-      h = Math.min(h, deck ? channelY(y, off) : Math.max(channelY(y, off), nearY - (stageD - stageHw - 0.5) / 1.5));
+      h = Math.min(h, deck ? channelY(y, off) : Math.max(channelY(y, off, c.bed), nearY - (stageD - stageHw - 0.5) / 1.5));
     }
     const cut = this.railways.length && stageD > stageHw + DECK_EDGE ? this.railCut(x, z) : null;
     // Beside the bridge's deck the ground falls straight to the cutting; elsewhere the road's embankment slopes 1:1.5 down to it.
@@ -2048,7 +2069,7 @@ export class Stage extends World {
     const reach = STREAM_BED + 2.5;
     return (
       this.streams.some((r) => !r.course && Math.abs((x - r.x) * r.nx + (z - r.z) * r.nz) < STAGE_CORRIDOR + 5 && this.byStream(r, x, z).off < reach) ||
-      this.courses.some((c) => byBox(c, x, z, reach) && this.byCourse(c, x, z).off < reach)
+      this.courses.some((c) => byBox(c, x, z, reach) && this.byCourse(c, x, z).off < c.bed + 2.5)
     );
   }
 
@@ -2980,7 +3001,8 @@ for (const def of [...STAGES, ...FULL_STAGES]) {
   // Keep recordsSince unchanged so existing times still count.
   const [major, minor] = def.version.split('.');
   const updatedRoadOrPoles = def.landmarks?.some(lm => lm.kind === 'power');
-  def.version = `${major}.${Number(minor) + (updatedRoadOrPoles ? 3 : 2) + (def.forest ? 1 : 0) + (def.winter ? 1 : 0) + (def.guardrails?.length ? 1 : 0)}.0`;
+  const updatedBank = def.landmarks?.some(lm => lm.kind === 'culvert') || def.guardrails?.some(g => g.masonry);
+  def.version = `${major}.${Number(minor) + (updatedBank ? 1 : 0) + (updatedRoadOrPoles ? 3 : 2) + (def.forest ? 1 : 0) + (def.winter ? 1 : 0) + (def.guardrails?.length ? 1 : 0)}.0`;
   const profile = ROAD_PROFILES[def.name];
   if (profile) def.profile = profile;
 }

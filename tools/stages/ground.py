@@ -190,7 +190,7 @@ def stream_levels(f, run, base):
 
 
 def part_streams(f, feat, base):
-    """The courses of the rivers and named streams that cross the part's road, which landmarks.py makes bridges of: each
+    """The courses of the rivers and named streams that cross the part's road, including those in culverts: each
     the map's line on through the ways it is split into (at culverts, mostly), as the stretches within STREAM_FAR m of
     the road that cross it, [(x, z, y)...] in the part's frame."""
     key = lambda g: (g['lat'], g['lon'])

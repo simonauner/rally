@@ -584,6 +584,7 @@ export function landmarksOf(route: Route, features: OsmElement[]): Landmark[] {
     const t = e.tags ?? {};
     const g = e.geometry;
     const k = t.power === 'line' ? 'power' : t.waterway === 'river' || (t.waterway === 'stream' && t.name) ? 'bridge' : null;
+    if (k === 'bridge' && t.tunnel === 'culvert') continue;
     if (k && g && e.type === 'way') {
       const L = g.map(f.m);
       for (let j = 0; j < P.length - 1; j++)

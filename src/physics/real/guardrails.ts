@@ -4,6 +4,7 @@
 type Point = [x: number, z: number];
 export interface Guardrail {
   points: Point[];
+  masonry?: boolean;
   /** First and last vertex of the raised section above the water. */
   deck?: [number, number];
 }
@@ -71,6 +72,8 @@ export const guardrails: Record<string, Guardrail[]> = {
     },
   ],
   Vikmanstorp: [
+    // Stone bank below the hedge, ending before the drive.
+    { masonry: true, points: [[1397.94, -1023.32], [1405.1, -1026.81], [1412.3, -1030.22], [1417.73, -1032.77]] },
     {
       deck: [3, 5],
       points: [

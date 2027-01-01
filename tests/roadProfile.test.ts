@@ -18,6 +18,18 @@ for (const def of routes) {
   assert.deepEqual(stage.widths, old.widths);
   assert.deepEqual(stage.surfaces, old.surfaces);
   const decks = stage.landmarks.filter((l) => l.kind === 'bridge' || l.kind === 'railway');
+  // Surveyed watercourses stay under the embankment, without a bridge call or automatic rails.
+  const pipes: Record<string, number[]> = {
+    'Norenberg–Sten': [12389], 'Grönlund–Backarna': [4142], 'Stora-Åsa': [5041],
+    'Botvidstorp–Gullarsbo': [4591, 5502, 7723], 'Nya Larsbo': [3428], Niklasdamm: [727],
+  };
+  for (const s of pipes[def.name] ?? []) {
+    assert.ok(stage.landmarks.some(l => l.kind === 'culvert' && Math.abs(l.from - s) < 10), def.name);
+    assert.ok(stage.courses.some(c => c.bed < 1 && c.points.some(p => Math.abs(stage.project(p.x, p.z).s - s) < 30)), def.name);
+    assert.ok(!decks.some(d => Math.abs(d.from - s) < 30), def.name);
+    assert.ok(!stage.props.some(p => p.kind === 'rail' && !p.beam && Math.abs(stage.project(p.x, p.z).s - s) < 30));
+    assert.ok(!generateNotes(stage, START_S, stage.finish).some(n => n.kind === 'bridge' && Math.abs(n.s - s) < 30));
+  }
   if (def.name === 'Kråksten–Olofslund') {
     const bridge = decks.find((l) => Math.abs(l.from - 16718) < 10)!;
     const approach = generateNotes(stage, START_S, stage.finish).filter((n) => n.kind === 'crest' && n.s >= bridge.from - 310 && n.s < bridge.from);
@@ -96,7 +108,18 @@ for (const pair of [
       }
       continue;
     }
-    const centre = stage.streams[0]!.s;
+    if (name.startsWith('Vikmanstorp')) {
+      const wall = stage.props.filter(p => p.wall);
+      assert.ok(wall.length > 0);
+      for (const p of wall) {
+        const h = stage.project(p.x, p.z);
+        assert.ok(h.side === -1 && h.d > h.width / 2 + 0.8 && h.s + p.wall!.length / 2 < 2243);
+        assert.ok(contacts.some(t => t.line === p.yaw && Math.hypot(t.x - p.x, t.z - p.z) < 0.25));
+      }
+    }
+    const culvert = name.startsWith('Niklasdamm');
+    if (culvert) assert.equal(stage.streams.length, 0);
+    const centre = culvert ? 727 : stage.streams[0]!.s;
     assert.equal(beams.filter(p => p.beam!.deckEnd).length, 2);
     assert.ok(!stage.props.some(p => p.kind === 'rail' && !p.beam && Math.abs(stage.project(p.x, p.z).s - centre) < 30));
     for (const side of [-1, 1]) {
