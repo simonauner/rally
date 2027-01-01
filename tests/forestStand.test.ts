@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { FULL_STAGES, STAGES, START_S, Stage, stageByName } from '../src/physics/stage';
+import { FOREST_ROW, FULL_STAGES, STAGES, START_S, Stage, stageByName } from '../src/physics/stage';
 import { loadGround } from '../src/physics/loadGround';
 import { forestStand, hasStands } from '../src/render/forestStand';
 import { stands } from '../src/render/standData';
@@ -111,4 +111,27 @@ for (const [name, start, side] of [['Ämten', 342, 1], ['Ytterkolksele', 3642, -
     assert.equal(stage.areaAt(s, 1)?.lm.kind, 'bog');
     assert.ok(stage.wooded(s, 1, 7), 'surveyed bog margin at ' + s);
   }
+}
+
+// Equal areas along a straight road isolate the density response from
+// bends, clearings, terrain and all named stage overrides.
+{
+  const strip = (cover: string) => {
+    const stage = new Stage({
+      name: 'Forest test', version: '1.0.0', recordsSince: '1.0.0',
+      points: Array.from({ length: 101 }, (_, i) => ({ x: 0, z: i * 20, y: 0, width: 5, surface: 'gravel' })),
+      forest: cover.repeat(FOREST_ROW - 6) + 'ttaaaa',
+    });
+    const trees = stage.trunks.filter(t => !t.hidden && t.z >= 50 && t.z <= 1950);
+    assert.ok(trees.every(t => Math.abs(t.x) >= 5.5));
+    const band = (d: number) => trees.filter(t => Math.abs(t.x) >= d && Math.abs(t.x) < d + 8);
+    return { near: band(6), far: band(28) };
+  };
+  const dense = strip('u'), sparse = strip('d');
+  const radius = (trees: typeof dense.near) => trees.reduce((sum, t) => sum + t.r, 0) / trees.length;
+  assert.ok(dense.near.length > dense.far.length * 1.15);
+  assert.ok(radius(dense.near) < radius(dense.far) * 0.9);
+  assert.ok(sparse.near.length < sparse.far.length * 1.25);
+  assert.ok(sparse.near.length < dense.near.length * 0.2);
+  assert.equal(strip('a').near.length, 0);
 }

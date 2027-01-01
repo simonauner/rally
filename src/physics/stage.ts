@@ -347,6 +347,7 @@ const SQUARE_REACH = SQUARE * Math.SQRT1_2 + 1e-6;
  * about this square (1.6 m radius at an average scale), so the crowns cover about as much ground as in the data.
  */
 const TREE_SPACING = 3;
+const STAND_SPACING = 2.35;
 /** The nearest a trunk stands to the road's edge (m). */
 const TREE_EDGE = 3;
 /** The size of the cells the clearings around buildings are kept in (m): larger than any clearing's radius. */
@@ -1218,14 +1219,16 @@ export class Stage extends World {
   }
 
   /**
-   * Forest in the corridor along the roads, from TREE_EDGE m off the road edge: one candidate per TREE_SPACING square
-   * near the road, a little off its centre, kept as often as the crown cover there says.
+   * Forest in the corridor along the roads, from TREE_EDGE m off the road edge: one jittered candidate per cell.
+   * Surveyed forest can resolve groups of thinner stems near the road.
    */
   private placeTrees() {
     // Try finer cells close to the car. Thin the extra candidates back out at
     // distance, where the original crown footprint is a better approximation.
     const local = isGrinsbol(this.def);
-    const spacing = local ? 2.35 : TREE_SPACING;
+    const surveyed = !!this.def.forest;
+    const spacing = surveyed ? STAND_SPACING : TREE_SPACING;
+    const base = (spacing / TREE_SPACING) ** 2;
     const cells = new Set<number>();
     const W = 1 << 15;
     for (let k = 0; k < this.xs.length; k++) {
@@ -1242,18 +1245,25 @@ export class Stage extends World {
       const z = ((cell % W) - W / 2 + 0.15 + r() * 0.7) * spacing;
       const centre = this.project(x, z, STAGE_CORRIDOR);
       const centreDistance = centre.d; // withWays changes the hit in place.
+      const draw = r();
+      // Beyond the dense strip even full cover cannot accept this candidate.
+      if (centreDistance >= 24 && draw > base && !local) continue;
       const { d, width, s, side } = this.withWays(centre, x, z);
       if (d < width / 2 + treeEdge || d > STAGE_CORRIDOR - 2 || !this.wooded(s, side, d - width / 2) || this.clearAt(x, z) > 0) continue;
       // Forest rows are measured from the stage, even where a side road
       // lies closer to the tree (the road by the lake, for example).
-      let cover = this.forestAt(x, z, s, local ? centreDistance : d);
-      const near = local ? smooth(24, 11, d) : 0;
+      let cover = this.forestAt(x, z, s, centreDistance);
+      const near = surveyed ? smooth(24, 11, centreDistance) : 0;
       const fringe = local && side > 0 && s >= 1630 && s <= 1740 && d < 16;
+      // Preserve the original expected number per hectare at distance.
+      // Let dense stands fill the finer grid, leaving sparse forest open.
+      const density = near * smooth(0.08, 0.72, cover);
+      const patch = density ? Math.sin(x * 0.53 + z * 0.23) * Math.cos(z * 0.45) : 0;
+      // Group stems without filling every gap. Limit extra stems even
+      // under closed canopy, where overlapping crowns cost the most.
+      cover *= base + density * (0.18 + 0.25 * patch);
       if (local) {
         // Concentrate the field cell's sparse cover in its narrow roadside belt.
-        // Leave irregular gaps between groups of slender stems.
-        const patch = Math.sin(x * 0.53 + z * 0.23) * Math.cos(z * 0.45);
-        cover *= (spacing / TREE_SPACING) ** 2 + near * (0.39 + 0.36 * patch);
         if (fringe) cover = Math.min(0.85, cover * 4.7);
         // Group the short stand on the right of the crest around open pockets.
         // Leave the taller opposite stand continuous.
@@ -1262,13 +1272,13 @@ export class Stage extends World {
           cover *= 1 - opening * (0.32 + 0.37 * Math.cos(x * 0.35 - z * 0.24));
         }
       }
-      if (r() > cover) continue;
+      if (draw > cover) continue;
       const thick = 0.7 + r() * 0.9;
       // Where the laser data gives the height of the tallest trees, most trees are a little lower; young
       // forest is slim too, but old forest grows taller, not wider.
       const h = this.treeHeightAt(x, z, s);
       const tall = h === null ? thick : Math.max(0.4, (h / TREE_TOP) * (0.7 + r() * 0.35));
-      const scale = Math.min(thick, tall) * (fringe ? 0.52 : 1 - 0.25 * near);
+      const scale = Math.min(thick, tall) * (fringe ? 0.52 : 1 - 0.17 * density);
       if (this.inStream(x, z) || this.waterAt(x, z) !== null) continue;
       // Only the height as drawn: the trunk is as thick, and stands where it stood.
       this.trunks.push({ x, z, y: this.heightAt(x, z), r: 0.33 * scale, scale, tall: tall * standHeight(x, z) });
@@ -2986,10 +2996,10 @@ for (const def of [...STAGES, ...FULL_STAGES]) {
   // Apply once after assembling full stages and creating reversed versions.
   if (def.winter) ploughWinterRoad(def);
   else def.gravelShoulder ??= GRAVEL_SHOULDER;
-  // Angle-based closures, winter ploughing and the new shoreline/road profiles.
+  // Angle-based closures, road profiles and the new collision positions of surveyed trees.
   // Keep recordsSince unchanged so existing times still count.
   const [major, minor] = def.version.split('.');
-  def.version = `${major}.${Number(minor) + 2 + (def.winter ? 1 : 0) + (def.guardrails?.length ? 1 : 0)}.0`;
+  def.version = `${major}.${Number(minor) + 2 + (def.forest ? 1 : 0) + (def.winter ? 1 : 0) + (def.guardrails?.length ? 1 : 0)}.0`;
   const profile = ROAD_PROFILES[def.name];
   if (profile) def.profile = profile;
 }

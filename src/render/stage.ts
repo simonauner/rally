@@ -72,7 +72,7 @@ const SUMMER_LEAVES = [0x89a958, 0x659250, 0x94ac62, 0x759f54, 0x618b53];
  * Trees within this of the road's edge (m) are drawn with all their boughs; the ones behind them, three in four
  * and mostly hidden, with a quarter as many. Nobody drives there, so it needn't follow the camera.
  */
-const FINE_TREES = 12;
+const FINE_TREES = 9;
 // A smaller footprint keeps whole stands outside the near shadow cameras when only the road is in view.
 const TREE_TILE = 128;
 // Low plants are visible for 125 m. Smaller batches keep those behind the
@@ -249,7 +249,7 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
         const bare = fine && !stage.def.winter ? smooth(hw + FINE_LIP + 0.2, hw + FINE_LIP + 0.5, d) : smooth(hw + 2, hw + 6, d);
         side.setHex(stage.def.winter ? COLORS.snowbank! : surface === 'snow' ? COLORS.snow! : stage.def.autumn ? AUTUMN_VERGE : VERGE).lerp(floor(x, z, s, c), bare);
         if (area && area.lm.kind !== 'lake') side.lerp(c.setHex(areaColors[areaKey(area.lm)]!), area.t * smooth(hw + 3, hw + 7, d));
-        if (isGrinsbol(stage.def) && area?.lm.kind === 'field' && d > hw + 4) fieldTone(side, x, z);
+        if (area?.lm.kind === 'field' && d > hw + 4) fieldTone(side, x, z, isGrinsbol(stage.def), area.t);
         // Short gravel drives at the cottage and the barn entrance.
         if (isGrinsbol(stage.def) && d > hw + 1) {
           const drive = x > 100 && x < 137 && z > -117 && z < -98 ? Math.abs(z + 104 + 0.28 * (x - 130))
@@ -420,10 +420,9 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
   // Every tree that hides the sky, for the light under them (SkyLight.shadeBy).
   group.userData.trees = [...all.map((t): SkyTree => ({ x: t.x, y: t.y, z: t.z, scale: t.scale, height: (t.tall ?? t.scale) * TREE_TOP })), ...(ring.userData.trees as SkyTree[])];
   const winter = !!stage.def.winter;
-  const pick = rng(53);
   // Keep the species of a standing tree stable when a different stand is thinned.
   const species = all.map((t) => treeKind(stage, t.x, t.z, t.s,
-    local ? cellNoise(Math.round(t.x * 10), Math.round(t.z * 10)) : pick(), t.stand));
+    cellNoise(Math.round(t.x * 10), Math.round(t.z * 10)), t.stand));
   const trees = all.filter((_, i) => species[i] === 'spruce');
   const scale = new THREE.Vector3();
   const q = new THREE.Quaternion();
@@ -433,8 +432,7 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
   const tones = rng(59);
   const tone = new THREE.Color();
   /** The trees by the road and the ones behind them. */
-  const detailReach = local ? 9 : FINE_TREES;
-  const split = (list: typeof all) => [list.filter((t) => t.room < detailReach), list.filter((t) => t.room >= detailReach)] as const;
+  const split = (list: typeof all) => [list.filter((t) => t.room < FINE_TREES), list.filter((t) => t.room >= FINE_TREES)] as const;
   // Break up the first row in stands, leaving glimpses of trunks against the darker trees behind.
   const [nearSpruces, distant] = split(trees);
   let farSpruces = distant;
@@ -450,8 +448,10 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
   const raisedCrown = (t: typeof all[number]) => local && (
     (t.s > 1630 && t.s < 1740) || (t.s > 2870 && t.s < 3060 && t.side < 0) || t.s < 120
   );
-  const mature = (t: typeof all[number]) => raisedCrown(t) || (t.tall ?? t.scale) > 1.45 &&
-    Math.sin(t.x * 0.18) + Math.sin(t.z * 0.21) + 1.4 * (t.stand?.competition ?? 0) > (winter ? 0.32 : -0.45);
+  // Short, isolated spruces retain lower branches. Tall spruces in pine
+  // stands expose more trunk, keeping the view between the pines open.
+  const mature = (t: typeof all[number]) => raisedCrown(t) || (t.tall ?? t.scale) > (winter ? 1.45 : 1.75) &&
+    Math.sin(t.x * 0.18) + Math.sin(t.z * 0.21) + 1.4 * (t.stand?.competition ?? 0) > (winter ? 0.32 : 0.12 - 1.25 * (t.stand?.pine ?? 0));
   const stands = [
     { some: nearSpruces.filter((t) => !mature(t)), fine: true, high: false },
     { some: nearSpruces.filter(mature), fine: true, high: true },
@@ -460,13 +460,13 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
   ];
   for (const { some, fine, high } of stands) {
     if (!some.length) continue;
-    const spruces = new THREE.InstancedMesh(spruce(fine, winter, high, local), treeMaterial(winter && fine, local), some.length);
+    const spruces = new THREE.InstancedMesh(spruce(fine, winter, high, !winter), treeMaterial(winter && fine, !winter), some.length);
     some.forEach((t, i) => {
       // The boughs reach out over the verge, but not over the road.
       const wide = Math.min(t.scale, (t.room - 0.3) / SPRUCE_REACH);
       // Vary crown width within the available clearance, keeping the trunk centred.
       const breadth = wide * (1 - 0.22 * (t.stand?.competition ?? 0)) * (1 - (winter ? 0.09 : 0.05) * (1 - Math.sin(t.x * 2.7 + t.z)));
-      const spread = raisedCrown(t) ? 0.85 : local ? 1.05 : 1;
+      const spread = raisedCrown(t) ? 0.85 : winter ? 1 : 1.02 - 0.23 * (t.stand?.pine ?? 0);
       scale.set(breadth * spread, t.tall ?? t.scale, wide * spread);
       q.setFromAxisAngle(up, tr() * Math.PI * 2);
       spruces.setMatrixAt(i, mat.compose(pos.set(t.x, t.y, t.z), q, scale));
@@ -515,7 +515,7 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
     : [
         // Mats of blueberry, as in the forest beyond (buildUnderbrush).
         { geo: groundCover(autumn ? 0xbd8349 : 0x829b54, true), color: 0xffffff, every: lite ? 2 : 0.8, near: 1.0, far: 6.5, size: [1.1, 1.85], tufts: true },
-        { geo: groundCover(autumn ? 0xd3b878 : 0xa5ad70), color: 0xffffff, every: local && !lite ? 0.23 : 0.5, near: local ? 0.18 : 0.35, far: 5, size: [0.7, 1.5], tufts: true, grass: true },
+        { geo: groundCover(autumn ? 0xd3b878 : 0xa5ad70), color: 0xffffff, every: lite ? 0.5 : 0.23, near: 0.18, far: 5, size: [0.7, 1.5], tufts: true, grass: true },
         { geo: stone(0.35, 41), color: 0x8a857c, every: 7, near: 0.6, far: 4, size: [0.4, 1.2], mossy: true },
       ];
   if (local && !lite) {
@@ -552,7 +552,7 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
       const p = sideOf(s + r() * k.every);
       const hw = stage.project(p.x, p.z).width / 2;
       for (const side of [-1, 1]) {
-        const distance = local && k.grass ? r() ** 2.2 : r();
+        const distance = k.grass ? r() ** 2.2 : r();
         const off = (hw + k.near + distance * (k.far - k.near)) * side;
         const x = p.x + p.lx * off;
         const z = p.z + p.lz * off;
@@ -619,7 +619,7 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
           scale.y *= 1 - bank * 0.43;
           if (k.grass) {
             scale.y *= 1.18 - wood * 0.38;
-            if (local) scale.y *= 0.68 + 0.55 * patch;
+            scale.y *= 0.68 + 0.55 * patch;
           }
           // Match the sunlit field at the edge, including the short blades
           // whose tips barely clear the ground. Keep real tree shadows.
@@ -647,14 +647,14 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
             const draw = plants();
             const bed = Math.sin(x * 0.34 + Math.sin(z * 0.47)) * Math.cos(z * 0.31);
             const leafy = (bank < -0.36 && wood > 0.25 && draw > 0.3) || (shaded && draw > 0.2) || (wood > 0.42 && growth + 0.32 * draw > 1.01);
-            const flowering = !autumn && !leafy && edge > 1 && wood < 0.53 && bed + draw * 0.28 > (local ? 0.93 : 0.62);
+            const flowering = !autumn && !leafy && edge > 1 && wood < 0.53 && bed + draw * 0.28 > 0.93;
             variants[ki] = leafy ? 1 : flowering ? (patch > 0.5 ? 2 : 3) : 0;
             if (leafy) {
               blade.multiply(shadeTint);
               scale.y *= 0.92;
             } else if (flowering) {
               blade.setRGB(1.16, 1.14, 1.56);
-              scale.y *= local ? 0.71 : 1.13;
+              scale.y *= 0.71;
             }
           }
           inst.setColorAt(ki, blade);
@@ -937,7 +937,7 @@ function buildBushes(stage: Stage, keep: (s: number) => boolean, exposureAt: Ban
       // Broad, uneven thickets in the lush patches, with low growth at their margins.
       const thicket = smooth(8, 3, edge) * f.clump;
       const spread = kind === 0 ? 0.95 + f.clump * 0.65 + 0.48 * thicket : 1;
-      const height = kind === 0 ? 0.43 + 0.37 * thicket - 0.16 * f.pine : 1;
+      const height = kind === 0 ? 0.43 + 0.37 * thicket + (0.42 * thicket - 0.16) * f.pine : 1;
       scale.set(k * spread, height * k * (0.75 + r() * 0.55), k);
       q.setFromAxisAngle(up, r() * Math.PI * 2);
       const c = new THREE.Color(colors[Math.floor(r() * colors.length)]!).multiplyScalar(0.7 + r() * 0.25);
@@ -1170,7 +1170,8 @@ function buildPines(trees: Tree[], geo: THREE.BufferGeometry, fine: boolean, win
   const r = rng(83);
   trees.forEach((t, i) => {
     // A little narrower in the crown than the spruces.
-    scale.set(t.scale * 0.95, (t.tall ?? t.scale) * (0.95 + r() * 0.15), t.scale * 0.95);
+    const width = t.scale * (winter ? 0.95 : 0.83 + 0.09 * Math.sin(t.x * 2.7 + t.z));
+    scale.set(width, (t.tall ?? t.scale) * (0.95 + r() * 0.15), width);
     q.setFromAxisAngle(up, r() * Math.PI * 2);
     pines.setMatrixAt(i, mat.compose(pos.set(t.x, t.y - 0.2, t.z), q, scale));
   });
@@ -1418,7 +1419,7 @@ function buildRing(stage: Stage, cx0: number, cz0: number, w: number, h: number,
   const paved = buildPavedWays(stage, ringY, keep);
   if (paved) group.add(paved);
   profile?.lap('crossingRoadsAndStreams', group);
-  const looks = edgeLooks(!!stage.def.winter, isGrinsbol(stage.def));
+  const looks = edgeLooks(!!stage.def.winter, !lite);
   const m = new THREE.Matrix4();
   const tc = new THREE.Color();
   for (const tile of tiles) {
@@ -1427,13 +1428,11 @@ function buildRing(stage: Stage, cx0: number, cz0: number, w: number, h: number,
       if (!trees.length) continue;
       const inst = new THREE.InstancedMesh(geo, mat, trees.length);
       trees.forEach((t, i) => {
-        const breadth = isGrinsbol(stage.def) ? 1.46 + 0.41 * Math.sin(t.x + t.z) : 1;
+        const breadth = 1.46 + 0.41 * Math.sin(t.x + t.z);
         m.makeScale(t.scale * breadth, t.tall, t.scale * breadth);
-        if (isGrinsbol(stage.def)) {
-          // A slight, varying lean breaks up the identical edge silhouettes.
-          m.elements[4] = t.tall * 0.055 * Math.sin(t.z);
-          m.elements[6] = t.tall * 0.055 * Math.cos(t.x);
-        }
+        // A slight, varying lean breaks up the identical edge silhouettes.
+        m.elements[4] = t.tall * 0.055 * Math.sin(t.z);
+        m.elements[6] = t.tall * 0.055 * Math.cos(t.x);
         inst.setMatrixAt(i, m.setPosition(t.x, t.y, t.z));
         inst.setColorAt(i, tc.setHex(t.color));
       });
@@ -1497,7 +1496,7 @@ function makeRing(stage: Stage, x0: number, z0: number, nx: number, nz: number, 
       wooded[v] = w ? 1 : 0;
       floor(x, z, near[v]!, c);
       if (!stage.def.winter && a && a.lm.kind !== 'lake') c.lerp(area.setHex((stage.def.autumn ? AUTUMN_AREA : AREA)[areaKey(a.lm)]!), a.t);
-      if (isGrinsbol(stage.def) && a?.lm.kind === 'field') fieldTone(c, x, z);
+      if (!stage.def.winter && a?.lm.kind === 'field') fieldTone(c, x, z, isGrinsbol(stage.def), a.t);
       positions.push(x, y, z);
       colors.push(c.r, c.g, c.b);
       index[v] = positions.length / 3 - 1;
@@ -1764,16 +1763,17 @@ function crossingTone(x: number, z: number) {
 // Follow the paddock and the tilled parcel on the far side of the crossing.
 const tilled = new THREE.Color(0x654e3b);
 const paddock = new THREE.Color(0xa58b59);
-function fieldTone(c: THREE.Color, x: number, z: number) {
+function fieldTone(c: THREE.Color, x: number, z: number, valley: boolean, weight: number) {
   const furrow = 0.95 + 0.12 * Math.cos(0.65 * z + 0.18 * x + Math.sin(0.15 * x))
     + 0.08 * Math.cos(0.18 * z - 0.21 * x);
+  c.multiplyScalar(1 + (furrow - 1) * weight);
+  if (!valley) return;
   const across = valleyOffset(x, z);
   if (across < -3 && x < -353 && z < -3460) {
     // A grass headland beyond the worked rows holds the silage bales.
     c.lerp(tilled, smooth(-3, -7, across) * smooth(-353, -359, x) * smooth(-42, -32, across));
   }
   if (x > 286 && z > -3266 && z < -3140) c.lerp(paddock, 0.62 * smooth(286, 303, x));
-  c.multiplyScalar(furrow);
 }
 
 /** Wheel-track colour per surface: packed snow a shade darker than the rest of the road, gravel and mud darker where the stones are swept away. */

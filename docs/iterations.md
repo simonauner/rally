@@ -1,6 +1,6 @@
 # How the graphics have changed
 
-Thirty-one pictures, one per significant change in how the game is drawn; new features, stages and map content are left out. All
+Thirty-two pictures, one per significant change in how the game is drawn; new features, stages and map content are left out. All
 are taken with WebGPU. Unless a section says otherwise they are of the same place: the Sora 2.0 Turbo seen from behind and to the
 left, 1500 m into Grinsbol, by day with no rain. Only the game changes between those; the stage, the car, the camera and the window
 are the same. Dates are December 2026 unless stated.
@@ -262,6 +262,16 @@ Grass and bilberry use crossed leaf cards, with shorter growth at the shoulder a
 under pines. The plants extend farther between the trunks, spaced more widely
 beyond the first nine metres. The ground colour carries the patches into the distance.
 Captured with WebGPU at 1600 × 900 in sunny weather.
+
+## 32. Roadside stands and distant crowns, 1 Jan
+
+![The Sora between roadside stands on Grinsbol](iterations/32-forest-stands.jpg)
+
+On roads with forest surveys, dense cover now puts more slender stems near the road than sparse cover does.
+Farther back the sampling keeps the previous expected number per hectare. Each tree's position seeds its species
+choice within the local mix. Outside winter, spruces have irregular boughs and textured bark, and narrower crowns
+leave more light between the pines. The distant tree line mixes pointed and broad tops at full detail.
+Grass grows in uneven tufts close to the verge and the shading of mapped fields follows shallow furrows.
 
 ## How the pictures were taken
 
