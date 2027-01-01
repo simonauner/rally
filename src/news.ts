@@ -18,8 +18,8 @@ const NEWS: NewsItem[] = [
   {
     date: '2026-12-27',
     svTitle: 'Halvljus och helljus', enTitle: 'Low and high beam',
-    sv: 'Alla bilar kör nu med halvljus och bakljus i alla väder. På natten, och i regn i skymning och gryning, är helljuset tänt från start. Med L växlar du mellan helljus, helljus med extraljusramp om bilen har en, och halvljus. I garaget och hos bilhandlaren tänder du bilens ljus uppe till höger.',
-    en: 'Every car now drives with its low beam and tail lights on in all weather. At night, and in rain at dusk and dawn, the high beam is on from the start. L switches between high beam, high beam with the light bar if the car has one, and low beam. In the garage and at the dealer you switch on the car’s lights at the top right.',
+    sv: 'Alla bilar kör nu med halvljus och bakljus i alla väder. På natten och i skymning och gryning är helljuset tänt från start. Med L växlar du mellan helljus, helljus med extraljusramp om bilen har en, och halvljus. I garaget och hos bilhandlaren tänder du bilens ljus uppe till höger.',
+    en: 'Every car now drives with its low beam and tail lights on in all weather. At night, dusk and dawn the high beam is on from the start. L switches between high beam, high beam with the light bar if the car has one, and low beam. In the garage and at the dealer you switch on the car’s lights at the top right.',
   },
   {
     date: '2026-12-27',

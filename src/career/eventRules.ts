@@ -41,6 +41,10 @@ export function eventStage(def: ChampionshipDef, leg: number): StageDef {
   return rulesOf(def).light === 'night' ? { ...stage, light: 'night' } : stage;
 }
 
+/** Whether this is the championship's first stage at dusk, dawn or night. */
+export const isFirstDark = (def: ChampionshipDef, leg: number) =>
+  def.legs.findIndex((_, i) => (eventStage(def, i).light ?? 'day') !== 'day') === leg;
+
 export function hasServiceBefore(def: ChampionshipDef, leg: number) {
   if (leg <= 0 || leg >= def.legs.length) return false;
   const service = rulesOf(def).service;

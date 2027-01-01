@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { CHAMPIONSHIPS, championshipById } from '../src/career/championship';
+import { eventStage, isFirstDark } from '../src/career/eventRules';
 import { loadingTips } from '../src/loadingTips';
 import { isShortcut, keyTip, resetKeys, setKeys } from '../src/keybinds';
 
@@ -21,6 +23,15 @@ assert.ok(loadingTips('keyboard', false, true).join('').includes('>G<'));
 assert.ok(!loadingTips('touch', false, true).join('').includes('<kbd'));
 assert.match(loadingTips('pad', true, false)[0]!, /RT.*LT/);
 assert.ok(!loadingTips('touch', true, false)[0]!.includes('<kbd'));
+const dark = loadingTips('keyboard', false, true, true);
+assert.equal(dark.length, 1);
+assert.match(dark[0]!, />L</);
+assert.ok(loadingTips('touch', false, true, true).length > 1);
+for (const def of [...CHAMPIONSHIPS, championshipById('midnight-cup')!]) {
+  const lights = def.legs.map((_, i) => eventStage(def, i).light ?? 'day');
+  const first = lights.findIndex((l) => l !== 'day');
+  assert.deepEqual(lights.flatMap((_, i) => (isFirstDark(def, i) ? [i] : [])), first < 0 ? [] : [first], def.id);
+}
 setKeys('throttle', ['KeyI']);
 assert.match(loadingTips('keyboard', true, false)[0]!, />I</);
 assert.doesNotMatch(loadingTips('keyboard', true, false)[0]!, />W</);

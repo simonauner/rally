@@ -7,12 +7,11 @@ import type { Weather } from './physics/weather';
 /** Dipped beam, high beam, or high beam with the auxiliary lights. The tail lights are on with all of them. */
 export type Beams = 'low' | 'high' | 'bar';
 
-/** The roof bar starts lit outside daylight. Other setups use high beam at night and in twilight rain. */
+/** High beam outside daylight, with the roof bar if it is fitted. Auxiliary lights at the front start lit only at night and in rain. */
 export function startBeams(light: Light = 'day', weather: Weather, mount: LightBarMode): Beams {
   if (light === 'day') return 'low';
   if (mount === 'roof') return 'bar';
-  if (light === 'night' || weather === 'rain') return mount === 'front' ? 'bar' : 'high';
-  return 'low';
+  return mount === 'front' && (light === 'night' || weather === 'rain') ? 'bar' : 'high';
 }
 
 /** The light key's next step: high, high with the auxiliary lights (`bar`: if there are any that work), dipped. */

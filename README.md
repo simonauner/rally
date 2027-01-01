@@ -249,8 +249,8 @@ version; its records still apply.
 Winter roads are ploughed narrower than the mapped width, with room at junctions and timber landings.
 Studded and friction tyres grip the packed snow better and bite harder under the foot brake. A short handbrake
 tap on the keyboard builds up to full force over half a second. A wheel skimming the soft edge of a bank loses
-little speed. Drag increases with depth until the hard core resists the impact and can dent the car. Every car always has its low beam and tail lights on. High beam is on from the start at night, and at dusk and
-dawn in rain, with the light bar if it is fitted; L switches (`src/beams.ts`). The beams light the road at dusk, dawn and night (`light` on
+little speed. Drag increases with depth until the hard core resists the impact and can dent the car. Every car always has its low beam and tail lights on. High beam is on from the start at night, dusk and
+dawn, with the light bar if it is on the roof, or at the front at night and in rain; L switches (`src/beams.ts`). The beams light the road at dusk, dawn and night (`light` on
 the stage), in rain and fog, and with a light bar fitted; on other days only the lenses are lit. A hard frontal hit breaks the lamp on that side,
 and a broken lamp gives no light (`Car.lamps`). A lamp's glass is drawn from where in its field each point sits
 (`addLens` in `src/render/carMesh.ts`): ribbed glass over a reflector when it is off, hot round the bulb when it is lit,

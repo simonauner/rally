@@ -49,6 +49,7 @@ import { nextBeams, startBeams, type Beams } from './beams';
 import { forcedFogKind, forcedLightning, forcedWeather, isTyre, stageLights, pickTyre } from './tyreMenu';
 import { SURFACES, type TyreType } from './physics/surfaces';
 import { aheadOnRoad, CHAMPIONSHIPS, championshipById, legWeather, tierUnlocked, type CarDamage, type ChampionshipProgress, type ChampionshipDef } from './career/championship';
+import { isFirstDark } from './career/eventRules';
 import { GhostRecorder, sampleGhost } from './physics/ghost';
 import { generateNotes, NoteCaller } from './physics/pacenotes';
 import { StageTimer } from './physics/timing';
@@ -596,7 +597,9 @@ async function main() {
   }
   const device = touchCapable() && settings.touch !== false ? 'touch'
     : deviceInUse() === 'pad' ? 'pad' : 'keyboard';
-  const tips = loadingTips(device, firstDrive, !!best?.ghost && !party && rivalChoice === 'own');
+  const event = champ ? championshipById(champ.id) : party?.championship;
+  const firstDark = !!event && isFirstDark(event, champ?.leg ?? party!.leg);
+  const tips = loadingTips(device, firstDrive, !!best?.ghost && !party && rivalChoice === 'own', firstDark);
   const tip = tips[Math.floor(Math.random() * tips.length)]!;
   // From the second stage on, how the championship stands before this one.
   const table = champ?.rivals && champ.leg > 0 ? standingsHtml(standings(champ.rivals, champ.times))
