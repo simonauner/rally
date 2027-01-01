@@ -332,6 +332,8 @@
       #menu.side.hero .shelf-row { display: flex; flex: none; align-items: center; gap: 10px; min-width: 0; }
       /* The tabs scroll on their own, the row's heading doesn't. The padding keeps the slanted edges of the end tabs from being clipped. */
       #menu.side.hero .tabs { display: flex; flex: 1 1 0; align-items: center; gap: 10px; min-width: 0; padding: 4px 10px; margin: -4px -10px; overflow: auto hidden; scrollbar-width: none; mask-image: linear-gradient(90deg, #000 calc(100% - 48px), #0000); }
+      /* Keep badges above the tabs inside the scroll area without moving the row. */
+      #menu.side.hero .tabs:has(.badge) { padding-top: 12px; margin-top: -12px; }
       #menu.side.hero .tabs::-webkit-scrollbar { display: none; }
       /* A row's heading as a call to action, over the tabs it is about. */
       #menu.side.hero .shelf-row > .shelf:has(.call) { min-width: 14em; letter-spacing: 0; text-transform: none; text-shadow: none; }
