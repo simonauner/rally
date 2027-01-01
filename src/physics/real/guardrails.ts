@@ -4,7 +4,7 @@
 type Point = [x: number, z: number];
 export interface Guardrail {
   points: Point[];
-  masonry?: boolean;
+  masonry?: 'retaining' | 'dry';
   /** First and last vertex of the raised section above the water. */
   deck?: [number, number];
 }
@@ -31,6 +31,12 @@ const vasterback: Guardrail[] = [
 ];
 
 export const guardrails: Record<string, Guardrail[]> = {
+  Tollesrud: [
+    { masonry: 'dry', points: [[-20.91, -1455], [-23.57, -1460.86], [-27.04, -1466.39], [-30.47, -1470.58], [-35.44, -1475.12]] },
+    { points: [[-1454.7, -232.61], [-1458.51, -237.26], [-1461.76, -241.14], [-1465.64, -245.73], [-1468.9, -249.56], [-1472.92, -254.12], [-1477.06, -258.56], [-1480.58, -262.19], [-1484.92, -266.48], [-1488.67, -269.96], [-1493.26, -273.96], [-1497.2, -277.21], [-1502.1, -280.95]] },
+    { points: [[-1681.5, -320.71], [-1686.48, -321.27], [-1691.44, -321.82], [-1696.4, -322.39], [-1701.35, -322.98]] },
+    { points: [[-1720.11, -318.9], [-1715.11, -318.18], [-1709.13, -317.38], [-1704.16, -316.74], [-1698.2, -315.97], [-1693.23, -315.33], [-1687.27, -314.59], [-1682.31, -313.97]] },
+  ],
   Ytterkolksele: lakeside,
   Pengfors: lakeside,
   Västerbäck: vasterback,
@@ -73,7 +79,7 @@ export const guardrails: Record<string, Guardrail[]> = {
   ],
   Vikmanstorp: [
     // Stone bank below the hedge, ending before the drive.
-    { masonry: true, points: [[1397.94, -1023.32], [1405.1, -1026.81], [1412.3, -1030.22], [1417.73, -1032.77]] },
+    { masonry: 'retaining', points: [[1397.94, -1023.32], [1405.1, -1026.81], [1412.3, -1030.22], [1417.73, -1032.77]] },
     {
       deck: [3, 5],
       points: [

@@ -17,6 +17,29 @@ for (const def of routes) {
   assert.deepEqual(stage.zs, old.zs);
   assert.deepEqual(stage.widths, old.widths);
   assert.deepEqual(stage.surfaces, old.surfaces);
+  if (def.name === 'Tollesrud' || def.name === 'Grinsbol–Åsterud') {
+    const rails = stage.props.filter(p => p.beam);
+    assert.equal(rails.filter(p => p.beam!.last).length, 3);
+    assert.ok(rails.every(p => !p.beam!.raised));
+    assert.ok(stage.props.some(p => p.wall?.dry));
+    if (def.name === 'Tollesrud') {
+      const hits = rails.map(p => stage.project(p.x, p.z));
+      const sides = (at: number) => new Set(hits.filter(h => Math.abs(h.s - at) < 3).map(h => h.side));
+      assert.deepEqual(sides(3815), new Set([-1]));
+      assert.deepEqual(sides(4065), new Set([-1, 1]));
+      assert.deepEqual(sides(4085), new Set([1]));
+      assert.ok(stage.props.filter(p => p.wall?.dry).every(p => stage.project(p.x, p.z).side === -1));
+    }
+  }
+  if (def.name === 'Ämten' || def.name === 'Södra Hulteby–Lungsund') {
+    const poles = stage.distributionLines.flat();
+    assert.equal(poles.length, 6);
+    for (const p of poles) {
+      const h = stage.roadAt(p.x, p.z);
+      assert.ok(h.d > h.width / 2, def.name);
+      assert.ok(stage.trunks.some(t => t.hidden && t.x === p.x && t.z === p.z));
+    }
+  }
   const decks = stage.landmarks.filter((l) => l.kind === 'bridge' || l.kind === 'railway');
   // Surveyed watercourses stay under the embankment, without a bridge call or automatic rails.
   const pipes: Record<string, number[]> = {

@@ -77,6 +77,7 @@ export function wallSection(stage: Stage, p: Prop, along: number) {
   const x = p.x + along * s, z = p.z + along * c;
   const toe = stage.heightAt(x + c * 0.3, z - s * 0.3) - 0.15;
   const bank = stage.heightAt(x - c * 0.46, z + s * 0.46);
+  if (p.wall?.dry) return { x, z, foot: Math.min(toe, bank - 0.12), crown: stage.heightAt(x, z) + 0.57 };
   const crown = Math.max(toe + 0.45, Math.min(toe + 1.25, bank + 0.05));
   // Bury surplus courses where the slope eases instead of flattening the stones.
   return { x, z, foot: Math.min(toe, crown - 0.91), crown };
@@ -627,7 +628,8 @@ export function buildLandmarks(stage: Stage, keep: (s: number) => boolean, profi
     } else if (p.kind === 'pylon') {
       polePair(p);
     } else if (p.kind === 'retainingWall' && p.wall) {
-      const { length } = p.wall;
+      const { length, dry } = p.wall;
+      const courses = dry ? 3 : 4;
       const random = rng(Math.round(length * 1000));
       // Short overlapping cores follow the bank through changes of grade.
       const count = Math.ceil(length / 0.6);
@@ -636,20 +638,21 @@ export function buildLandmarks(stage: Stage, keep: (s: number) => boolean, profi
         const inset = i === 0 ? 0.08 : i === count - 1 ? -0.08 : 0;
         const mid = (i + 0.5) * step - length / 2 + inset;
         const { foot, crown } = wallSection(stage, p, mid);
-        add('mortar', part(p, -0.10, foot - p.y, mid, 0.34, crown - foot - 0.10, step + 0.025 - 2 * Math.abs(inset)));
+        add('mortar', part(p, dry ? 0 : -0.10, foot - p.y, mid, 0.34, crown - foot - 0.10, step + 0.025 - 2 * Math.abs(inset)));
       }
       // Set each course a little further into the bank than the one below.
-      for (let row = 0; row < 4; row++) {
+      for (let row = 0; row < courses; row++) {
         let z = -length / 2;
         while (z < length / 2) {
           const left = length / 2 - z;
           const width = left < 0.88 ? left : 0.36 + random() * 0.36;
           const mid = z + width / 2;
           const a = wallSection(stage, p, z), b = wallSection(stage, p, z + width);
-          const height = (a.crown - a.foot + b.crown - b.foot) / 8;
+          const height = (a.crown - a.foot + b.crown - b.foot) / (2 * courses);
           const y = (a.foot + b.foot) / 2 - p.y + (row + 0.5) * height;
-          const rise = THREE.MathUtils.lerp(b.foot - a.foot, b.crown - a.crown, (row + 0.5) / 4);
-          add(random() < 0.5 ? 'granite' : 'gneiss', part(p, 0.11 - row * 0.046, y, mid, 0.45,
+          const rise = THREE.MathUtils.lerp(b.foot - a.foot, b.crown - a.crown, (row + 0.5) / courses);
+          add(dry ? (random() < 0.5 ? 'lichen' : 'schist') : (random() < 0.5 ? 'granite' : 'gneiss'),
+            part(p, dry ? (random() - 0.5) * 0.08 : 0.11 - row * 0.046, y, mid, dry ? 0.59 : 0.45,
             height * (1.11 + random() * 0.17), Math.hypot(width, rise) * 1.12, tilt(-Math.atan2(rise, width) + (random() - 0.5) * 0.21)));
           z += width;
         }
@@ -683,6 +686,44 @@ export function buildLandmarks(stage: Stage, keep: (s: number) => boolean, profi
   // The power lines: a row of pylons across the road and out over the forest, with three sagging wires
   // between them, so they read as wires and not as a straight deck floating above the trees.
   const wireSpans: THREE.Matrix4[] = [];
+  function connect(towers: Prop[], height: number, spacing: number, droop: number) {
+    const a = new THREE.Vector3();
+    const b = new THREE.Vector3();
+    for (let i = 1; i < towers.length; i++) {
+      const t0 = towers[i - 1]!;
+      const t1 = towers[i]!;
+      const sag = droop * Math.hypot(t1.x - t0.x, t1.z - t0.z);
+      for (const k of [-spacing, 0, spacing]) {
+        const end = (u: number) => {
+          const y0 = t0.y + height;
+          const y1 = t1.y + height;
+          return new THREE.Vector3(
+            t0.x + (t1.x - t0.x) * u + THREE.MathUtils.lerp(Math.sin(t0.yaw), Math.sin(t1.yaw), u) * k,
+            y0 + (y1 - y0) * u - sag * 4 * u * (1 - u),
+            t0.z + (t1.z - t0.z) * u + THREE.MathUtils.lerp(Math.cos(t0.yaw), Math.cos(t1.yaw), u) * k,
+          );
+        };
+        const n = 8;
+        for (let j = 0; j < n; j++) {
+          a.copy(end(j / n));
+          b.copy(end((j + 1) / n));
+          const m = new THREE.Matrix4().lookAt(a, b, up).scale(scl.set(1, 1, a.distanceTo(b)));
+          wireSpans.push(m.setPosition(a.add(b).multiplyScalar(0.5)));
+        }
+      }
+    }
+  }
+
+  for (const line of stage.distributionLines) {
+    for (const [i, p] of line.entries()) {
+      if (!keep(stage.project(p.x, p.z).s)) continue;
+      add('pylon', part(p, 0, -0.6, 0, 0.72, 0.6, 0.72));
+      add('steel', part(p, 0, 8.44, 0, 0.12, 0.12, 2.45));
+      for (const k of [-1, 0, 1]) add('steel', part(p, 0, 8.56, k, 0.09, 0.22, 0.09));
+      // Each visible pole owns its outgoing span, including across chunk boundaries.
+      if (line[i + 1]) connect([p, line[i + 1]!], 8.78, 1, 0.025);
+    }
+  }
   for (const lm of stage.landmarks) {
     if (lm.kind !== 'power' || !keep(lm.from)) continue;
     const near = hwAt(lm.from) + 17; // where Stage puts the two pylons beside the road
@@ -699,31 +740,7 @@ export function buildLandmarks(stage: Stage, keep: (s: number) => boolean, profi
       }
       towers.push(...(side < 0 ? row.reverse() : row));
     }
-    const a = new THREE.Vector3();
-    const b = new THREE.Vector3();
-    for (let i = 1; i < towers.length; i++) {
-      const t0 = towers[i - 1]!;
-      const t1 = towers[i]!;
-      const sag = 0.05 * Math.hypot(t1.x - t0.x, t1.z - t0.z);
-      for (const k of [-5, 0, 5]) {
-        const end = (u: number) => {
-          const y0 = t0.y + attachment;
-          const y1 = t1.y + attachment;
-          return new THREE.Vector3(
-            t0.x + (t1.x - t0.x) * u + Math.sin(t0.yaw) * k,
-            y0 + (y1 - y0) * u - sag * 4 * u * (1 - u),
-            t0.z + (t1.z - t0.z) * u + Math.cos(t0.yaw) * k,
-          );
-        };
-        const n = 8;
-        for (let j = 0; j < n; j++) {
-          a.copy(end(j / n));
-          b.copy(end((j + 1) / n));
-          const m = new THREE.Matrix4().lookAt(a, b, up).scale(scl.set(1, 1, a.distanceTo(b)));
-          wireSpans.push(m.setPosition(a.add(b).multiplyScalar(0.5)));
-        }
-      }
-    }
+    connect(towers, attachment, 5, 0.05);
   }
 
   // Railways under the road: the bridge's deck over the cutting, and the track on its ballast under an overhead wire
@@ -805,6 +822,8 @@ export function buildLandmarks(stage: Stage, keep: (s: number) => boolean, profi
     pylon: [new THREE.CylinderGeometry(0.14, 0.19, 15.5, 7).translate(0, 7.75, 0), 0x654b36],
     steel: [box, 0x8f969c],
     mortar: [box, 0x666357],
+    lichen: [fieldstone(15), 0x827e72],
+    schist: [fieldstone(44), 0x65645f],
     granite: [fieldstone(23), 0xb9b6ae],
     gneiss: [fieldstone(39), 0x999994],
     guardrail: [box, 0xd4d8da],
@@ -830,6 +849,8 @@ export function buildLandmarks(stage: Stage, keep: (s: number) => boolean, profi
     if (key === 'dwarfPine') mesh.material = treeMaterial();
     // Long where it lies: moss on it, or the winter's snow.
     if (key === 'granite' || key === 'gneiss') mesh.material = stoned(new THREE.MeshToonNodeMaterial({ color: look[key]![1] }));
+    if (key === 'lichen' || key === 'schist')
+      mesh.material = stoned(new THREE.MeshToonNodeMaterial({ color: look[key]![1] }), winter ? COLORS.snow! : MOSS);
     if (key === 'rock') mesh.material = stoned(new THREE.MeshToonNodeMaterial({ color: HAZARD_LOOK.rock[1] }), winter ? COLORS.snow! : MOSS);
     if (key === 'bale' || key === 'hazardBale') (mesh.material as THREE.MeshToonMaterial).map = film;
     // The obstacle editor (src/hazardEditor.ts) hides these and draws the ones it is editing.

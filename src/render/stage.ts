@@ -1001,6 +1001,20 @@ function buildBushes(stage: Stage, keep: (s: number) => boolean, exposureAt: Ban
     if (stage.waterAt(bx, bz) !== null || stage.inStream(bx, bz) || stage.clearAt(bx, bz)) continue;
     shrub(bx, bz, 0.48 + cellNoise(x, z + 53) * (1.05 + 0.48 * (1 - f.pine)));
   }
+  // Clip only decorative shrubs after sampling, so a wall never changes
+  // the random sequence or the positions of collidable saplings.
+  const walls = stage.props.flatMap(p => p.wall ? [{
+    x: p.x, z: p.z, half: p.wall.length / 2, c: Math.cos(p.yaw), sn: Math.sin(p.yaw),
+  }] : []);
+  if (walls.length) lists[0] = lists[0]!.filter(({ m }) => {
+    scale.setFromMatrixScale(m);
+    const radius = 0.3 + 0.85 * Math.max(scale.x, scale.z);
+    return !walls.some(w => {
+      const dx = m.elements[12] - w.x, dz = m.elements[14] - w.z;
+      const beyond = Math.max(0, Math.abs(dx * w.sn + dz * w.c) - w.half);
+      return (dx * w.c - dz * w.sn) ** 2 + beyond ** 2 < radius ** 2;
+    });
+  });
   return lists.flatMap((list, kind) => {
     if (!list.length) return [];
     const inst = new THREE.InstancedMesh(kinds[kind]!.geo, kinds[kind]!.mat, list.length);
@@ -1062,7 +1076,7 @@ function buildMeadows(stage: Stage, keep: (s: number) => boolean): THREE.Instanc
   // meadow batch and leave its random sequence independent of the walls.
   const sprout = rng(329);
   for (const p of stage.props) {
-    if (!p.wall || !keep(stage.project(p.x, p.z).s)) continue;
+    if (!p.wall || p.wall.dry || !keep(stage.project(p.x, p.z).s)) continue;
     const c = Math.cos(p.yaw), sn = Math.sin(p.yaw);
     for (let a = -p.wall.length / 2; a < p.wall.length / 2; a += 0.12) {
       const { x, z, crown } = wallSection(stage, p, a);
@@ -1808,7 +1822,7 @@ function buildFineEdge(stage: Stage, keep: (s: number) => boolean, exposureAt: B
   ];
   type Row = { s: number; curve: number; x: number[]; y: number[]; z: number[]; hw: number; lip: [number, number]; bridge: { paved: boolean } | null };
   const winter = !!stage.def.winter;
-  const walls = stage.props.flatMap(p => p.wall ? [{
+  const walls = stage.props.flatMap(p => p.wall && !p.wall.dry ? [{
     p, half: p.wall.length / 2, at: stage.project(p.x, p.z).s, c: Math.cos(p.yaw), sn: Math.sin(p.yaw),
   }] : []);
   const runs: Row[][] = [];

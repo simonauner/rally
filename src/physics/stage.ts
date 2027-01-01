@@ -1,3 +1,4 @@
+import { distributionLines, type DistributionLine } from './real/distribution';
 import { guardrails, type Guardrail } from './real/guardrails';
 import { GRAVEL_PLATFORMS } from './real/gravelWidths';
 import { applyRoadProfile } from './roadProfile';
@@ -120,7 +121,7 @@ export interface Prop {
   drawn?: boolean;
   /** Rotation about y (rad). Made-up houses stand at 0 or 90° in an axis-aligned collision box; real ones at any angle. */
   yaw: number;
-  wall?: { length: number; rise: number };
+  wall?: { length: number; rise: number; dry: boolean };
   /** Midpoint of a mapped steel beam. Post offsets run along its horizontal projection. */
   beam?: { length: number; rise: number; post: boolean; last: boolean; raised: boolean; deckEnd: boolean };
   /** A real building's half length (along its local x) and half depth; made-up ones have HOUSE_SIZE. */
@@ -292,6 +293,7 @@ export interface StageDef {
   /** The last RUNOUT_EXTRA m of the runout is a made-up straight, not a road on the map. */
   straightRunout?: boolean;
   landmarks?: Landmark[];
+  distributionLines?: DistributionLine[];
   guardrails?: Guardrail[];
   /** A whole special stage stitched from these stages (StageDef.name), in running order. */
   legs?: string[];
@@ -667,6 +669,7 @@ export class Stage extends World {
    * shoreline. Null on a stage without (an own stage), whose lakes lie along the road as its 'lake' landmarks say.
    */
   readonly lakes: Lake[] | null;
+  readonly distributionLines: Prop[][] = [];
   readonly props: Prop[] = [];
   readonly timberStacks: { x: number; z: number; yaw: number; s: number; length: number; height: number; diameter: number }[] = [];
 
@@ -1423,6 +1426,14 @@ export class Stage extends World {
       this.props.push({ kind: 'pylon', x, z, y: this.sceneryHeightAt(x, z), yaw });
       for (const off of [-POLE_OFFSET, POLE_OFFSET]) hidden(x + Math.sin(yaw) * off, z + Math.cos(yaw) * off, 0.18);
     };
+    for (const line of this.def.distributionLines ?? []) {
+      if (line.length < 2) continue;
+      this.distributionLines.push(line.map(([x, z], i) => {
+        const [ax, az] = line[Math.max(0, i - 1)]!, [bx, bz] = line[Math.min(line.length - 1, i + 1)]!;
+        hidden(x, z, 0.13);
+        return { kind: 'pylon', x, z, y: this.sceneryHeightAt(x, z), yaw: Math.atan2(az - bz, bx - ax) };
+      }));
+    }
     for (const { points, deck, masonry } of this.def.guardrails ?? []) for (let k = 1; k < points.length; k++) {
       const [x, z] = points[k - 1]!, [ex, ez] = points[k]!;
       if (masonry) {
@@ -1430,7 +1441,7 @@ export class Stage extends World {
         const yaw = Math.atan2(ex - x, ez - z);
         const start = this.heightAt(x, z), end = this.heightAt(ex, ez);
         this.props.push({ kind: 'retainingWall', x: (x + ex) / 2, z: (z + ez) / 2, y: (start + end) / 2,
-          yaw, wall: { length, rise: end - start } });
+          yaw, wall: { length, rise: end - start, dry: masonry === 'dry' } });
         const steps = Math.ceil(length / 0.4);
         for (let i = k === 1 ? 0 : 1; i <= steps; i++) {
           hidden(x + (ex - x) * i / steps, z + (ez - z) * i / steps, 0.28, yaw);
@@ -2417,6 +2428,7 @@ function realStages(
       // Past the part's own points (the runout) the surface of its last one.
       points: (onward ?? withRunout(a)).map(([x, z, y, width = 6], j) => ({ x, z, y, width, surface: surface === 'gravel' && part.surfaces?.[Math.min(j, a.length - 1)] === 'a' ? ('asphalt' as const) : surface })),
       ways: partWays(part, surface),
+      distributionLines: distributionLines[part.name],
       guardrails: guardrails[part.name],
       runout: FINISH_MARGIN + RUNOUT_EXTRA,
       ...(onward ? {} : { straightRunout: true }),
@@ -2697,6 +2709,7 @@ function fullStage(source: string, parts: RealStagePart[], winter: boolean, vers
   const ground: GroundPart[] = [];
   const starts: number[] = [];
   const landings: TimberLanding[] = [];
+  const lines: DistributionLine[] = [];
   const rails: Guardrail[] = [];
   let [ox, oz, oy, os] = [0, 0, 0, 0];
   parts.forEach((part, i) => {
@@ -2709,6 +2722,7 @@ function fullStage(source: string, parts: RealStagePart[], winter: boolean, vers
     road.push(...a.slice(0, k).map(([x, z, y, w = 6]) => [x + ox, z + oz, y + oy, w] as [number, number, number, number]));
     paved.push(...a.slice(0, k).map((_, j) => !winter && part.surfaces?.[j] === 'a'));
     ways.push(partWays(part, surface, ox, oz));
+    for (const line of distributionLines[part.name] ?? []) lines.push(line.map(([x, z]) => [x + ox, z + oz]));
     for (const rail of guardrails[part.name] ?? []) {
       rails.push({ ...rail, points: rail.points.map(([x, z]) => [x + ox, z + oz]) });
     }
@@ -2749,6 +2763,7 @@ function fullStage(source: string, parts: RealStagePart[], winter: boolean, vers
     credit: `${source}, hela sträckan · kartdata © OpenStreetMap contributors (ODbL) · höjd © Lantmäteriet (CC BY 4.0)${forest ? FOREST_CREDIT : ''}`,
     points: withRunout(road).map(([x, z, y, width = 6], i) => ({ x, z, y, width, surface: paved[Math.min(i, paved.length - 1)] ? ('asphalt' as const) : surface })),
     ways: mergeWays(ways),
+    ...(lines.length ? { distributionLines: lines } : {}),
     ...(rails.length ? { guardrails: rails } : {}),
     ...(landings.length ? { landings } : {}),
     runout: FINISH_MARGIN + RUNOUT_EXTRA,
@@ -3001,8 +3016,8 @@ for (const def of [...STAGES, ...FULL_STAGES]) {
   // Keep recordsSince unchanged so existing times still count.
   const [major, minor] = def.version.split('.');
   const updatedRoadOrPoles = def.landmarks?.some(lm => lm.kind === 'power');
-  const updatedBank = def.landmarks?.some(lm => lm.kind === 'culvert') || def.guardrails?.some(g => g.masonry);
-  def.version = `${major}.${Number(minor) + (updatedBank ? 1 : 0) + (updatedRoadOrPoles ? 3 : 2) + (def.forest ? 1 : 0) + (def.winter ? 1 : 0) + (def.guardrails?.length ? 1 : 0)}.0`;
+  const updatedBank = def.landmarks?.some(lm => lm.kind === 'culvert') || def.guardrails?.some(g => g.masonry === 'retaining');
+  def.version = `${major}.${Number(minor) + (updatedBank ? 1 : 0) + (updatedRoadOrPoles ? 3 : 2) + (def.forest ? 1 : 0) + (def.winter ? 1 : 0) + (def.guardrails?.length ? 1 : 0) + (def.distributionLines?.length ? 1 : 0)}.0`;
   const profile = ROAD_PROFILES[def.name];
   if (profile) def.profile = profile;
 }
