@@ -981,6 +981,8 @@ export function showroom(renderer: THREE.WebGPURenderer, place: Place, stageLigh
   const lastPose = new THREE.Matrix4();
   const lastProjection = new THREE.Matrix4();
   let lastShare = 0;
+  // Until then the canvas still has the last picture drawn on it, e.g. the stage just driven (index.html).
+  document.body.classList.toggle('room-loading', !roomReady);
   // Compile the room before its first draw too. The car can be assembled in parallel.
   if (!roomReady) void compile(scene).catch(console.error).finally(() => { roomReady = true; });
   let last = performance.now();
@@ -1100,6 +1102,7 @@ export function showroom(renderer: THREE.WebGPURenderer, place: Place, stageLigh
     // A room with a mirror of its own replaces the cube in what the paint mirrors (mirroredRoundCar), so it is not drawn there.
     if (!room.mirror) mirrorSurroundings(renderer, scene, sun, camera, mirrorAt.copy(center).setY(center.y + 0.6), holder);
     pipeline.render();
+    document.body.classList.remove('room-loading');
   });
 
   return {
@@ -1154,6 +1157,7 @@ export function showroom(renderer: THREE.WebGPURenderer, place: Place, stageLigh
       changing(false);
       request++;
       closed = true;
+      document.body.classList.remove('room-loading');
       roomMirror.on.value = 0;
       renderer.setAnimationLoop(null);
       setShowroomActive(false);
