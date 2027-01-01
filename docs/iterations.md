@@ -1,6 +1,6 @@
 # How the graphics have changed
 
-Twenty-nine pictures, one per significant change in how the game is drawn; new features, stages and map content are left out. All
+Thirty-one pictures, one per significant change in how the game is drawn; new features, stages and map content are left out. All
 are taken with WebGPU. Unless a section says otherwise they are of the same place: the Sora 2.0 Turbo seen from behind and to the
 left, 1500 m into Grinsbol, by day with no rain. Only the game changes between those; the stage, the car, the camera and the window
 are the same. Dates are December 2026 unless stated.
@@ -251,6 +251,16 @@ Clusters of crossed leaf cards fill gaps under the trees. The same ground tiles
 carry them without a separate shadow pass. Dry banks can support trees all the way
 to the waterline. Grinsbol retains its five-metre lane. Other built-in gravel roads
 use local estimates from the terrain cross-sections where available.
+Captured with WebGPU at 1600 × 900 in sunny weather.
+
+## 31. Patches of low growth on the forest floor, 1 Jan
+
+![The Sora on Grinsbol between patches of grass and low scrub](iterations/31-forest-floor.jpg)
+
+Moss, needle litter and dry soil follow the same patches as the low vegetation.
+Grass and bilberry use crossed leaf cards, with shorter growth at the shoulder and
+under pines. The plants extend farther between the trunks, spaced more widely
+beyond the first nine metres. The ground colour carries the patches into the distance.
 Captured with WebGPU at 1600 × 900 in sunny weather.
 
 ## How the pictures were taken

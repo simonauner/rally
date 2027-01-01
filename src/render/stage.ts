@@ -24,7 +24,7 @@ import { CONIFER_SWAY, swayed, type Sway } from './wind';
 import { bumped, lowLighting, mirroredRoundCar, schlick, skyTone } from './lighting';
 import { stone, stoned } from './stones';
 import { photographed, photoSurfaces, takingTurns } from './photoSurfaces';
-import { ASPHALT_LUMPS, ASPHALT_POND_LEVEL, ASPHALT_RUT, GRAVEL_RIDGE, GRAVEL_RUT, LOOSE_BODY, LOOSE_RIDGE, LUMPS, PACKED_HALF, POND_LEVEL, RIDGE_HALF, SWELLS, TRACK_DRIFT, TRACK_MID, TWO_LANES, unpavedLaneMiddle } from './roadShape';
+import { ASPHALT_LUMPS, ASPHALT_POND_LEVEL, ASPHALT_RUT, GRAVEL_RIDGE, GRAVEL_RUT, LOOSE_BODY, LOOSE_RIDGE, LUMPS, PACKED_HALF, POND_LEVEL, RIDGE_HALF, SWELLS, TRACK_DRIFT, TRACK_MID, TWO_LANES, roadNoise, unpavedLaneMiddle } from './roadShape';
 import { mirrorAmount, mirrorLean } from './realLook';
 import { raining, slush, sunlit, wetness } from './weather';
 import type { SkyTree } from './skyLight';
@@ -59,8 +59,8 @@ const AUTUMN_FLOOR: typeof FLOOR = { moss: 0x66733e, litter: 0x86703f, heather: 
 const TIPS = 1.35;
 /** Metres between the forest floor's clumps, along the road and out from it, from UNDER_NEAR to UNDER_FAR past the road's edge. */
 const UNDER_STEP = lite ? 1.1 : 0.6;
-const UNDER_NEAR = 1.65;
-const UNDER_FAR = 12.5;
+const UNDER_NEAR = 0.65;
+const UNDER_FAR = 16;
 const AUTUMN_VERGE = 0x7a5d38;
 /** The bare ground under a bridge's deck. */
 const CUTTING = 0x5e5547;
@@ -783,10 +783,10 @@ function floorAt(stage: Stage, x: number, z: number, s: number) {
   const stand = forestStand(stage, x, z, s);
   const birch = stand?.birch ?? stage.broadleafAt(x, z, s) ?? (stage.def.autumn ? DECIDUOUS : 0);
   const pine = Math.min(1 - birch, stand?.pine ?? stage.pineAt(x, z, s) ?? 0);
-  const g =
-    0.65 * Math.sin(x * 0.15 + Math.sin(z * 0.11) * 2) * Math.sin(z * 0.17 + Math.sin(x * 0.13) * 2) +
-    0.35 * Math.sin(x * 0.53 + Math.sin(z * 0.41) * 1.5) * Math.sin(z * 0.47 + Math.sin(x * 0.37) * 1.5);
-  return { birch, pine, spruce: 1 - birch - pine, clump: smooth(0, 0.3, g), open: smooth(-0.1, -0.4, g) };
+  // The same two noise samples as floorDetail. A dry patch shows litter
+  // through the gaps in the shrubs, even after the ground plants fade out.
+  const dry = roadNoise(x * 0.07 + 13.1, z * 0.07 + 13.1) * 0.4 + roadNoise(x * 0.33 + 4.7, z * 0.33 + 4.7) * 0.6;
+  return { birch, pine, spruce: 1 - birch - pine, clump: smooth(0.13, -0.21, dry), open: smooth(0.02, 0.31, dry) };
 }
 
 const floorTones = [new THREE.Color(), new THREE.Color()];
@@ -803,7 +803,7 @@ function floorColor(stage: Stage, f: ReturnType<typeof floorAt>, out: THREE.Colo
   };
   add(P.moss, P.litter, f.open, P.blueberry, f.spruce);
   add(P.heather, P.lichen, f.open, P.blueberry, f.pine);
-  add(P.grass, P.grass, 0, P.fern, f.birch);
+  add(P.grass, P.litter, f.open, P.fern, f.birch);
   return out;
 }
 
@@ -814,9 +814,11 @@ function floorColor(stage: Stage, f: ReturnType<typeof floorAt>, out: THREE.Colo
  */
 function buildUnderbrush(stage: Stage, keep: (s: number) => boolean, exposureAt: BankExposure): THREE.InstancedMesh[] {
   const r = rng(83);
-  const fernColor = new THREE.Color((stage.def.autumn ? AUTUMN_FLOOR : FLOOR).fern);
+  const palette = stage.def.autumn ? AUTUMN_FLOOR : FLOOR;
+  const fernColor = new THREE.Color(palette.fern);
+  const grassColor = new THREE.Color(palette.grass);
   // Blueberry: low and leafy. Grass: thin blades. Fern: a few broad fronds arching far out.
-  const geos = [tuft(r, 16, 0.15, 0.12, 0.09, 0.5, 0.5), tuft(r, 10, 0.25, 0.2, 0.03, 0.15, 0.25), fernPatch(true)];
+  const geos = [groundCover(0xffffff, true), groundCover(0xffffff), fernPatch(true)];
   const lists: { m: THREE.Matrix4; c: THREE.Color }[][] = geos.map(() => []);
   const q = new THREE.Quaternion();
   const axis = new THREE.Vector3(0, 1, 0);
@@ -828,40 +830,51 @@ function buildUnderbrush(stage: Stage, keep: (s: number) => boolean, exposureAt:
     const hw = stage.widths[Math.min(stage.widths.length - 1, Math.round(s))]! / 2;
     for (const side of [-1, 1]) {
       const [lx, lz] = [Math.cos(p.heading) * side, -Math.sin(p.heading) * side];
-      for (let off = hw + UNDER_NEAR + r() * UNDER_STEP; off < hw + UNDER_FAR; off += UNDER_STEP) {
+      for (let off = hw + UNDER_NEAR + r() * UNDER_STEP; off < hw + UNDER_FAR; off += off > hw + 9 ? UNDER_STEP * 2 : UNDER_STEP) {
         const x = p.x + lx * off + (r() - 0.5) * UNDER_STEP;
         const z = p.z + lz * off + (r() - 0.5) * UNDER_STEP;
         const hit = stage.roadAt(x, z);
         const edge = hit.d - hit.width / 2;
         if (edge < UNDER_NEAR || !stage.wooded(hit.s, hit.side, edge) || stage.clearAt(x, z) > 0 || stage.inStream(x, z) || stage.waterAt(x, z) !== null) continue;
         const f = floorAt(stage, x, z, hit.s);
-        let u = r();
+        const u = r();
         // Taller banks of fern reach the light at the verge, even under conifers.
         const fringe = smooth(7, UNDER_NEAR, edge);
         const bank = exposureAt(hit);
-        const fern = THREE.MathUtils.clamp(f.birch + (1 - f.birch) * fringe * 0.65 - 0.4 * bank, 0, 1);
-        const kind = [(1 - fern) * f.clump, (1 - f.clump) * (f.birch * 0.5 + fringe * 0.25), fern * f.clump].findIndex((odds) => (u -= odds) < 0);
+        const fern = THREE.MathUtils.clamp(0.65 * f.birch + (1 - f.pine) * fringe * 0.48 - 0.4 * bank, 0, 1);
+        // Short grass on the verge and scattered tufts between the mats.
+        const verge = smooth(2.4, UNDER_NEAR, edge);
+        const cover = (0.09 + 0.91 * f.clump) * (1 - verge);
+        const grass = verge * (0.22 + 0.64 * vergeGrowth(x, z, bank)) + (1 - verge) * (0.12 + f.birch * 0.38 + fringe * 0.25);
+        const kind = u < cover ? (u < cover * fern ? 2 : 0) : u < cover + (1 - cover) * grass ? 1 : -1;
         if (kind < 0) continue;
         // Blueberry spreads in mats, wider than it is tall.
-        const k = (kind ? 0.8 : 1.2) + r() * 0.8;
-        const height = kind === 2 ? 0.72 + 0.64 * fringe * f.clump : 1;
+        const k = (kind ? 0.8 : 0.85 + f.clump * 0.56) + r() * 0.8;
+        const height = kind === 0 ? 0.58 + f.clump * 0.55 - 0.28 * f.pine
+          : kind === 2 ? 0.72 + 0.64 * fringe * f.clump : 1;
         scale.set(k, height * (0.65 + r() * 0.85), k);
         q.setFromAxisAngle(axis, r() * Math.PI * 2);
         const c = floorColor(stage, f, new THREE.Color());
-        if (kind === 2) {
+        if (kind === 1) {
+          // Keep the crossed blades low and narrow enough for a bare shoulder.
+          scale.multiplyScalar(0.61);
+          c.lerp(grassColor, 0.48);
+        } else if (kind === 0) {
+          c.multiplyScalar(0.89 + 0.45 * f.clump + 0.22 * (k - 1.4));
+        } else if (kind === 2) {
           c.lerp(fernColor, 0.65);
           scale.y *= 0.78 + 0.32 * f.birch;
         }
-        scale.y *= 1 - 0.36 * bank;
-        lists[kind]!.push({ m: new THREE.Matrix4().compose(at.set(x, stage.heightAt(x, z) - (isGrinsbol(stage.def) ? 0.105 : 0.03), z), q, scale), c: c.multiplyScalar(TIPS) });
+        scale.y *= (1 - 0.36 * bank) * (1 - 0.56 * verge);
+        at.set(x, stage.heightAt(x, z) - 0.015, z);
+        lists[kind]!.push({ m: new THREE.Matrix4().compose(at, q, scale), c: c.multiplyScalar(TIPS) });
       }
     }
   }
-  const fronds = outsideCar(groundPlantMaterial());
-  const mat = outsideCar(tuftMaterial());
+  const plants = outsideCar(groundPlantMaterial());
   return lists.flatMap((list, kind) => {
     if (!list.length) return [];
-    const inst = new THREE.InstancedMesh(geos[kind], kind === 2 ? fronds : mat, list.length);
+    const inst = new THREE.InstancedMesh(geos[kind], plants, list.length);
     list.forEach((t, i) => {
       inst.setMatrixAt(i, t.m);
       inst.setColorAt(i, t.c);
@@ -924,7 +937,8 @@ function buildBushes(stage: Stage, keep: (s: number) => boolean, exposureAt: Ban
       // Broad, uneven thickets in the lush patches, with low growth at their margins.
       const thicket = smooth(8, 3, edge) * f.clump;
       const spread = kind === 0 ? 0.95 + f.clump * 0.65 + 0.48 * thicket : 1;
-      scale.set(k * spread, k * (0.75 + r() * 0.55), k);
+      const height = kind === 0 ? 0.43 + 0.37 * thicket - 0.16 * f.pine : 1;
+      scale.set(k * spread, height * k * (0.75 + r() * 0.55), k);
       q.setFromAxisAngle(up, r() * Math.PI * 2);
       const c = new THREE.Color(colors[Math.floor(r() * colors.length)]!).multiplyScalar(0.7 + r() * 0.25);
       // Bring the low, non-colliding bushes forward in leafy patches. Keep
@@ -2767,10 +2781,13 @@ function floorDetail(fine = false): { tone: THREE.Node<'vec3'>; height: THREE.No
   const p = positionWorld.xz;
   const near = detailTexture(floorTexture(), p.mul(1 / 2.3));
   const wide = detailTexture(floorTexture(), vec2(p.y, p.x.negate()).mul(1 / 9.7).add(0.37));
-  const patches = groundNoise(p.mul(0.07).add(13.1)).mul(0.6).add(groundNoise(p.mul(0.33).add(4.7)).mul(0.4));
-  const shade = near.r.sub(0.45).mul(0.9).add(wide.r.sub(0.45).mul(0.6)).add(patches.mul(0.12)).add(1);
-  const litter = mix(vec3(1), vec3(1.48, 1.04, 0.65), near.b);
-  const dry = mix(vec3(0.86, 0.97, 0.8), vec3(1.14, 1.04, 0.8), smoothstep(-0.35, 0.35, patches));
+  // Match floorAt. Use the large tile's cushion heights to break up
+  // patch edges without another texture lookup or more ground vertices.
+  const patches = groundNoise(p.mul(0.07).add(13.1)).mul(0.4).add(groundNoise(p.mul(0.33).add(4.7)).mul(0.6));
+  const soil = smoothstep(-0.12, 0.25, patches.add(wide.g.sub(0.45).mul(0.55)).add(near.r.sub(0.45).mul(0.38)));
+  const shade = near.r.sub(0.45).mul(1.16).add(wide.r.sub(0.45).mul(0.96)).add(1);
+  const litter = mix(vec3(1), vec3(1.65, 1.13, 0.68), near.b.mul(soil.mul(0.6).add(0.4)));
+  const dry = mix(vec3(0.76, 0.93, 0.68), vec3(1.25, 1.02, 0.85), soil);
   if (fine) return { tone: litter.mul(dry).mul(shade).mul(patches.mul(0.34).add(0.91)), height: near.g.mul(0.012).add(wide.g.mul(0.035)) };
   return { tone: litter.mul(dry).mul(shade), height: near.g.mul(0.03).add(wide.g.mul(0.1)) };
 }

@@ -6,9 +6,9 @@ import type { StageDef } from '../physics/stage';
 const FORMAT = 6;
 const LIMIT = 200 * 1024 * 1024;
 const MAX_AGE = 14 * 86_400_000;
-// The winter grid bakes in the colour of the snowbank. Keep the other seasons' cache keys intact.
+// Snowbank and forest floor colours are baked into separate seasonal grids.
 const SNOW_BANK = 'snow-2';
-export const groundKey = (def: StageDef) => JSON.stringify([FORMAT, def.name, def.version, def.winter ? SNOW_BANK : false, !!def.autumn, ...(hasStands(def) ? ['stands-1'] : [])]);
+export const groundKey = (def: StageDef) => JSON.stringify([FORMAT, def.name, def.version, def.winter ? SNOW_BANK : 'floor-2', !!def.autumn, ...(hasStands(def) ? ['stands-1'] : [])]);
 
 interface Entry {
   key: string;
