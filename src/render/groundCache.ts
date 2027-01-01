@@ -3,7 +3,7 @@ import { hasStands } from './forestStand';
 import type { StageDef } from '../physics/stage';
 
 // Bump when the grid, its colours or the stored attributes change independently of stage versions.
-const FORMAT = 6;
+const FORMAT = 7;
 const LIMIT = 200 * 1024 * 1024;
 const MAX_AGE = 14 * 86_400_000;
 // Snowbank and forest floor colours are baked into separate seasonal grids.
@@ -36,6 +36,7 @@ export interface RingData {
   index: Int32Array;
   positions: Float64Array;
   colors: Float32Array;
+  field?: Float32Array;
   idx: Uint32Array;
   /** One array per tile, seven numbers per tree (x, y, z, scale, height, colour, species). */
   trees: Float64Array[];
@@ -73,6 +74,7 @@ function restore({ attributes, index }: Tile, lake = false): BufferGeometry {
   else {
     add('color', 3);
     add('wet', 1);
+    if (attributes.fieldWeight) add('fieldWeight', 1);
     if (attributes.gravel) add('gravel', 1);
   }
   add('normal', 3);
@@ -82,7 +84,7 @@ function restore({ attributes, index }: Tile, lake = false): BufferGeometry {
 }
 
 export function packLandscape({ ground, lakes, ring }: Required<Landscape>) {
-  let bytes = ring.index.byteLength + ring.positions.byteLength + ring.colors.byteLength + ring.idx.byteLength;
+  let bytes = ring.index.byteLength + ring.positions.byteLength + ring.colors.byteLength + ring.idx.byteLength + (ring.field?.byteLength ?? 0);
   for (const tile of ring.trees) bytes += tile.byteLength;
   const pack = (geo: BufferGeometry): Tile => {
     const index = geo.index!.array as Tile['index'];
@@ -105,6 +107,7 @@ export function restoreLandscape(tiles: Tile[], scenery: Scenery | undefined, fa
   const { ring, lakes } = scenery;
   if (ring.far !== far ||
       !(ring.positions instanceof Float64Array) || !(ring.colors instanceof Float32Array) ||
+      (ring.field !== undefined && (!(ring.field instanceof Float32Array) || ring.field.length * 3 !== ring.positions.length)) ||
       ring.positions.length !== ring.colors.length || ring.positions.length % 3 ||
       !(ring.index instanceof Int32Array) || !(ring.idx instanceof Uint32Array) || ring.idx.length % 6 ||
       !ring.trees.every((tile) => tile instanceof Float64Array && tile.length % 7 === 0)) return;

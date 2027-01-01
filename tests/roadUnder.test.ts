@@ -2,7 +2,7 @@
 // pools here and there in the tracks, as the ground's shader draws them.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { Stage, STAGES, stageByName } from '../src/physics/stage';
+import { POLE_OFFSET, Stage, STAGES, stageByName } from '../src/physics/stage';
 import { roadUnder, roadNoise, TRACK_DRIFT, TRACK_MID, unpavedLaneMiddle } from '../src/render/roadShape';
 
 // Check actual road hits, so a wider OSM way cannot silently undo the scan.
@@ -16,17 +16,35 @@ for (const [name, s, expected] of [['Ämten', 3010, 4.5], ['Ämten', 432, 5.7], 
 
 const def = STAGES.find((s) => s.name.startsWith('Grinsbol'))!;
 const stage = new Stage(def);
-// Grinsbol in both layouts has a single gravel lane and loose shoulders.
+// Both layouts follow the same surveyed gravel platform, including the
+// transition to loose ground outside each edge of the driving surface.
 const full = new Stage(stageByName('Grinsbol–Åsterud')!);
-for (const s of [310, 410, 1100, 1670, 2950, 3560, 4500]) {
-  const { x, z, heading } = stage.poseAt(s);
-  assert.equal(stage.project(x, z).width, 5);
-  const old = full.poseAt(s);
-  assert.equal(full.project(old.x, old.z).width, 5);
-  for (const side of [-1, 1]) {
-    const surface = (d: number) => stage.surfaceAt(x + side * d * Math.cos(heading), z - side * d * Math.sin(heading));
-    assert.equal(surface(2.4), 'gravel');
-    assert.equal(surface(2.75), 'mud');
+for (const route of [stage, full]) {
+  assert.equal(route.def.gravelShoulder, 0.25);
+  for (const [s, expected] of [[310, 6], [410, 5.9], [1100, 5.2], [1670, 5.2], [2950, 5.5], [3560, 5.46], [4500, 5.39]] as const) {
+    const { x, z, heading } = route.poseAt(s);
+    const width = route.project(x, z).width;
+    assert.ok(Math.abs(width - expected) < 0.05, route.def.name + ' at ' + s + ' m: ' + width);
+    assert.equal(route.roadAt(x, z).width, width);
+    for (const side of [-1, 1]) {
+      const surface = (d: number) => route.surfaceAt(x + side * d * Math.cos(heading), z - side * d * Math.sin(heading));
+      assert.equal(surface(width / 2 - 0.1), 'gravel');
+      assert.equal(surface(width / 2 + 0.15), 'mud');
+    }
+  }
+}
+
+// A car can pass between the two supports, on both surveyed and generated crossings.
+for (const route of [stage, full]) {
+  const towers = route.props.filter(p => p.kind === 'pylon');
+  assert.ok(towers.length > 0);
+  for (const p of towers) {
+    const near = route.trunks.filter(t => t.hidden && Math.hypot(t.x - p.x, t.z - p.z) < 3);
+    for (const off of [-POLE_OFFSET, POLE_OFFSET]) {
+      const x = p.x + Math.sin(p.yaw) * off, z = p.z + Math.cos(p.yaw) * off;
+      assert.ok(near.some(t => t.r === 0.18 && Math.hypot(t.x - x, t.z - z) < 0.001));
+    }
+    assert.ok(!near.some(t => t.x === p.x && t.z === p.z));
   }
 }
 

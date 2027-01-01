@@ -32,6 +32,7 @@ await cache.write(def, { ground: [] });
 function triangle(lake: boolean) {
   const geo = new BufferGeometry();
   geo.setAttribute('position', new BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 0, 0, 1]), 3));
+  if (!lake) geo.setAttribute('fieldWeight', new BufferAttribute(new Float32Array([0, 0.5, 1]), 1));
   geo.setIndex([0, 2, 1]);
   geo.computeVertexNormals();
   if (!lake) geo.setAttribute('color', new BufferAttribute(new Float32Array(9), 3));
@@ -42,6 +43,7 @@ const ring = {
   far: true,
   positions: new Float64Array([0, 0, 0, 1, 0, 0, 0, 0, 1, 1, 0, 1]),
   colors: new Float32Array(12),
+  field: new Float32Array([1, 0, 0.5, 0]),
   idx: new Uint32Array([0, 2, 1, 1, 2, 3]),
   index: new Int32Array([0, 1, 2, 3]),
   trees: [new Float64Array([0.123456789, 0, 1, 2, 3, 0xabcdef, 1])],
@@ -49,9 +51,11 @@ const ring = {
 const lake = triangle(true);
 const { bytes, tiles, scenery } = structuredClone(packLandscape({ ground: [triangle(false)], lakes: [lake], ring }));
 // Ground and lake triangles, the grid and the seven values per tree.
-assert.equal(bytes, 126 + 90 + 96 + 48 + 24 + 16 + 56);
+assert.equal(bytes, 126 + 12 + 90 + 96 + 48 + 16 + 24 + 16 + 56);
 const restored = restoreLandscape(tiles, scenery, true)!;
 assert.deepEqual(restored.ring, ring);
+assert.deepEqual(restored.ground[0]!.getAttribute('fieldWeight').array, new Float32Array([0, 0.5, 1]));
+assert.equal(restoreLandscape(tiles, { ...scenery, ring: { ...ring, field: new Float32Array(1) } }, true), undefined);
 assert.deepEqual(restored.lakes![0].getAttribute('treeline').array, lake.getAttribute('treeline').array);
 assert.equal(restoreLandscape(tiles, scenery, false), undefined);
 assert.equal(restoreLandscape(tiles, undefined, true)?.ring, undefined);

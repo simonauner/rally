@@ -426,7 +426,7 @@ export function buildHouses(stage: Stage, list: [Prop, HouseLook][]): THREE.Mesh
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geo.setAttribute('house', new THREE.Float32BufferAttribute(kinds, 4));
   geo.setIndex(index);
-  const mesh = new THREE.Mesh(geo, houseMaterial(dark, grinsbol));
+  const mesh = new THREE.Mesh(geo, houseMaterial(dark));
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   return mesh;
@@ -441,7 +441,7 @@ const PROUD = 0.022;
  * The faces' colours with boards, ribs or tiles drawn on, fading out before they are too fine to show, and weathering. The
  * boards' battens stand out and catch the light, and each board has its own tone and grain.
  */
-function houseMaterial(dark: boolean, grinsbol: boolean): THREE.MeshToonNodeMaterial {
+function houseMaterial(dark: boolean): THREE.MeshToonNodeMaterial {
   const house = attribute('house', 'vec4');
   const [surface, wear, seed, glow] = [house.x, house.y, house.z, house.w];
   const on = (s: Surface) => surface.sub(s).abs().lessThan(0.5).toFloat();
@@ -482,14 +482,12 @@ function houseMaterial(dark: boolean, grinsbol: boolean): THREE.MeshToonNodeMate
   // Where the paint has worn thin along the grain, grey wood shows.
   const bare = smoothstep(0, 0.6, grain.add(patches.mul(0.5))).mul(wear).mul(fine).mul(0.3);
   material.colorNode = mix(attribute('color', 'vec3'), color(WOOD), bare).mul(drawn.oneMinus()).mul(stains.add(planks).add(1));
-  if (grinsbol) {
-    // Mottled oxidation along the seams of the old shed, and faded boards.
-    const weathered = smoothstep(1, 1.15, wear);
-    const streak = groundNoise(vec2(p.x.mul(4), p.y.mul(0.85)));
-    const rust = smoothstep(-0.15, 0.38, patches.add(streak.mul(0.66))).mul(on(Surface.sheet)).mul(weathered);
-    material.colorNode = material.colorNode.mul(mix(vec3(1), vec3(1.06, 0.65, 0.49), rust))
-      .mul(tone.mul(0.53).add(streak.mul(0.32)).add(0.24).mul(weathered).mul(fine).add(1));
-  }
+  // Mottled oxidation along the seams of older roofs, and faded boards.
+  const weathered = smoothstep(0.82, 1, wear);
+  const streak = groundNoise(vec2(p.x.mul(4), p.y.mul(0.85)));
+  const rust = smoothstep(-0.15, 0.38, patches.add(streak.mul(0.66))).mul(on(Surface.sheet)).mul(weathered);
+  material.colorNode = material.colorNode.mul(mix(vec3(1), vec3(1.06, 0.65, 0.49), rust))
+    .mul(tone.mul(0.53).add(streak.mul(0.32)).add(0.24).mul(weathered).mul(fine).add(1));
   const lumps = groundNoise(p.mul(2.3).add(seed)).mul(0.02).add(groundNoise(p.mul(9)).mul(0.004)).mul(snowy);
   material.normalNode = bumped(normalViewGeometry, relief.add(lumps));
   // By day the panes mirror the sky over a dark treeline, each a little askew as old glass is.

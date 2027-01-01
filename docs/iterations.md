@@ -1,6 +1,6 @@
 # How the graphics have changed
 
-Thirty-two pictures, one per significant change in how the game is drawn; new features, stages and map content are left out. All
+Thirty-three pictures, one per significant change in how the game is drawn; new features, stages and map content are left out. All
 are taken with WebGPU. Unless a section says otherwise they are of the same place: the Sora 2.0 Turbo seen from behind and to the
 left, 1500 m into Grinsbol, by day with no rain. Only the game changes between those; the stage, the car, the camera and the window
 are the same. Dates are December 2026 unless stated.
@@ -272,6 +272,16 @@ Farther back the sampling keeps the previous expected number per hectare. Each t
 choice within the local mix. Outside winter, spruces have irregular boughs and textured bark, and narrower crowns
 leave more light between the pines. The distant tree line mixes pointed and broad tops at full detail.
 Grass grows in uneven tufts close to the verge and the shading of mapped fields follows shallow furrows.
+
+## 33. Woodland edges, fields and roadside structures, 1 Jan
+
+![The Sora on the surveyed gravel road through Grinsbol](iterations/33-woodland-edges.jpg)
+
+Outside winter, low shrubs cluster at the feet of trees, with more gaps beneath pines. Fallen twigs also
+collect on cut banks. Ground shading varies more across patches while the small-scale relief is softer.
+Rows of cut grass follow mapped field boundaries across terrain tiles. The paved sections use lighter,
+weathered asphalt. Older buildings show faded wood and rust on metal sheets. Wire fences follow the slope
+and paired timber poles carry the power lines. Grinsbol now uses the same road width survey as other stages.
 
 ## How the pictures were taken
 

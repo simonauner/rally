@@ -101,6 +101,8 @@ export function isMeadow(lm: Landmark): boolean {
   return lm.kind === 'field' && mix(Math.round(lm.from) * 2 + (lm.side > 0 ? 1 : 0)) % 2 === 0;
 }
 
+/** Distance from a timber crossarm's centre to either support (m). */
+export const POLE_OFFSET = 2.5;
 /** How far beyond the road's edge the fence along a field runs (m). */
 export const FENCE_OFFSET = 6;
 
@@ -1427,6 +1429,10 @@ export class Stage extends World {
       this.trunks.push(t);
       return t;
     };
+    const polePair = (x: number, z: number, yaw: number) => {
+      this.props.push({ kind: 'pylon', x, z, y: this.sceneryHeightAt(x, z), yaw });
+      for (const off of [-POLE_OFFSET, POLE_OFFSET]) hidden(x + Math.sin(yaw) * off, z + Math.cos(yaw) * off, 0.18);
+    };
     for (const [x, z, ex, ez] of this.def.guardrails ?? []) {
       // Two beam pieces per post spacing keep spark hits close to a prop.
       const count = 2 * Math.max(1, Math.round(Math.hypot(ex - x, ez - z) / 3));
@@ -1506,17 +1512,14 @@ export class Stage extends World {
           // The mapped crossing runs obliquely to the bend. Paired timber poles
           // stand either side of the three suspended conductors.
           for (const [x, z] of [[253.56, -215.06], [151.44, -219.34], [46.1, -291.78]] as const) {
-            const yaw = -0.042;
-            this.props.push({ kind: 'pylon', x, z, y: this.sceneryHeightAt(x, z), yaw });
-            for (const off of [-2.5, 2.5]) hidden(x + Math.sin(yaw) * off, z + Math.cos(yaw) * off, 0.18);
+            polePair(x, z, -0.042);
           }
           continue;
         }
         for (const side of [-1, 1]) {
           const p = this.beside(lm.from, side * (hw(lm.from) + 17));
           if (!free(p.x, p.z, 10)) continue;
-          this.props.push({ kind: 'pylon', x: p.x, z: p.z, y: this.heightAt(p.x, p.z), yaw: p.heading });
-          hidden(p.x, p.z, 1.3);
+          polePair(p.x, p.z, p.heading);
         }
       } else if (lm.kind === 'bridge' || lm.kind === 'railway') {
         const half = lm.kind === 'bridge' ? BRIDGE_SPAN : RAIL_SPAN + 1.4;
@@ -2300,7 +2303,6 @@ function summerPart(part: RealStagePart): RealStagePart {
   const scan = GRAVEL_PLATFORMS[part.name];
   const road: Road = part.road.map(([x, z, y, width = 6], i) => {
     const paved = part.surfaces?.[i] === 'a';
-    if (part.name === 'Grinsbol') return [x, z, y, paved ? 7.6 : 5];
     if (paved) return [x, z, y, width];
     const sample = scan?.length === part.road.length ? scan[i] : undefined;
     const lane = sample && sample !== '-' ? 5 + (sample.charCodeAt(0) - 65) / 4 - 2 * GRAVEL_SHOULDER : nominalGravel(width);
@@ -2312,8 +2314,7 @@ function summerPart(part: RealStagePart): RealStagePart {
 const partWays = (part: RealStagePart, surface: 'snow' | 'gravel', ox = 0, oz = 0): Way[] =>
   (ROADSIDE[part.name]?.ways ?? []).map(w => {
     const material = surface === 'gravel' && w.surface === 'a' ? 'asphalt' : surface;
-    let width = material === 'gravel' ? nominalGravel(w.width) : w.width;
-    if (part.name === 'Grinsbol' && surface === 'gravel') width = material === 'asphalt' ? 7.6 : w.width === 6 ? 4.5 : 5;
+    const width = material === 'gravel' ? nominalGravel(w.width) : w.width;
     return { points: roads([w.points], ox, oz)[0]!, width, surface: material, rank: w.rank };
   });
 
@@ -2495,13 +2496,10 @@ const ROYAL = 'i Royal Rally of Scandinavia';
 // 1.4.0: heights from Lantmäteriet's laser scan, so older records don't apply. 1.5.0: hand-drawn obstacles (real/hazards.ts) on Grinsbol.
 // Grinsbol 1.7.0: its start on S 668 is asphalt, so older records don't apply. 1.9.0: the hand-drawn obstacles are gone; records still apply.
 export const [STAGE_GRINSBOL, STAGE_TOLLESRUD, STAGE_ASTERUD] = realStages(`Värmskog ${ROYAL}`, VARMSKOG, 'summer', [undefined, undefined, 'dusk'], '1.9.0', '1.7.0').map((def) =>
-  // Trial on the short stage only. The mapped ways also set a minimum width, so
-  // narrow both copies without changing the source data used by the full stage.
   def.name === 'Grinsbol' ? {
     ...def,
     version: '1.13.0',
     recordsSince: '1.8.0',
-    gravelShoulder: 0.5,
     // OSM 431765874 is L-shaped. Fit its wings separately beside the smoothed bend,
     // keeping the nearest corner clear of the shoulder. The second id is local.
     houses: [
@@ -2999,7 +2997,8 @@ for (const def of [...STAGES, ...FULL_STAGES]) {
   // Angle-based closures, road profiles and the new collision positions of surveyed trees.
   // Keep recordsSince unchanged so existing times still count.
   const [major, minor] = def.version.split('.');
-  def.version = `${major}.${Number(minor) + 2 + (def.forest ? 1 : 0) + (def.winter ? 1 : 0) + (def.guardrails?.length ? 1 : 0)}.0`;
+  const updatedRoadOrPoles = isGrinsbol(def) || def.name === 'Grinsbol–Åsterud' || def.landmarks?.some(lm => lm.kind === 'power');
+  def.version = `${major}.${Number(minor) + (updatedRoadOrPoles ? 3 : 2) + (def.forest ? 1 : 0) + (def.winter ? 1 : 0) + (def.guardrails?.length ? 1 : 0)}.0`;
   const profile = ROAD_PROFILES[def.name];
   if (profile) def.profile = profile;
 }

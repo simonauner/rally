@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { attribute, color, diffuseColor, fract, fwidth, hash, instanceColor, instanceIndex, materialReference, mix, normalLocal, positionGeometry, positionLocal, positionPrevious, smoothstep, uniform, uv, vec3 } from 'three/tsl';
 import { sceneTime } from './sceneTime';
-import { isGrinsbol, type Stage } from '../physics/stage';
+import type { Stage } from '../physics/stage';
 import { besideRoad, groundAlong, type CrowdSpot, type Ground } from '../physics/crowdSpots';
 import { rng } from '../physics/rng';
 import boyPicture from '../assets/crowd/boy.webp';
@@ -115,7 +115,7 @@ function buildTape(stage: Stage, spot: CrowdSpot, ground: Ground, material: THRE
     for (let s = spot.from - 5; s <= spot.to + 5; s += POST_GAP) {
       const p = besideRoad(stage, s, side, spot.tape);
       // Leave space between the tape and the facade for the front row.
-      const post = ground.free(p.x, p.z) && (!isGrinsbol(stage.def) || !stage.inHouse(p.x, p.z, 3)) ? new THREE.Vector3(p.x, stage.heightAt(p.x, p.z) + TIED, p.z) : null;
+      const post = ground.free(p.x, p.z) && !stage.inHouse(p.x, p.z, 3) ? new THREE.Vector3(p.x, stage.heightAt(p.x, p.z) + TIED, p.z) : null;
       tied.push(post);
       if (post) posts.push(new THREE.Matrix4().makeTranslation(p.x, post.y - TIED, p.z));
     }
@@ -168,7 +168,7 @@ function buildFlags(stage: Stage, spot: CrowdSpot, ground: Ground, material: THR
   for (const side of spot.sides)
     for (const k of FLAGS[spot.kind]) {
       const p = besideRoad(stage, spot.from + k * (spot.to - spot.from), side, spot.tape + 2.5);
-      if (ground.free(p.x, p.z) && ground.seen(p.x, p.z, spot.from + k * (spot.to - spot.from))) places.push(new THREE.Matrix4().compose(new THREE.Vector3(p.x, stage.heightAt(p.x, p.z), p.z), new THREE.Quaternion().setFromAxisAngle(up, p.heading + 0.25 * Math.sin(places.length * 2)), one));
+      if (ground.free(p.x, p.z) && !stage.inHouse(p.x, p.z, 3) && ground.seen(p.x, p.z, spot.from + k * (spot.to - spot.from))) places.push(new THREE.Matrix4().compose(new THREE.Vector3(p.x, stage.heightAt(p.x, p.z), p.z), new THREE.Quaternion().setFromAxisAngle(up, p.heading + 0.25 * Math.sin(places.length * 2)), one));
     }
   if (!places.length) return [];
   const cloth = new THREE.InstancedMesh(new THREE.PlaneGeometry(LONG, HIGH, 24, 4).translate(LONG / 2, 4.4, 0), material, places.length);
@@ -233,7 +233,7 @@ function buildPeople(stage: Stage, spot: CrowdSpot, side: number, ground: Ground
       const kind = SHARES[Math.floor(r() * SHARES.length)]!;
       const { data, tall, turn, jumps, claps } = PEOPLE[kind]!;
       const { x, z, heading } = besideRoad(stage, s, side, spot.tape + (data === boy ? AT_TAPE : knotOff + r() * 1.2));
-      if (placed.some((o) => Math.hypot(o.x - x, o.z - z) < APART) || !ground.free(x, z) || !ground.seen(x, z, s)) continue;
+      if (placed.some((o) => Math.hypot(o.x - x, o.z - z) < APART) || !ground.free(x, z) || stage.inHouse(x, z, 3) || !ground.seen(x, z, s)) continue;
       const h = tall[0] + r() * (tall[1] - tall[0]);
       const mesh = meshes[kind]!;
       const yaw = heading - side * (Math.PI / 2 + turn) + (r() - 0.5) * 0.9;
