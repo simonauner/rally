@@ -614,7 +614,14 @@ export function buildLandmarks(stage: Stage, keep: (s: number) => boolean, profi
     } else if (p.kind === 'pylon') {
       polePair(p);
     } else if (p.kind === 'rail' && p.beam) {
-      const { length, rise, post, last } = p.beam;
+      const { length, rise, post, last, raised } = p.beam;
+      // A second rail above the folded beam only across the bridge deck.
+      if (raised) {
+        add('guardrail', part(p, -0.103, 1.18, 0, 0.09, 0.09, Math.hypot(length, rise) + 0.025, tilt(-Math.atan2(rise, length))));
+        if (post) add('guardrail', part(p, -0.103, 0.79 - rise / 2, -length / 2, 0.09, 0.4, 0.09));
+        if (p.beam.deckEnd)
+          add('guardrail', part(p, -0.103, 0.79 + rise / 2, length / 2, 0.09, 0.4, 0.09));
+      }
       // The posts stand behind the beam in map order, regardless of driving direction.
       if (post) add('guardrail', part(p, -0.103, -0.28 - rise / 2, -length / 2, 0.14, 1.08, 0.14));
       if (last) add('guardrail', part(p, -0.103, -0.28 + rise / 2, length / 2, 0.14, 1.08, 0.14));

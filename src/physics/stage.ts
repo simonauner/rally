@@ -1,3 +1,4 @@
+import { guardrails, type Guardrail } from './real/guardrails';
 import { GRAVEL_PLATFORMS } from './real/gravelWidths';
 import { applyRoadProfile } from './roadProfile';
 import { ROAD_PROFILES } from './real/profiles';
@@ -107,13 +108,6 @@ export const POLE_OFFSET = 2.5;
 /** How far beyond the road's edge the fence along a field runs (m). */
 export const FENCE_OFFSET = 6;
 
-type Guardrail = [x: number, z: number, endX: number, endZ: number];
-
-// Fixed in the road part's map frame, including on reverse runs. Estimated
-// extent of the straight lakeside beam seen near 3622 m, shared by both routes.
-const lakeside: Guardrail[] = [[323.72, 3297.43, 341.24, 3391.82]];
-const guardrails: Record<string, Guardrail[]> = { Ytterkolksele: lakeside, Pengfors: lakeside };
-
 /** Houses, barns, sheds, ruins, posts, rails, bales, rocks and stumps along the stage. They collide; drawn by the renderer. */
 export interface Prop {
   kind: 'house' | 'barn' | 'shed' | 'pylon' | 'rail' | 'bale' | 'fence' | 'rock' | 'stump' | 'pillar' | 'kiln';
@@ -127,7 +121,7 @@ export interface Prop {
   /** Rotation about y (rad). Made-up houses stand at 0 or 90° in an axis-aligned collision box; real ones at any angle. */
   yaw: number;
   /** Midpoint of a mapped steel beam. Post offsets run along its horizontal projection. */
-  beam?: { length: number; rise: number; post: boolean; last: boolean };
+  beam?: { length: number; rise: number; post: boolean; last: boolean; raised: boolean; deckEnd: boolean };
   /** A real building's half length (along its local x) and half depth; made-up ones have HOUSE_SIZE. */
   hl?: number;
   hd?: number;
@@ -951,7 +945,8 @@ export class Stage extends World {
     });
     // Nominal way widths can widen the ploughed road. Taper the snow
     // corridor before each fixed rail, leaving the beam outside the lane.
-    if (def.winter) for (const [x, z, ex, ez] of def.guardrails ?? []) {
+    if (def.winter) for (const { points } of def.guardrails ?? []) for (let k = 1; k < points.length; k++) {
+      const [x, z] = points[k - 1]!, [ex, ez] = points[k]!;
       const length = Math.hypot(ex - x, ez - z);
       const c = (ex - x) / length, sn = (ez - z) / length;
       for (let i = 0; i < xs.length; i++) {
@@ -1419,19 +1414,24 @@ export class Stage extends World {
       this.props.push({ kind: 'pylon', x, z, y: this.sceneryHeightAt(x, z), yaw });
       for (const off of [-POLE_OFFSET, POLE_OFFSET]) hidden(x + Math.sin(yaw) * off, z + Math.cos(yaw) * off, 0.18);
     };
-    for (const [x, z, ex, ez] of this.def.guardrails ?? []) {
+    for (const { points, deck } of this.def.guardrails ?? []) for (let k = 1; k < points.length; k++) {
+      const [x, z] = points[k - 1]!, [ex, ez] = points[k]!;
+      const raised = !!deck && k > deck[0] && k <= deck[1];
       // Two beam pieces per post spacing keep spark hits close to a prop.
       const count = 2 * Math.max(1, Math.round(Math.hypot(ex - x, ez - z) / 3));
       const dx = (ex - x) / count, dz = (ez - z) / count;
       const yaw = Math.atan2(dx, dz), length = Math.hypot(dx, dz);
       let y = this.heightAt(x, z);
-      hidden(x, z, 0.12, yaw);
+      if (k === 1) hidden(x, z, 0.12, yaw);
       for (let i = 1; i <= count; i++) {
         const bx = x + i * dx, bz = z + i * dz;
         const by = this.heightAt(bx, bz);
         this.props.push({
           kind: 'rail', x: bx - dx / 2, z: bz - dz / 2, y: (y + by) / 2, yaw,
-          beam: { length, rise: by - y, post: i % 2 === 1, last: i === count },
+          beam: {
+            length, rise: by - y, post: i % 2 === 1, last: i === count && k === points.length - 1,
+            raised, deckEnd: k === deck?.[1] && i === count,
+          },
         });
         hidden(bx - dx / 2, bz - dz / 2, 0.12, yaw);
         hidden(bx, bz, 0.12, yaw);
@@ -1500,6 +1500,10 @@ export class Stage extends World {
           polePair(p.x, p.z, p.heading);
         }
       } else if (lm.kind === 'bridge' || lm.kind === 'railway') {
+        // A mapped pair already includes both the approaches and deck.
+        const centre = this.poseAt(lm.from);
+        if (lm.kind === 'bridge' && this.def.guardrails?.some(({ points, deck }) =>
+          deck && points.slice(deck[0], deck[1] + 1).some(([x, z]) => Math.hypot(x - centre.x, z - centre.z) < BRIDGE_SPAN))) continue;
         const half = lm.kind === 'bridge' ? BRIDGE_SPAN : RAIL_SPAN + 1.4;
         for (const side of [-1, 1]) {
           for (let s = lm.from - half; s <= lm.from + half; s += 1.4) {
@@ -2684,7 +2688,9 @@ function fullStage(source: string, parts: RealStagePart[], winter: boolean, vers
     road.push(...a.slice(0, k).map(([x, z, y, w = 6]) => [x + ox, z + oz, y + oy, w] as [number, number, number, number]));
     paved.push(...a.slice(0, k).map((_, j) => !winter && part.surfaces?.[j] === 'a'));
     ways.push(partWays(part, surface, ox, oz));
-    for (const [x, z, ex, ez] of guardrails[part.name] ?? []) rails.push([x + ox, z + oz, ex + ox, ez + oz]);
+    for (const rail of guardrails[part.name] ?? []) {
+      rails.push({ ...rail, points: rail.points.map(([x, z]) => [x + ox, z + oz]) });
+    }
     real.push(...partHouses(part.name, ox, oz, real));
     const ruin = RUINS[part.name];
     if (ruin) {

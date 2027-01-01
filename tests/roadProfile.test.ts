@@ -63,3 +63,50 @@ console.log('Checked road profiles on', routes.length, 'routes');
     }
   }
 }
+
+// Both banks of a mapped bridge have continuous beams. Only the deck has
+// a top rail. The collision line must not dip into the stream in winter.
+for (const pair of [
+  ['Vikmanstorp', 'Vikmanstorp–Vinsätter'],
+  ['Niklasdamm', 'Niklasdamm–Broby'],
+  ['Västerbäck', 'Sarsjön–Fällfors'],
+  ['Norenberg–Sten'],
+]) {
+  let reference: number[][] | undefined;
+  for (const name of pair) {
+    const def = [...STAGES, ...FULL_STAGES].find(d => d.name === name)!;
+    await loadGround(def.ground);
+    const stage = new Stage(def);
+    const beams = stage.props.filter(p => p.beam);
+    const coords = beams.map(p => [p.x, p.z, p.yaw]);
+    if (reference) assert.deepEqual(coords, reference);
+    else reference = coords;
+    const contacts = stage.trunks.filter(t => t.hidden && t.line !== undefined);
+    for (const p of beams) {
+      const h = stage.project(p.x, p.z);
+      assert.ok(h.d > h.width / 2 + 0.2, name);
+      assert.ok(Math.abs(h.roadY - p.y) < 0.6 && Math.abs(p.beam!.rise) < 0.4, name);
+      assert.ok(contacts.some(t => t.x === p.x && t.z === p.z && t.line === p.yaw), name);
+    }
+    assert.equal(beams.filter(p => p.beam!.last).length, 2);
+    if (name === 'Norenberg–Sten') {
+      for (const [s, side] of [[3265, 1], [16555, -1]] as const) {
+        const near = beams.map(p => stage.project(p.x, p.z)).filter(h => Math.abs(h.s - s) < 5);
+        assert.ok(near.length > 4 && near.every(h => h.side === side));
+      }
+      continue;
+    }
+    const centre = stage.streams[0]!.s;
+    assert.equal(beams.filter(p => p.beam!.deckEnd).length, 2);
+    assert.ok(!stage.props.some(p => p.kind === 'rail' && !p.beam && Math.abs(stage.project(p.x, p.z).s - centre) < 30));
+    for (const side of [-1, 1]) {
+      const offsets = beams.filter(p => stage.project(p.x, p.z).side === side).map(p => {
+        const offset = stage.project(p.x, p.z).s - centre;
+        assert.equal(p.beam!.raised, Math.abs(offset) < 7);
+        return offset;
+      }).sort((a, b) => a - b);
+      assert.ok(offsets[0]! < -25 && offsets.at(-1)! > 25);
+      assert.ok(offsets.every((s, i) => !i || s - offsets[i - 1]! < 2));
+    }
+  }
+}
