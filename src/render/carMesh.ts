@@ -1,3 +1,4 @@
+import { BumperMounts } from './bumper';
 import { FLAP_SPRAY } from './mudflaps';
 import * as THREE from 'three/webgpu';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -111,6 +112,8 @@ export class DeformablePart implements Dented {
   private pos: THREE.BufferAttribute;
   readonly orig: Float32Array;
   readonly disp: Float32Array;
+  mounts?: BumperMounts;
+  detached = false;
   /** How much of its dents the roll cage lets each vertex show (holdUp). */
   readonly share: Float32Array;
   near?: Dented['near'];
@@ -200,6 +203,16 @@ export class DeformablePart implements Dented {
   commit(least = 0) {
     const a = this.pos.array as Float32Array;
     const { orig, disp, share } = this;
+    if (this.mounts?.broken) {
+      const offset = new THREE.Vector3();
+      for (let i = 0; i < a.length; i += 3) {
+        this.mounts.offset(offset, orig[i]! + this.at.x);
+        for (let j = 0; j < 3; j++) a[i + j] = orig[i + j]! + disp[i + j]! * share[i / 3]! + offset.getComponent(j);
+      }
+      this.pos.needsUpdate = true;
+      shade(this.mesh.geometry);
+      return;
+    }
     let i = 0;
     while (i < a.length && Math.abs(orig[i]! + disp[i]! * share[(i / 3) | 0]! - a[i]!) <= least) i++;
     if (i === a.length) return;
@@ -282,6 +295,7 @@ export class RigidPart extends DeformablePart {
       const first = this.orig[i + axis]! < middle;
       if (first) count++; else other++;
       (first ? a : b).add(point.fromArray(this.orig, i));
+      if (this.mounts?.broken) (first ? da : db).add(this.mounts.offset(point, this.orig[i]! + this.at.x));
       (first ? da : db).addScaledVector(point.fromArray(this.disp, i), this.share[i / 3]!);
     }
     if (!count || !other) return;
@@ -2002,7 +2016,47 @@ function zoneHits(b: BodyShape): Record<keyof DamageState, Hit[]> {
 }
 
 /** A detail that comes loose when the body under it has been dented in, and then falls to the ground. */
+/** Exposed crossmember, mounting flanges and the dark panel behind them.
+ * Built only after the cover comes off. Dimensions follow the intact skin. */
+function bumperBacking({ bounds: { min, max }, end }: BumperMounts) {
+  const width = max.x - min.x;
+  const tip = end > 0 ? max.z : -min.z;
+  const height = max.y - min.y;
+  const y = min.y + height * 0.54;
+  const pieces: THREE.BufferGeometry[] = [];
+  function box(x: number, dy: number, depth: number, w: number, h: number, d: number, colour: number) {
+    const g = new THREE.BoxGeometry(w, h, d).translate(x, y + dy, end * (tip - depth));
+    const c = new THREE.Color(colour);
+    const colors = new THREE.BufferAttribute(new Float32Array(g.getAttribute('position').count * 3), 3);
+    for (let i = 0; i < colors.count; i++) colors.setXYZ(i, c.r, c.g, c.b);
+    g.setAttribute('color', colors);
+    pieces.push(g);
+  }
+  box(0, 0, 0.32, width * 0.78, height * 0.89, 0.12, 0x26272a);
+  if (end > 0) for (let i = -7; i <= 7; i++) {
+    box(0, i * height * 0.052, 0.255, width * 0.46, 0.006, 0.012, 0x535559);
+  }
+  box(0, 0, 0.19, width * 0.82, 0.095, 0.085, 0x595c5f);
+  for (const side of [-1, 1]) {
+    const x = side * width * 0.32;
+    box(x, 0, 0.22, 0.12, 0.135, 0.16, 0x404347);
+    for (const dx of [-0.038, 0.038]) box(x + dx, 0, 0.136, 0.018, 0.018, 0.01, 0x96999a);
+  }
+  const mesh = new THREE.Mesh(mergeGeometries(pieces), new THREE.MeshToonMaterial({ vertexColors: true }));
+  mesh.receiveShadow = mesh.castShadow = true;
+  return mesh;
+}
+
+interface Bumper {
+  cover: DeformablePart;
+  mounts: BumperMounts;
+  backing?: THREE.Mesh;
+  debris?: FallingPart;
+}
+
 interface FallingPart {
+  /** Samples on a large fallen panel, relative to its centre of rotation. */
+  contacts?: THREE.Vector3[];
   mesh: THREE.Object3D;
   vel: THREE.Vector3;
   spin: THREE.Vector3;
@@ -2481,6 +2535,7 @@ export class CarMesh {
   /** Half way up the windscreen, just ahead of it in the dry. In rain the driver looks through the glass. */
   readonly eye: THREE.Vector3;
   private parts!: DeformablePart[];
+  private bumpers: Bumper[] = [];
   private hits: Record<keyof DamageState, Hit[]>;
   private qSteer = new THREE.Quaternion();
   private qSpin = new THREE.Quaternion();
@@ -2622,6 +2677,23 @@ export class CarMesh {
         spin: new THREE.Vector3(),
       };
     });
+    for (const end of [1, -1] as const) {
+      const front = end === 1;
+      const cover = this.parts.find(p => p.mesh.name === (front ? 'body_bumper_front' : 'body_bumper_rear'));
+      if (!cover) continue;
+      const mounts = cover.mounts = new BumperMounts(end, cover.orig);
+      this.bumpers.push({ cover, mounts });
+      for (const d of this.details) {
+        const name = d.mesh.name;
+        const plate = front ? name === 'plate_front' : name === 'plate_rear' && REARS[model.body].plateTravel;
+        const lamp = /^(foglight|rearfog)/.test(name) || name.startsWith('blinker') &&
+          ['soraTurbo', 'kaze18r', 'brenner5t', 'hoshi4wd', 'bayern3'].includes(model.body);
+        if (!plate && !(lamp && d.home.z * end > 0)) continue;
+        d.part.mounts = mounts;
+        const socket = this.parts.find(p => p.mesh === d.socket);
+        if (socket) socket.mounts = mounts;
+      }
+    }
     this.mudflaps = car.params.wheels.map(({ front, left }) => {
       const name = `flap_${front ? 'front' : 'rear'}_${left ? 'L' : 'R'}`;
       return this.details.find(d => d.mesh.name === name);
@@ -2821,6 +2893,7 @@ export class CarMesh {
         for (const m of [x.material].flat()) if (!SHARED.has(m)) m.dispose();
       });
     free(this.group);
+    for (const b of this.bumpers) if (b.debris) free(b.debris.mesh);
     this.wheels.forEach(free);
     // A detail that has fallen off lies in `fallen`, outside the group.
     this.details.forEach((d) => free(d.mesh));
@@ -2850,10 +2923,10 @@ export class CarMesh {
         if (e.local.z > front.hitFrom && e.normal.z < -0.45) panelDent = front.dent(e.local, e.normal);
         if (e.local.z < rear.hitFrom && e.normal.z > 0.45) panelDent = rear.dent(e.local, e.normal);
       }
-      for (const part of this.parts) part.dent(e.local, e.normal, amount, radius, panelDent);
+      for (const part of this.parts) if (!part.detached) part.dent(e.local, e.normal, amount, radius, panelDent);
       for (const d of this.details) {
         // Keep tracking the mounts for a replacement headlamp even after the old one falls off.
-        if (d.loose && !d.mesh.name.startsWith('headlight')) continue;
+        if (d.part.detached || d.loose && !d.mesh.name.startsWith('headlight')) continue;
         d.part.dent(e.local, e.normal, amount, radius, panelDent);
         if (d.loose) continue;
         // The mud flap sits at the body's lower edge: measure only sideways and lengthways.
@@ -2867,8 +2940,9 @@ export class CarMesh {
       holdUp([...this.parts, ...this.details.filter((d) => !d.loose).map((d) => d.part)]);
       for (const p of this.parts) p.moved = 0;
     }
-    for (const part of this.parts) part.commit(UNSEEN);
-    for (const d of this.details) if (!d.loose) d.part.commit(UNSEEN);
+    for (const part of this.parts) if (!part.detached) part.commit(UNSEEN);
+    for (const d of this.details) if (!d.loose && !d.part.detached) d.part.commit(UNSEEN);
+    if (detach) for (const b of this.bumpers) if (b.mounts.gone && !b.debris) this.dropBumper(b, fall);
     this.followOutlet();
   }
 
@@ -2896,7 +2970,9 @@ export class CarMesh {
     const ground = e.kind === 'ground' ? 1 : 0;
     const key = `${at.join()},${ground}`;
     const hit = this.recorded.get(key) ?? [...at.map((v) => Math.round(v * 10) / 10), 0, ground];
-    hit[6]! += Math.min(e.impulse, MAX_HIT / DENT_PER_NS);
+    const impulse = Math.min(e.impulse, MAX_HIT / DENT_PER_NS);
+    for (const b of this.bumpers) b.mounts.hit(hit, impulse);
+    hit[6]! += impulse;
     this.recorded.set(key, hit);
   }
 
@@ -2912,9 +2988,47 @@ export class CarMesh {
     return this.cracks.map(c => c.value.toArray());
   }
 
+  /** Keep the service bill independent of rounded hit replays. */
+  bumperClips(): [number, number] | undefined {
+    const counts: [number, number] = [0, 0];
+    for (const { mounts, debris } of this.bumpers) {
+      if (!debris && !mounts.gone) counts[mounts.end === 1 ? 0 : 1] = mounts.broken;
+    }
+    return counts.some(Boolean) ? counts : undefined;
+  }
+
   /** The names of the details that have come off. */
   lost(): string[] {
-    return this.details.filter((d) => d.loose).map((d) => d.mesh.name);
+    return this.details.filter((d) => d.loose).map((d) => d.mesh.name)
+      .concat(this.bumpers.filter(b => b.debris).map(b => b.cover.mesh.name));
+  }
+
+  /** Spin about the cover itself, carrying any plate and lamps still clipped to it. */
+  private dropBumper(b: Bumper, fall: boolean) {
+    const mesh = new THREE.Group();
+    const points = b.cover.mesh.geometry.getAttribute('position') as THREE.BufferAttribute;
+    const centre = new THREE.Box3().setFromBufferAttribute(points).getCenter(new THREE.Vector3());
+    const contacts: THREE.Vector3[] = [];
+    for (let i = 0; i < points.count; i += Math.ceil(points.count / 128)) {
+      contacts.push(new THREE.Vector3().fromBufferAttribute(points, i).sub(centre));
+    }
+    for (const p of [...this.parts, ...this.details.filter(d => !d.loose).map(d => d.part)]) {
+      if (p.mounts !== b.mounts) continue;
+      p.detached = true;
+      p.mesh.position.sub(centre);
+      mesh.add(p.mesh);
+    }
+    const { quat, pos, vel } = this.car;
+    const end = b.mounts.end;
+    mesh.position.copy(centre).applyQuaternion(quat).add(pos);
+    mesh.quaternion.copy(quat);
+    mesh.visible = fall && !!this.group.parent;
+    this.fallen.add(mesh);
+    b.backing ??= bumperBacking(b.mounts);
+    b.backing.visible = true;
+    this.group.add(b.backing);
+    b.debris = { mesh, contacts, vel: new THREE.Vector3(0, 0.6, end * 2.4).applyQuaternion(quat).add(vel),
+      spin: new THREE.Vector3(end * 2.8, 1.4, 0.3) };
   }
 
   private detach(d: Detail, fall: boolean) {
@@ -2936,6 +3050,18 @@ export class CarMesh {
     this.droppedLights?.mesh.removeFromParent();
     this.droppedLights = undefined;
     this.recorded.clear();
+    for (const b of this.bumpers) {
+      b.mounts.reset();
+      if (b.backing) b.backing.visible = false;
+      b.debris?.mesh.removeFromParent();
+      b.debris = undefined;
+    }
+    for (const p of this.parts) if (p.detached) {
+      p.detached = false;
+      p.mesh.position.set(0, 0, 0);
+      this.group.add(p.mesh);
+    }
+    for (const d of this.details) d.part.detached = false;
     for (const p of this.parts) p.reset();
     for (const d of this.details) {
       d.part.reset();
@@ -3096,6 +3222,7 @@ export class CarMesh {
       // The made-up hits may exceed the limit on a detail that stayed on; the next scrape must not take it off.
       else detail.dent = Math.min(detail.dent, detachAt(detail) / 2);
     }
+    for (const b of this.bumpers) if (lost.includes(b.cover.mesh.name)) this.dropBumper(b, false);
   }
 
   /** Shrinks the dents towards k; called every frame during a repair. */
@@ -3111,7 +3238,13 @@ export class CarMesh {
     d.vel.y -= 9.81 * dt;
     m.position.addScaledVector(d.vel, dt);
     m.rotateX(d.spin.x * dt).rotateY(d.spin.y * dt).rotateZ(d.spin.z * dt);
-    const ground = this.car.world.heightAt(m.position.x, m.position.z) + 0.02;
+    let ground = this.car.world.heightAt(m.position.x, m.position.z) + 0.02;
+    if (d.contacts) {
+      const up = new THREE.Vector3(0, 1, 0).applyQuaternion(m.quaternion.clone().invert());
+      let low = 0;
+      for (const point of d.contacts) low = Math.min(low, point.dot(up));
+      ground -= low;
+    }
     if (m.position.y < ground) {
       m.position.y = ground;
       d.vel.set(d.vel.x * 0.6, Math.abs(d.vel.y) * 0.25, d.vel.z * 0.6);
@@ -3216,6 +3349,7 @@ export class CarMesh {
     const now = performance.now();
     const dt = frameDt ?? Math.min(0.05, (now - this.lastUpdate) / 1000);
     this.lastUpdate = now;
+    for (const b of this.bumpers) if (b.debris?.mesh.visible) this.fallStep(b.debris, dt);
     if (this.droppedLights) this.fallStep(this.droppedLights, dt);
     for (const d of this.details) if (d.loose && d.mesh.visible) this.fallStep(d, dt);
     // Drawn in the first frame too, behind its lamp: its shaders are built then, not when the first lamp falls off.

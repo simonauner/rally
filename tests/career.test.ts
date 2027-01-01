@@ -1,7 +1,7 @@
 import { CAREER_KEY, isCareerState, isOldCareerState, MAX_CAREER_LENGTH, MAX_HISTORY, replaces, sanitize, type Stamped } from '../src/account/protocol';
 import { awaitsFirstCar, carriesDeals, dressWorks, mainBonus, mainOn, salePrice, sellCar, dealDecals, quote, serviceBill, settleService, applyUpgrades, carWith, fittedLevels, buyCar, buyPaint, FACTORY_PAINT_PRICE, TIER_PACE, TIER_PRIZE, TIERS, type Tier, fitRims, isWorks, levelOf, PAINTS, logged, migrateCareer, buyUpgrade, claimDailyBonus, DAILY_BONUS, FINISH_PRIZE, MEDALS, newCareer, prizeFor, adjustUpgrade, START_MONEY, tierOf, upgradesFor, UPGRADES } from '../src/career/career';
 import { EN_NAMES } from '../src/i18n';
-import { afterLeg, finishedCount, withFinish, bestPlace, hasWon, newUnlocks, wonDifficulties, carUnlocked, closestTier, CHAMPIONSHIPS, championshipPrize, championshipUnlocked, difficultyOf, openTiers, tierHint, tierUnlocked, tierWins, unlockHint, withWin, isProgress, startOrder, aheadOnRoad, legWeather, newProgress, raceRivals, repairCost, repairQuotes, partCosts, repairPart, type CarDamage } from '../src/career/championship';
+import { afterLeg, finishedCount, withFinish, bestPlace, hasWon, newUnlocks, wonDifficulties, carUnlocked, closestTier, CHAMPIONSHIPS, championshipPrize, championshipUnlocked, difficultyOf, openTiers, tierHint, tierUnlocked, tierWins, unlockHint, withWin, isProgress, startOrder, aheadOnRoad, legWeather, newProgress, raceRivals, repairCost, repairQuotes, bodyBill, partCosts, repairPart, type CarDamage } from '../src/career/championship';
 import { raceLeg, RIVAL_COUNT, standings } from '../src/career/rivals';
 import { STAGE_TARGETS } from '../src/career/career';
 import { CARS, kvarn240, henryTurbo4x4, kaze18r } from '../src/physics/params';
@@ -160,6 +160,17 @@ const OLD = { money: START_MONEY };
   const kept = (d: CarDamage) => d.lost?.join();
   check('championship: lost parts stay off until repaired', kept(repairPart(lost, 'wheels')) === 'headlight_L,taillight_R' && kept(repairPart(lost, 'lamps')) === 'taillight_R' && kept(repairPart(lost, 'body')) === 'headlight_L' && kept(repairPart(repairPart(lost, 'body'), 'lamps')) === '' && repairPart(noLamp, 'lamps').lost === undefined, kept(lost)!);
   const start = { id: def.id, car: 'Kvarn 240 GL', leg: 0, times: [], damage: null };
+  const bumpers: CarDamage = { ...none, body: { ...none.body, front: 0.5 }, lost: ['body_bumper_front'], bumperClips: [0, 2] };
+  const bill = bodyBill(bumpers, 1);
+  check('service: itemized bumper bill', bill.panels === 750 && bill.bumpers[0].cost === 1500 && bill.bumpers[1].cost === 200
+    && bill.total === 2450 && repairCost(bumpers, 4) === 12250, 'bodywork, front cover and two rear clips');
+  check('service: covers include clips', repairCost({ ...bumpers, bumperClips: [4, 2] }) === 2450
+    && repairCost({ ...none, lost: ['body_bumper_front', 'body_bumper_rear'] }) === 3000
+    && repairCost({ ...none, bumperClips: [1, 3] }) === 400, 'no double charge');
+  check('service: bumper repairs and saves', repairCost(repairPart(bumpers, 'body')) === 0
+    && repairCost(repairPart(bumpers, 'lamps')) === 2450 && isProgress(afterLeg(start, 91, bumpers, false))
+    && !isProgress(afterLeg(start, 91, { ...bumpers, bumperClips: [-1, 2] }, false))
+    && !isProgress(afterLeg(start, 91, { ...bumpers, bumperClips: [6, 2] }, false)), 'only attached covers have broken clips');
   const cracked = { ...noLamp, glass: [[0, 0.4, 1, 0.4], [0, 0, 0, 0], [0.7, 0.5, 0, 1], [0, 0, 0, 0]] };
   check('championship: glass follows body repairs', isProgress(afterLeg(start, 91.2, cracked, false))
     && !isProgress(afterLeg(start, 91.2, { ...cracked, glass: [[1, 0]] }, false))
@@ -1088,6 +1099,8 @@ const OLD = { money: START_MONEY };
   check('deals: the discount is felt under the service cap too', capped.cost === 1200 - 120, `${capped.cost} kr of 1 200`);
   const dented: CarDamage = { body: { front: 1, rear: 0, left: 0, right: 0, roof: 0 }, wheels: [0, 0, 0, 0], powerFactor: 1, lamps: [1, 0] };
   const lamps: CareerState = { ...winner(8), sponsors: { deals: [{ name: 'Lyktglas', since: 0 }, { name: 'Plåtslagarn', since: 0 }] } };
+  const cover = repairQuotes(lamps, { ...dented, lost: ['body_bumper_rear'], bumperClips: [2, 0] }, CAR).body;
+  check('deals: bumper work receives the body discount', cover.list === 3200 && cover.price === 2720, '15% off the entire body bill');
   const q = repairQuotes(lamps, dented, CAR);
   check('deals: repairs, without touching the damage', q.lamps.price === 420 && q.body.price === 1275 && q.engine.price === 0 && partCosts(dented).lamps === 600, `${q.lamps.price} + ${q.body.price} kr`);
   const [, included, bought] = CAR_PAINTS[CAR]!.own;

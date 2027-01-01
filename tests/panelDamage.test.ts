@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';
 import { CARS } from '../src/physics/params';
+import { BumperMounts } from '../src/render/bumper';
 import { holdUp } from '../src/render/cageHold';
 import { BODIES, DeformablePart, MirrorPart, RigidPart, braceWindows, MAX_DENT } from '../src/render/carMesh';
 import { REARS } from '../src/render/rearDent';
@@ -52,6 +53,30 @@ for (const model of CARS) for (const end of [1, -1]) {
   });
   const lid = panels.find(p => end === 1 ? p.mesh.name === 'body_bonnet' : /^body_(bootlid|tailgate|hatch)$/.test(p.mesh.name))!;
   const bumper = panels.find(p => p.mesh.name === 'body_bumper_' + label)!;
+  // The damage log rounds contact coordinates to decimetres and merges repeated blows.
+  const mounts = new BumperMounts(end === 1 ? 1 : -1, bumper.orig);
+  const x = mounts.bounds.max.x;
+  const corner = [Math.round(x * 10) / 10, 0, Math.round(face * 10) / 10, -1, 0, 0];
+  const offset = new THREE.Vector3();
+  mounts.hit([x, 0, -face, -1, 0, 0], 3500);
+  mounts.hit(corner, 500);
+  assert.equal(mounts.broken, 0, name + ' minor hit');
+  mounts.hit(corner, 600);
+  assert.equal(mounts.broken, 1, name + ' outer clip');
+  const firstDrop = mounts.offset(offset, x).y;
+  assert.ok(firstDrop < -0.035 && offset.z * end > 0, name + ' loose corner');
+  assert.equal(mounts.offset(offset, -x).length(), 0, name + ' other corner');
+  mounts.hit(corner, 1600);
+  const nextDrop = mounts.offset(offset, x).y;
+  assert.ok(nextDrop < firstDrop && !mounts.gone, name + ' hanging');
+  mounts.reset();
+  mounts.hit(corner, 2700);
+  assert.equal(mounts.offset(offset, x).y, nextDrop, name + ' merged hits');
+  mounts.hit(corner, 3500);
+  mounts.hit(corner, 3500);
+  assert.ok(mounts.gone, name + ' torn off');
+  mounts.reset();
+  assert.equal(mounts.offset(offset, x).length(), 0, name + ' reattached');
   // Some cars carry the rear glass on the moving tailgate, others have a separate pane.
   const glass = data.materials.indexOf('glass');
   const fittings = data.parts.filter(p => /^(mirror_[LR]|wing|roofwing)$/.test(p.name)).map(p => {

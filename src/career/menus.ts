@@ -52,6 +52,7 @@ import {
   tierOf,
   TIERS,
   type Tier,
+  type Quote,
   offeredParts,
   type BuyResult,
 } from "./career";
@@ -89,6 +90,7 @@ import {
   raceRivals,
   championshipKm,
   championshipMedals,
+  bodyBill,
   partCosts,
   repairCost,
   repairPart,
@@ -2010,6 +2012,25 @@ const PART_NAMES: Record<RepairPart, string> = {
 
 const pct = (x: number) => `${Math.round(x * 100)} %`;
 
+/** Itemize the body repair when it includes bumper work. The discount applies once to the whole job. */
+function bodyBillHtml(d: CarDamage, tier: Tier, quote: Quote) {
+  const { panels, bumpers } = bodyBill(d, tier);
+  if (!bumpers.some(item => item.cost)) return "";
+  const row = (label: string, cost: number) =>
+    `<tr><th scope="row">${label}</th><td>${cost < 0 ? "−" : ""}${formatMoney(Math.abs(cost))}</td></tr>`;
+  const rows = panels ? [row(t("Plåtarbete", "Bodywork"), panels)] : [];
+  for (const { end, replace, clips, cost } of bumpers) {
+    if (!cost) continue;
+    const front = end === "front";
+    const label = replace
+      ? front ? t("Ny främre stötfångare", "New front bumper") : t("Ny bakre stötfångare", "New rear bumper")
+      : front ? t("Stötfångarfästen fram", "Front bumper clips") : t("Stötfångarfästen bak", "Rear bumper clips");
+    rows.push(row(replace ? label : `${label} × ${clips}`, cost));
+  }
+  if (quote.price < quote.list) rows.push(row(t("Sponsorrabatt", "Sponsor discount"), quote.price - quote.list));
+  return `<table class="specs body-bill"><thead><tr><th>${tn("Kaross")}</th><td>${formatMoney(quote.price)}</td></tr></thead><tbody>${rows.join("")}</tbody></table>`;
+}
+
 /** The car's damage at service as a tile per part, the ones that cost to repair marked red, the body's damaged sides under its worst. */
 function damageHtml(d: CarDamage, tier: Tier) {
   const b = d.body;
@@ -2022,7 +2043,7 @@ function damageHtml(d: CarDamage, tier: Tier) {
   const tile = (part: RepairPart, label: string, value: string, detail = "") =>
     `<div${hurt[part] > 0 ? ' class="hurt"' : ""}><small>${label}</small><b>${value}</b>${detail ? `<span>${detail}</span>` : ""}</div>`;
   return `<div class="facts damage">${[
-    tile("body", tn("Kaross"), worstBody > 0 ? pct(worstBody) : t("hel", "intact"), sides.join(" · ")),
+    tile("body", tn("Kaross"), worstBody > 0 ? pct(worstBody) : hurt.body ? t("skadad", "damaged") : t("hel", "intact"), sides.join(" · ")),
     tile("wheels", t("Hjul", "Wheels"), worstWheel > 0 ? pct(worstWheel) : t("hela", "intact"), worstWheel > 0 ? t("värsta hjulet", "worst wheel") : ""),
     tile("engine", tn("Motor"), pct(d.powerFactor), t("effekt", "power")),
     hurt.lightBar ? tile("lightBar", tn("Extraljus"), d.lightBar === 1 ? t("tappade", "lost") : pct(d.lightBar!)) : "",
@@ -2529,7 +2550,7 @@ async function beforeLeg(
       hero: true,
       carView: true,
       backWithItems: true,
-      body: `${briefing()}${message}${damageHtml(damage, tierOf(car))}${cost > 0 ? `<div class="prize cost"><small>${t("Totalt", "Total")}</small><b>${formatMoney(cost)}</b></div>` : `<div class="note-line">${t("Bilen är hel.", "The car is intact.")}</div>`}`,
+      body: `${briefing()}${message}${damageHtml(damage, tierOf(car))}${bodyBillHtml(damage, tierOf(car), quotes.body)}${cost > 0 ? `<div class="prize cost"><small>${t("Totalt", "Total")}</small><b>${formatMoney(cost)}</b></div>` : `<div class="note-line">${t("Bilen är hel.", "The car is intact.")}</div>`}`,
       items: [
         ...(broken.length > 1
           ? [

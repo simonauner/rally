@@ -971,7 +971,7 @@ async function main() {
   };
   place(spawn, false);
   // The championship's damage carries over from the previous stage, with the hits that made its dents.
-  const readDamage = (): CarDamage => ({ body: { ...car.damage }, wheels: car.wheels.map((w) => w.damage), powerFactor: car.drivetrain.powerFactor, lamps: [...car.lamps], glass: carMesh.glassDamage(), lightBar: car.lightBarDamage, lost: carMesh.lost(), hits: carMesh.hitLog() });
+  const readDamage = (): CarDamage => ({ body: { ...car.damage }, wheels: car.wheels.map((w) => w.damage), powerFactor: car.drivetrain.powerFactor, lamps: [...car.lamps], glass: carMesh.glassDamage(), lightBar: car.lightBarDamage, lost: carMesh.lost(), bumperClips: carMesh.bumperClips(), hits: carMesh.hitLog() });
   if (champ?.damage) {
     car.lightBarDamage = champ.damage.lightBar ?? 0;
     Object.assign(car.damage, champ.damage.body);

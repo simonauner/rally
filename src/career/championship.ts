@@ -293,6 +293,8 @@ export interface CarDamage {
   lightBar?: number;
   /** Names of the model parts that have come off. Missing in progress saved before they were kept. */
   lost?: string[];
+  /** Broken fasteners on covers still attached, front then rear. */
+  bumperClips?: [number, number];
   /** The hits that dented the body (CarMesh.hitLog), to draw the same dents again. Missing in progress saved before they were kept. */
   hits?: number[][];
 }
@@ -486,11 +488,24 @@ export function aheadOnRoad(p: ChampionshipProgress): { name: string; time: numb
 
 export type RepairPart = 'body' | 'wheels' | 'engine' | 'lamps' | 'lightBar';
 
+/** List prices before the body sponsor's discount. A new cover includes its fasteners. */
+export function bodyBill(d: CarDamage, tier: Tier) {
+  const rate = WORKSHOP_RATE[tier];
+  const b = d.body;
+  const panels = Math.round((b.front + b.rear + b.left + b.right + b.roof) * 1500 / 50) * 50 * rate;
+  const bumpers = (['front', 'rear'] as const).map((end, i) => {
+    const replace = d.lost?.includes('body_bumper_' + end) ?? false;
+    const clips = replace ? 0 : d.bumperClips?.[i] ?? 0;
+    return { end, replace, clips, cost: (replace ? 1500 : clips * 100) * rate };
+  });
+  return { panels, bumpers, total: bumpers.reduce((sum, item) => sum + item.cost, panels) };
+}
+
 /** Full loss costs the price of a new kit. Repairing the original costs up to 40% of that. */
 export function partCosts(d: CarDamage, tier: Tier = 1, kitPrice: number = LIGHT_BAR_PRICE[tier === 1 ? 1 : 2]): Record<RepairPart, number> {
   const round = (kr: number) => Math.round(kr / 50) * 50 * WORKSHOP_RATE[tier];
   return {
-    body: round((d.body.front + d.body.rear + d.body.left + d.body.right + d.body.roof) * 1500),
+    body: bodyBill(d, tier).total,
     wheels: round(d.wheels.reduce((a, b) => a + b, 0) * 800),
     engine: round((1 - d.powerFactor) * 4000),
     lightBar: d.lightBar === 1 ? kitPrice : Math.round((d.lightBar ?? 0) * kitPrice * 0.4 / 50) * 50,
@@ -521,7 +536,7 @@ export function repairCost(d: CarDamage, tier: Tier = 1): number {
 export function repairPart(d: CarDamage, part: RepairPart): CarDamage {
   // The headlights are a repair of their own: a lost one stays lost.
   if (part === 'lightBar') return { ...d, lightBar: 0 };
-  if (part === 'body') return { ...d, glass: undefined, body: { front: 0, rear: 0, left: 0, right: 0, roof: 0 }, lost: d.lost?.filter((name) => name.startsWith('headlight')), hits: [] };
+  if (part === 'body') return { ...d, bumperClips: undefined, glass: undefined, body: { front: 0, rear: 0, left: 0, right: 0, roof: 0 }, lost: d.lost?.filter((name) => name.startsWith('headlight')), hits: [] };
   if (part === 'wheels') return { ...d, wheels: d.wheels.map(() => 0) };
   if (part === 'engine') return { ...d, powerFactor: 1 };
   return { ...d, lamps: [0, 0], lost: d.lost?.filter((name) => !name.startsWith('headlight')) };
@@ -561,6 +576,8 @@ export function isProgress(value: unknown): value is ChampionshipProgress {
   ))) return false;
   if (d.lightBar !== undefined && !(Number.isFinite(d.lightBar) && d.lightBar >= 0 && d.lightBar <= 1)) return false;
   if (d.lost !== undefined && !(Array.isArray(d.lost) && d.lost.every((name) => typeof name === 'string'))) return false;
+  if (d.bumperClips !== undefined && !(Array.isArray(d.bumperClips) && d.bumperClips.length === 2 &&
+    d.bumperClips.every(n => Number.isInteger(n) && n >= 0 && n < 6))) return false;
   if (d.hits !== undefined && !(Array.isArray(d.hits) && d.hits.every((h) => Array.isArray(h) && h.length === 8 && h.every(Number.isFinite)))) return false;
   return parts.length === 5 && [...parts, ...(Array.isArray(d.wheels) ? d.wheels : [NaN]), d.powerFactor, ...lamps].every((x) => Number.isFinite(x) && x >= 0 && x <= 1);
 }
