@@ -13,12 +13,28 @@ export interface PaceNote {
   end: number;
   /** Spoken text per language, e.g. "vänster fyra lång, hundra". */
   speech: Record<Lang, string>;
-  /** Short text for the screen per language, e.g. "V4 lång · 100". */
+  /** The whole note as short text per language, e.g. "V4 lång · 100": the accessible name of its sign on the screen (noteSigns.ts). */
   label: Record<Lang, string>;
-  /** 1 = left, -1 = right (corners only; a chicane's first corner). */
+  /** 1 = left, -1 = right (a corner, a chicane's first corner or the side an obstacle is on). */
   dir?: number;
   /** 1 = tightest, 6 = fastest, 7 = slight: flat out, but not at top speed on gravel (corners only). The tightest part, also when it tightens. */
   grade?: number;
+  /** The grade to turn in at, when the corner tightens into `grade`. */
+  entry?: number;
+  /** How much the corner turns in all (rad). */
+  turn?: number;
+  long?: boolean;
+  chicane?: boolean;
+  /** The corner or surface change is where the stage turns onto another road. */
+  junction?: boolean;
+  /** The surface the road changes to. */
+  surface?: SurfaceId;
+  /** Where to keep on the road over a crest or jump. */
+  line?: Line;
+  /** The corner follows straight on the corner before. */
+  into?: boolean;
+  /** Distance (m) from this note to the next, rounded down to 50 m; left out below 50. */
+  gap?: number;
   /** Smallest smoothed radius in metres, for estimating the approach speed. */
   radius?: number;
   /** Where the minimum radius occurs. The bend may tighten after a crest. */
@@ -74,7 +90,7 @@ const FLIGHT_TERM = GRAVITY_TERM + RESERVE * REFERENCE_SPEED2;
 /** How close (m) to a surface change a crossing road must join for it to count as a junction. */
 const JUNCTION_GAP = 15;
 
-const WORDS = {
+export const WORDS = {
   sv: {
     left: 'vänster',
     right: 'höger',
@@ -86,6 +102,7 @@ const WORDS = {
     tightens: 'nyper till',
     into: 'in i',
     chicane: 'chikan',
+    hairpin: 'hårnål',
     crest: 'krön',
     jump: 'hopp',
     hold: { left: 'håll vänster', middle: 'håll mitten', right: 'håll höger' },
@@ -106,6 +123,7 @@ const WORDS = {
     tightens: 'tightens into',
     into: 'into',
     chicane: 'chicane',
+    hairpin: 'hairpin',
     crest: 'crest',
     jump: 'jump',
     hold: { left: 'keep left', middle: 'keep middle', right: 'keep right' },
@@ -216,6 +234,10 @@ export function generateNotes(stage: Stage, startS: number, finishS: number, inc
       end: b,
       dir,
       grade,
+      entry: tightens ? entry : undefined,
+      turn,
+      long,
+      junction: called,
       radius: r,
       tightestAt: tightest,
       speech: speak((w) =>
@@ -305,6 +327,8 @@ export function generateNotes(stage: Stage, startS: number, finishS: number, inc
       kind: 'surface',
       s: i,
       end: i,
+      surface,
+      junction: atJunction,
       speech: speak((w) => (atJunction ? `${w.junction}, ${w.surfaces[surface]}` : w.surfaces[surface])),
       label: speak((w) => (atJunction ? `${w.junction} ${w.surfaces[surface]}` : w.surfaces[surface])),
     });
@@ -326,6 +350,10 @@ export function generateNotes(stage: Stage, startS: number, finishS: number, inc
       ...a,
       end: b.end,
       grade,
+      entry: undefined,
+      long: false,
+      chicane: true,
+      junction,
       radius: Math.min(a.radius!, b.radius!),
       speech: speak((w) => `${junction ? `${w.junction}, ` : ''}${w.chicane} ${a.dir! > 0 ? w.left : w.right}`),
       label: speak((w) => `${junction ? `${w.junction} ` : ''}${w.chicane} ${a.dir! > 0 ? w.leftShort : w.rightShort}`),
@@ -340,7 +368,7 @@ export function generateNotes(stage: Stage, startS: number, finishS: number, inc
     if (s < startS || s > finishS) continue;
     const left = side > 0;
     notes.push({
-      kind: 'warning', s, end: s + length,
+      kind: 'warning', s, end: s + length, dir: side,
       speech: { sv: `Varning, hinder till ${left ? 'vänster' : 'höger'}`, en: `Caution, obstacle on the ${left ? 'left' : 'right'}` },
       label: { sv: left ? 'Hinder vänster' : 'Hinder höger', en: left ? 'Obstacle left' : 'Obstacle right' },
     });
@@ -358,12 +386,13 @@ export function generateNotes(stage: Stage, startS: number, finishS: number, inc
     // A warning in a bend does not break an 'into' between its two corners.
     const previous = current.kind === 'warning' && current.linked ? notes[i - 1]! : current;
     if (next.kind === 'corner' && previous.kind === 'corner' && next.s - end < INTO_GAP) {
-      next.linked = true;
+      next.linked = next.into = true;
       for (const lang of ['sv', 'en'] as const) (next.speech[lang] = `${WORDS[lang].into} ${next.speech[lang]}`), (next.label[lang] = `» ${next.label[lang]}`);
     }
     if (next.kind === 'corner' && (current.kind === 'crest' || current.kind === 'jump') && next.s - end < OVER_CREST_GAP) next.linked = true;
     const gap = Math.min(300, Math.floor((next.s - end) / 50) * 50);
     if (gap < 50) continue;
+    notes[i]!.gap = gap;
     for (const lang of ['sv', 'en'] as const) {
       notes[i]!.speech[lang] += `, ${WORDS[lang].distances[gap]}`;
       notes[i]!.label[lang] += ` · ${gap}`;
@@ -524,7 +553,7 @@ export class NoteCaller {
       };
       return { sv: phrase('sv'), en: phrase('en') };
     };
-    return { ...note, kind, speech: wording(note.speech, ', '), label: wording(note.label, ' · ') };
+    return { ...note, kind, line, speech: wording(note.speech, ', '), label: wording(note.label, ' · ') };
   }
 
   // The distance is valid only when spoken. Keep the HUD and stored notes unchanged.

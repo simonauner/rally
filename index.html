@@ -84,15 +84,27 @@
       #timer .field .me { color: var(--pick); }
       #timer .ahead { color: var(--good); }
       #timer .behind { color: var(--bad); }
-      /* The notes start at 12vh, and a tall stack (short screens, several notes) moves up so it ends by 28vh, clear of where the road
-         disappears. They are narrow enough to clear the full key help in a 1280 px wide window. */
-      #notes { position: fixed; left: 50%; top: calc(12 * var(--vh)); transform: translate(-50%, max(calc(12px - 12 * var(--vh)), min(0px, calc(16 * var(--vh) - 100%)))); width: max-content; max-width: 38%; text-align: center; color: var(--text); font-size: calc(var(--fs-xl) * 0.85); font-weight: 700; line-height: 1.25; pointer-events: none; -webkit-text-stroke: var(--outline) #000; paint-order: stroke fill; text-shadow: 0 2px 4px #000a; }
-      #notes .now { font-size: var(--fs-display); font-weight: 900; font-style: italic; }
+      /* The notes start at 12vh, and a tall block (short screens) moves up so it ends by 28vh, clear of where the road disappears.
+         The note being called stays in the middle; those after it stand to its right, so it never moves as they come and go. */
+      #notes { position: fixed; left: 50%; top: calc(12 * var(--vh)); transform: translate(-50%, max(calc(12px - 12 * var(--vh)), min(0px, calc(16 * var(--vh) - 100%)))); width: max-content; max-width: 38%; text-align: center; color: var(--text); font-size: var(--fs-xl); font-weight: 700; line-height: 1.25; pointer-events: none; -webkit-text-stroke: var(--outline) #000; paint-order: stroke fill; text-shadow: 0 2px 4px #000a; }
       #notes .hint { font-size: var(--fs-xs); font-weight: 400; opacity: 0.8; }
+      #notes .row { position: relative; width: max-content; margin: 0 auto; }
+      #notes .next { position: absolute; left: 100%; top: 0; display: flex; }
+      #notes .next > * { flex: none; }
+      /* A sign: the symbol and its figure on one line, what else is said about it in small text below. */
+      #notes .sign { font-size: calc(var(--fs-xl) * 1.2); } #notes .now { font-size: var(--fs-display); }
+      #notes .sign > div { display: flex; align-items: center; justify-content: center; gap: 0.12em; height: calc(var(--fs-display) * 1.6); }
+      #notes svg { display: block; width: 1.4em; height: 1.4em; overflow: visible; }
+      #notes b { font-weight: 900; font-style: italic; }
+      #notes small { display: block; max-width: 6em; margin: 0 auto; font-size: var(--fs-m); line-height: 1.15; color: var(--text); } #notes small span { white-space: nowrap; }
+      /* Between two signs: the distance, or straight on into the next corner. */
+      #notes .gap { display: flex; align-items: center; height: calc(var(--fs-display) * 1.6); margin: 0 10px; font-size: var(--fs-m); font-weight: 800; }
+      #notes .gap.into { font-size: var(--fs-xl); }
+      /* A narrow window has no room for the third sign beside the clock. */
+      @media (max-width: 1199px) { body:not(.touch) #notes .next > :nth-child(n + 3) { display: none; } }
       /* Corner grade: 1 = sharpest (red), 6 = almost straight (green). */
       #notes .g1 { color: var(--bad); } #notes .g2 { color: var(--caution); } #notes .g3 { color: var(--warn); }
       #notes .g4 { color: #d4e157; } #notes .g5 { color: #8bc34a; } #notes .g6 { color: var(--good); }
-      #notes .icon { display: inline-block; min-width: 1.2em; } #notes .icon svg { vertical-align: -0.1em; overflow: visible; }
       #party { position: fixed; left: 50%; top: calc(32 * var(--vh)); transform: translateX(-50%); text-align: center; color: var(--text); font-weight: 700; pointer-events: none; -webkit-text-stroke: var(--outline) #000; paint-order: stroke fill; text-shadow: 0 2px 4px #000a; }
       /* Each number flies in from the camera, lands above the car and fades before the next (each lives 1 s); GO flies back into the camera (it lives GO_MS, src/party/race.ts). */
       #party .count { font-size: 240px; line-height: 1; font-weight: 900; font-style: italic; animation: count-land 1s ease-out both; }
@@ -146,8 +158,8 @@
       body.touch #gg { transform: scale(0.6); transform-origin: bottom right; }
       /* The notes sit just above the steering slider's resting place (src/touch.ts: SIDE, range()), clear of the road ahead,
          and start right of the shrunk gauges. */
-      body.touch #notes { left: 136px; top: auto; bottom: calc(max(50px, min(130px, 28vmin)) + 96px); transform: none; text-align: left; max-width: 36vw; font-size: var(--fs-l); }
-      body.touch #notes .now { font-size: var(--fs-xl); }
+      body.touch #notes { --fs-display: calc(40px * var(--ui-scale)); --fs-xl: calc(24px * var(--ui-scale)); --fs-m: calc(13px * var(--ui-scale)); left: 136px; top: auto; bottom: calc(max(50px, min(130px, 28vmin)) + 96px); transform: none; text-align: left; max-width: 36vw; }
+      body.touch #notes .row { margin: 0; }
       #leaders .gone { opacity: 0.5; }
       /* The menu scrolls as a page; panels never scroll on their own. `safe` keeps a tall panel's top reachable. */
       #menu { display: none; position: fixed; inset: 0; z-index: 2000; align-items: safe center; justify-content: center; overflow-y: auto; background: #1b1b2499; }

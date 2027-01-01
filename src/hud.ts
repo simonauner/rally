@@ -2,6 +2,7 @@ import { decimal, lang, t, tn } from './i18n';
 import { LAMP_BROKEN, type Car, type Input } from './physics/car';
 import type { CarParams, GaugeStyle } from './physics/params';
 import { SURFACES, TYRE_NAMES } from './physics/surfaces';
+import { noteSigns } from './noteSigns';
 import type { PaceNote } from './physics/pacenotes';
 import type { StageTimer } from './physics/timing';
 import { START_S } from './physics/stage';
@@ -87,21 +88,6 @@ function damageSvg(p: CarParams): string {
     ${r('left', 10, 40, 6, 32)}${r('right', 44, 40, 6, 32)}${r('roof', 19, 44, 22, 26, 3)}
     ${r('rear', 10, 94, 40, 10)}${wheels}</svg>`;
 }
-
-// Lucide's corner-up-left, corner-up-right and flag (lucide-static, ISC), drawn twice: a wide black stroke under the coloured one
-// gives the same outline as the note text, which the font's own arrows did not match.
-const noteIcon = (paths: string) =>
-  `<svg viewBox="-2 -2 28 28" width="1em" height="1em" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g stroke="#000" stroke-width="8.5">${paths}</g><g stroke="currentColor" stroke-width="4">${paths}</g></svg>`;
-const TURN_LEFT = noteIcon('<path d="M20 20v-7a4 4 0 0 0-4-4H4"/><path d="M9 14 4 9l5-5"/>');
-const TURN_RIGHT = noteIcon('<path d="m15 14 5-5-5-5"/><path d="M4 20v-7a4 4 0 0 1 4-4h12"/>');
-const FINISH = noteIcon(
-  '<path d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528"/>',
-);
-// Drawn here in the same weight: a hilltop, a deck on its arch, and a patch of another surface.
-const CREST = noteIcon('<path d="M2 18C6 10 9 7 12 7s6 3 10 11"/>');
-const BRIDGE = noteIcon('<path d="M2 8h20"/><path d="M5 20a7 7 0 0 1 14 0"/>');
-const WARNING = noteIcon('<path d="M12 3 22 21H2Z M12 10v4 M12 17v.1"/>');
-const SURFACE = noteIcon('<rect x="4" y="4" width="16" height="16" rx="1"/><path d="M12 4v16"/><path d="M4 12h16"/>');
 
 export class Hud {
   private hud = document.getElementById('hud')!;
@@ -312,13 +298,10 @@ export class Hud {
     if (html !== this.timerHtml) this.timer.innerHTML = this.timerHtml = html;
   }
 
-  /** Read-out notes ahead of the car, nearest first; `atStart` puts the prompt to cross the start line above them. */
+  /** Read-out notes ahead of the car as signs in a row, nearest first; `atStart` puts the prompt to cross the start line above them. */
   updateNotes(notes: PaceNote[], missingVoice: boolean, atStart = false) {
-    const icon = (n: PaceNote) => (n.kind === 'corner' ? (n.dir! > 0 ? TURN_LEFT : TURN_RIGHT) : n.kind === 'crest' || n.kind === 'jump' ? CREST : n.kind === 'bridge' ? BRIDGE : n.kind === 'finish' ? FINISH : n.kind === 'warning' ? WARNING : SURFACE);
-    const html = (atStart ? `<div>${t('Kör över startlinjen', 'Cross the start line')}</div>` : '') + notes
-      .slice(0, 3)
-      .map((n, i) => `<div class="${i === 0 ? 'now' : ''} ${n.grade ? `g${n.grade}` : ''}"><span class="icon">${icon(n)}</span> ${n.label[lang]}</div>`)
-      .join('') + (missingVoice ? `<div class="hint">${t('Ingen svensk eller engelsk röst i webbläsaren, noterna visas bara här', 'No English voice in the browser, the notes are only shown here')}</div>` : '');
+    const html = (atStart ? `<div>${t('Kör över startlinjen', 'Cross the start line')}</div>` : '') + noteSigns(notes, lang) +
+      (missingVoice ? `<div class="hint">${t('Ingen svensk eller engelsk röst i webbläsaren, noterna visas bara här', 'No English voice in the browser, the notes are only shown here')}</div>` : '');
     if (html !== this.notesHtml) this.notes.innerHTML = this.notesHtml = html;
   }
 

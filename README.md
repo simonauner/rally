@@ -346,7 +346,8 @@ building it takes tenths of a second, which is not to happen as the driver press
 The co-driver reads pace notes with the browser's speech synthesis in the UI language (Swedish or English), except on the test track, where the driver picks the way.
 Calls normally start at least three seconds ahead (five for tight corners). The co-driver allows extra time for queued speech, approach distances, pauses and linked instructions, aiming to finish each instruction 1.5 seconds before braking or reaching the feature.
 The notes are computed from the spline: corners 1–6 (1 tightest) and "lätt"/"slight" (gentle bends that matter at speed) with direction and "lång", "chikan"/"chicane" (two tight corners in opposite directions within 70 m, called by the first), crests, surface changes,
-finish and distance between the notes. They are also shown at the top of the screen.
+finish and distance between the notes. They are also shown at the top of the screen as a row of up to three signs (`src/noteSigns.ts`),
+the next one largest: the arrow bends with the grade, hooks when the corner tightens and makes a U for a hairpin (a turn of at least 135°).
 
 ## Own stages (`?bygg`, `?egen=<id>`)
 

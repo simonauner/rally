@@ -15,7 +15,7 @@ The values every menu page, the car dealer and the HUD share. They are CSS custo
 | `--text-disabled` | `#ffffff80` | Placeholders, keys not bound | An empty text field |
 | `--good`, `--warn`, `--caution`, `--bad` | green, yellow, orange, red | State on the HUD, from ahead and whole to behind and broken | Split times, damage, pace notes |
 
-A state is never shown by colour alone: a time has its sign, a damaged part its label, a pace note its number.
+A state is never shown by colour alone: a time has its sign, a damaged part its label, a pace note its number and the bend of its arrow.
 
 ## Text
 
