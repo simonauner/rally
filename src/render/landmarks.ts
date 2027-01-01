@@ -70,6 +70,18 @@ const up = new THREE.Vector3(0, 1, 0);
 const q = new THREE.Quaternion();
 const pos = new THREE.Vector3();
 const scl = new THREE.Vector3();
+/** Local +x faces the road. Sample the bank on both sides of the masonry,
+ * keeping the toe buried and the crown just above the upper tread. */
+export function wallSection(stage: Stage, p: Prop, along: number) {
+  const c = Math.cos(p.yaw), s = Math.sin(p.yaw);
+  const x = p.x + along * s, z = p.z + along * c;
+  const toe = stage.heightAt(x + c * 0.3, z - s * 0.3) - 0.15;
+  const bank = stage.heightAt(x - c * 0.46, z + s * 0.46);
+  const crown = Math.max(toe + 0.45, Math.min(toe + 1.25, bank + 0.05));
+  // Bury surplus courses where the slope eases instead of flattening the stones.
+  return { x, z, foot: Math.min(toe, crown - 0.91), crown };
+}
+
 /** Matrix for a part in the prop's frame: offset (x, y, z) locally, rotated by yaw and an optional extra rotation. */
 function part(p: Prop, x: number, y: number, z: number, sx: number, sy: number, sz: number, extra?: THREE.Quaternion) {
   q.setFromAxisAngle(up, p.yaw);
@@ -615,20 +627,30 @@ export function buildLandmarks(stage: Stage, keep: (s: number) => boolean, profi
     } else if (p.kind === 'pylon') {
       polePair(p);
     } else if (p.kind === 'retainingWall' && p.wall) {
-      // A recessed mortar core closes the gaps between staggered fieldstones.
-      const { length, rise } = p.wall;
-      const slope = tilt(-Math.atan2(rise, length));
-      add('mortar', part(p, -0.07, -0.55, 0, 0.39, 1.03, Math.hypot(length, rise) + 0.02, slope));
+      const { length } = p.wall;
       const random = rng(Math.round(length * 1000));
+      // Short overlapping cores follow the bank through changes of grade.
+      const count = Math.ceil(length / 0.6);
+      const step = length / count;
+      for (let i = 0; i < count; i++) {
+        const inset = i === 0 ? 0.08 : i === count - 1 ? -0.08 : 0;
+        const mid = (i + 0.5) * step - length / 2 + inset;
+        const { foot, crown } = wallSection(stage, p, mid);
+        add('mortar', part(p, -0.10, foot - p.y, mid, 0.34, crown - foot - 0.10, step + 0.025 - 2 * Math.abs(inset)));
+      }
+      // Set each course a little further into the bank than the one below.
       for (let row = 0; row < 4; row++) {
         let z = -length / 2;
         while (z < length / 2) {
           const left = length / 2 - z;
           const width = left < 0.88 ? left : 0.36 + random() * 0.36;
           const mid = z + width / 2;
-          const y = mid * rise / length - 0.40 + row * 0.266;
-          add(random() < 0.5 ? 'granite' : 'gneiss', part(p, 0.055, y, mid, 0.48,
-            0.28 + random() * 0.06, width * 1.09, tilt(random() * 0.32 - 0.16)));
+          const a = wallSection(stage, p, z), b = wallSection(stage, p, z + width);
+          const height = (a.crown - a.foot + b.crown - b.foot) / 8;
+          const y = (a.foot + b.foot) / 2 - p.y + (row + 0.5) * height;
+          const rise = THREE.MathUtils.lerp(b.foot - a.foot, b.crown - a.crown, (row + 0.5) / 4);
+          add(random() < 0.5 ? 'granite' : 'gneiss', part(p, 0.11 - row * 0.046, y, mid, 0.45,
+            height * (1.11 + random() * 0.17), Math.hypot(width, rise) * 1.12, tilt(-Math.atan2(rise, width) + (random() - 0.5) * 0.21)));
           z += width;
         }
       }

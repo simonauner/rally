@@ -15,7 +15,7 @@ import { poleColor } from './barriers';
 import { COLORS } from './terrain';
 import { BARE_BOUGHS, bareCrown, CROWN_STRETCHES, TONES, edgeLooks, fernPatch, groundCover, leafClump, leafyCrown, pine, spruce, SPRUCE_REACH, stick, TintMaterial, towards, trunk, treeGeometry, treeMaterial, type TreeKind, type TreePart } from './trees';
 import { buildTimber } from './timber';
-import { buildLandmarks, facingUp, WATER_F0, waterColor, waterMaterial } from './landmarks';
+import { buildLandmarks, facingUp, wallSection, WATER_F0, waterColor, waterMaterial } from './landmarks';
 import { buildSponsorSigns } from './sponsorSigns';
 import { buildCrestSigns, buildTestSigns } from './testSigns';
 import { BIRCH_WOOD, cardMaterial, drawnTile, grassOffsets, groundPlantMaterial } from './foliage';
@@ -1058,6 +1058,24 @@ function buildMeadows(stage: Stage, keep: (s: number) => boolean): THREE.Instanc
       }
     }
   }
+  // Broken clumps rooted in the soil behind the top course. Share the
+  // meadow batch and leave its random sequence independent of the walls.
+  const sprout = rng(329);
+  for (const p of stage.props) {
+    if (!p.wall || !keep(stage.project(p.x, p.z).s)) continue;
+    const c = Math.cos(p.yaw), sn = Math.sin(p.yaw);
+    for (let a = -p.wall.length / 2; a < p.wall.length / 2; a += 0.12) {
+      const { x, z, crown } = wallSection(stage, p, a);
+      if (sprout() > 0.56 + 0.38 * Math.sin(3 * x + z)) continue;
+      // Keep the blade roots clear of the stones even where the bank drops.
+      const depth = 0.33 + sprout() * 0.11;
+      at.set(x - depth * c, crown - 0.09, z + depth * sn);
+      at.y = Math.min(at.y, stage.heightAt(at.x, at.z) - 0.035);
+      scale.set(0.7, 0.17 + sprout() * 0.28, 0.7);
+      q.setFromAxisAngle(axis, sprout() * Math.PI * 2);
+      tufts.push({ m: new THREE.Matrix4().compose(at, q, scale), c: green.clone().multiplyScalar(0.62 + sprout() * 0.55) });
+    }
+  }
   if (!tufts.length) return [];
   // With the normals up it shades evenly.
   const inst = new THREE.InstancedMesh(geo, tuftMaterial(), tufts.length);
@@ -1790,6 +1808,9 @@ function buildFineEdge(stage: Stage, keep: (s: number) => boolean, exposureAt: B
   ];
   type Row = { s: number; curve: number; x: number[]; y: number[]; z: number[]; hw: number; lip: [number, number]; bridge: { paved: boolean } | null };
   const winter = !!stage.def.winter;
+  const walls = stage.props.flatMap(p => p.wall ? [{
+    p, half: p.wall.length / 2, at: stage.project(p.x, p.z).s, c: Math.cos(p.yaw), sn: Math.sin(p.yaw),
+  }] : []);
   const runs: Row[][] = [];
   let run: Row[] = [];
   for (let s = 0; s <= stage.xs.length - 1; s += FINE_ROW) {
@@ -1804,6 +1825,7 @@ function buildFineEdge(stage: Stage, keep: (s: number) => boolean, exposureAt: B
     const hw = stage.project(p.x, p.z).width / 2;
     const curve = curveAt(stage, s);
     const row: Row = { s, curve, x: [], y: [], z: [], hw, lip: [0, 0], bridge: stage.underBridge(p.x, p.z) };
+    const nearby = walls.length ? walls.filter(w => Math.abs(w.at - s) < w.half + 2) : null;
     for (const [col, f, side] of cols) {
       const edge = hw + stage.landingWidth(s, side);
       const wide = col < 0 ? f * edge : side * (edge + col);
@@ -1832,7 +1854,19 @@ function buildFineEdge(stage: Stage, keep: (s: number) => boolean, exposureAt: B
       // The measured summer ditch is already part of heightAt, including its outer lip.
       row.x.push(x - lx * side * inset);
       row.z.push(z - lz * side * inset);
-      row.y.push(stage.heightAt(x, z) + lift - FINE_SINK * smooth(FINE_HOLE - 1.1, FINE_BAND, Math.max(b, 0)) - (row.bridge && b > DECK_EDGE ? 0.5 : 0));
+      let y = stage.heightAt(x, z);
+      // Pull the existing turf up to the rear of the coping. The steep
+      // transition is inside the stones, with the road and verge untouched.
+      if (nearby && b > 0) for (const w of nearby) {
+        const dx = x - w.p.x, dz = z - w.p.z;
+        const along = dx * w.sn + dz * w.c;
+        const depth = dz * w.sn - dx * w.c;
+        if (Math.abs(along) > w.half || depth < -0.1 || depth > 0.8) continue;
+        const { crown } = wallSection(stage, w.p, along);
+        const blend = smooth(-0.1, 0.10, depth) * (1 - smooth(0.28, 0.8, depth));
+        y += (crown - 0.04 - y) * blend;
+      }
+      row.y.push(y + lift - FINE_SINK * smooth(FINE_HOLE - 1.1, FINE_BAND, Math.max(b, 0)) - (row.bridge && b > DECK_EDGE ? 0.5 : 0));
     }
     // The far lip on each side: from the lowest point within FINE_LIP m, out to where the ground levels out. Column m
     // beyond the edge (FINE_BEYOND[m]; 0 is the road's edge) on the left lies at n - 1 - m, on the right at n + 3 + m.
