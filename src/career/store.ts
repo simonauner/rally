@@ -143,7 +143,7 @@ export function takeStartMoney(): boolean {
 
 const UNLOCKS_KEY = keyFor('rally.unlocks', devProfile);
 
-/** What the championship just won unlocked, kept for the career menu's notices on the other side of the page reload. */
+/** What the championship or factory test just won unlocked, kept for the career menu's notices on the other side of the page reload. */
 export function saveUnlocks(u: Unlocks) {
   try {
     localStorage.setItem(UNLOCKS_KEY, JSON.stringify(u));
@@ -160,7 +160,7 @@ export function takeUnlocks(): Unlocks {
   try {
     const u = JSON.parse(localStorage.getItem(UNLOCKS_KEY) ?? 'null') as Partial<Unlocks> | null;
     localStorage.removeItem(UNLOCKS_KEY);
-    return { championships: names(u?.championships), openedIn: tiers(u?.openedIn), tiers: tiers(u?.tiers), cars: names(u?.cars) };
+    return { championships: names(u?.championships), openedIn: tiers(u?.openedIn), tiers: tiers(u?.tiers), cars: names(u?.cars), rims: names(u?.rims) };
   } catch {
     return { championships: [], openedIn: [], tiers: [], cars: [] };
   }

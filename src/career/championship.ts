@@ -245,6 +245,8 @@ export interface Unlocks {
   openedIn: Tier[];
   tiers: Tier[];
   cars: string[];
+  /** Rim colours for every car, by name. */
+  rims?: string[];
 }
 /** `openIn`: the classes a championship can be driven in, entryTiers (carClass.ts) where the player's built cars count too. */
 export const newUnlocks = (before: CareerState, after: CareerState, openIn = openTiers): Unlocks => ({

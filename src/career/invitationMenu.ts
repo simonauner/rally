@@ -10,8 +10,9 @@ import { raceSpec } from './carClass';
 import { formatMoney } from './career';
 import { completeTest, enterTest, pending, settleTest, TESTS } from './invitations';
 import type { Launch } from './menus';
+import { availableRims } from './levels';
 import { commit, line } from './menuParts';
-import { keyFor, loadCareer } from './store';
+import { keyFor, loadCareer, saveUnlocks } from './store';
 
 export const testTitle = () => t('Fabrikstest', 'Factory test');
 export const targetText = (id: TestId) => t('Kör under', 'Beat') + ' ' + formatTime(TESTS[id].target);
@@ -97,20 +98,24 @@ export async function invitationMenu(): Promise<Launch | null> {
     weather: 'clear', tyre: 'gravel', invitation: run };
 }
 
-/** Commit at the finish line, before the result page can be interrupted. */
+/** Commit at the finish line, before the result page can be interrupted. Returns the page's body and the money won. */
 export function testResult(run: Invitation, time: number) {
   const before = loadCareer().career;
   const after = settleTest(before, run, time);
-  if (after === before) return line(t('Testet kunde inte registreras.', 'This test could not be recorded.'));
+  if (after === before) return { html: line(t('Testet kunde inte registreras.', 'This test could not be recorded.')), prize: 0 };
   commit(after);
+  const had = availableRims(before).map(r => r.name);
+  const rims = availableRims(after).map(r => r.name).filter(name => !had.includes(name));
+  if (rims.length) saveUnlocks({ championships: [], openedIn: [], tiers: [], cars: [], rims });
   const { target, stage } = TESTS[run.id];
   const won = after.specialClaims?.includes(run.id);
   const rounded = Math.round(time * 100) / 100;
   const delta = rounded === target ? '' : formatDelta(rounded, target);
-  return `<div class="result"><small>${t('Din tid', 'Your time')}</small><b>${formatTime(time)}</b>${delta}${won ? `<span class="new-record">${t('Godkänd', 'Passed')}</span>` : ''}</div>` +
+  const html = `<div class="result"><small>${t('Din tid', 'Your time')}</small><b>${formatTime(time)}</b>${delta}${won ? `<span class="new-record">${t('Godkänd', 'Passed')}</span>` : ''}</div>` +
     `<div class="facts">${factTile(t('Sträcka', 'Stage'), tn(stage))}${factTile(t('Testförare', 'Test driver'), formatTime(target))}</div>` +
     (won ? prizeHtml(run.id, true)
       : `<div class="section"><h2>${rounded === target ? t('Samma tid', 'Tied') : t('Testföraren var snabbare', 'The test driver was faster')}</h2>${t('Du måste slå testförarens tid. Försök igen direkt eller återkom senare.', 'You need to beat the test driver’s time. Try again now or return later.')}</div>`);
+  return { html, prize: after.money - before.money };
 }
 
 export function testResultMenu(id: TestId, body: string) {

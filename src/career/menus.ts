@@ -416,7 +416,7 @@ interface Notice {
 const countWord = (n: number) =>
   t(["Två", "Tre", "Fyra", "Fem", "Sex", "Sju", "Åtta", "Nio", "Tio"], ["Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"])[n - 2] ?? String(n);
 
-/** The notices after a championship: what the win unlocked, and the prize money. */
+/** The notices after a championship or factory test: what the win unlocked, and the prize money. */
 function noticesOf(u: Unlocks, prize: number): Notice[] {
   const champs = u.championships.flatMap((id) => championshipById(id) ?? []);
   const notices: Notice[] = [];
@@ -431,6 +431,7 @@ function noticesOf(u: Unlocks, prize: number): Notice[] {
   if (u.cars.length === 1) notices.push({ html: t(`Bilen ${u.cars[0]} är nu upplåst!`, `The ${u.cars[0]} is now unlocked!`), cars: u.cars });
   else if (u.cars.length)
     notices.push({ html: t(`${countWord(u.cars.length)} nya bilar är nu upplåsta!`, `${countWord(u.cars.length)} new cars are now unlocked!`), cars: u.cars });
+  for (const name of u.rims ?? []) notices.push({ html: t(`${tn(name)} är nu upplåsta för alla dina bilar!`, `${tn(name)} are now unlocked for all your cars!`), garage: Object.keys(loadCareer().career.garage)[0] });
   if (prize > 0) notices.push({ html: t(`Du har fått ${formatMoney(prize)} i prispengar till kassan!`, `You have won ${formatMoney(prize)} in prize money, added to your cash!`) });
   return notices;
 }
@@ -722,7 +723,7 @@ export async function careerMenu(
       saveNew("cars", ["Kvarn 240 Turbo", "Kaze 1.8 R", "Bayern 3 Sport"]);
       notices = [
         ...noticesOf({ championships: ["ljunghedsrallyt"], openedIn: [2], tiers: [], cars: [] }, 0),
-        ...noticesOf({ championships: ["vinterrallyt", "forsrallyt"], openedIn: [1, 2], tiers: [2], cars: ["Kvarn 240 Turbo", "Kaze 1.8 R", "Bayern 3 Sport"] }, 75000),
+        ...noticesOf({ championships: ["vinterrallyt", "forsrallyt"], openedIn: [1, 2], tiers: [2], cars: ["Kvarn 240 Turbo", "Kaze 1.8 R", "Bayern 3 Sport"], rims: ["Hoshiblå fälgar"] }, 75000),
         ...awardNotices([{ kind: "level", car: Object.keys(career.garage)[0] ?? "Kvarn 240 GL", from: 2, level: 3, prize: 1500 }, { kind: "achievement", id: "clean-1", prize: 1000 }]),
         ...awardNotices(ACHIEVEMENTS.slice(0, 7).map((a) => ({ kind: "achievement", id: a.id, prize: a.prize }))),
       ];

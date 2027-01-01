@@ -335,7 +335,7 @@ async function main() {
   let testDrive = false;
   let invitation: Invitation | undefined;
   let returnToTest = query.has('inbjudan');
-  /** ?karriar=<kr>: back from a championship; the cash counts up with the prize money. */
+  /** ?karriar=<kr>: back from a championship or factory test; the cash counts up with the prize money. */
   let gained = Number(query.get('karriar')) || 0;
   // If you reload the page the cash shouldn't count up again.
   if (query.has('karriar')) history.replaceState(null, '', location.pathname + (forceWebGL ? '?webgl' : ''));
@@ -1207,11 +1207,13 @@ async function main() {
 
   // Changing world while driving isn't supported; the main menu reloads the page.
   const goToMainMenu = () => void (location.href = location.pathname + (forceWebGL ? '?webgl' : ''));
-  const goToCareer = (prize = 0) => void (location.href = `${location.pathname}?karriar=${prize}${forceWebGL ? '&webgl' : ''}`);
+  const goToCareer = (prize = 0, toTest = false) => void (location.href = `${location.pathname}?karriar=${prize}${toTest ? '&inbjudan' : ''}${forceWebGL ? '&webgl' : ''}`);
   const goToNextLeg = (t: TyreType) => void (location.href = `${location.pathname}?mastarskap=${t}${forceWebGL ? '&webgl' : ''}`);
 
   /** The prize money from the latest run, for the finish screen. */
   let prizeHtml = '';
+  /** What the factory test just won paid, for the career menu. */
+  let testPrize = 0;
   /** The leaderboard after the latest weekly challenge run was submitted. */
   let weeklyResult: Promise<WeeklyResult> | null = null;
   /** On to the party's next stage; the reload rejoins the room (see partyMenu). */
@@ -1288,7 +1290,7 @@ async function main() {
     if (race) return showPartyFinish(race);
     if (invitation) {
       const again = await testResultMenu(invitation.id, prizeHtml);
-      return again ? location.reload() : goToCareer();
+      return goToCareer(testPrize, again);
     }
     if (champ) {
       const next = await championshipLegDone(champ, timer.time, resultHtml(timer, previousBest, !special), !special && !previousBest, damageAtFinish ?? readDamage(), (d) => {
@@ -1613,7 +1615,8 @@ async function main() {
       previousBest = best;
       // What a run outside the career earns (a car's level, achievements) is shown with the finish screen, not over the clock.
       holdNotices();
-      prizeHtml = invitation && !autopilot ? testResult(invitation, timer.time) : careerMode && !autopilot ? awardPrize(stage.def.name, timer.time, spec, damageAtFinish) : '';
+      if (invitation && !autopilot) ({ html: prizeHtml, prize: testPrize } = testResult(invitation, timer.time));
+      else prizeHtml = careerMode && !autopilot ? awardPrize(stage.def.name, timer.time, spec, damageAtFinish) : '';
       if (weekly) weeklyResult = weeklyBoard({ week: weekly.week, time: timer.time, name: loadCareer().career.driver, trace: traceOf(recorder.data()) });
       // The weekly challenge and Party add to the car's experience too; every stage starts with the car intact.
       if (weekly || party) void recordOutside({ mode: weekly ? 'weekly' : 'party', stage: stage.def.name, car: car.params.name, time: timer.time, before: null, after: damageAtFinish });
