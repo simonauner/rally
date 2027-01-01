@@ -90,7 +90,7 @@ export function stageLight(stage: Pick<StageDef, 'name' | 'light' | 'winter' | '
   };
 }
 
-/** Unlit lines on the car (shut lines) dim with the ambient light, or they glow at night. 1 = day. */
+/** How strong the time of day's ambient light is, for what is drawn unlit (dust, clouds, drops on the car). 1 = day. */
 export const ambientLevel = uniform(1).setGroup(renderGroup);
 /**
  * The sky's colour from the light (applyLight) and then the weather (applyWeather), also for what reflects it. This and
