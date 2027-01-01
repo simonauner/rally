@@ -397,6 +397,8 @@ export class Dust {
   private poolDebt = [0, 0, 0, 0];
   /** How long each wheel has slipped over its surface's `slipMin`. */
   private slipTime = [0, 0, 0, 0];
+  /** The ground's height where it is drawn otherwise than the world has it: the holes in the snowbanks (SnowDents). */
+  dented = (_x: number, _z: number): number | undefined => undefined;
   private ploughDebt = [0, 0, 0, 0];
   private hoodDebt = [0, 0];
   private puffDebt = 0;
@@ -709,7 +711,7 @@ export class Dust {
       }
       // A quarter of the particles look up the ground each frame: heightAt is the stage's full height query (1.2–1.7 ms
       // for a full 1200 on a fast computer), and a particle moves centimetres between lookups.
-      if (Number.isNaN(this.ground[k]) || (k + this.frame) % 4 === 0) this.ground[k] = world.heightAt(this.pos[i]!, this.pos[i + 2]!);
+      if (Number.isNaN(this.ground[k]) || (k + this.frame) % 4 === 0) this.ground[k] = this.dented(this.pos[i]!, this.pos[i + 2]!) ?? world.heightAt(this.pos[i]!, this.pos[i + 2]!);
       const ground = this.ground[k]!;
       if (this.pos[i + 1]! < ground) {
         this.pos[i + 1] = ground;

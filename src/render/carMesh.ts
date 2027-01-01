@@ -3233,13 +3233,16 @@ export class CarMesh {
     this.followOutlet();
   }
 
+  /** The ground fallen parts lie on, as it is drawn: the game adds the holes in the snowbanks (SnowDents). */
+  groundAt = (x: number, z: number): number => this.car.world.heightAt(x, z);
+
   /** Loose detail: falls, bounces a little on the ground and slides to a standstill. */
   private fallStep(d: FallingPart, dt: number) {
     const m = d.mesh;
     d.vel.y -= 9.81 * dt;
     m.position.addScaledVector(d.vel, dt);
     m.rotateX(d.spin.x * dt).rotateY(d.spin.y * dt).rotateZ(d.spin.z * dt);
-    let ground = this.car.world.heightAt(m.position.x, m.position.z) + 0.02;
+    let ground = this.groundAt(m.position.x, m.position.z) + 0.02;
     if (d.contacts) {
       const up = new THREE.Vector3(0, 1, 0).applyQuaternion(m.quaternion.clone().invert());
       let low = 0;

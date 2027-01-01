@@ -77,6 +77,7 @@ import { driveLog } from './driveLog';
 import { DebugVectors } from './render/debug';
 import { Dust } from './render/dust';
 import { FAR_PLANE, hazeFarLand, loadFarLand } from './render/farLand';
+import { SnowDents } from './render/snowDents';
 import { TyreMarks } from './render/tyreMarks';
 import { Sparks } from './render/sparks';
 import { buildBarriers } from './render/barriers';
@@ -765,6 +766,10 @@ async function main() {
   scene.add(mirrorless(dust.mesh, camera));
   const marks = new TyreMarks();
   scene.add(marks.mesh);
+  const snowDents = new SnowDents(scene, (x, z) => stage.groundAt(x, z));
+  // What falls lands on the snow as it lies now.
+  dust.dented = (x, z) => snowDents.heightAt(x, z);
+  carMesh.groundAt = (x, z) => snowDents.heightAt(x, z) ?? stage.heightAt(x, z);
   const sparks = new Sparks(stage.props);
   scene.add(mirrorless(sparks.mesh, camera));
   const debug = new DebugVectors();
@@ -936,6 +941,7 @@ async function main() {
     // A new run starts with cold brakes; recover (R) keeps their heat.
     car.brakeTemp = BRAKE_AMBIENT;
     barriers.reset();
+    snowDents.reset();
     timer.reset();
     recorder.reset();
     lightning?.reset();
@@ -1677,6 +1683,7 @@ async function main() {
     // pick a new random value each frame, such as the exhaust flame.
     const sceneDt = frameDt * slow;
     if (slow) {
+      snowDents.update(car); // before the parts that fall onto the snow
       carMesh.update(sceneDt);
       updatePlantMask(car, BODIES[model.body]);
       if (!blurBoxed) speedBlurBox(carMesh.group, carMesh.wheels);

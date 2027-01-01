@@ -679,6 +679,7 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
     inst.receiveShadow = winter || !!k.tufts;
     for (const m of k.grass ? swayed(tiled(inst), { height: 0.8, tremble: 0 }) : tiled(inst)) {
       if (variants) m.userData.grassOffset = grassOffsets(m.userData.source, variants);
+      if (k.color === SNOW_LUMP) m.userData.snowLumps = true; // for SnowDents
       if (k.tufts || k.twigs || k.clods || k.youngSpruce) groundDetail(m);
       else group.add(m);
     }
@@ -1918,7 +1919,8 @@ function buildFineEdge(stage: Stage, keep: (s: number) => boolean, exposureAt: B
           sides.push(c.r, c.g, c.b);
           // How far past the nearest road's edge, and past the lip on the stage's side.
           edges.push(hit.d - hit.width / 2, bend);
-          lips.push((b < 0 ? (Math.abs(f) - 1) * row.hw : b) - bareWidth);
+          // A snowbank has no lip: there it is how packed the snow is (0–1), which SnowDents raises where a car presses it down.
+          lips.push(winter ? 0 : (b < 0 ? (Math.abs(f) - 1) * row.hw : b) - bareWidth);
           // Where on the stage's own road: m left of its middle and m along it, for the wheel tracks and the grader's streaks,
           // and where FineEdgeMaterial draws the wheel tracks: on gravel 1 more, on a winter road's snow 2 more and on
           // asphalt -1 less how far each lane's pair of tracks lies from the middle (on a road wide enough for two lanes).
@@ -1967,6 +1969,7 @@ function buildFineEdge(stage: Stage, keep: (s: number) => boolean, exposureAt: B
       const mesh = new THREE.Mesh(geo, asphalt ? paved : unpaved);
       mesh.receiveShadow = true;
       mesh.name = TILE_NAME;
+      if (winter) mesh.userData.snowbank = cols.length; // for SnowDents
       meshes.push(mesh);
     }
   }
@@ -3182,15 +3185,18 @@ class FineEdgeMaterial extends WetMaterial {
       const packedSnow = packed.mul(lane.w);
       const snowRidge = ridge.mul(lane.w);
       const ragged = edge.add(groundNoise(p.mul(0.8)).mul(0.25)).add(groundNoise(p.mul(2.7)).mul(0.12));
+      // Where a car has pressed the bank down (SnowDents) it has no face left, and the snow is packed, a little darker and bluer.
+      const pressed = this.frayed ? float(0) : attribute('lip', 'float');
+      const standing = pressed.oneMinus();
       // Low winter sunlight leaves the bank's face towards the road in blue shadow, and the hollows between its lumps are darker.
-      const face = smoothstep(0.1, 0.7, ragged).mul(smoothstep(1.3, 1.9, ragged).oneMinus()).mul(0.65).mul(sunlit);
-      const bankFace = smoothstep(0.25, 0.65, edge).mul(smoothstep(1.25, 2.2, edge).oneMinus());
+      const face = smoothstep(0.1, 0.7, ragged).mul(smoothstep(1.3, 1.9, ragged).oneMinus()).mul(0.65).mul(sunlit).mul(standing);
+      const bankFace = smoothstep(0.25, 0.65, edge).mul(smoothstep(1.25, 2.2, edge).oneMinus()).mul(standing);
       // Include height so the chip pattern does not stretch down the steep cut.
       const bankUv = vec2(lane.y, edge.add(positionWorld.y));
       const chips = groundNoise(bankUv.mul(4.2));
       const hollows = chips.add(0.3).max(0).mul(bankFace).mul(0.16);
-      const toe = smoothstep(0.05, 0.42, ragged).mul(smoothstep(0.5, 0.98, ragged).oneMinus());
-      const bank = mix(attribute('side', 'vec3'), color(BANK_SHADE), face).mul(mix(vec3(1), vec3(0.78, 0.75, 0.71), toe)).mul(hollows.oneMinus()).mul(ragged.sub(edge).mul(0.22).add(1));
+      const toe = smoothstep(0.05, 0.42, ragged).mul(smoothstep(0.5, 0.98, ragged).oneMinus()).mul(standing);
+      const bank = mix(attribute('side', 'vec3'), color(BANK_SHADE), face).mul(mix(vec3(1), vec3(0.78, 0.75, 0.71), toe)).mul(hollows.oneMinus()).mul(ragged.sub(edge).mul(0.22).add(1)).mul(mix(vec3(1), vec3(0.84, 0.88, 0.94), pressed));
       // Loose snow along the road's edge in patches, and lumps fallen off the bank.
       const loose = smoothstep(-1.3, -0.1, edge).mul(smoothstep(-0.1, 0.5, groundNoise(p.mul(0.9).add(7.3)))).mul(0.7);
       const clodNoise = groundNoise(p.mul(3.5));
