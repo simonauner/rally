@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { attribute, color, diffuseColor, float, fwidth, max, mix, mx_noise_float, positionWorld, reflectVector, smoothstep, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { sceneTime } from './sceneTime';
-import { isGrinsbol, POLE_OFFSET, BRIDGE_SPAN, DECK_EDGE, HOUSE_SIZE, RAIL_REACH, RAIL_SPAN, STAGE_CORRIDOR, STREAM_STRAIGHT, type Crossing, type Prop, type Stage } from '../physics/stage';
+import { POLE_OFFSET, BRIDGE_SPAN, DECK_EDGE, HOUSE_SIZE, RAIL_REACH, RAIL_SPAN, STAGE_CORRIDOR, STREAM_STRAIGHT, type Crossing, type Prop, type Stage } from '../physics/stage';
 import type { Landscape } from './groundCache';
 import type { StageProfile } from './stageProfile';
 import { rng } from '../physics/rng';
@@ -294,7 +294,6 @@ export function buildLandmarks(stage: Stage, keep: (s: number) => boolean, profi
   const dark = (stage.def.light ?? 'day') !== 'day';
   const box = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
   const waterMat = waterMaterial(stage, { color: waterColor(stage), side: THREE.DoubleSide });
-  const local = isGrinsbol(stage.def);
   const hwAt = (s: number) => stage.widths[Math.min(stage.xs.length - 1, Math.max(0, Math.round(s)))]! / 2;
   const beside = (s: number, off: number) => {
     const p = stage.poseAt(s);
@@ -639,8 +638,8 @@ export function buildLandmarks(stage: Stage, keep: (s: number) => boolean, profi
   for (const lm of stage.landmarks) {
     if (lm.kind !== 'power' || !keep(lm.from)) continue;
     const near = hwAt(lm.from) + 17; // where Stage puts the two pylons beside the road
-    const towers: Prop[] = local ? stage.props.filter(p => p.kind === 'pylon') : [];
-    if (!local) for (const side of [-1, 1]) {
+    const towers: Prop[] = [];
+    for (const side of [-1, 1]) {
       const row: Prop[] = [];
       for (let off = near; off < 300; off += 60) {
         const p = beside(lm.from, side * off);

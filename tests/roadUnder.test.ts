@@ -34,7 +34,7 @@ for (const route of [stage, full]) {
   }
 }
 
-// A car can pass between the two supports, on both surveyed and generated crossings.
+// A car can pass between the two supports, on both layouts.
 for (const route of [stage, full]) {
   const towers = route.props.filter(p => p.kind === 'pylon');
   assert.ok(towers.length > 0);

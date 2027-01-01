@@ -5,7 +5,7 @@
 
 import * as THREE from 'three/webgpu';
 import { t } from '../i18n';
-import { isGrinsbol, TEST_STRAIGHT_ENDS, type Stage } from '../physics/stage';
+import { TEST_STRAIGHT_ENDS, type Stage } from '../physics/stage';
 
 const PX_PER_M = 160;
 /** Where the direction sign stands: this far past the start and to the left of the start's line (m), between the two roads and before the trees. */
@@ -55,10 +55,6 @@ function signs(stage: Stage, group: THREE.Group) {
 export function buildCrestSigns(stage: Stage, keep: (s: number) => boolean): THREE.Group {
   const group = new THREE.Group();
   const sign = signs(stage, group);
-  if (isGrinsbol(stage.def) && keep(160)) {
-    // Inside the fork, facing approaching traffic on the paved road.
-    sign(130, 33, 8, ['❮ 4 Högen'], 2.5, 0.78, '#ffcb36', '#69160e');
-  }
   for (const lm of stage.landmarks)
     if (lm.kind === 'crest')
       for (const m of JUMPS) {

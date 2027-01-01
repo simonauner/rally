@@ -75,6 +75,14 @@ for (const def of [...STAGES, ...FULL_STAGES]) {
   const ids = (def.houses ?? []).flatMap((h) => h.id ?? []);
   assert.equal(new Set(ids).size, ids.length, `${def.name}: no building twice`);
 }
+// The first part shares its origin with the long stage. Both wings and the
+// farm by the paddock must retain their map positions and orientations.
+for (const id of [431765872, 431765873, 431765874, 900000000874, 900000003600, 900000003590]) {
+  const short = STAGES.find(s => s.name === 'Grinsbol')!.houses!.find(h => h.id === id);
+  const long = FULL_STAGES.find(s => s.name === 'Grinsbol–Åsterud')!.houses!.find(h => h.id === id);
+  assert.ok(short, 'missing farm building ' + id);
+  assert.deepEqual(long, short);
+}
 for (const name of ['Grinsbol–Åsterud', 'Näs–Valsfäboda']) {
   const def = FULL_STAGES.find((s) => s.name === name)!;
   await loadGround(def.ground);

@@ -48,6 +48,7 @@ import { TUNKARLSBO } from './real/tunkarlsbo';
 import { TYBBLE } from './real/tybble';
 import { VANNAS } from './real/vannas';
 import { VANNAS_WHOLE } from './real/vannasWhole';
+import { farmBuildings } from './real/farmBuildings';
 import { VARMSKOG } from './real/varmskog';
 import { VASTERVIK } from './real/vastervik';
 import { VIBBERBO } from './real/vibberbo';
@@ -183,7 +184,7 @@ export function spursToWays(spurs: { points: { x: number; z: number }[]; width: 
 }
 
 /** A real building beside the stage, from the map data (real/houses.ts). */
-interface House {
+export interface House {
   x: number;
   z: number;
   yaw: number;
@@ -1227,7 +1228,6 @@ export class Stage extends World {
   private placeTrees() {
     // Try finer cells close to the car. Thin the extra candidates back out at
     // distance, where the original crown footprint is a better approximation.
-    const local = isGrinsbol(this.def);
     const surveyed = !!this.def.forest;
     const spacing = surveyed ? STAND_SPACING : TREE_SPACING;
     const base = (spacing / TREE_SPACING) ** 2;
@@ -1249,14 +1249,13 @@ export class Stage extends World {
       const centreDistance = centre.d; // withWays changes the hit in place.
       const draw = r();
       // Beyond the dense strip even full cover cannot accept this candidate.
-      if (centreDistance >= 24 && draw > base && !local) continue;
+      if (centreDistance >= 24 && draw > base) continue;
       const { d, width, s, side } = this.withWays(centre, x, z);
       if (d < width / 2 + treeEdge || d > STAGE_CORRIDOR - 2 || !this.wooded(s, side, d - width / 2) || this.clearAt(x, z) > 0) continue;
       // Forest rows are measured from the stage, even where a side road
       // lies closer to the tree (the road by the lake, for example).
       let cover = this.forestAt(x, z, s, centreDistance);
       const near = surveyed ? smooth(24, 11, centreDistance) : 0;
-      const fringe = local && side > 0 && s >= 1630 && s <= 1740 && d < 16;
       // Preserve the original expected number per hectare at distance.
       // Let dense stands fill the finer grid, leaving sparse forest open.
       const density = near * smooth(0.08, 0.72, cover);
@@ -1264,23 +1263,13 @@ export class Stage extends World {
       // Group stems without filling every gap. Limit extra stems even
       // under closed canopy, where overlapping crowns cost the most.
       cover *= base + density * (0.18 + 0.25 * patch);
-      if (local) {
-        // Concentrate the field cell's sparse cover in its narrow roadside belt.
-        if (fringe) cover = Math.min(0.85, cover * 4.7);
-        // Group the short stand on the right of the crest around open pockets.
-        // Leave the taller opposite stand continuous.
-        if (side < 0 && s > 2870 && s < 3060) {
-          const opening = smooth(2870, 2930, s) * smooth(3060, 3005, s);
-          cover *= 1 - opening * (0.32 + 0.37 * Math.cos(x * 0.35 - z * 0.24));
-        }
-      }
       if (draw > cover) continue;
       const thick = 0.7 + r() * 0.9;
       // Where the laser data gives the height of the tallest trees, most trees are a little lower; young
       // forest is slim too, but old forest grows taller, not wider.
       const h = this.treeHeightAt(x, z, s);
       const tall = h === null ? thick : Math.max(0.4, (h / TREE_TOP) * (0.7 + r() * 0.35));
-      const scale = Math.min(thick, tall) * (fringe ? 0.52 : 1 - 0.17 * density);
+      const scale = Math.min(thick, tall) * (1 - 0.17 * density);
       if (this.inStream(x, z) || this.waterAt(x, z) !== null) continue;
       // Only the height as drawn: the trunk is as thick, and stands where it stood.
       this.trunks.push({ x, z, y: this.heightAt(x, z), r: 0.33 * scale, scale, tall: tall * standHeight(x, z) });
@@ -1393,10 +1382,7 @@ export class Stage extends World {
   /** Does forest grow here? `edge` is the distance from the road edge. */
   wooded(s: number, side: number, edge: number, d = 0): boolean {
     const area = this.areaAt(s, side);
-    // A mapped field or lake can have a wooded strip between it and the road.
-    // The local canopy samples still decide which trees grow there.
-    const fringe = isGrinsbol(this.def) && side > 0 && s >= 1630 && s <= 1740 && edge < 14;
-    if (area && area.lm.kind !== 'lake' && !fringe && d <= (area.lm.depth ?? Infinity)) {
+    if (area && area.lm.kind !== 'lake' && d <= (area.lm.depth ?? Infinity)) {
       // A bog may have a forested margin. Require measured cover on this
       // side before allowing the usual tree and understorey sampling.
       if (area.lm.kind !== 'bog' || !this.def.forest) return false;
@@ -1508,14 +1494,6 @@ export class Stage extends World {
           }
         }
       } else if (lm.kind === 'power') {
-        if (isGrinsbol(this.def)) {
-          // The mapped crossing runs obliquely to the bend. Paired timber poles
-          // stand either side of the three suspended conductors.
-          for (const [x, z] of [[253.56, -215.06], [151.44, -219.34], [46.1, -291.78]] as const) {
-            polePair(x, z, -0.042);
-          }
-          continue;
-        }
         for (const side of [-1, 1]) {
           const p = this.beside(lm.from, side * (hw(lm.from) + 17));
           if (!free(p.x, p.z, 10)) continue;
@@ -2348,6 +2326,18 @@ function mergeWays(parts: Way[][]): Way[] {
 /** Each real stage part (realStages) and the part before it, for its reversed stage's runout. */
 const NEIGHBOURS = new WeakMap<StageDef, { part: RealStagePart; before?: RealStagePart }>();
 
+function partHouses(part: string, ox = 0, oz = 0, have: House[] = []): House[] {
+  const mapped = houses(ROADSIDE[part]?.houses, ox, oz, have, HOUSE_IDS[part]);
+  for (const h of farmBuildings[part] ?? []) {
+    const moved = { ...h, x: h.x + ox, z: h.z + oz };
+    if (have.some(o => o.id === h.id)) continue;
+    const i = mapped.findIndex(o => o.id === h.id);
+    if (i < 0) mapped.push(moved);
+    else mapped[i] = moved;
+  }
+  return mapped;
+}
+
 /** One part of a real stage, from open map data. */
 export interface RealStagePart {
   name: string;
@@ -2391,6 +2381,7 @@ function realStages(
       ...(hasGround(part.name) ? [{ part: part.name, x: 0, y: 0, z: 0, ...(onward ? { to: end } : {}) }] : []),
       ...(onward && hasGround(after!.name) ? [{ part: after!.name, x: a[k]![0] - after!.road[0]![0], y: a[k]![2] - after!.road[0]![2], z: a[k]![1] - after!.road[0]![1], from: end }] : []),
     ];
+    const buildings = partHouses(part.name);
     const def: StageDef = {
       name: part.name,
       version,
@@ -2405,7 +2396,7 @@ function realStages(
       runout: FINISH_MARGIN + RUNOUT_EXTRA,
       ...(onward ? {} : { straightRunout: true }),
       ...(LANDMARKS[part.name] ? { landmarks: LANDMARKS[part.name] } : {}),
-      ...(ROADSIDE[part.name]?.houses.length ? { houses: houses(ROADSIDE[part.name]!.houses, 0, 0, [], HOUSE_IDS[part.name]) } : {}),
+      ...(buildings.length ? { houses: buildings } : {}),
       ...(RUINS[part.name] ? { ruins: [RUINS[part.name]!] } : {}),
       ...(HAZARDS[part.name]?.length ? { hazards: HAZARDS[part.name] } : {}),
       ...(ROADSIDE[part.name]?.turns ? { turns: roads([ROADSIDE[part.name]!.turns!])[0] } : {}),
@@ -2487,9 +2478,6 @@ function ploughWinterRoad(def: StageDef) {
   def.ways = ways;
 }
 
-// Lighting overrides copy the definition, and custom stages may share its name.
-export const isGrinsbol = (def: StageDef) => !def.id && def.name === 'Grinsbol';
-
 const ROYAL = 'i Royal Rally of Scandinavia';
 
 /** Värmskog in three parts (see real/varmskog.ts). The last part is run at dusk. */
@@ -2498,20 +2486,8 @@ const ROYAL = 'i Royal Rally of Scandinavia';
 export const [STAGE_GRINSBOL, STAGE_TOLLESRUD, STAGE_ASTERUD] = realStages(`Värmskog ${ROYAL}`, VARMSKOG, 'summer', [undefined, undefined, 'dusk'], '1.9.0', '1.7.0').map((def) =>
   def.name === 'Grinsbol' ? {
     ...def,
-    version: '1.13.0',
+    version: '1.14.0',
     recordsSince: '1.8.0',
-    // OSM 431765874 is L-shaped. Fit its wings separately beside the smoothed bend,
-    // keeping the nearest corner clear of the shoulder. The second id is local.
-    houses: [
-      ...(def.houses ?? []),
-      { x: 206, z: -301.2, yaw: -0.13, hl: 5.3, hd: 3.2, kind: 'shed', id: 431765874 },
-      { x: 197.6, z: -309.3, yaw: 1.47, hl: 6.7, hd: 3.5, kind: 'barn', id: 900000000874 },
-      // Approximate farm footprint from the low, level return across the slope
-      // at 3.6 km and the view from the road. The paddock shelter faces the field.
-      { x: 259, z: -3230, yaw: 0.02, hl: 14.5, hd: 5, kind: 'house', id: 900000003600 },
-      { x: 306, z: -3242, yaw: 0.15, hl: 3.4, hd: 1.8, kind: 'shed', id: 900000003590 },
-      { x: 218.5, z: -264.5, yaw: 0.07, hl: 3.1, hd: 3.2, kind: 'shed', id: 431765873 },
-    ],
   } : def,
 ) as [
   StageDef,
@@ -2709,7 +2685,7 @@ function fullStage(source: string, parts: RealStagePart[], winter: boolean, vers
     paved.push(...a.slice(0, k).map((_, j) => !winter && part.surfaces?.[j] === 'a'));
     ways.push(partWays(part, surface, ox, oz));
     for (const [x, z, ex, ez] of guardrails[part.name] ?? []) rails.push([x + ox, z + oz, ex + ox, ez + oz]);
-    real.push(...houses(ROADSIDE[part.name]?.houses, ox, oz, real, HOUSE_IDS[part.name]));
+    real.push(...partHouses(part.name, ox, oz, real));
     const ruin = RUINS[part.name];
     if (ruin) {
       const moved = <T extends [number, number, ...number[]]>([x, z, ...rest]: T) => [x + ox, z + oz, ...rest] as T;
@@ -2853,7 +2829,7 @@ export const TEST_TRACK: StageDef = (() => {
 export const FULL_STAGES: StageDef[] = [
   // 1.2.0: heights from Lantmäteriet's laser scan, as its parts. 1.3.0: Grinsbol's hand-drawn obstacles. 1.5.0: Grinsbol's
   // start on S 668 is asphalt.
-  fullStage(`Värmskog ${ROYAL}`, VARMSKOG, false, '1.8.0', '1.6.0'),
+  fullStage(`Värmskog ${ROYAL}`, VARMSKOG, false, '1.9.0', '1.6.0'),
   // 1.2.0: heights from Lantmäteriet's laser scan, as its parts.
   fullStage(`Gårdsjö ${ROYAL}`, GARDSJO, false, '1.6.0', '1.4.0'),
   // 1.2.0: heights from Lantmäteriet's laser scan, as its parts.
@@ -2997,7 +2973,7 @@ for (const def of [...STAGES, ...FULL_STAGES]) {
   // Angle-based closures, road profiles and the new collision positions of surveyed trees.
   // Keep recordsSince unchanged so existing times still count.
   const [major, minor] = def.version.split('.');
-  const updatedRoadOrPoles = isGrinsbol(def) || def.name === 'Grinsbol–Åsterud' || def.landmarks?.some(lm => lm.kind === 'power');
+  const updatedRoadOrPoles = def.landmarks?.some(lm => lm.kind === 'power');
   def.version = `${major}.${Number(minor) + (updatedRoadOrPoles ? 3 : 2) + (def.forest ? 1 : 0) + (def.winter ? 1 : 0) + (def.guardrails?.length ? 1 : 0)}.0`;
   const profile = ROAD_PROFILES[def.name];
   if (profile) def.profile = profile;
