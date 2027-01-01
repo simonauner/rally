@@ -13,17 +13,18 @@ import { smooth, TREE_TOP } from '../physics/world';
 import { POLE_HEIGHT, POLE_RADIUS, snapSpeed } from '../physics/barriers';
 import { poleColor } from './barriers';
 import { COLORS } from './terrain';
-import { BARE_BOUGHS, bareCrown, CROWN_STRETCHES, TONES, edgeLooks, fernPatch, groundCover, leafClump, leafyCrown, pine, spruce, SPRUCE_REACH, stick, TintMaterial, towards, trunk, treeGeometry, treeMaterial, type TreeKind, type TreePart } from './trees';
+import { BARE_BOUGHS, bareCrown, CROWN_STRETCHES, TONES, edgeLooks, fernPatch, forestPlant, groundCover, leafClump, leafyCrown, pine, spruce, SPRUCE_REACH, stick, TintMaterial, towards, trunk, treeGeometry, treeMaterial, type TreeKind, type TreePart } from './trees';
 import { buildTimber } from './timber';
 import { buildLandmarks, facingUp, wallSection, WATER_F0, waterColor, waterMaterial } from './landmarks';
 import { buildSponsorSigns } from './sponsorSigns';
 import { buildCrestSigns, buildTestSigns } from './testSigns';
-import { BIRCH_WOOD, cardMaterial, drawnTile, grassOffsets, groundPlantMaterial } from './foliage';
+import { BIRCH_WOOD, cardMaterial, drawnTile, grassOffsets, groundPlantMaterial, herbOffsets, HERB_ROWS } from './foliage';
 import { outsideCabin, outsideCar } from './plantMask';
 import { CONIFER_SWAY, swayed, type Sway } from './wind';
 import { bumped, lowLighting, mirroredRoundCar, schlick, skyTone } from './lighting';
 import { stone, stoned } from './stones';
-import { photographed, photoSurfaces, takingTurns } from './photoSurfaces';
+import { trunkShade, woodland } from './forestFloor';
+import { forestGrain, photographed, photoSurfaces, takingTurns } from './photoSurfaces';
 import { ASPHALT_LUMPS, ASPHALT_POND_LEVEL, ASPHALT_RUT, GRAVEL_RIDGE, GRAVEL_RUT, LOOSE_BODY, LOOSE_RIDGE, LUMPS, PACKED_HALF, POND_LEVEL, RIDGE_HALF, SWELLS, TRACK_DRIFT, TRACK_MID, TWO_LANES, roadNoise, unpavedLaneMiddle } from './roadShape';
 import { mirrorAmount, mirrorLean } from './realLook';
 import { raining, slush, sunlit, wetness } from './weather';
@@ -193,7 +194,9 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
   const road = new THREE.Color();
   const side = new THREE.Color();
   const forest = stage.def.winter ? WINTER_FOREST : stage.def.autumn ? AUTUMN_FOREST : FOREST;
-  const floor = (x: number, z: number, s: number, out: THREE.Color) => (stage.def.winter ? out.setHex(forest) : floorColor(stage, floorAt(stage, x, z, s), out));
+  const shade = stage.def.winter ? null : trunkShade(stage);
+  const floor = (x: number, z: number, s: number, out: THREE.Color) =>
+    shade ? floorColor(stage, floorAt(stage, x, z, s), out).multiplyScalar(shade(x, z)) : out.setHex(forest);
   const areaColors = stage.def.autumn ? AUTUMN_AREA : AREA;
   // Gravel drawn on the grid, where the ground isn't fine (the test track), has a grain of its own (`gravel`, 1 on it).
   const coarseGravel = !stage.def.winter && stage.surfaces.some((surface, s) => surface === 'gravel' && !stage.onFineGround(s));
@@ -490,6 +493,8 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
     profile?.lap('meadows', group);
     for (const m of buildUnderbrush(stage, keep, exposureAt)) groundDetail(m);
     profile?.lap('underbrush', group);
+    if (!lite) for (const m of woodland(stage, all)) groundDetail(m);
+    profile?.lap('woodland', group);
     for (const m of buildBushes(stage, keep, exposureAt)) group.add(m);
     profile?.lap('bushes', group);
   }
@@ -677,7 +682,10 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
     // The humps of snow take the trees' shadows, but in a low sun they would lie wholly in their own.
     inst.castShadow = !winter && k.every > 2 && !k.tufts;
     inst.receiveShadow = winter || !!k.tufts;
-    for (const m of k.grass ? swayed(tiled(inst), { height: 0.8, tremble: 0 }) : tiled(inst)) {
+    const nearby = !winter && !lite && (k.tufts || k.twigs);
+    const tiles = tiled(inst, nearby ? 56 : TILE);
+    for (const m of k.grass ? swayed(tiles, { height: 0.8, tremble: 0, fade: nearby ? 68 : undefined }) : tiles) {
+      if (nearby) m.userData.detailRange = k.twigs ? 38 : k.grass ? 68 : 82;
       if (variants) m.userData.grassOffset = grassOffsets(m.userData.source, variants);
       if (k.color === SNOW_LUMP) m.userData.snowLumps = true; // for SnowDents
       if (k.tufts || k.twigs || k.clods || k.youngSpruce) groundDetail(m);
@@ -827,8 +835,10 @@ function buildUnderbrush(stage: Stage, keep: (s: number) => boolean, exposureAt:
   const palette = stage.def.autumn ? AUTUMN_FLOOR : FLOOR;
   const fernColor = new THREE.Color(palette.fern);
   const grassColor = new THREE.Color(palette.grass);
+  const heather = new THREE.Color(palette.heather);
   // Blueberry: low and leafy. Grass: thin blades. Fern: a few broad fronds arching far out.
-  const geos = [groundCover(0xffffff, true), groundCover(0xffffff), fernPatch(true)];
+  const rows: number[][] = [[], [], []];
+  const geos = lite ? [groundCover(0xffffff, true), groundCover(0xffffff), fernPatch(true)] : [0, 1, 2].map(forestPlant);
   const lists: { m: THREE.Matrix4; c: THREE.Color }[][] = geos.map(() => []);
   const q = new THREE.Quaternion();
   const axis = new THREE.Vector3(0, 1, 0);
@@ -876,12 +886,21 @@ function buildUnderbrush(stage: Stage, keep: (s: number) => boolean, exposureAt:
           scale.y *= 0.78 + 0.32 * f.birch;
         }
         scale.y *= (1 - 0.36 * bank) * (1 - 0.56 * verge);
+        if (!lite) {
+          const variant = cellNoise(Math.floor(x * 13), Math.floor(z * 13));
+          const dry = kind === 2 ? f.birch < 0.35 : f.pine * 0.82 + bank * 0.36 + f.open * 0.23 > 0.47;
+          rows[kind]!.push(Math.floor(variant * HERB_ROWS / 2) + (dry ? HERB_ROWS / 2 : 0));
+          if (dry && kind !== 2) {
+            scale.y *= kind ? 1.24 : 0.88;
+            c.lerp(heather, kind ? 0.55 : 0.24);
+          }
+        }
         at.set(x, stage.heightAt(x, z) - 0.015, z);
         lists[kind]!.push({ m: new THREE.Matrix4().compose(at, q, scale), c: c.multiplyScalar(TIPS) });
       }
     }
   }
-  const plants = outsideCar(groundPlantMaterial());
+  const plants = lite ? outsideCar(groundPlantMaterial()) : groundPlantMaterial(false, true);
   return lists.flatMap((list, kind) => {
     if (!list.length) return [];
     const inst = new THREE.InstancedMesh(geos[kind], plants, list.length);
@@ -890,7 +909,13 @@ function buildUnderbrush(stage: Stage, keep: (s: number) => boolean, exposureAt:
       inst.setColorAt(i, t.c);
     });
     inst.receiveShadow = true;
-    return tiled(inst, GROUND_TILE);
+    if (lite) return tiled(inst, GROUND_TILE);
+    const tiles = tiled(inst, 40);
+    for (const m of tiles) {
+      m.userData.detailRange = 62;
+      m.userData.grassOffset = herbOffsets(m.userData.source, rows[kind]!);
+    }
+    return swayed(tiles, { height: 1, flexibility: 0.36, tremble: 0, fade: 62 });
   });
 }
 
@@ -2776,7 +2801,7 @@ function floorTexture(): THREE.DataTexture {
  * the next in it: `tone` to multiply the ground's colour by (the floor's picture near and again larger, brown where its
  * litter lies, and patches metres across that are drier or mossier), and `height`, its relief in metres.
  */
-function floorDetail(fine = false): { tone: THREE.Node<'vec3'>; height: THREE.Node<'float'> } {
+function floorDetail(fine = false, field?: THREE.Node<'float'>): { tone: THREE.Node<'vec3'>; height: THREE.Node<'float'> } {
   const p = positionWorld.xz;
   const near = detailTexture(floorTexture(), p.mul(1 / 2.3));
   const wide = detailTexture(floorTexture(), vec2(p.y, p.x.negate()).mul(1 / 9.7).add(0.37));
@@ -2787,6 +2812,15 @@ function floorDetail(fine = false): { tone: THREE.Node<'vec3'>; height: THREE.No
   const shade = near.r.sub(0.45).mul(1.16).add(wide.r.sub(0.45).mul(0.96)).add(1);
   const litter = mix(vec3(1), vec3(1.65, 1.13, 0.68), near.b.mul(soil.mul(0.6).add(0.4)));
   const dry = mix(vec3(0.76, 0.93, 0.68), vec3(1.25, 1.02, 0.85), soil);
+  if (fine && photoSurfaces) {
+    const grain = forestGrain(p, soil);
+    const rich = mix(vec3(0.82, 1.05, 0.68), vec3(1.26, 0.99, 0.78), soil);
+    const tone = grain.tone.mul(rich).mul(wide.r.sub(0.45).mul(0.78).add(1)).mul(wetness.mul(-0.2).add(1));
+    const height = grain.height.mul(0.048).add(wide.g.mul(0.041));
+    if (!field) return { tone, height };
+    // Preserve the short turf and furrows across mapped fields.
+    return { tone: mix(tone, litter.mul(dry).mul(shade), field), height: mix(height, near.g.mul(0.012).add(wide.g.mul(0.035)), field) };
+  }
   if (fine) return { tone: litter.mul(dry).mul(shade).mul(patches.mul(0.34).add(0.91)), height: near.g.mul(0.012).add(wide.g.mul(0.035)) };
   return { tone: litter.mul(dry).mul(shade), height: near.g.mul(0.03).add(wide.g.mul(0.1)) };
 }
@@ -2820,7 +2854,7 @@ function gravelDetail(): { tone: THREE.Node<'vec3'>; height: THREE.Node<'float'>
 
 /** Lays the forest floor's detail on a ground material in its own (and its vertices') colour, and with `gravel` the gravel's where that attribute says. */
 function floored<T extends THREE.NodeMaterial>(material: T, gravel = false, fields = false): T {
-  const floor = floorDetail(true);
+  const floor = floorDetail(true, fields && !lite ? attribute('fieldWeight', 'float') : undefined);
   const road = gravel ? gravelDetail() : null;
   const share = road && attribute('gravel', 'float');
   const detail = road && share ? { tone: mix(floor.tone, road.tone, share), height: mix(floor.height, road.height, share) } : floor;

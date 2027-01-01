@@ -3,7 +3,7 @@ import { attribute, cameraProjectionMatrixInverse, mix, mx_noise_float, normalVi
 import { SHADOW_SIZE } from '../quality';
 import { rng } from '../physics/rng';
 import { detailTexture } from './detailTexture';
-import { crownLighting, lowLighting } from './lighting';
+import { crownLighting, herbLighting, lowLighting } from './lighting';
 
 /**
  * The foliage: flat cards that carry a drawn bough or spray of leaves, cut out along the drawing. One picture holds every drawing, in cells side by side.
@@ -129,14 +129,14 @@ export const grassUv = (u: number, v: number): [number, number] => cellUv(SPRAY,
 
 /** Shadow-receiving ground plants have no bark. Keep the same brightness
  * as the tree cards, without fetching their wood texture or testing card IDs. */
-export function groundPlantMaterial(grass = false) {
+export function groundPlantMaterial(grass = false, herbs = false) {
   const mat = new THREE.MeshLambertNodeMaterial({ vertexColors: true, side: THREE.DoubleSide });
-  const coords = grass ? varying(uv().add(referenceAttribute('userData.grassOffset', 'vec2') as unknown as THREE.Node<'vec2'>)) : uv();
-  const blade = detailTexture(foliageTexture(), coords);
+  const coords = grass || herbs ? varying(uv().add(referenceAttribute('userData.grassOffset', 'vec2') as unknown as THREE.Node<'vec2'>)) : uv();
+  const blade = detailTexture(herbs ? herbTexture() : foliageTexture(), coords);
   mat.normalNode = normalViewGeometry;
-  mat.setupLightingModel = lowLighting;
+  mat.setupLightingModel = herbs ? herbLighting : lowLighting;
   mat.maskNode = blade.a.greaterThan(mix(0.45, 0.33, smoothstep(25, 70, positionView.z.negate())));
-  mat.colorNode = blade.rgb.mul(1.9);
+  mat.colorNode = blade.rgb.mul(herbs ? 1.65 : 1.9);
   return mat;
 }
 
@@ -152,8 +152,8 @@ export function grassOffsets(ids: number[], types: Uint8Array) {
 
 /** Several overlapping feet in one card. Short blades hold together in
  * the mipmaps while the sparse stalks break up the skyline at close range. */
-function drawGrass(ctx: CanvasRenderingContext2D, type: number) {
-  const r = rng(229 + type * 17);
+function drawGrass(ctx: CanvasRenderingContext2D, type: number, variant = 0) {
+  const r = rng(229 + type * 17 + variant * 47);
   const foot = 15;
   const blades = Array.from({ length: type === 1 ? 145 : 265 }, () => {
     const x = 0.08 + r() * 0.84;
@@ -351,7 +351,7 @@ function twigTexture(): THREE.DataTexture {
 const BARK_SIZE = 512;
 let bark: THREE.DataTexture | undefined;
 /** Bark that repeats both ways: in red a conifer's, grey with dark furrows up it; in green a birch's, white with dark scars across it. */
-function barkTexture(): THREE.DataTexture {
+export function barkTexture(): THREE.DataTexture {
   if (bark) return bark;
   const r = rng(227);
   const BARK_W = 128, BARK_H = 256;
@@ -465,4 +465,104 @@ export function cardMaterial(edge = false, bare = false, winterBark = false, rou
   const material = new THREE.MeshLambertNodeMaterial({ vertexColors: true });
   material.colorNode = carded(material, edge, bare, winterBark, roughBark);
   return material;
+}
+
+// Three columns share geometry across two sets of five variants. Store
+// the offset in the same slot that the verge uses for its grass types.
+export const HERB_ROWS = 10;
+export function herbOffsets(ids: number[], rows: number[]) {
+  const values = new Float32Array(ids.length * 2);
+  ids.forEach((id, i) => { values[2 * i + 1] = rows[id]! / HERB_ROWS; });
+  return new THREE.InstancedBufferAttribute(values, 2);
+}
+
+let herbs: THREE.DataTexture | undefined;
+
+/** Five drawings each of bilberry, lingonberry, grass, heather and
+ * two fern forms. Draw leaflets along the midrib so they bend together. */
+function drawHerbs(ctx: CanvasRenderingContext2D, row: number) {
+  const r = rng(527 + 541 * row);
+  const dry = row >= HERB_ROWS / 2;
+  ctx.strokeStyle = '#9b895a';
+  for (let i = 0; i < 13; i++) {
+    const x = 68 + 375 * r();
+    const lean = (x - 256) * 0.24 + 35 * (r() - 0.5);
+    const h = dry ? 195 + 138 * r() : 235 + 215 * r();
+    ctx.beginPath();
+    ctx.lineWidth = 6;
+    ctx.moveTo(x, 6);
+    ctx.quadraticCurveTo(x, h * 0.58, x + lean, h);
+    ctx.stroke();
+    for (let j = 0; j < 11; j++) {
+      const t = 0.19 + j * 0.079, side = j % 2 ? 1 : -1;
+      const span = dry ? 14 + r() * 11 : 15 + r() * 18;
+      ctx.fillStyle = grey(0.51 + t * 0.19 + 0.3 * r());
+      ctx.beginPath();
+      ctx.ellipse(x + lean * t * t + side * span * 0.72, h * t + span * 0.44, span, 8 + r() * 9, side * (0.25 + 0.59 * r()), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.translate(512, 0);
+  if (!dry) drawGrass(ctx, 0, row);
+  else {
+    for (let i = 0; i < 48; i++) {
+      const x = 70 + r() * 372, h = 157 + r() * 242;
+      const bend = (x - 256) * 0.24;
+      ctx.beginPath();
+      ctx.lineWidth = 8;
+      ctx.moveTo(x, 4);
+      ctx.lineTo(x + bend, h);
+      ctx.stroke();
+      for (let j = 0; j < 19; j++) {
+        const t = 0.29 + j * 0.038;
+        ctx.fillStyle = j > 14 && i % 3 === 0 ? '#f394cc' : grey(0.52 + r() * 0.43);
+        ctx.beginPath();
+        ctx.ellipse(x + bend * t + (j % 2 ? 6 : -6), t * h, 5, 14, j % 2 ? -0.5 : 0.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+  ctx.translate(768, 8);
+  ctx.beginPath();
+  ctx.strokeStyle = '#c0cb8e';
+  ctx.lineWidth = 10;
+  ctx.moveTo(0, 0);
+  ctx.lineTo(0, 480);
+  ctx.stroke();
+  const pairs = dry ? 14 : 19;
+  for (let i = 0; i < pairs; i++) for (const side of [-1, 1]) {
+    const t = i / pairs, y = 56 + t * 415 + side * 4;
+    const x = side * (214 - 184 * t * t) * (0.86 + r() * 0.14);
+    ctx.fillStyle = grey(0.64 + 0.28 * r());
+    ctx.beginPath();
+    ctx.moveTo(0, y - 9);
+    ctx.quadraticCurveTo(x * 0.55, y, x, y + (dry ? 51 : 34));
+    ctx.quadraticCurveTo(x * 0.42, y + 14 + 19 * (1 - t), 0, y + 10);
+    ctx.fill();
+  }
+}
+
+function herbTexture() {
+  if (herbs) return herbs;
+  const cell = 192;
+  const data = drawn(cell * 3, cell * HERB_ROWS, 172, ctx => {
+    ctx.scale(cell / 512, cell / 512);
+    for (let row = 0; row < HERB_ROWS; row++) {
+      ctx.save();
+      ctx.translate(0, row * 512);
+      ctx.beginPath();
+      ctx.rect(0, 7, 1536, 498);
+      ctx.clip();
+      drawHerbs(ctx, row);
+      ctx.restore();
+    }
+  });
+  herbs = new THREE.DataTexture(data, cell * 3, cell * HERB_ROWS);
+  herbs.colorSpace = THREE.SRGBColorSpace;
+  herbs.generateMipmaps = true;
+  herbs.minFilter = THREE.LinearMipmapLinearFilter;
+  herbs.magFilter = THREE.LinearFilter;
+  herbs.anisotropy = 4;
+  herbs.needsUpdate = true;
+  return herbs;
 }

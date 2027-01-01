@@ -18,6 +18,8 @@ Each has a plan of its own. A plan is a proposal until its status says otherwise
 
 [07. Stable 60 fps while driving](07-frame-time.md) covers measurement, Auto, forest detail and frame spikes. [Driving baseline](07-baseline.md) complete. [Stage pipeline warm-up](07-pipelines.md) implemented and measured. [Retina Auto comparison](07-retina.md).
 
+[09. Forest floor on Grinsbol](09-forest-floor.md) covers the daylight and night drives, GPU samples and texture storage.
+
 ## Menu performance
 
 [08. Showroom loading on Retina](08-showroom.md) covers shader preparation, reuse and input responsiveness in the garage and dealership.

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';
-import { bareCrown, CROWN_STRETCHES, leafyCrown, pine, spruce, treeGeometry } from '../src/render/trees';
+import { bareCrown, CROWN_STRETCHES, forestPlant, leafyCrown, pine, spruce, treeGeometry } from '../src/render/trees';
 import { TILE_NAME, tileCuller } from '../src/render/tiles';
 
 const models = [
@@ -40,5 +40,31 @@ for (const full of models) {
   move(300);
   assert.equal(mesh.geometry, reduced);
   move(130);
+  assert.equal(mesh.geometry, full);
+}
+
+// A close patch keeps the extra shoots until the last corner leaves the
+// near band. The far limit hides the tile before the rest of the forest.
+for (const kind of [0, 1, 2]) {
+  const full = forestPlant(kind);
+  const mesh = new THREE.InstancedMesh(full, new THREE.MeshBasicMaterial(), 1);
+  mesh.name = TILE_NAME;
+  mesh.userData.groundDetail = true;
+  mesh.userData.detailRange = 62;
+  mesh.computeBoundingSphere();
+  const cull = tileCuller(mesh);
+  const move = (x: number) => cull(new THREE.Vector3(x, 0, 0), 520);
+  move(25);
+  assert.equal(mesh.geometry, full);
+  move(35);
+  const sparse = mesh.geometry;
+  assert.ok(sparse.index!.count < full.index!.count);
+  assert.ok(sparse.index!.array.every(i => i < full.attributes.position!.count));
+  move(25);
+  assert.equal(mesh.geometry, sparse);
+  move(68);
+  assert.equal(mesh.visible, false);
+  move(16);
+  assert.equal(mesh.visible, true);
   assert.equal(mesh.geometry, full);
 }

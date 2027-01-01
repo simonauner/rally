@@ -591,6 +591,20 @@ class LampLighting extends THREE.PhongLightingModel {
  */
 export const lowLighting = () => new LampLighting(() => float(0.7));
 
+/** Sun through the leaf tips, attenuated by the same cascades as the
+ * diffuse term. The headlights keep their grazing-angle correction. */
+class HerbLighting extends LampLighting {
+  override direct(data: THREE.LightingModelDirectInput, builder: THREE.NodeBuilder) {
+    super.direct(data, builder);
+    const { light } = data.lightNode as unknown as { light?: THREE.Light };
+    if (!(light instanceof THREE.DirectionalLight)) return;
+    const through = positionViewDirection.dot(data.lightDirection as THREE.Node<'vec3'>).negate().max(0).pow(3);
+    const rim = (data.lightColor as THREE.Node<'vec3'>).mul(diffuseColor.rgb).mul(vec3(0.13, 0.115, 0.046)).mul(through);
+    (data.reflectedLight.directDiffuse as THREE.Node<'vec3'>).addAssign(rim);
+  }
+}
+export const herbLighting = () => new HerbLighting(() => float(0.7));
+
 /** How much of a lamp's light needles and leaves get at most by `crownLighting`, where they face it. */
 const CROWN_SHARE = 0.8;
 

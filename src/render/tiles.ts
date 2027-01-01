@@ -46,7 +46,7 @@ export function tileCuller(stageGroup: THREE.Object3D): (eye: THREE.Vector3, far
       if (reduced) trees.push({ mesh: o, bounds, full: o.geometry, reduced });
       o.intersectsFrustum = (frustum) => frustum.intersectsBox(bounds);
     }
-    tiles.push({ mesh: o, limit: o.userData.groundDetail ? 125 : Infinity, sphere: sphere!.clone().applyMatrix4(o.matrixWorld) });
+    tiles.push({ mesh: o, limit: o.userData.detailRange ?? (o.userData.groundDetail ? 125 : Infinity), sphere: sphere!.clone().applyMatrix4(o.matrixWorld) });
   });
   const nearest = new THREE.Vector3();
   return (eye, far) => {
@@ -56,8 +56,9 @@ export function tileCuller(stageGroup: THREE.Object3D): (eye: THREE.Vector3, far
     for (const { mesh, bounds, full, reduced } of trees) {
       if (!mesh.visible) continue;
       const d2 = bounds.clampPoint(eye, nearest).distanceToSquared(eye);
-      if (d2 > 105 ** 2) mesh.geometry = reduced;
-      else if (d2 < 85 ** 2) mesh.geometry = full;
+      const low = mesh.userData.groundDetail;
+      if (d2 > (low ? 29 : 105) ** 2) mesh.geometry = reduced;
+      else if (d2 < (low ? 22 : 85) ** 2) mesh.geometry = full;
     }
   };
 }

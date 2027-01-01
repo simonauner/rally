@@ -1,6 +1,6 @@
 # How the graphics have changed
 
-Thirty-three pictures, one per significant change in how the game is drawn; new features, stages and map content are left out. All
+One picture per significant change in how the game is drawn; new features, stages and map content are left out. All
 are taken with WebGPU. Unless a section says otherwise they are of the same place: the Sora 2.0 Turbo seen from behind and to the
 left, 1500 m into Grinsbol, by day with no rain. Only the game changes between those; the stage, the car, the camera and the window
 are the same. Dates are December 2026 unless stated.
@@ -282,6 +282,16 @@ collect on cut banks. Ground shading varies more across patches while the small-
 Rows of cut grass follow mapped field boundaries across terrain tiles. The paved sections use lighter,
 weathered asphalt. Older buildings show faded wood and rust on metal sheets. Wire fences follow the slope
 and paired timber poles carry the power lines. Grinsbol now uses the same road width survey as other stages.
+
+## 35. Roots, moss and woodland plants, 2 Jan 2027
+
+![Sora on Grinsbol with moss on the bank, exposed roots and ferns](iterations/35-forest-floor.jpg)
+
+At the foot of the pine on the left, exposed roots break through darker soil beside cushions of moss.
+The bank carries fallen wood, bark, cones and low stumps. Different heights in the scans of leaf litter,
+soil and lichen break up the boundaries between them. The plants bend in the wind and let sunlight
+through from behind. They lose shoots at distance and sink into the ground colour before their tile
+disappears. [Grinsbol measurements and material credits](rendering/09-forest-floor.md).
 
 ## How the pictures were taken
 

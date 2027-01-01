@@ -75,3 +75,24 @@ export function photographed(name: string, p: THREE.Node<'vec2'>, size: number, 
   // The ground's own colour alone until the picture has loaded, not black.
   return { tone: mix(vec3(1, 1, 1), read.rgb.div(mean.max(0.02)).pow(contrast), shown), height: read.a };
 }
+
+/** One fetch per layer. Poly Haven CC0, forest_leaves_02 by Rob Tuytel,
+ * forest_ground_06 by Charlotte Baglioni and lichen_rock by Rico Cilliers.
+ * Keep the surveyed ground tint and use the relative brightness of each
+ * scan. The three different repeats meet at height-dependent boundaries. */
+export function forestGrain(p: THREE.Node<'vec2'>, soil: THREE.Node<'float'>) {
+  function layer(name: string, coords: THREE.Node<'vec2'>) {
+    const { tex, mean, shown } = surface(name);
+    const read = detailTexture(tex, coords).toVar();
+    const grain = read.rgb.div(mean.max(0.02)).min(3);
+    return { tone: mix(vec3(1), grain, shown), height: mix(0.5, read.a, shown) };
+  }
+  const moss = layer('forest_leaves_02', p.div(2.85));
+  const earth = layer('forest_ground_06', vec2(p.y, p.x.negate()).div(1.98));
+  const rock = layer('lichen_rock', p.div(1.56));
+  const bare = smoothstep(0.38, 0.89, soil.add(earth.height.sub(moss.height).mul(0.68)));
+  const crust = smoothstep(0.58, 1.12, soil.add(rock.height.sub(0.56).mul(1.45))).mul(0.48);
+  const height = mix(mix(moss.height, earth.height, bare), rock.height, crust);
+  const tone = mix(mix(moss.tone, earth.tone, bare), rock.tone, crust);
+  return { tone, height };
+}

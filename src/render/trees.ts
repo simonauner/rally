@@ -4,7 +4,7 @@ import { attribute, cameraPosition, diffuseColor, instanceColor, mix, normalWorl
 import { rng } from '../physics/rng';
 import { addDistantIndices } from './tiles';
 import { lite } from '../quality';
-import { BIRCH_WOOD, BOUGH, CARD, carded, cardMaterial, cellUv, FAR, grassUv, PLAIN, SPRUCE_PROFILE, SPRAY, WOOD } from './foliage';
+import { BIRCH_WOOD, BOUGH, CARD, carded, cardMaterial, cellUv, FAR, grassUv, HERB_ROWS, PLAIN, SPRUCE_PROFILE, SPRAY, WOOD } from './foliage';
 import { forestDay, sunDirection } from './lighting';
 import { sunlit } from './weather';
 
@@ -208,6 +208,41 @@ export function leafClump(at: THREE.Vector3, radius: number, r: () => number, co
     return 0.42 + 0.33 * exposure + 0.32 * above + 0.33 * edge;
   };
   return { geo: cards(v, uvs, normals), color: 0xffffff, tint: true, card: CARD, shade };
+}
+
+/** The first strips carry the silhouette at distance. Shorter shoots fill
+ * the gaps nearby. Two segments let the fern tips bend back down. */
+export function forestPlant(kind: number) {
+  const fern = kind === 2, grass = kind === 1;
+  const v: number[] = [], uvs: number[] = [], normals: number[] = [];
+  const count = fern ? 8 : grass ? 3 : 5;
+  const keep = fern ? 4 : grass ? 2 : 3;
+  const r = rng(314 + kind);
+  let split = 0;
+  for (let i = 0; i < count; i++) {
+    if (i === keep) split = v.length / 3;
+    const a = i * 2.4 + r() * 0.24, c = Math.cos(a), s = Math.sin(a);
+    const reach = fern ? 0.34 + 0.28 * r() : grass ? 0.12 : 0.17 + 0.14 * r();
+    const h = (grass ? 0.54 : fern ? 0.48 : 0.4) * (0.74 + 0.42 * r());
+    const offset = fern ? 0 : (r() - 0.5) * 0.33;
+    const width = fern ? 0.136 : grass ? 0.46 : 0.29;
+    function vertex(x: number, t: number) {
+      const along = offset + reach * t;
+      const across = width * x * (fern && t === 1 ? 0.52 : 1);
+      const y = fern ? h * (t === 1 ? 0.55 : t * 1.7) : h * t;
+      v.push(c * along - s * across, y - 0.045, s * along + c * across);
+      uvs.push((kind + 0.5 + x * 0.49) / 3, (0.012 + t * 0.976) / HERB_ROWS);
+      const tilt = fern ? t * 0.87 - 0.32 : 0.22;
+      normals.push(c * tilt - s * x * 0.18, 1, s * tilt + c * x * 0.18);
+    }
+    for (const [lo, hi] of fern ? [[0, 0.55], [0.55, 1]] as const : [[0, 1]] as const) {
+      vertex(-1, lo); vertex(1, lo); vertex(1, hi);
+      vertex(-1, lo); vertex(1, hi); vertex(-1, hi);
+    }
+  }
+  return treeGeometry([{ geo: cards(v, uvs, normals), color: 0xffffff, card: CARD,
+    distant: Array.from({ length: split }, (_, i) => i),
+    shade: (_x, y) => 0.44 + Math.min(0.88, Math.max(0, y * 2.45)) }]);
 }
 
 /** Tilt sprays of small leaves out from staggered roots. Each frond

@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { cameraPosition, Fn, positionGeometry, positionLocal, positionPrevious, referenceAttribute, renderGroup, sin, smoothstep, uniform, vec2, vec3 } from 'three/tsl';
+import { cameraPosition, float, Fn, positionGeometry, positionLocal, positionPrevious, referenceAttribute, renderGroup, sin, smoothstep, uniform, vec2, vec3 } from 'three/tsl';
 import { sceneTime, previousSceneTime } from './sceneTime';
 import { SWAY_MARGIN } from './tiles';
 import { outsideCar } from './plantMask';
@@ -28,7 +28,7 @@ function rooted(mesh: THREE.InstancedMesh) {
   if (mesh.boundingSphere) mesh.boundingSphere.radius += SWAY_MARGIN;
 }
 
-export type Sway = { height?: number; tremble?: number; flexibility?: number };
+export type Sway = { height?: number; tremble?: number; flexibility?: number; fade?: number };
 
 // Stiff boughs follow the trunk without the rapid flutter of leaves.
 export const CONIFER_SWAY: Sway = { flexibility: 0.1, tremble: 0 };
@@ -39,7 +39,7 @@ export const CONIFER_SWAY: Sway = { flexibility: 0.1, tremble: 0 };
  * wind at its root, with gusts that travel over the forest. `tremble`: how much of the lean a point 1 m out from the stem
  * goes up and down by. Its meshes must be `rooted`.
  */
-function swaying(material: THREE.NodeMaterial, { height = 12, tremble = 0.12, flexibility = 1 }: Sway) {
+function swaying(material: THREE.NodeMaterial, { height = 12, tremble = 0.12, flexibility = 1, fade }: Sway) {
   material.positionNode = Fn((_: unknown, builder: THREE.NodeBuilder) => {
     const root = referenceAttribute('userData.root', 'vec4') as unknown as THREE.Node<'vec4'>;
     const at = root.xyz.toVar();
@@ -62,8 +62,11 @@ function swaying(material: THREE.NodeMaterial, { height = 12, tremble = 0.12, fl
       const push = ALONG.mul(along).add(ACROSS.mul(side)).mul(lean);
       const flutter = tremble
         ? sin(time.mul(5.3).add(inner)).add(sin(time.mul(8.1).add(inner.mul(1.7))).mul(0.5)).mul(loose).mul(out).mul(strength.mul(tremble)).mul(near).mul(up.min(1))
-        : 0;
-      return vec3(push.x, flutter, push.y);
+        : float(0);
+      // Lower small plants into their matching ground tint before their
+      // whole tile leaves the view. Keep the same offset for motion vectors.
+      const sink = fade ? smoothstep(fade * 0.6, fade, at.distance(cameraPosition)).mul(up.add(0.08)) : 0;
+      return vec3(push.x, flutter.sub(sink), push.y);
     };
     if ((builder as unknown as { needsPreviousData(): boolean }).needsPreviousData()) positionPrevious.addAssign(moved(previousSceneTime));
     return positionLocal.add(moved(sceneTime));
