@@ -65,6 +65,8 @@ export class BumperMounts {
       if (this.loads[i] < 1) distance = Math.min(distance, Math.abs(x - this.clips[i] * this.width));
     }
     const drop = Math.min(0.29, distance * (0.19 + this.broken * 0.037));
-    return out.set(x * drop * 0.48, -drop, this.end * drop * 0.64);
+    // Halve the sag towards the corners without changing how far they peel out.
+    const sag = drop * (1 - 0.5 * MathUtils.smoothstep(Math.abs(u), 0.22, 0.9));
+    return out.set(x * drop * 0.48, -sag, this.end * drop * 0.64);
   }
 }

@@ -64,7 +64,7 @@ for (const model of CARS) for (const end of [1, -1]) {
   mounts.hit(corner, 600);
   assert.equal(mounts.broken, 1, name + ' outer clip');
   const firstDrop = mounts.offset(offset, x).y;
-  assert.ok(firstDrop < -0.035 && offset.z * end > 0, name + ' loose corner');
+  assert.ok(Math.abs(firstDrop + 0.33 * x * 0.227 / 2) < 0.001 && offset.z * end > 0, name + ' loose corner');
   assert.equal(mounts.offset(offset, -x).length(), 0, name + ' other corner');
   mounts.hit(corner, 1600);
   const nextDrop = mounts.offset(offset, x).y;
