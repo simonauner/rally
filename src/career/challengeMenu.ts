@@ -85,15 +85,18 @@ export async function challengeMenu(): Promise<Destination> {
     canStart(c, d, 'car' in v ? v.car : undefined, v.id === 'rival' ? v.tier : undefined)) : winterEvents(c);
   const route = cup?.legs.map(tn).join(' → ');
   const busy = !!loadChampionship();
+  // Cups need no accepting: choosing a car enters them.
+  const status = cup ? '' : v.state === 'accepted' ? `<div class="note-line"><span class="chip">${t('Accepterat', 'Accepted')}</span></div>`
+    : `<div class="note-line"><span class="chip">${t('Inte accepterat', 'Not accepted')}</span> <b>${t('Acceptera uppdraget innan du startar rallyt, annars får du ingen belöning.',
+      'Accept the challenge before you start the rally, or you get no reward.')}</b></div>`;
   const choice = await showMenu<string>({
     title: challengeTitle(v), subtitle: inboxTitle(), hero: true, side: true, heroImage: image(v),
-    body: `<div class="facts challenge-terms">${factTile(t('Belöning', 'Reward'), reward(v))}${factTile(t('Mästerskap kvar', 'Championships left'), String(remaining(c, v)))}</div>
+    body: `<div class="facts challenge-terms">${factTile(t('Belöning', 'Reward'), reward(v))}${factTile(t('Mästerskap kvar', 'Championships left'), String(remaining(c, v)))}</div>${status}
       <div class="section"><h2>${t('Uppdrag', 'Challenge')}</h2>${goal(v)}</div>
       ${route ? `<div class="section"><h2>${t('Etapper', 'Stages')}</h2>${route}</div>` : ''}
       <div class="note-line">${t('Bara slutförda vanliga mästerskap räknas, även om du väntar. Cuper och avbrutna lopp räknas inte.',
         'Only completed regular championships count, even if you wait. Cups and retirements do not count.')}</div>` +
-      (cup ? `<div class="note-line">${t('Du får försöka igen. Inbjudan upphör om du säljer din sista godkända bil.', 'Retries are allowed. Selling your last eligible car ends the invitation.')}</div>`
-        : v.state === 'accepted' ? `<div class="chip">${t('Accepterat', 'Accepted')}</div>` : '') +
+      (cup ? `<div class="note-line">${t('Du får försöka igen. Inbjudan upphör om du säljer din sista godkända bil.', 'Retries are allowed. Selling your last eligible car ends the invitation.')}</div>` : '') +
       (busy ? `<div class="note-line">${t('Avsluta pågående tävling först.', 'Finish the current event first.')}</div>`
         : !cup && !events.length ? `<div class="note-line">${t('Du behöver en bil i rätt klass för att starta.', 'You need a car in an eligible class to enter.')}</div>` : ''),
     items: [
