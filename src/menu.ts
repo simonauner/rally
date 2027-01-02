@@ -183,20 +183,39 @@ export function fitMaps(el: HTMLElement) {
   mapWeather(el);
 }
 
+/** Centre the aerial as far as the space between the stage facts, choices and key hints allows.
+ * Move the SVG itself so the road, weather and flight all use the same camera. */
+function fitRallyMap(map: SVGSVGElement, body: HTMLElement) {
+  const land = map.querySelector<SVGImageElement>('.land');
+  if (!land) return;
+  const zoom = uiZoom();
+  const screen = innerWidth / zoom;
+  const height = innerHeight / zoom;
+  const top = body.getBoundingClientRect().bottom / zoom + 8;
+  const room = Math.max(100, height - top - 54);
+  const view = map.viewBox.baseVal;
+  const scale = Math.min(screen * 0.5 / view.width, room / view.height);
+  const width = view.width * scale;
+  const box = land.getBBox();
+  const centre = screen / 2 + (view.x + view.width / 2 - box.x - box.width / 2) * scale;
+  const left = Math.max(screen * 0.05, Math.min(centre - width / 2, screen * 0.56 - width));
+  map.style.setProperty('--route-left', `${left}px`);
+  map.style.setProperty('--route-width', `${width}px`);
+  map.style.setProperty('--route-top', `${top}px`);
+  map.style.setProperty('--route-height', `${room}px`);
+}
+
 function fitBeside(el: HTMLElement) {
-  for (const map of el.querySelectorAll<SVGElement>('.body > .stagemap > .map')) {
+  for (const map of el.querySelectorAll<SVGSVGElement>('.body > .stagemap > .map:not(.leaving)')) {
     map.style.maxHeight = '';
-    // The championship's horizontal facts and weather notes can wrap. Fit the route below them.
     const body = map.closest<HTMLElement>('.body')!;
-    if (body.parentElement?.querySelector('h1 .rally-name')) {
-      map.style.setProperty('--route-top', `${body.getBoundingClientRect().bottom / uiZoom() + 16}px`);
-    }
+    if (body.parentElement?.querySelector('h1 .rally-name')) fitRallyMap(map, body);
     // Behind the whole page or half of it, not in the card.
     if (['fixed', 'absolute'].includes(getComputedStyle(map).position)) continue;
     const credit = map.nextElementSibling as HTMLElement | null;
     // On a real map the source stands in the choices' column, and the map fills the card, which the page has cut to the screen: less its 14 px padding.
     if (credit && getComputedStyle(credit).position === 'fixed') {
-      map.style.maxHeight = `${Math.max(200, map.closest('.body')!.clientHeight - 28)}px`;
+      map.style.maxHeight = `${Math.max(200, body.clientHeight - 28)}px`;
       continue;
     }
     // Below the map: the source with its 8 px margin, the card's 12 px padding and the menu's 16 px.

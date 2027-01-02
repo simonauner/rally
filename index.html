@@ -1011,7 +1011,9 @@
       #menu.carview .panel > h1:has(.rally-name) ~ .body > .facts > div { background: #ffffff12; }
       @media (min-width: 900px) and (min-aspect-ratio: 4/3) {
         #menu.side.hero.carview .panel > h1:has(.rally-name) ~ .body:has(> .stagemap.real) { width: calc(48 * var(--uvw)); max-width: none; padding: 0; }
-        #menu.side.hero.carview .panel > h1:has(.rally-name) ~ .body > .stagemap.real > .map { top: var(--route-top, 270px); left: calc(7 * var(--uvw)); width: calc(48 * var(--uvw)); height: max(100px, calc(100 * var(--udvh) - var(--route-top, 270px) - 70px)); }
+        #menu.side.hero.carview .panel > h1:has(.rally-name) ~ .body > .stagemap.real > .map { top: var(--route-top, 270px); left: var(--route-left); width: var(--route-width); height: var(--route-height); }
+        /* Where the map fades out on wide screens, continue its colours behind the edges. */
+        #menu.side.hero.carview .panel > h1:has(.rally-name) ~ .body > .stagemap.real:not(.misty)::before { inset: -40px; background-image: var(--aerial); filter: var(--weather,) var(--light,) blur(20px) brightness(.72); }
         #menu.carview .panel > h1:has(.rally-name) ~ .body .credit { anchor-name: --route-credit; }
         #menu.carview .panel > h1:has(.rally-name) ~ .items { bottom: calc(anchor(--route-credit top, 110px) + 12px); align-self: start; height: fit-content; max-height: stretch; }
         #menu.side.hero:has(.rally-name) .hero-pics::after { background: linear-gradient(180deg, #000b, transparent 38%, transparent 82%, #000b); }

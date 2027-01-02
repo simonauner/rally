@@ -275,7 +275,7 @@ export function stageMapHtml(def: StageDef, weather: Weather = 'clear'): string 
   }
   const houses = (real ? [] : (def.houses ?? [])).map((h) => `<rect x="${(-h.x - sw * 0.35).toFixed(0)}" y="${(-h.z - sw * 0.35).toFixed(0)}" width="${(sw * 0.7).toFixed(0)}" height="${(sw * 0.7).toFixed(0)}"/>`);
   const dot = (p: { x: number; z: number }, c: string) => `<circle cx="${p.x.toFixed(0)}" cy="${p.z.toFixed(0)}" r="${(sw * (real ? 2 : 1.3)).toFixed(1)}" fill="${c}"${real ? ` stroke="#fff" stroke-width="${(sw * 0.4).toFixed(1)}"` : ''}/>`;
-  return `<div class="mapside stagemap${real ? ` real${picture ? '' : ' misty'}${def.winter ? ' winter' : ''}" data-weather="${weather}" data-light="${def.light ?? 'day'}` : ''}"><svg viewBox="${minX - pad} ${minZ - pad} ${maxX - minX + 2 * pad} ${maxZ - minZ + 2 * pad}" class="map"${name ? ` data-map="${name}"` : ''}>
+  return `<div class="mapside stagemap${real ? ` real${picture ? '' : ' misty'}${def.winter ? ' winter' : ''}" data-weather="${weather}" data-light="${def.light ?? 'day'}` : ''}"${picture ? ` style="--aerial: url('${picture}')"` : ''}><svg viewBox="${minX - pad} ${minZ - pad} ${maxX - minX + 2 * pad} ${maxZ - minZ + 2 * pad}" class="map"${name ? ` data-map="${name}"` : ''}>
     ${box ? `${landHtml(box, picture, name!, weather === 'fog')}<polyline points="${path.map(xy).join(' ')}" fill="none" stroke="#0009" stroke-width="${(sw * 2.2).toFixed(1)}" stroke-linecap="round" stroke-linejoin="round"/>` : ''}
     <g fill="none" stroke-width="${bw.toFixed(1)}" stroke-linejoin="round" opacity="0.8">${bands.join('')}</g>
     <g fill="#c4553e">${houses.join('')}</g>

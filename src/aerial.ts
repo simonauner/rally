@@ -63,7 +63,9 @@ function paint(stage: string, season: AerialSeason, isAhead: boolean) {
     if (import.meta.env.DEV) console.info(`${stage} from the air: ${Math.round(data.ms)} ms`);
     for (const image of document.querySelectorAll<SVGImageElement>('image[data-aerial]')) {
       if (image.dataset.aerial !== stage) continue;
-      image.onload = () => image.closest('.stagemap')?.classList.remove('misty');
+      const card = image.closest<HTMLElement>('.stagemap');
+      card?.style.setProperty('--aerial', `url('${url}')`);
+      image.onload = () => card?.classList.remove('misty');
       image.setAttribute('href', url);
     }
     paintNext();
