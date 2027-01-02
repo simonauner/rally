@@ -369,6 +369,21 @@ The three detailed crowns still use 194, 286 and 418 triangles. The simpler mode
 spreads its ten leaf cards over three groups. Both use the existing leaf texture
 and instance batches. The bare winter branches are unchanged.
 
+## 42. Sunlight through leaves and at forest edges, 2 Jan 2027
+
+![Sora on Grinsbol with daylight filtering through the forest](iterations/42-forest-light.jpg)
+
+Look at the ground cover to the left of the car. When the stage loads, the existing
+sky rays give the direction of openings in the canopy. An opening towards the sun
+adds a warmer fill to the verge. Deep in a stand the diffuse light is cooler and
+weaker. The effect fades towards the treetops. The sky map stores brightness and
+tint in its existing channels after metering the road.
+
+Look up at the birches from the same spot. Backlit leaves and shrubs use the sun's
+shadow maps for transmission, so a branch in shade keeps only a soft rim. These
+changes apply in clear and clearing daylight outside winter. The distant solid
+tree line keeps its simpler shading.
+
 ## How the pictures were taken
 
 Pictures 1–16 each show a checkout of the commit named above, run on the dev server and photographed in headless Chrome with

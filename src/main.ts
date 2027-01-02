@@ -654,7 +654,7 @@ async function main() {
   const rally = stage.def.id ? undefined : CHAMPIONSHIPS.find((c) => c.legs.includes(stage.def.name));
   const light = stageLight(stage.def, weather, rally?.id);
   const daylight = (stage.def.light ?? 'day') === 'day' && !stage.def.winter && (weather === 'clear' || weather === 'wetClear') ? uniform(1) : undefined;
-  if (hemi instanceof SkyLight) hemi.shadeBy(stageGroup.userData.trees, stage, !!daylight);
+  if (hemi instanceof SkyLight) hemi.shadeBy(stageGroup.userData.trees, stage, !!daylight, light.sunOffset);
   delete stageGroup.userData.trees; // tens of thousands, not needed again
   if (far) {
     camera.far = FAR_PLANE;

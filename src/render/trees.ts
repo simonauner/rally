@@ -5,7 +5,7 @@ import { rng } from '../physics/rng';
 import { addDistantIndices } from './tiles';
 import { lite } from '../quality';
 import { BIRCH_WOOD, BOUGH, CARD, CONIFER, carded, cardMaterial, cellUv, FAR, grassUv, HERB_ROWS, PLAIN, SPRUCE_PROFILE, SPRAY, WOOD } from './foliage';
-import { forestDay, sunDirection } from './lighting';
+import { crownLighting, forestDay, sunDirection } from './lighting';
 import { sunlit } from './weather';
 
 export type TreeKind = 'spruce' | 'pine' | 'birch';
@@ -107,9 +107,13 @@ export class TintMaterial extends THREE.MeshToonNodeMaterial {
   /** The leaves' drawing and the bark (foliage.ts). */
   private readonly shade: THREE.Node<'vec3'>;
 
-  constructor(edge = false) {
+  constructor(private readonly edge = false) {
     super({ vertexColors: true });
     this.shade = carded(this, edge);
+    if (!edge) {
+      const leaf = attribute('card', 'vec2').y;
+      this.setupLightingModel = () => crownLighting(leaf.greaterThan(0.5), leaf);
+    }
   }
 
   override setupDiffuseColor(builder: THREE.NodeBuilder): void {
@@ -129,7 +133,10 @@ export class TintMaterial extends THREE.MeshToonNodeMaterial {
     const highSun = smoothstep(0.20, 0.22, sunDirection.y);
     const fill = diffuseColor.rgb.mul(vec3(0.58, 0.61, 0.42));
     const transmitted = outputNode.rgb.mul(vec3(1.82, 1.48, 0.58));
-    const scatter = mix(transmitted, fill.add(transmitted.mul(forestDay)), highSun);
+    // The distant solid tree line keeps its inexpensive rim. Near leaves
+    // receive clear-day transmission in the shadowed direct light instead.
+    const noon = this.edge ? fill.add(transmitted.mul(forestDay)) : mix(fill, transmitted.mul(0.48), forestDay);
+    const scatter = mix(transmitted, noon, highSun);
     return super.setupOutput(builder, vec4(outputNode.rgb.add(scatter.mul(glow)), outputNode.a));
   }
 }

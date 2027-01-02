@@ -572,13 +572,29 @@ export function shaftLight(sun: THREE.DirectionalLight, camera: THREE.Perspectiv
 
 /** Lit as everything else by the sun and the sky, but by a lamp with `share` of its light, given how far the surface faces it (the cosine, -1 to 1). */
 class LampLighting extends THREE.PhongLightingModel {
-  constructor(private readonly share: (facing: THREE.Node<'float'>) => THREE.Node<'float'>) {
+  constructor(
+    private readonly share: (facing: THREE.Node<'float'>) => THREE.Node<'float'>,
+    private readonly leaf?: THREE.Node<'float'>,
+  ) {
     super(false);
   }
 
   override direct(data: THREE.LightingModelDirectInput, builder: THREE.NodeBuilder) {
     const { light } = data.lightNode as unknown as { light?: THREE.Light };
-    if (light instanceof THREE.DirectionalLight) return super.direct(data, builder);
+    if (light instanceof THREE.DirectionalLight) {
+      super.direct(data, builder);
+      if (this.leaf) {
+        // The cascades have already attenuated lightColor. Only leaves
+        // reached by the sun transmit light towards the camera.
+        const direction = data.lightDirection as THREE.Node<'vec3'>;
+        const through = smoothstep(0.06, 0.91, positionViewDirection.dot(direction).negate());
+        const rim = normalView.dot(positionViewDirection).abs().oneMinus();
+        const scatter = rim.mul(rim).mul(0.38).add(0.24).mul(through).mul(this.leaf).mul(forestDay);
+        const lightThrough = (data.lightColor as THREE.Node<'vec3'>).mul(diffuseColor.rgb).mul(vec3(1.05, 0.95, 0.46));
+        (data.reflectedLight.directDiffuse as THREE.Node<'vec3'>).addAssign(lightThrough.mul(scatter));
+      }
+      return;
+    }
     const lit = (data.lightColor as THREE.Node<'vec3'>).mul(this.share(normalView.dot(data.lightDirection as THREE.Node<'vec3'>)));
     (data.reflectedLight.directDiffuse as THREE.Node<'vec3'>).addAssign(lit.mul(BRDF_Lambert({ diffuseColor: diffuseColor.rgb }) as unknown as THREE.Node<'vec3'>));
   }
@@ -613,11 +629,11 @@ const CROWN_SHARE = 0.8;
  * up, for the sun, which left them nearly black in the headlights. Needles and twigs throw light back from every side,
  * so those turned from the lamp get some too, but less, which keeps the crown's shape. The wood is lit as it stands.
  */
-export const crownLighting = (isCard: THREE.Node<'bool'>) =>
+export const crownLighting = (isCard: THREE.Node<'bool'>, leaf?: THREE.Node<'float'>) =>
   new LampLighting((facing) => {
     const plain = facing.clamp();
     return select(isCard, plain.max(facing.mul(0.5).add(0.5).mul(CROWN_SHARE)), plain);
-  });
+  }, leaf);
 
 /** Lamp positions in the car's local coordinates (x = left). */
 const LAMP_POS = [
