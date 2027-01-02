@@ -451,6 +451,17 @@
       #menu.carview .items:has(> .setup-start) { scroll-padding-top: 54px; }
       #menu.carview .items > .setup-start { position: sticky; top: 0; z-index: 1; }
       #menu.carview .items > .setup-start:not(.selected) { background: var(--card); }
+      #menu.side.hero .calendar .single-setup:has(.weekly-car) { flex-direction: column; align-items: stretch; mask-image: none; }
+      #menu.side.hero .weekly-car { display: flex; align-items: center; gap: 16px; padding: 12px; background: #000b; border-top: 3px solid var(--pick); font-size: var(--fs-s); line-height: 1.4; }
+      #menu.side.hero .weekly-car img { width: 30%; aspect-ratio: 1.8; object-fit: cover; }
+      #menu.side.hero .weekly-car h2 { margin: 0 0 6px; font-size: var(--fs-xl); font-weight: 900; font-style: italic; line-height: 1.1; }
+      #menu.side.hero .weekly-stage .facts { grid-template-columns: 1fr 1.35fr 1fr 1fr; }
+      #menu.side.hero .weekly-stage .facts > div { padding-inline: 8px; }
+      #menu.side.hero .weekly-car ~ .footer .board { font-size: var(--fs-s); line-height: 1.5; }
+      #menu.side.hero .weekly-car ~ .footer h3 { margin-bottom: 6px; }
+      #menu.side.hero .weekly-car ~ .footer .board :is(th, td) { padding-block: 1px; line-height: 1.15; }
+      #menu.side.hero .weekly-car ~ .footer .board th { overflow-wrap: anywhere; }
+      #menu.side.hero .weekly-car ~ .footer .board td { white-space: nowrap; }
       #menu.side.hero .single-setup button.tab { display: flex; justify-content: space-between; align-items: center; width: 100%; gap: 8px; padding: 11px 16px; }
       #menu.side.hero .single-setup button.tab:not(.selected) { background: var(--card); }
       #menu.side.hero .single-setup button.tab small { white-space: normal; text-align: right; }

@@ -11,6 +11,7 @@ import { loadCareer } from './career/store';
 import { settleWeek, weeklyChallenge, weeklyPrize, type WeeklyChallenge } from './career/weekly';
 import { formatTime } from './hud';
 import { locale, ordinal, t, tn } from './i18n';
+import { carImage, stageBackdrop } from './images';
 import { backItem, coins, showMenu } from './menu';
 import { stageMapHtml, stagePreviewHtml } from './stageMenu';
 
@@ -163,24 +164,33 @@ export async function weeklyMenu(): Promise<WeeklyChallenge | null> {
   }
   const c = weeklyChallenge(weekOf());
   const [paid, board] = await Promise.all([settleLastWeek(), weeklyBoard({ week: c.week })]);
+  const car = c.model.make().name;
+  const photo = carImage(car, false);
   type Choice = 'go' | 'name' | 'monthly' | 'back';
   let monthly = false;
   const ends = new Date(weekEnd(c.week)).toLocaleString(locale, { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
   for (;;) {
     const driver = loadCareer().career.driver;
     const choice: Choice = await showMenu<Choice>({
-      // The challenge and its deadline above both panels, so the stage and car line up with the rules' heading.
-      heading: `<h1>${tn('Veckans utmaning')}</h1><div class="subtitle">${t('slutar', 'ends')} ${ends}</div>`,
-      title: `${tn(c.stage.name)} · ${c.model.make().name}`,
-      side: true,
-      // The leaderboard and the choices in a panel of their own to the card's right, like Enstaka lopp's stage screen.
-      aside: `${syncAvailable ? `<h1>${t('Topplista', 'Leaderboard')}</h1><div class="body board">${boardHtml('board' in board ? board.board : null)}</div>` : ''}`,
-      itemsInAside: true,
-      // The rules and the prizes under the stage's facts, beside its map.
-      body: `${stagePreviewHtml(c.stage, false, c.weather)}<div class="section"><h2>${t('Så funkar det', 'How it works')}</h2>${paid}<div>${t(
-        'Alla kör samma etapp med samma standardbil och väder hela veckan. Kör hur många gånger du vill; bästa tiden räknas. När veckan är slut betalar placeringen ut till karriären:',
-        'Everyone drives the same stage with the same standard car and weather all week. Drive as many times as you like; your best time counts. When the week is over, your place pays out to your career:',
-      )}</div>${prizesHtml('board' in board ? board.board.you?.place : undefined)}${syncAvailable ? '' : `<div>${t('Topplistan kräver synkservern; utan den räknas bara dina egna tider.', 'The leaderboard needs the sync server; without it only your own times count.')}</div>`}</div>${stageMapHtml(c.stage, c.weather)}`,
+      title: tn('Veckans utmaning'),
+      side: true, hero: true, calendar: 'stage', heroImage: stageBackdrop(c.stage.name),
+      body: `<div class="rally-preview weekly-stage" data-event="${c.stage.name}">
+        <strong>${t('Slutar', 'Ends')} ${ends}</strong>
+        <h2>${tn(c.stage.name)}</h2>
+        <div class="route-facts">${stagePreviewHtml(c.stage, false, c.weather)}</div>
+        ${stageMapHtml(c.stage, c.weather)}</div>`,
+      itemsIntro: `<div class="weekly-car">
+        ${photo ? `<img alt="" src="${photo}">` : ''}
+        <div><h2>${car}</h2>${t(
+          'Alla kör samma standardbil i samma väder. Kör så ofta du vill. Din bästa tid räknas.',
+          'Same stock car and weather for everyone. Drive as often as you like. Your best time counts.',
+        )}</div></div>`,
+      footer: `${paid}<div class="entry-results">
+        <div><h3>${t('Priser vid veckoslut', 'End-of-week prizes')}</h3>${prizesHtml('board' in board ? board.board.you?.place : undefined)}</div>
+        <div class="board"><h3>${t('Topplista', 'Leaderboard')}</h3>${syncAvailable
+          ? boardHtml('board' in board ? board.board : null)
+          : t('Utan synkserver räknas bara dina egna tider.', 'Without the sync server, only your own times count.')}</div>
+        </div>`,
       items: [
         { label: t('Kör', 'Drive'), detail: driver ? `${t('som', 'as')} ${driver}` : t('välj förarnamn först', 'pick a driver name first'), value: 'go' },
         { label: t('Månadscup', 'Monthly cup'), detail: t('tre bästa av fyra', 'best three of four'), value: 'monthly' },
