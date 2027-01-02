@@ -20,8 +20,6 @@ interface MenuItem<T> {
   image?: string;
   /** A small label in the top left corner of the image, e.g. Ny on a championship just unlocked. */
   badge?: string;
-  /** In a hero menu, a strip (HTML) along the foot of the choice's tab, e.g. the classes a championship is won in. */
-  strip?: string;
   value: T;
   /**
    * True if the choice isn't allowed, e.g. too little money: then it goes duh-duh instead of a click. Read on click.
@@ -120,6 +118,8 @@ export interface MenuOptions<T> {
   over?: 'paused' | 'running';
   /** A hero menu's picture for a page whose choices have none, e.g. the achievements with only Tillbaka. */
   heroImage?: string;
+  /** Class and filter rows above a scrolling list of championships, with the preview beside it. */
+  calendar?: boolean;
   /** What ← → do on a hero page instead of browsing its tabs (then ↑ ↓ browse), e.g. change the stage shown; on a row showing ‹ and › they change its value instead (MenuItem.step). */
   stepper?: { label: string; step: (d: 1 | -1) => void };
   /** Pages side by side under the heading, one of them this one: ← and →, or a click, give the value of another. For pages whose choices stand in a column (`carView`). */
@@ -381,11 +381,11 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
   const last = opts.items.length - 1;
   const backUp = (opts.hero || opts.items.some((it) => it.image)) && !opts.itemsInAside && !opts.itemsBelow && !opts.backWithItems && opts.cancel !== undefined && opts.items[last]?.value === opts.cancel;
   const row = (it: MenuItem<T>, i: number, headed = true) => {
-    // A hero menu's tabs show the label (and badge and strip) only: the rest is beside the picture.
+    // A hero menu's tabs show the label (and badge) only: the rest is beside the picture.
     const tab = opts.hero && !(backUp && i === last);
     const cls = [tab ? 'tab' : it.image && 'pic', it.locked && 'locked', it.chosen && 'chosen', it.minor && 'minor'].filter(Boolean).join(' ');
     // A tab without a picture is an action on the page, whose detail (e.g. the weather picked) it shows itself.
-    if (tab) return `${it.heading && headed ? `<h3 class="shelf">${it.heading}</h3>` : ''}<button data-i="${i}" class="${cls}"><span>${it.label}${it.locked ? LOCK_ICON : ''}</span>${!it.image && it.detail ? `<small>${it.detail}</small>` : ''}${it.badge ? `<b class="badge">${it.badge}</b>` : ''}${it.strip ?? ''}${opts.carView && it.note ? `<em class="inline-note">${it.note}</em>` : ''}</button>`;
+    if (tab) return `${it.heading && headed ? `<h3 class="shelf">${it.heading}</h3>` : ''}<button data-i="${i}" class="${cls}"><span>${it.label}${it.locked ? LOCK_ICON : ''}</span>${!it.image && it.detail ? `<small>${it.detail}</small>` : ''}${it.badge ? `<b class="badge">${it.badge}</b>` : ''}${opts.carView && it.note ? `<em class="inline-note">${it.note}</em>` : ''}</button>`;
     return `${it.heading ? `<h3 class="step">${it.heading}</h3>` : ''}<button data-i="${i}"${it.hidden ? ' hidden' : ''}${cls ? ` class="${cls}"` : ''}${it.chosen ? ' aria-current="true"' : ''}${it.image ? ` style="--img: url('${it.image}')"` : ''}>${it.image ? `<i class="thumb">${it.badge ? `<b class="badge">${it.badge}</b>` : ''}</i>` : ''}<span>${it.chosen ? CHECK_ICON : ''}${it.label}${it.locked ? LOCK_ICON : ''}${it.note ? `<span class="note">${it.note}</span>` : ''}</span>${it.detail ? `<small>${it.detail}</small>` : ''}</button>`;
   };
   // A hero menu with headings puts each heading's tabs on a row of its own.
@@ -424,6 +424,16 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
     ${opts.left ? `<div class="news">${opts.left}${opts.items.map((it, i) => (it.left ? row(it, i) : '')).join('')}</div>` : ''}`;
   // The page's name for a screen reader, read as the focus comes into it.
   el.ariaLabel = [el.querySelector('h1')?.textContent, ...(opts.crumbs ?? [])].filter(Boolean).join(', ') || null;
+  if (opts.calendar) {
+    const panel = el.querySelector('.panel')!;
+    panel.classList.add('calendar');
+    const items = panel.querySelector('.items')!;
+    const [classes, filters] = items.querySelectorAll('.shelf-row');
+    classes!.classList.add('menu-selector');
+    filters!.classList.add('menu-filters');
+    items.classList.add('menu-list');
+    items.before(classes!, filters!);
+  }
   el.style.display = 'flex';
   const fit = () => fitMaps(el);
   fit();
@@ -433,7 +443,7 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
   // Before the leaving menu's panels are put back below: their buttons are not items of this menu.
   // Only the rows of the menu: a body may have buttons of its own (the controls list's Edit).
   // The way back beside the heading comes first in the page but stays last in the menu's order.
-  const buttons = [...el.querySelectorAll<HTMLButtonElement>('.items > button, .items .tabs > button, .title-row > button, .news > button')].sort((a, b) => Number(a.dataset.i) - Number(b.dataset.i));
+  const buttons = [...el.querySelectorAll<HTMLButtonElement>('.items > button, .shelf-row .tabs > button, .title-row > button, .news > button')].sort((a, b) => Number(a.dataset.i) - Number(b.dataset.i));
   const itemsEl = el.querySelector<HTMLElement>('.items');
   const incoming = el.querySelector<HTMLElement>('.panels');
   // Only the next menu soon after (a click or a quick fetch, e.g. the weekly leaderboard; showLoading clears it)
@@ -457,7 +467,7 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
   const came = opts.crumbs && leaving && performance.now() - leaving.at < 1500 && !matchMedia('(prefers-reduced-motion: reduce)').matches ? leaving : null;
   leaving = null;
   // A page's long text (the achievements, the history) or, in a low window, the whole menu: what the keys scroll.
-  const scroller = () => [...el.querySelectorAll<HTMLElement>('.body, .aside'), el].find((b) => b.scrollHeight > b.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(b).overflowY));
+  const scroller = () => [...el.querySelectorAll<HTMLElement>('.body, .aside, .calendar .items'), el].find((b) => b.scrollHeight > b.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(b).overflowY));
   // The body's own buttons (the controls list's Edit): stops before the choices, for ↑ ↓ and Tab.
   const ownStops = () => [...el.querySelectorAll<HTMLElement>(':is(.body, .hero-info) [data-keys]:not(:disabled)')];
   // The keys that work here, under the choices, by how the page lies; Esc only where it goes back.
@@ -737,15 +747,15 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
       // Nothing to browse: the keys scroll a long page instead.
       if (buttons.length < 2) return void scroller()?.scrollBy({ top: d * 80 });
       if (opts.hero && rows) {
-        // Between the rows of tabs: to the tab nearest above or below.
-        const rowOf = (b?: HTMLElement) => b?.closest('.shelf-row, .title-row');
-        const here = rowOf(buttons[sel]);
-        const rowsEls = [...el.querySelectorAll('.title-row, .shelf-row')];
-        const to = rowsEls[rowsEls.indexOf(here!) + d];
+        // A calendar lists events vertically, each on its own line below the class and filter rows.
+        const row = opts.calendar ? '.title-row, .menu-selector, .menu-filters, .menu-list button' : '.shelf-row, .title-row';
+        const here = buttons[sel]!.closest(row);
+        const lines = [...el.querySelectorAll(row)];
+        const to = lines[lines.indexOf(here!) + d];
         if (!to) return;
         const mid = (b: HTMLElement) => b.getBoundingClientRect().left + b.offsetWidth / 2;
         const x = mid(buttons[sel]!);
-        const near = buttons.filter((b) => rowOf(b) === to).sort((a, b) => Math.abs(mid(a) - x) - Math.abs(mid(b) - x))[0];
+        const near = buttons.filter(b => to.contains(b)).sort((a, b) => Math.abs(mid(a) - x) - Math.abs(mid(b) - x))[0];
         if (near) select(buttons.indexOf(near));
         return;
       }
@@ -834,6 +844,11 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
     void opts.until?.then((v) => done(v));
     buttons.forEach((b, i) => {
       b.addEventListener('click', (e) => {
+        // On touch, preview an event before opening it. A second tap or the preview button enters.
+        if (opts.calendar && opts.items[i]!.image && i !== sel && (e as PointerEvent).pointerType === 'touch') {
+          select(i, false);
+          return;
+        }
         const c = (e.target as HTMLElement).closest<HTMLElement>('.choices b');
         if (c && flipped?.i === i) choose(Number(c.dataset.c));
         // Beside the answers, or the second click of a double one: no answer, or a near miss of Avbryt would buy. A screen reader's click (detail 0) takes the highlighted one.

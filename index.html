@@ -23,6 +23,12 @@
       /* What each of these values is for: docs/design.md. */
       /* The menus' look (dark cards, yellow pick colour, white text with a black outline) is shared with the HUD while driving. */
       :root { --card: #000000d9; --pick: #f2c230; --on-pick: #111; --skew: skewX(-10deg); --unskew: skewX(10deg); }
+      /* Menu controls share a surface, focus colours and motion timing (docs/design.md). */
+      :root {
+        --menu-surface: #17222df5; --menu-focus: #294056; --pick-focus: #ffda63;
+        --menu-focus-wash: linear-gradient(0deg, #ffffff35, #ffffff08);
+        --menu-motion: 140ms;
+      }
       /* State colours on the HUD: ahead, whole and gentle (good), worn and closing (warn), badly worn and tight (caution), behind, broken and sharp (bad). */
       :root { --good: #4caf50; --warn: #ffd000; --caution: #ff8a00; --bad: #ff3b30; }
       /* The type scale: labels, small text, body and buttons, values and subheadings, headings, large headings; display
@@ -343,9 +349,6 @@
       #menu.side.hero .shelf .call { font-size: var(--fs-l); font-weight: 900; font-style: italic; color: var(--pick); -webkit-text-stroke: var(--outline) #000; paint-order: stroke fill; }
       /* The championship's card inside a tab's text: not outlined like the text round it, and as wide as on its own page. */
       #menu.side.hero .hero-info:has(.body) { max-width: min(760px, calc(60 * var(--uvw))); }
-      #menu.side.hero .hero-info .note .body .open-in { margin-top: 14px; }
-      #menu.side.hero .hero-info .note .body .open-in h3 { margin: 0 0 6px; font: 600 var(--fs-xs)/1 var(--display); letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.7; -webkit-text-stroke: 0; }
-      #menu.side.hero .hero-info .note .body .open-in p { margin: 8px 0 0; font-size: var(--fs-s); }
       /* A row that has just come into the page: it slides up from below. */
       #menu .shelf-row:has(.fresh) { animation: row-in 0.45s cubic-bezier(0.2, 0.8, 0.2, 1); }
       @keyframes row-in { from { opacity: 0; transform: translateY(18px); } }
@@ -375,18 +378,89 @@
       #menu button.tab.chosen:not(.selected) { box-shadow: inset 0 -3px var(--pick); }
       #menu button.tab.locked:not(.selected) { color: #fff9; }
       #menu button.tab.locked.selected { box-shadow: inset 0 -3px var(--pick); }
+      /* Reusable hero menu controls. The page owns their placement and breakpoints. */
+      #menu.side.hero .menu-filters { border-bottom: 1px solid #fff4; }
+      #menu.side.hero .menu-selector button { flex: 1; padding-inline: 8px; justify-content: center; align-items: center; gap: 4px; white-space: nowrap; background: var(--menu-surface); backdrop-filter: none; }
+      #menu.side.hero .menu-selector button small { margin-left: 4px; }
+      #menu.side.hero .menu-selector button.chosen { background: var(--pick); color: var(--on-pick); }
+      /* Gold identifies the current choice. The white edge follows the pointer and keyboard focus. */
+      #menu.side.hero .menu-selector button.selected { box-shadow: inset 0 -3px var(--text), 0 4px 12px #0004; }
+      #menu.side.hero .menu-selector button.selected:not(.chosen) { background: var(--menu-focus); color: var(--text); }
+      #menu.side.hero .menu-selector button.chosen.selected { background: var(--pick-focus); }
+      #menu.side.hero .menu-filters button { padding: 10px 3px; background: none; backdrop-filter: none; font-size: var(--fs-s); color: #e2e8ef; text-shadow: 0 1px 5px #000; }
+      #menu.side.hero .menu-filters button small { opacity: .8; margin-left: 3px; font-size: inherit; }
+      #menu.side.hero .menu-filters .chosen { color: var(--pick); box-shadow: inset 0 -3px var(--pick); }
+      #menu.side.hero .menu-filters button::before { content: ""; position: absolute; inset: 3px -6px 0; transform: scaleX(.7); opacity: 0; background: var(--menu-focus-wash); border-bottom: 3px solid currentColor; }
+      #menu.side.hero .menu-filters button.selected { background: transparent; }
+      #menu.side.hero .menu-filters button.selected::before { transform: scaleX(1); opacity: 1; }
+      #menu.side.hero .menu-filters button.selected:not(.chosen) { color: var(--text); }
+      #menu.side.hero .menu-filters button.selected.chosen { box-shadow: none; }
+      @media (prefers-reduced-motion: no-preference) {
+        #menu.side.hero .menu-selector button.selected { translate: 0 -2px; }
+        #menu.side.hero .menu-selector button { transition: translate var(--menu-motion), box-shadow var(--menu-motion); }
+        #menu.side.hero .menu-filters button::before { transition: transform var(--menu-motion) ease-out, opacity var(--menu-motion); }
+      }
+      #menu.side.hero .menu-list button { padding: 0 14px 0 0; background: var(--menu-surface); backdrop-filter: none; gap: 6px; align-items: center; transform: var(--skew); }
+      #menu.side.hero .menu-list button > span { flex: 1; display: flex; align-items: center; gap: 12px; transform: none; min-width: 0; }
+      #menu.side.hero .menu-list img { width: 23%; height: clamp(46px, calc(7 * var(--uvh)), 74px); object-fit: cover; }
+      #menu.side.hero .menu-list :is(b, small) { transform: var(--unskew); }
+      #menu.side.hero .menu-list b { font-weight: 800; }
+      #menu.side.hero .menu-list small { margin-left: auto; font-family: inherit; font-size: var(--fs-s); font-weight: 500; letter-spacing: normal; opacity: 1; color: #ccd9e5; text-align: right; }
+      #menu.side.hero .menu-list .elite { color: #d3b0ff; }
+      #menu.side.hero .menu-list .locked img { opacity: .5; filter: grayscale(.8); }
+      #menu.side.hero .menu-list button.selected { background: var(--pick); color: var(--on-pick); }
+      #menu.side.hero .menu-list .selected small { color: inherit; }
+      /* Rally calendar: the two selectors stay put while the events scroll. */
+      #menu.side.hero:has(.calendar) .hero-pics::after { background: linear-gradient(90deg, #090f16fa, #090f16d9 32%, transparent 76%), linear-gradient(0deg, #080e15fa, #080e15c9 20%, transparent 64%, #070d1680); }
+      #menu.side.hero .panel.calendar {
+        display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto;
+        grid-template-areas: "title classes" "filters preview" "rallies preview" "keys preview"; column-gap: 4%; row-gap: 12px;
+      }
+      #menu.side.hero .calendar .title-row { grid-area: title; }
+      #menu.side.hero .calendar .menu-selector { grid-area: classes; }
+      #menu.side.hero .calendar .menu-filters { grid-area: filters; }
+      #menu.side.hero .calendar .keyhint { grid-area: keys; margin: 0; }
+      #menu.side.hero .calendar > .shelf-row > h3 { display: none; }
+      #menu.side.hero .calendar .tabs { mask-image: none; overflow: visible; }
+      #menu.side.hero .calendar > .shelf-row .tabs { justify-content: space-between; gap: 6px; }
+      #menu.side.hero .calendar > .items { grid-area: rallies; margin: 0 -10px; padding: 0 12px 12px 10px; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: #ffffff50 transparent; }
+      #menu.side.hero .calendar .items .shelf-row { flex-direction: column; align-items: stretch; }
+      #menu.side.hero .calendar .items .shelf { padding: 6px 0 2px; color: var(--pick); }
+      #menu.side.hero .calendar .items .tabs { flex: none; flex-direction: column; align-items: stretch; gap: 6px; }
+      #menu.side.hero .calendar .hero-info { grid-area: preview; align-self: end; margin: 0 0 6%; max-width: none; min-width: 0; max-height: 94%; overflow: auto; padding: 0 8px; }
+      #menu.side.hero .calendar .hero-info .note { font-size: var(--fs-m); font-weight: 600; line-height: 1.5; -webkit-text-stroke: 0; text-shadow: 0 2px 6px #000; }
+      #menu.side.hero .rally-preview strong { display: inline-block; padding: 5px 12px; transform: var(--skew); background: var(--pick); color: var(--on-pick); font-size: var(--fs-xs); letter-spacing: .1em; text-transform: uppercase; text-shadow: none; }
+      #menu.side.hero .calendar .hero-info .rally-preview h2 { font-size: clamp(30px, calc(4.5 * var(--uvw)), 88px); letter-spacing: -.04em; line-height: 1.1; margin: 12px 0; overflow-wrap: anywhere; -webkit-text-stroke: 0; }
+      #menu.side.hero .rally-preview .route-facts { font-weight: 800; }
+      #menu.side.hero .rally-actions { display: flex; gap: 12px; flex-wrap: wrap; padding: 4px; }
+      #menu.side.hero .calendar .hero-info button[data-enter] { color: var(--on-pick); background: var(--pick); }
+      #menu.side.hero .calendar .hero-info button:hover { outline: 2px solid white; }
+      @media (max-width: 1130px) {
+        #menu.side.hero .calendar .menu-selector button { flex-direction: column; gap: 0; font-size: var(--fs-s); padding: 6px; }
+        #menu.side.hero .calendar .items button { font-size: var(--fs-s); padding-right: 6px; }
+        #menu.side.hero .calendar .items button > span { gap: 6px; }
+        #menu.side.hero .calendar .items small { font-size: var(--fs-xs); }
+      }
+      @media (max-width: 860px) and (min-height: 521px) {
+        #menu.side.hero .panel.calendar { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto minmax(115px, 1fr) auto auto;
+          grid-template-areas: "title" "classes" "filters" "rallies" "preview" "keys"; row-gap: 6px; }
+        #menu.side.hero .calendar .hero-info { margin: 0; max-height: calc(35 * var(--uvh)); background: #090f16b8; padding: 4px 10px; }
+      }
+      @media (max-width: 950px), (max-height: 540px) {
+        #menu.side.hero .panel.calendar { column-gap: 2%; padding: 10px; row-gap: 6px; }
+        #menu.side.hero .calendar .title-row h1 { font-size: var(--fs-l); }
+        #menu.side.hero .calendar .menu-filters button { font-size: var(--fs-xs); padding: 6px 0; }
+        #menu.side.hero .calendar .hero-info .note, #menu.side.hero .calendar .hero-info button { font-size: var(--fs-s); }
+        #menu.side.hero .calendar .hero-info .rally-preview h2 { font-size: var(--fs-l); margin: 4px 0; }
+        #menu.side.hero .calendar .rally-preview p { margin: 6px 0; }
+        #menu.side.hero .calendar .rally-actions { gap: 6px; }
+        #menu.side.hero .calendar .rally-actions button { padding: 6px 10px; }
+        #menu.side.hero .calendar .items img { width: 18%; }
+      }
       #menu.side.hero .hero-detail { position: fixed; right: max(24px, calc(5 * var(--uvw))); width: min(440px, calc(42 * var(--uvw))); text-align: right; color: var(--text); text-shadow: 0 1px 8px #000c; pointer-events: none; }
       #menu.side.hero .hero-info { max-width: min(460px, calc(40 * var(--uvw))); margin-top: 22px; color: var(--text); text-shadow: 0 1px 8px #000c; }
       #menu.side.hero .hero-info h2 { margin: 0; font-size: var(--fs-xl); font-weight: 900; font-style: italic; -webkit-text-stroke: var(--outline) #000; paint-order: stroke fill; text-shadow: 0 2px 4px #000a; }
       #menu button.tab .badge { position: absolute; right: -4px; top: -10px; }
-      /* A championship's classes along the foot of its tab, class 1 to 4 from the left: yellow is won, grey open, faint locked. */
-      #menu .won-strip { position: absolute; inset: auto 0 0; display: flex; gap: 3px; height: 4px; }
-      #menu .won-strip b { flex: 1; background: #ffffff1f; }
-      #menu .won-strip .open { background: #fff6; }
-      #menu .won-strip .won { background: var(--pick); }
-      #menu button.selected .won-strip b { background: #0002; }
-      #menu button.selected .won-strip .open { background: #0005; }
-      #menu button.selected .won-strip .won { background: #000; }
       #menu.side.hero .hero-info .note > span { display: block; }
       /* The trophy cabinet under the career's Mästerskap: its heading a step below the tab's name. */
       #menu.side.hero .hero-info h1 { margin-top: 18px; font-size: var(--fs-l); -webkit-text-stroke-width: var(--outline); }
@@ -1065,7 +1139,6 @@
       /* A championship's stages (career/menus.ts), numbered in yellow, and the difficulties it is won on. */
       #menu.side.hero .hero-info:has(.rally-route) { min-height: 0; overflow: auto; }
       #menu.side.hero .hero-info:has(.rally-route) ~ .items { flex: none; }
-      #menu .body:has(> .rewards) > .open-in { display: none; }
       @media (max-width: 620px) {
         #menu.side.hero .panel:has(.rally-route) > .title-row { flex-wrap: wrap; }
         #menu.side.hero .panel:has(.rally-route) > .title-row h1 { width: 100%; }

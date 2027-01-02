@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { CAR_PRICES, newCareer, STAGE_TARGETS, TIERS, tierOf } from '../src/career/career';
-import { afterLeg, enteredEvent, eventWeather, isProgress, raceRivals, type CarDamage, CHAMPIONSHIPS, championshipKm, championshipPrize, championshipUnlocked, legWeather, newProgress, TIER_WINS, withWin } from '../src/career/championship';
+import { afterLeg, enteredEvent, eventWeather, isProgress, raceRivals, type CarDamage, CHAMPIONSHIPS, championshipKm, championshipPrize, championshipUnlocked, legWeather, newProgress, TIER_WINS, withFinish, withWin } from '../src/career/championship';
+import { calendarEntries, winPreview } from '../src/career/calendar';
 import { championshipPreview, rallyMark } from '../src/career/championshipPreview';
 import { eventStage, legBrief, nextService, rulesSummary, scoreEvent, eventRules, hasServiceBefore, rulesOf } from '../src/career/eventRules';
 import { stageByName } from '../src/physics/stage';
@@ -12,6 +13,29 @@ import { weeklyChallenge } from '../src/career/weekly';
 import { rivalId, standings } from '../src/career/rivals';
 
 assert.equal(CHAMPIONSHIPS.length, 18);
+// Calendar filters are per class, including older finishes whose placing has left the history.
+{
+  const first = CHAMPIONSHIPS[0]!;
+  const fresh = newCareer();
+  const open = calendarEntries(fresh, 1);
+  assert.deepEqual(open.filter(row => row.goal === 'unplayed').map(row => row.def), CHAMPIONSHIPS.slice(0, 3));
+  assert.deepEqual(winPreview(fresh, 1, open[0]!, open).rallies.map(row => row.def), [CHAMPIONSHIPS[3]]);
+  assert.equal(calendarEntries(fresh, 1)[3]!.open, false);
+  const finish = withFinish(fresh, first, 2, 600, 'Kvarn 240 GL', 1);
+  assert.equal(calendarEntries(finish, 1)[0]!.goal, 'rematch');
+  const medium = withWin(finish, first, 1, 'medium');
+  const row = calendarEntries(medium, 1)[0]!;
+  assert.equal(row.goal, 'higher');
+  assert.equal(row.next, 'hard');
+  const hard = withWin(medium, first, 1, 'hard');
+  assert.equal(calendarEntries(hard, 1)[0]!.next, 'elite');
+  assert.equal(calendarEntries(withWin(hard, first, 1, 'elite'), 1)[0]!.goal, undefined);
+  const four = CHAMPIONSHIPS.slice(0, 4).reduce((c, ch) => withWin(c, ch, 1), fresh);
+  const rows = calendarEntries(four, 1);
+  assert(winPreview(four, 1, rows[4]!, rows).opensClass);
+  assert.equal(calendarEntries(withWin(four, rows[4]!.def, 1), 2)[0]!.goal, 'unplayed');
+}
+
 const descriptions = new Set<string>();
 for (const def of CHAMPIONSHIPS) {
   const snapshot = structuredClone(def);

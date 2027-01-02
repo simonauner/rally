@@ -7,15 +7,40 @@ The values every menu page, the car dealer and the HUD share. They are CSS custo
 
 | Property | Value | Role | Example |
 | --- | --- | --- | --- |
-| `--pick` | `#f2c230` | What is highlighted, called or in use: one yellow thing at a time asks for attention | The selected row, the dealer's Köp bil, the player's dot on the stage line |
+| `--pick` | `#f2c230` | Current choice or highlighted action | The selected row, the dealer's Köp bil, the player's dot on the stage line |
 | `--on-pick` | `#111` | Text on `--pick` | The selected row's label |
-| `--card` | `#000000d9` | The panel behind text and rows | Menu rows, the key help |
+| `--card` | `#000000d9` | Black panel behind text and actions | Back, key help |
+| `--menu-surface` | `#17222df5` | Dark blue control surface | Class selector, championship rows |
+| `--menu-focus` | `#294056` | Focused selector option | Browsing another class |
+| `--pick-focus` | `#ffda63` | Focused current choice | Returning to the active class |
+| `--menu-focus-wash` | White gradient | Filter focus behind the label | Hovering over Rematch |
 | `--text` | `#fff` | Primary text | Labels, values |
 | `--text-secondary` | `#ffffffb3` | Labels over values, notes, locked rows | MOTOREFFEKT on the dealer's card |
 | `--text-disabled` | `#ffffff80` | Placeholders, keys not bound | An empty text field |
 | `--good`, `--warn`, `--caution`, `--bad` | green, yellow, orange, red | State on the HUD, from ahead and whole to behind and broken | Split times, damage, pace notes |
 
 A state is never shown by colour alone: a time has its sign, a damaged part its label, a pace note its number and the bend of its arrow.
+
+## Menu controls
+
+Choose the control by what a press does. In `showMenu`, `.selected` follows the pointer, keyboard or gamepad.
+Set the item's `chosen` flag for a persistent choice. A button can have both classes at once.
+
+| Control | Where to use it | Rest | Hover or focus | Persistent choice |
+| --- | --- | --- | --- | --- |
+| Action button | Run a command such as Back | Black `--card` | Gold with dark text | None |
+| Selector | Choose a class or another setting | Dark blue | Lighter blue, white lower edge and 2 px lift | Gold fill, lighter gold when focused |
+| Filter tabs | Narrow the current list | Transparent | Gradient and white underline | Gold label and underline, keeping the gradient on focus |
+| List row | Preview an event and open it | Dark blue | Gold with dark text | None |
+
+Use the default menu button for actions. In a hero menu, put `.menu-selector` or `.menu-filters` on the corresponding
+`.shelf-row` and `.menu-list` on the list container. See the championship calendar in `src/menu.ts` and the shared
+styles in `index.html`. Keep grid placement and responsive sizing on the page. A list label groups an image,
+a bold name and a `small` status in the regular UI face at weight 500. Keep a lock icon on unavailable choices.
+
+Use `--skew` on the control and `--unskew` once on its text. Pair `--pick` with `--on-pick` for gold fills.
+Use `--menu-motion` (140 ms) for the selector lift, shadow and filter transitions. Apply these transitions only
+under `prefers-reduced-motion: no-preference`. Keep the focus edge and colour change visible with motion reduced.
 
 ## Text
 
