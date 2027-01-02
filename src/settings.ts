@@ -3,7 +3,7 @@ import { channels, changeVolume, volume, type Channel } from './volume';
 
 import { keyTip } from './keybinds';
 import { lang, languagePicked, locale, saveLanguage, t } from './i18n';
-import { backItem, onOff, showMenu, stepValue, type ShowMenu } from './menu';
+import { backItem, onOff, showMenu, stepValue, type MenuOptions, type ShowMenu } from './menu';
 import { DIFFICULTIES, DIFFICULTY_PACE, type Difficulty } from './career/championship';
 import type { LightBarMode } from './physics/params';
 import type { Light } from './physics/stage';
@@ -242,7 +242,10 @@ async function showVolumes(show: ShowMenu) {
   for (;;) {
     let dir: -1 | 0 | 1 = 0;
     const row: Row = await show<Row>({
-      title: t('Ljudnivåer', 'Volume levels'),
+      title: show === showMenu ? t('Inställningar', 'Settings') : t('Ljudnivåer', 'Volume levels'),
+      ...(show === showMenu ? { hero: true, calendar: 'stage' as const,
+        body: `<div class="rally-preview"><strong>${t('Ljud', 'Audio')}</strong><h2>${t('Ljudnivåer', 'Volume levels')}</h2>
+          <div class="route-facts">${channels.map(channel => `<div class="volume-bar"><span>${labels[channel]}</span><meter min="0" max="1" value="${volume(channel)}"></meter></div>`).join('')}</div></div>` } : {}),
       side: true, still: !!initial, initial, cancel: 'back',
       items: [
         ...channels.map(value => ({
@@ -269,7 +272,13 @@ async function showVolumes(show: ShowMenu) {
 /** The settings menu, from both the main and pause menus; `mainMenu` adds what would throw away a run in progress. `show` draws it on a page of its own (the pause menu's stage). */
 export async function showSettings(mainMenu: boolean, show: ShowMenu = showMenu) {
   type Row = 'levels' | 'splitMode' | 'gauges' | 'sound' | 'menuSound' | 'voice' | 'difficulty' | 'wheel' | 'touch' | 'resolution' | 'language' | 'back';
-  let c: Row | undefined;
+  const groups: { label: string; rows: Row[] }[] = [
+    { label: t('Ljud', 'Audio'), rows: ['sound', 'levels', 'menuSound', 'voice'] },
+    { label: t('Körning', 'Driving'), rows: ['difficulty', 'splitMode', 'wheel', 'touch'] },
+    { label: mainMenu ? t('Bild och språk', 'Display & language') : t('Bild', 'Display'), rows: ['gauges', 'resolution', 'language'] },
+  ];
+  let group = 0;
+  let c: Row | number | undefined;
   // Which way the chosen row steps: ← and its ‹ give -1, → and › 1, Enter and a click on the row 0 (on/off flips, the rest go forward).
   let dir: -1 | 0 | 1 = 0;
   const step = (d: -1 | 1) => (dir = d);
@@ -285,55 +294,88 @@ export async function showSettings(mainMenu: boolean, show: ShowMenu = showMenu)
     // The mouse highlights its row again as it moves over it; speak only when the highlight comes to the row, or the menu opens on it after a change.
     let highlighted: Row | undefined;
     const voiceLabel = voiceId === 'off' ? t('av', 'off') : (voice?.name ?? t('på', 'on'));
-    c = await show<Row>({
-      title: t('Inställningar', 'Settings'),
-      still: !!c,
-      side: true,
+    const rows: MenuOptions<Row>['items'] = [
+      { label: t('Ljud', 'Sound'), detail: onOff(settings.sound), value: 'sound', step },
+      { label: t('Ljudnivåer', 'Volume levels'), value: 'levels' },
+      { label: t('Menyljud', 'Menu sounds'), detail: onOff(settings.menuSound, !settings.sound), value: 'menuSound', step },
+      { label: t('Kartläsarens röst', 'Co-driver voice'), detail: voiceIds.length === 2 ? onOff(voiceId !== 'off') : stepValue(voiceLabel), note: t('Noterna visas på skärmen ändå.', 'The notes are shown on screen anyway.'), value: 'voice', step },
+      { label: t('Motståndare', 'Opponents'), detail: stepValue(DIFFICULTY_LABEL[settings.difficulty]), note: settings.difficulty === 'elite' ? t('Snabbt, jämnt tempo som inte anpassas efter dig. Gäller nya mästerskap.', 'Fast, consistent pace unaffected by your times. Applies to new championships.') : t('Gäller mästerskap som startas efter ändringen.', 'Applies to championships started after the change.'), value: 'difficulty', step },
+      { label: t('Sista etappen', 'Final stage'), detail: stepValue(settings.splitMode === 'off' ? t('av', 'off') : settings.splitMode === 'hud' ? t('bild', 'HUD') : t('bild och röst', 'HUD and voice')),
+        note: t('Uppskattat läge i mästerskapet vid mellantiderna. Kartläsaren kan ge besked mellan noterna.', 'Estimate of the championship standings at each split. The co-driver can call it between notes.'), value: 'splitMode', step },
+      { label: t('Instrument', 'Gauges'), detail: stepValue(settings.compactGauges ? t('kompakt', 'compact') : t('klassisk', 'classic')), value: 'gauges', step },
+      { label: t('Ratt', 'Steering wheel'), detail: onOff(settings.wheel), step, note: t('Styr du med ratt håller du själv framhjulen när du släpper den. Med tangenter och handkontroll vrider de in i sladden.', 'With a steering wheel you hold the front wheels yourself when you let go. With keys and a gamepad they turn into the slide.'), value: 'wheel' },
+      ...(touchCapable()
+        ? [{ label: t('Touchkontroller', 'Touch controls'), detail: stepValue(touchLabel()), step, note: t('Gasa och bromsa med höger tumme. Styr med vänster tumme eller genom att vrida telefonen som en ratt.', 'Throttle and brake with the right thumb. Steer with the left thumb or by turning the phone like a steering wheel.'), value: 'touch' as const }]
+        : []),
+      {
+        label: t('Upplösning', 'Resolution'),
+        detail: stepValue(resolutionLabel()),
+        step,
+        note: t('Auto prioriterar jämnt flyt. Välj 100 % för högsta upplösning.', "Auto prioritises smooth frame rates. Choose 100% for full resolution."),
+        value: 'resolution',
+      },
+      // Only in the main menu: the reload would throw away a run in progress. In both languages, to be found in either.
+      ...(mainMenu
+        ? [
+            {
+              label: 'Språk · Language',
+              detail: stepValue(languageLabel(lang)),
+              // Either way is the other language: the row flips to ask, as on Enter.
+              step: () => {},
+              value: 'language' as const,
+              alternatives: { labels: [languageLabel('sv'), languageLabel('en')] as [string, string], current: lang === 'sv' ? (0 as const) : (1 as const) },
+            },
+          ]
+        : []),
+    ];
+    // The pause menu supplies its own stage layout and uses all rows in a single list.
+    const grouped = show === showMenu;
+    const active = groups[group]!;
+    const visible = grouped ? rows.filter(row => active.rows.includes(row.value)) : rows;
+    const help: Partial<Record<Row, string>> = {
+      sound: t('Slå på eller av allt ljud. Dina valda ljudnivåer sparas.', 'Turn all sound on or off. Your volume levels are kept.'),
+      levels: t('Justera huvudvolym, kartläsare, ljudeffekter och menyljud var för sig.', 'Adjust master volume, co-driver, sound effects and menu sounds separately.'),
+      menuSound: t('Spela ljud när du bläddrar och väljer i menyerna.', 'Play sounds when navigating menus and choosing options.'),
+      gauges: t('Välj kompakt eller klassisk instrumentvisning under körning.', 'Choose compact or classic gauges while driving.'),
+      language: t('Spelet laddas om när du byter språk.', 'Changing language reloads the game.'),
+    };
+    const preview = (value: Row | number | undefined) => {
+      const row = visible.find(item => item.value === value);
+      const section = typeof value === 'number' ? groups[value]! : active;
+      const summary = rows.filter(item => section.rows.includes(item.value)).map(item => item.label).join(' · ');
+      return `<strong>${section.label}</strong><h2>${row?.label ?? t('Inställningar', 'Settings')}</h2>
+        <div class="route-facts">${row ? row.note ?? help[row.value] ?? summary : summary}</div>`;
+    };
+    c = await show<Row | number>({
+      title: t('Inställningar', 'Settings'), side: true, still: c !== undefined,
+      ...(grouped ? { hero: true, calendar: 'stage' as const,
+        body: `<div class="rally-preview" id="settings-preview">${preview(c)}</div>` } : {}),
       items: [
-        { label: t('Ljud', 'Sound'), detail: onOff(settings.sound), value: 'sound', step },
-        { label: t('Ljudnivåer', 'Volume levels'), value: 'levels' },
-        { label: t('Menyljud', 'Menu sounds'), detail: onOff(settings.menuSound, !settings.sound), value: 'menuSound', step },
-        { label: t('Kartläsarens röst', 'Co-driver voice'), detail: voiceIds.length === 2 ? onOff(voiceId !== 'off') : stepValue(voiceLabel), note: t('Noterna visas på skärmen ändå.', 'The notes are shown on screen anyway.'), value: 'voice', step },
-        { label: t('Motståndare', 'Opponents'), detail: stepValue(DIFFICULTY_LABEL[settings.difficulty]), note: settings.difficulty === 'elite' ? t('Snabbt, jämnt tempo som inte anpassas efter dig. Gäller nya mästerskap.', 'Fast, consistent pace unaffected by your times. Applies to new championships.') : t('Gäller mästerskap som startas efter ändringen.', 'Applies to championships started after the change.'), value: 'difficulty', step },
-        { label: t('Sista etappen', 'Final stage'), detail: stepValue(settings.splitMode === 'off' ? t('av', 'off') : settings.splitMode === 'hud' ? t('bild', 'HUD') : t('bild och röst', 'HUD and voice')),
-          note: t('Uppskattat läge i mästerskapet vid mellantiderna. Kartläsaren kan ge besked mellan noterna.', 'Estimate of the championship standings at each split. The co-driver can call it between notes.'), value: 'splitMode', step },
-        { label: t('Instrument', 'Gauges'), detail: stepValue(settings.compactGauges ? t('kompakt', 'compact') : t('klassisk', 'classic')), value: 'gauges', step },
-        { label: t('Ratt', 'Steering wheel'), detail: onOff(settings.wheel), step, note: t('Styr du med ratt håller du själv framhjulen när du släpper den. Med tangenter och handkontroll vrider de in i sladden.', 'With a steering wheel you hold the front wheels yourself when you let go. With keys and a gamepad they turn into the slide.'), value: 'wheel' },
-        ...(touchCapable()
-          ? [{ label: t('Touchkontroller', 'Touch controls'), detail: stepValue(touchLabel()), step, note: t('Gasa och bromsa med höger tumme. Styr med vänster tumme eller genom att vrida telefonen som en ratt.', 'Throttle and brake with the right thumb. Steer with the left thumb or by turning the phone like a steering wheel.'), value: 'touch' as const }]
-          : []),
-        {
-          label: t('Upplösning', 'Resolution'),
-          detail: stepValue(resolutionLabel()),
-          step,
-          note: t('Auto prioriterar jämnt flyt. Välj 100 % för högsta upplösning.', "Auto prioritises smooth frame rates. Choose 100% for full resolution."),
-          value: 'resolution',
-        },
-        // Only in the main menu: the reload would throw away a run in progress. In both languages, to be found in either.
-        ...(mainMenu
-          ? [
-              {
-                label: 'Språk · Language',
-                detail: stepValue(languageLabel(lang)),
-                // Either way is the other language: the row flips to ask, as on Enter.
-                step: () => {},
-                value: 'language' as const,
-                alternatives: { labels: [languageLabel('sv'), languageLabel('en')] as [string, string], current: lang === 'sv' ? (0 as const) : (1 as const) },
-              },
-            ]
-          : []),
+        ...(grouped ? groups.map(({ label }, value) => ({
+          label, value, selector: true, chosen: value === group,
+          heading: value ? undefined : t('Kategori', 'Category'),
+        })) : []),
+        ...visible,
         backItem('back'),
       ],
       cancel: 'back',
       footer: mainMenu ? VERSION : undefined,
       // The highlight stays on the row you just changed.
-      initial: c,
+      initial: c ?? visible[0]!.value,
       onSelect: (v) => {
+        const panel = document.getElementById('settings-preview');
+        if (panel && v !== 'back') panel.innerHTML = preview(v);
+        if (typeof v === 'number') return;
         if (v === 'voice' && highlighted !== 'voice' && voice && settings.sound) previewVoice(voice);
         highlighted = v;
       },
     });
     if ('speechSynthesis' in window) speechSynthesis.cancel();
+    if (typeof c === 'number') {
+      group = c;
+      c = groups[group]!.rows[0];
+      continue;
+    }
     if (c === 'back') return;
     if (c === 'levels') await showVolumes(show);
     else if (c === 'language') await switchLanguage(lang === 'sv' ? 'en' : 'sv');

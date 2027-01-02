@@ -452,6 +452,10 @@
       #menu.carview .items > .setup-start { position: sticky; top: 0; z-index: 1; }
       #menu.carview .items > .setup-start:not(.selected) { background: var(--card); }
       #menu.side.hero .calendar .single-setup:not(:has(.shelf-row)) { flex-direction: column; align-items: stretch; mask-image: none; }
+      #menu .volume-bar { display: grid; grid-template-columns: 35% 1fr; align-items: center; gap: 8px; padding: 6px 0; }
+      #menu .volume-bar meter { width: 100%; }
+      #menu .volume-bar meter::-webkit-meter-bar { background: #fff3; border: 0; border-radius: 0; }
+      #menu .volume-bar meter::-webkit-meter-optimum-value { background: var(--pick); }
       #menu.side.hero .track-specs { background: #000c; padding: 12px 16px; border-top: 3px solid var(--pick); font-size: var(--fs-s); }
       #menu.side.hero .track-specs h3 { margin: 0 0 6px; font-size: var(--fs-xl); font-style: italic; }
       #menu.side.hero .track-specs .star { position: static; width: 100%; max-width: 290px; margin: 8px auto; padding: 0; background: none; }
@@ -465,9 +469,9 @@
       #menu.side.hero .weekly-car ~ .footer .board :is(th, td) { padding-block: 1px; line-height: 1.15; }
       #menu.side.hero .weekly-car ~ .footer .board th { overflow-wrap: anywhere; }
       #menu.side.hero .weekly-car ~ .footer .board td { white-space: nowrap; }
-      #menu.side.hero .single-setup button.tab { display: flex; justify-content: space-between; align-items: center; width: 100%; gap: 8px; padding: 11px 16px; }
-      #menu.side.hero .single-setup button.tab:not(.selected) { background: var(--card); }
-      #menu.side.hero .single-setup button.tab small { white-space: normal; text-align: right; }
+      #menu.side.hero .single-setup > button.tab { display: flex; justify-content: space-between; align-items: center; width: 100%; gap: 8px; padding: 11px 16px; }
+      #menu.side.hero .single-setup > button.tab:not(.selected) { background: var(--card); }
+      #menu.side.hero .single-setup > button.tab small { white-space: normal; text-align: right; }
       #menu.side.hero .single-setup .cyc { white-space: normal; align-items: center; }
       #menu.side.hero .rally-preview .entry-results:has(.stage-best) { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
       @media (max-width: 950px) {
@@ -477,7 +481,7 @@
         #menu.side.hero .rally-preview .map { height: calc(14 * var(--uvh)); }
         #menu.side.hero .rally-preview .stagemap .credit { line-height: 1.2; margin-top: 0; }
         #menu.side.hero .calendar .single-setup .fleet-card { flex-basis: 136px; }
-        #menu.side.hero .calendar .single-setup button.tab { padding: 7px 10px; }
+        #menu.side.hero .calendar .single-setup > button.tab { padding: 7px 10px; }
       }
       #menu.side.hero .entry-options .footer { margin: 0; padding: 0; }
       #menu.side.hero .entry-results { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr)); gap: 14px; background: #000b; padding: 10px 14px; margin-top: 10px; text-shadow: none; }

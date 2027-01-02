@@ -13,6 +13,8 @@ interface MenuItem<T> {
   heading?: string;
   /** Render the label as a garage photo card for this car. */
   garageCar?: string;
+  /** Keep this option in a horizontal selector above a column of settings. */
+  selector?: boolean;
   /** Keep Start visible while scrolling the stage settings. */
   setupStart?: boolean;
   label: string;
@@ -445,7 +447,7 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
   const row = (it: MenuItem<T>, i: number, headed = true) => {
     // A hero menu's tabs show the label (and badge) only: the rest is beside the picture.
     const tab = opts.hero && !(backUp && i === last);
-    const cls = [it.setupStart && 'setup-start', tab ? 'tab' : it.image && 'pic', it.locked && 'locked', it.chosen && 'chosen', it.minor && 'minor'].filter(Boolean).join(' ');
+    const cls = [it.setupStart && 'setup-start', it.selector && 'selector', tab ? 'tab' : it.image && 'pic', it.locked && 'locked', it.chosen && 'chosen', it.minor && 'minor'].filter(Boolean).join(' ');
     if (it.garageCar) return `<button data-i="${i}" class="fleet-card${it.chosen ? ' chosen' : ''}" data-garage-car="${it.garageCar}" aria-pressed="${!!it.chosen}">${it.label}</button>`;
     // A tab without a picture is an action on the page, whose detail (e.g. the weather picked) it shows itself.
     if (tab) return `${it.heading && headed ? `<h3 class="shelf">${it.heading}</h3>` : ''}<button data-i="${i}" class="${cls}"><span>${it.label}${it.locked ? LOCK_ICON : ''}</span>${!it.image && it.detail ? `<small>${it.detail}</small>` : ''}${it.badge ? `<b class="badge">${it.badge}</b>` : ''}${opts.carView && it.note ? `<em class="inline-note">${it.note}</em>` : ''}</button>`;
@@ -503,7 +505,8 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
         items.classList.add('single-setup');
         const field = panel.querySelector(':scope > input, :scope > .page-tabs');
         if (field) items.prepend(field);
-        items.append(...items.querySelectorAll('.tabs > button:not(.fleet-card)'));
+        items.querySelector('.selector')?.closest('.shelf-row')?.classList.add('menu-selector');
+        items.append(...items.querySelectorAll('.tabs > button:not(.fleet-card, .selector)'));
       } else items.querySelector('.shelf-row')!.classList.add('menu-selector');
       const footer = panel.querySelector('.footer');
       if (footer) items.append(footer);
@@ -854,7 +857,7 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
         if (!to) return;
         const mid = (b: HTMLElement) => b.getBoundingClientRect().left + b.offsetWidth / 2;
         const x = mid(buttons[sel]!);
-        const near = to.querySelector<HTMLButtonElement>('.fleet-card.chosen') ?? buttons.filter(b => to.contains(b)).sort((a, b) => Math.abs(mid(a) - x) - Math.abs(mid(b) - x))[0];
+        const near = to.querySelector<HTMLButtonElement>('.fleet-card.chosen, .selector.chosen') ?? buttons.filter(b => to.contains(b)).sort((a, b) => Math.abs(mid(a) - x) - Math.abs(mid(b) - x))[0];
         if (near) select(buttons.indexOf(near));
         return;
       }
