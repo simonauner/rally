@@ -4,8 +4,15 @@ import { bareCrown, CROWN_STRETCHES, forestPlant, leafyCrown, pine, spruce, tree
 import { CARD } from '../src/render/foliage';
 import { TILE_NAME, tileCuller } from '../src/render/tiles';
 
+// Reuse the original triangle budget when splitting leaf groups over forks.
+const crowns = CROWN_STRETCHES.map((stretch, i) => {
+  const tree = treeGeometry(leafyCrown(stretch));
+  assert.ok(tree.index!.count / 3 <= [194, 286, 418][i]!, 'leafy crown exceeds its triangle budget');
+  return tree;
+});
+
 const models = [
-  ...CROWN_STRETCHES.map((stretch) => treeGeometry(leafyCrown(stretch))),
+  ...crowns,
   ...[false, true].flatMap((winter) => [spruce(true, winter), spruce(true, winter, true), pine(true, winter), pine(false, winter)]),
   ...[false, true].flatMap(winter => [pine(true, winter, !winter, true), spruce(true, winter, true, !winter)]),
   ...[false, true].map((fine) => treeGeometry(bareCrown(fine))),

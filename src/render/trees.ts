@@ -175,7 +175,7 @@ function cards(v: number[], uvs: number[], normals: number[]): THREE.BufferGeome
  * A clump of leaves round `at`, `radius` m: `count` cards of the spray of leaves, turned every way
  * through its middle, each lit as the side of one ball, so the clump is light on its sunny side and dark on the other.
  */
-export function leafClump(at: THREE.Vector3, radius: number, r: () => number, count = 7, exposure = 0.5): TreePart {
+export function leafClump(at: THREE.Vector3, radius: number, r: () => number, count = 7, exposure = 0.5, axis?: THREE.Vector3): TreePart {
   const v: number[] = [];
   const uvs: number[] = [];
   const normals: number[] = [];
@@ -192,6 +192,13 @@ export function leafClump(at: THREE.Vector3, radius: number, r: () => number, co
     const size = radius * (0.95 + r() * 0.35);
     for (const [x, y] of corners) {
       p.copy(mid).addScaledVector(a, x * size).addScaledVector(b, y * size);
+      // A shoot is longer along the twig than across it. Apply the same
+      // linear stretch to all four corners so each card stays planar.
+      if (axis) {
+        p.sub(at);
+        const along = p.dot(axis);
+        p.multiplyScalar(0.76).addScaledVector(axis, along * 0.42).add(at);
+      }
       v.push(p.x, p.y, p.z);
       uvs.push(...cellUv(SPRAY, (x + 1) / 2, (y + 1) / 4));
       // Out from the clump's middle, and a little upwards, as the sky lights it from above.
@@ -591,31 +598,35 @@ export function bareCrown(fine = true, bent = fine): TreePart[] {
 /** How much taller than wide the birches by the road are drawn with `leafyCrown`; each tree takes the nearest. */
 export const CROWN_STRETCHES = [1.3, 2, 2.8];
 
-/**
- * A birch's or aspen's leafy crown in the tree's scale, over a trunk `stretch` times 5 m tall: a tall oval from 40 % of
- * the way up to above the top, widest low down, of separate lumpy clumps on boughs that rise from the trunk, with the
- * trunk and the sky showing between them. Not stretched itself, so the clumps stay round however tall the tree.
- */
+/** Rising forks with loose sprays at the tips. The three proportions
+ * share a trunk height of 5 * stretch and keep the leaf groups in metres. */
 export function leafyCrown(stretch: number): TreePart[] {
   const r = rng(103 + Math.round(stretch * 10));
   const bark = 0xc9c2b4;
   const up = new THREE.Vector3(0, 1, 0);
-  const clump = (at: THREE.Vector3, radius: number): TreePart => leafClump(at, radius * 1.15, r, 7, 1);
   const top = 5 * stretch;
   const foot = 0.43 * top;
-  const parts: TreePart[] = [{ geo: stick(new THREE.Vector3(0, top - 0.3, 0), up, 1.3, 0.1), color: bark, card: BIRCH_WOOD }, clump(new THREE.Vector3(0, top + 0.9, 0), 0.85)];
+  const leader = towards(stretch * 3, 0.32);
+  const base = new THREE.Vector3(0, top - 0.3, 0);
+  const head = base.clone().addScaledVector(leader, 1.16);
+  const parts: TreePart[] = [
+    { geo: stick(base, leader, 1.3, 0.1), color: bark, card: BIRCH_WOOD },
+    leafClump(head, 0.88, r, 4, 1, leader),
+    leafClump(head.clone().addScaledVector(towards(stretch * 3 + 2, 1.34), 0.69), 0.55, r, 3, 0.88, up),
+  ];
   const tiers = Math.max(3, Math.round((top - foot) / 0.9));
   for (let t = 0; t < tiers; t++) {
     const k = t / (tiers - 1);
-    const y = foot + (top - foot) * k;
+    const tier = foot + (top - foot) * k;
     const width = 1.65 * Math.sin(Math.PI * (0.18 + 0.76 * k)) ** 0.7 + 0.35;
     for (let b = 0; b < 2; b++) {
-      // Opposite each other, the golden angle on from the tier below, so no two clumps hang above each other.
+      // Stagger the sockets to leave irregular windows through the crown.
+      const y = tier + (b - 0.5) * (0.32 + 0.48 * r());
       const yaw = (b + r() * 0.46) * Math.PI + t * 2.4;
       const exposed = Math.cos(yaw + stretch * 3 + k * 0.8);
-      // Some near the trunk, some far out: they overlap into one crown with holes, not a string of balls.
-      const out = width * (0.54 + r() * 0.48) * (1 + exposed * 0.22);
-      const rise = 0.06 + r() * 0.72 + exposed * 0.28;
+      // Shorten groups of branches on the shaded side.
+      const out = width * (0.56 + r() * 0.46) * (0.96 + exposed * 0.28);
+      const rise = 0.04 + r() * 0.82 + exposed * 0.23;
       const at = new THREE.Vector3(Math.cos(yaw) * out, y + rise, Math.sin(yaw) * out);
       // The bough rises from the trunk a little below its clump, which hangs from its end.
       const from = new THREE.Vector3(stemOffset('birch', (y - 0.6) / top), y - 0.6, 0);
@@ -623,32 +634,38 @@ export function leafyCrown(stretch: number): TreePart[] {
       // Spend the fourth side of the upper sticks on visible low forks.
       const geo = stick(from, to.clone().normalize(), to.length(), 0.075, 3);
       parts.push({ geo, distant: t > 0 ? distantStick(geo) : undefined, color: bark, card: BIRCH_WOOD });
-      if (t < Math.floor(tiers / 3)) {
-        const fork = from.clone().addScaledVector(to, 0.43);
-        parts.push({ geo: stick(fork, towards(yaw + 0.76, 0.94), out * 0.58, 0.04, 3), color: bark, card: BIRCH_WOOD });
-      }
-      // Split the same seven sprays into a dense core and a sparse outer tip.
-      const size = (1.05 + r() * 0.4) * (1 - 0.28 * k);
-      // Tall birches trail fine sprays below the branch. Shorter crowns fan out.
-      const pitch = 1.38 + Math.min(0.84, (stretch - 1.3) * 0.62) + 0.24 * Math.sin(yaw * 3) - 0.26 * k;
-      const tip = at.clone().addScaledVector(towards(yaw + 0.38, pitch), size * 0.94);
+      const size = (0.98 + r() * 0.39) * (1 - 0.24 * k);
+      // Low forks carry a separate tuft. Higher twigs split at the main spray.
+      const low = t < Math.floor(tiers / 3);
+      const side = b ? 1 : -1;
+      const fork = from.clone().addScaledVector(to, low ? 0.46 : 0.82);
+      const spur = towards(yaw + side * 1.12, 0.84 + 0.43 * r());
+      const length = low ? out * 0.68 : size * 0.64;
+      if (low) parts.push({ geo: stick(fork, spur, length, 0.04, 3), color: bark, card: BIRCH_WOOD });
+      const forkTip = fork.addScaledVector(spur, length);
+      // Tall crowns trail their outer leaves. Short crowns spread outwards.
+      const pitch = 1.44 + (stretch - 1.3) * 0.61 + 0.32 * Math.sin(yaw * 3) - 0.36 * k;
+      const shoot = towards(yaw - side * 0.32, pitch);
+      const tip = at.clone().addScaledVector(shoot, size * 0.81);
       // Lower sockets are sheltered by the canopy. The tips see more sky
       // even on the short side of an asymmetric tree.
       const sky = 0.12 + 0.42 * k + 0.16 * (out / width);
-      const core = leafClump(at, size, r, 5, sky);
+      const core = leafClump(at, size, r, 4, sky, to.normalize());
       // The lower fringe and both tip sprays stay intact. Thin only the
       // overlapping sprays inside the upper crown.
       if (t > 0) {
         const p = core.geo.getAttribute('position');
-        const sprays = Array.from({ length: 5 }, (_, j) => {
+        const sprays = Array.from({ length: 4 }, (_, j) => {
           const first = j * 6;
           let reach = 0;
           for (let i = first; i < first + 6; i++) reach = Math.max(reach, p.getX(i) ** 2 + p.getZ(i) ** 2);
           return { first, reach };
         });
-        core.distant = sprays.sort((a, b) => b.reach - a.reach).slice(0, 3).flatMap(({ first }) => Array.from({ length: 6 }, (_, i) => first + i));
+        core.distant = sprays.sort((a, b) => b.reach - a.reach).slice(0, 2).flatMap(({ first }) => Array.from({ length: 6 }, (_, i) => first + i));
       }
-      parts.push(core, leafClump(tip, size * 0.62, r, 2, Math.min(1, sky + 0.42)));
+      parts.push(core,
+        leafClump(tip, size * 0.72, r, 2, Math.min(1, sky + 0.42), shoot),
+        leafClump(forkTip, size * 0.61, r, 1, sky + 0.22, spur));
     }
   }
   return parts;

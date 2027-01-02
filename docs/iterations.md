@@ -356,6 +356,19 @@ one side and vary the angle of the tips. The same shape follows the tree through
 shadows and motion vectors. The trunk stays in place and the crown stays within its
 original horizontal reach. This reuses the existing instance batches and texture atlas.
 
+## 41. Forked birch and aspen crowns, 2 Jan 2027
+
+![Sora on Grinsbol with gaps in the leafy crowns beside the road](iterations/41-broadleaf.jpg)
+
+Look up from this spot to see the branch forks against the sky. Each bough has four
+leaf sprays along its main axis, two at the outer tip and one on a side shoot.
+The branch sockets sit at staggered heights. A leaning leader breaks up the top,
+and individual trees vary in width across the two horizontal axes.
+
+The three detailed crowns still use 194, 286 and 418 triangles. The simpler model
+spreads its ten leaf cards over three groups. Both use the existing leaf texture
+and instance batches. The bare winter branches are unchanged.
+
 ## How the pictures were taken
 
 Pictures 1–16 each show a checkout of the commit named above, run on the dev server and photographed in headless Chrome with

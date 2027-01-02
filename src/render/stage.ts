@@ -1224,15 +1224,19 @@ function leafColors(stage: Stage): number[] {
 
 /**
  * Birches and aspens: a slim white trunk and, by the road (`fine`), a forked crown of leafy clumps; behind them a rounded
- * crown of two lumps; or the `bare` boughs of winter. One colour per tree from `colors`.
+ * crown of three sprays; or the `bare` boughs of winter. One colour per tree from `colors`.
  */
 function buildBroadleaf(trees: Tree[], colors: number[], bare: boolean, fine: boolean): THREE.Group {
   const group = new THREE.Group();
   // The leaves are white and take the tree's colour per instance; the trunk and boughs keep their own.
   const leafy = !bare && fine && !lite;
-  // The far crowns are two clumps of leaf cards.
+  // Keep the ten distant cards but break the outline on both sides.
   const clumps = rng(71);
-  const far: TreePart[] = [leafClump(new THREE.Vector3(0, 5.2, 0), 1.9, clumps, 6, 0.68), leafClump(new THREE.Vector3(0.75, 4.2, 0.2), 1.25, clumps, 4, 0.3)];
+  const far: TreePart[] = [
+    leafClump(new THREE.Vector3(-0.15, 5.43, 0.18), 1.69, clumps, 5, 0.73),
+    leafClump(new THREE.Vector3(0.86, 4.28, 0.26), 1.26, clumps, 3, 0.36),
+    leafClump(new THREE.Vector3(-0.81, 4.05, -0.46), 1.07, clumps, 2, 0.42),
+  ];
   const crown: TreePart[] = bare ? bareCrown(fine && !lite, fine) : leafy ? [] : far;
   // Older, fissured bark gives way to white paper above the root flare.
   const birchShade = (x: number, y: number, z: number) => y < 0.1 ? 0.15 : y < 1 ? 0.56 + 0.26 * Math.sin(x * 23 + z * 14) : 1;
@@ -1267,7 +1271,11 @@ function buildBroadleaf(trees: Tree[], colors: number[], bare: boolean, fine: bo
     // The nearest stretch, and what is left of the tree's own stretched upwards: a little at most.
     const stretch = scale.y / scale.x;
     const v = CROWN_STRETCHES.reduce((best, s, k) => (Math.abs(s - stretch) < Math.abs(CROWN_STRETCHES[best]! - stretch) ? k : best), 0);
-    crowns[v]!.push({ m: new THREE.Matrix4().compose(pos, q, scale.setY((scale.x * stretch) / CROWN_STRETCHES[v]!)), c: color.clone(), fall: t.fall });
+    // Vary the oval independently of the trunk. Keep the same height and
+    // orientation so the branch sockets follow the bend of the parent stem.
+    const oval = cellNoise(Math.round(t.x * 11), Math.round(t.z * 11)) - 0.5;
+    scale.set(scale.x * (0.93 + 0.14 * oval), scale.y / CROWN_STRETCHES[v]!, scale.z * (0.93 - 0.14 * oval));
+    crowns[v]!.push({ m: new THREE.Matrix4().compose(pos, q, scale), c: color.clone(), fall: t.fall });
   });
   broadleaf.castShadow = true;
   broadleaf.receiveShadow = true;
