@@ -845,7 +845,7 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
     };
     const vertical = (d: 1 | -1) => {
       // Up and down browse events even when a preview action has focus.
-      if (toCard(d, false) || (!opts.calendar && toStop(d))) return;
+      if (toCard(d, false) || ((!opts.calendar || opts.tabs) && toStop(d))) return;
       // Nothing to browse: the keys scroll a long page instead.
       if (buttons.length < 2) return void scroller()?.scrollBy({ top: d * 80 });
       if (opts.hero && rows) {

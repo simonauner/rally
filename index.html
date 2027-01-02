@@ -947,6 +947,11 @@
       /* The gamepad's buttons beside the keys: only as wide as they need; the panel as wide as the table. */
       #menu .keytable td.keys.pad { width: auto; white-space: nowrap; }
       #menu.side .panel:has(> .body > .keybinds) { width: auto; }
+      #menu.side.hero .calendar .body:has(.keybinds) { padding: 10px 16px; margin: 0; border-top: 3px solid var(--pick); background: var(--card); text-shadow: none; }
+      #menu .calendar:has(.keybinds) > .title-row > button.selected:not(:focus):not(:hover) { background: var(--card); color: var(--text); box-shadow: none; }
+      #menu .calendar .keytable td { padding-block: 7px; }
+      #menu .calendar .keybinds button.small { border-color: transparent; background: var(--menu-surface); font-weight: 800; }
+      #menu .calendar .keybinds button.small:is(:hover, :focus-visible, .primary):not(:disabled) { background: var(--pick); color: var(--on-pick); }
       #menu .keybinds-foot { margin-top: 10px; text-align: right; }
       #menu .map { display: block; width: 100%; max-height: calc(40 * var(--uvh)); margin-top: 10px; }
       #menu .stagemap .credit { margin-top: 8px; font-size: var(--fs-xs); line-height: 1.4; color: var(--text-secondary); }

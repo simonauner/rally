@@ -9,22 +9,38 @@ let opened = 0;
 
 /** `show` draws it on a page of its own (the pause menu's stage). */
 export async function showControls(show: ShowMenu = showMenu) {
-  const id = `keybinds-${++opened}`;
-  const closed = show({
-    title: t('Kontroller', 'Controls'),
-    body: `<div class="keybinds" id="${id}"></div>`,
-    items: [backItem(0)],
-    cancel: 0,
-    side: true,
-  });
-  const root = document.getElementById(id);
-  const stop = root && mount(root);
-  await closed;
-  stop?.();
+  const driving: Action[] = ['throttle', 'brake', 'left', 'right', 'handbrake', 'recover', 'manual', 'shiftUp', 'shiftDown'];
+  const view: Action[] = ['camera', 'lookLeft', 'lookBehind', 'lookRight', 'lightBar', 'ghost'];
+  const labels = [t('Körning', 'Driving'), t('Sikt', 'View'), t('Övrigt', 'Other')];
+  const grouped = show === showMenu;
+  let page = 0;
+  while (page >= 0) {
+    const id = `keybinds-${++opened}`;
+    const table = `<div class="keybinds" id="${id}"></div>`;
+    const closed = show<number>({
+      title: t('Kontroller', 'Controls'), side: true,
+      ...(grouped ? {
+        hero: true, calendar: 'stage' as const,
+        tabs: labels.map((label, value) => ({ label, value, on: value === page })),
+        body: `<div class="rally-preview"><strong>${t('Tangentbord och handkontroll', 'Keyboard and gamepad')}</strong>
+          <h2>${labels[page]}</h2><div class="route-facts">
+          ${t('Välj Ändra och tryck på de tangenter du vill använda. Välj Spara för att behålla dem.', 'Select Edit and press the keys you want to use. Select Save to keep them.')}
+          <p>${t('Handkontrollens knappar är fasta.', 'Gamepad buttons are fixed.')}</p></div></div>`,
+        itemsIntro: `<div class="body">${table}</div>`,
+      } : { body: table }),
+      items: [backItem(-1)], cancel: -1,
+    });
+    const root = document.getElementById(id);
+    const actions = grouped ? SHOWN_ACTIONS.filter(({ id }) =>
+      (driving.includes(id) ? 0 : view.includes(id) ? 1 : 2) === page) : SHOWN_ACTIONS;
+    const stop = root && mount(root, actions);
+    page = await closed;
+    stop?.();
+  }
 }
 
 /** Draws the table and keeps it up to date; returns what stops that. */
-function mount(root: HTMLElement) {
+function mount(root: HTMLElement, actions: typeof SHOWN_ACTIONS) {
   /** The row being edited and the keys recorded so far; `recording` once the field has been clicked. */
   let editing: { a: Action; keys: string[]; recording: boolean } | null = null;
 
@@ -40,7 +56,7 @@ function mount(root: HTMLElement) {
     return `<td class="keys pad">${names.length ? names.map((n) => `<kbd class="kbd">${escapeHtml(n)}</kbd>`).join('') : '<span class="kbd-none">–</span>'}</td>`;
   };
   const render = () => {
-    const rows = SHOWN_ACTIONS.map((a) => {
+    const rows = actions.map((a) => {
       if (editing?.a === a.id) {
         return `<tr class="editing" data-a="${a.id}"><td>${a.label}</td>
           <td class="keys"><div class="kbd-input${editing.recording ? ' recording' : ''}" tabindex="0" role="textbox" aria-label="${t('Nya tangenter för', 'New keys for')} ${a.label}" data-keys="all">${fieldHtml()}</div></td>${pad(a.id)}
@@ -52,7 +68,7 @@ function mount(root: HTMLElement) {
     root.innerHTML = `<table class="specs keytable">
         <thead><tr><th>${t('Funktion', 'Action')}</th><th>${t('Tangentbord', 'Keyboard')}</th><th>${t('Handkontroll', 'Gamepad')}</th><th></th></tr></thead>
         <tbody>${rows}</tbody></table>
-      <div class="keybinds-foot"><button class="small" data-keys="press" data-do="reset"><span>${t('Återställ standard', 'Reset to defaults')}</span></button></div>`;
+      <div class="keybinds-foot"><button class="small" data-keys="press" data-do="reset"><span>${t('Återställ alla tangenter', 'Reset all keys')}</span></button></div>`;
   };
 
   /** Redraws only the field and the save button, so the field keeps focus while recording. */
