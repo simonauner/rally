@@ -78,10 +78,12 @@ def lzw(data):
     return bytes(out)
 
 class Raster:
-    def __init__(self, url, cache):
-        self.url = url; self.cache = os.path.join(cache, os.path.basename(url)[:-4]); os.makedirs(self.cache, exist_ok=True)
+    def __init__(self, url, cache, offline=False):
+        self.url = url; self.cache = os.path.join(cache, os.path.basename(url)[:-4])
+        self.offline = offline
+        if not offline: os.makedirs(self.cache, exist_ok=True)
         path = os.path.join(self.cache, 'layout.json')
-        if not os.path.exists(path): json.dump(layout(self.url), open(path, 'w'))
+        if not offline and not os.path.exists(path): json.dump(layout(self.url), open(path, 'w'))
         self.L = json.load(open(path)); self.tiles = {}; self.across = math.ceil(self.L['w'] / self.L['tw'])
 
     def tile(self, ti, tj):
@@ -90,6 +92,7 @@ class Raster:
         # Kept compressed: a species strip is 2 MB unpacked.
         path = os.path.join(self.cache, f'{tj}_{ti}.lzw')
         if not os.path.exists(path):
+            if self.offline: return None
             L = self.L; k = tj * self.across + ti
             (ob, of), (cb, cf) = L['offsets'], L['counts']
             off = struct.unpack('<' + of, get(self.url, ob + k * struct.calcsize(of), struct.calcsize(of)))[0]
@@ -131,12 +134,14 @@ def encode(row):
 assert encode([(100, 200, 50, 40)] * len(OFFSETS) + [(0, None, None, None)] * len(OFFSETS)) == 'z' * len(OFFSETS) + 'a' * len(OFFSETS) + 'ramaka', 'encode'
 
 
-def stage(name, stands=False):
+def stage(name, stands=False, audit=None):
     D = os.path.join(HERE, name); route = json.load(open(D + '/route.json'))
     parts = json.load(open(D + '/config.json'))['parts']
-    cache = os.path.join(os.environ.get('RALLY_GEO', HERE) if stands else HERE, name, 'sgd')
-    R = Raster(SGD.format('Vegkvot'), cache); H = Raster(SGD.format('P95'), cache)
-    G, T, B = ([Raster(SPECIES.format(k), cache) for k in ks] for ks in (SPRUCES, PINES, BROADLEAVES))
+    offline = audit is not None
+    root = os.environ['RALLY_GEO'] if offline else os.environ.get('RALLY_GEO', HERE) if stands else HERE
+    cache = os.path.join(root, name, 'sgd')
+    R = Raster(SGD.format('Vegkvot'), cache, offline); H = Raster(SGD.format('P95'), cache, offline)
+    if not offline: G, T, B = ([Raster(SPECIES.format(k), cache) for k in ks] for ks in (SPRUCES, PINES, BROADLEAVES))
     # Distances along the route in the same flat metres as pipeline.py, which the game's stages are built in.
     LAT0, LON0 = route[0]['lat'], route[0]['lon']; KX = 111320 * math.cos(math.radians(LAT0)); KY = 110540
     P = [((p['lon'] - LON0) * KX, (p['lat'] - LAT0) * KY) for p in route]; S = [0.0]
@@ -154,6 +159,9 @@ def stage(name, stands=False):
     def sample(x, z):
         """Crown cover (%), the height of the tallest trees (P95, dm), the broadleaved and the pines' shares (%) at (x, z)."""
         e, n = sweref(LAT0 + z / KY, LON0 + x / KX)
+        if offline:
+            # Keep zero cover separate from missing data. Height is in decimetres.
+            return R.at(e, n), H.at(e, n), mean(R, e, n), mean(H, e, n)
         return (mean(R, e, n), mean(H, e, n), *species(e, n))
     def row(d, offsets=OFFSETS):
         i = max(0, min(len(S) - 2, next((k for k in range(len(S) - 1) if S[k + 1] >= d), len(S) - 2)))
@@ -163,6 +171,13 @@ def stage(name, stands=False):
         return [sample(x + nx * o * side, z + nz * o * side) for side in (1, -1) for o in offsets]
     out = {}
     for pn, a, b in parts:
+        if offline:
+            distances = [10, 20, 30, 40]
+            for d in range(a, b + 1, 10):
+                for i, values in enumerate(row(d, distances)):
+                    offset = distances[i % len(distances)] * (1 if i < len(distances) else -1)
+                    audit.writerow([pn, d - a, offset, *(round(v, 2) if v is not None else '' for v in values)])
+            continue
         if stands:
             # Two sides of four samples each. Shared by tree placement and rendering.
             out[pn] = ''.join(encode_stand(cell) for d in range(a, b + 20, 20)
@@ -186,6 +201,15 @@ def encode_stand(cell):
     def letter(v, top):
         return chr(97 + round(max(0, min(1, v / top)) * 25))
     return letter(cover, 100) + letter(height, 300) + letter(broad, 100) + letter(pine, 100)
+
+
+if __name__ == '__main__' and sys.argv[1:2] == ['--audit']:
+    import csv
+    writer = csv.writer(sys.stdout, lineterminator='\n')
+    writer.writerow(['part', 'along_m', 'left_m', 'cover_pct', 'p95_dm', 'mean_cover_pct', 'mean_p95_dm'])
+    for name in sys.argv[2:] or STAGES:
+        stage(name, audit=writer)
+    sys.exit(0)
 
 
 if __name__ == '__main__' and sys.argv[1:2] == ['--stands']:

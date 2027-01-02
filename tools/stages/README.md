@@ -298,5 +298,15 @@ individual strips at the same offsets as the road joins. When regenerating, bump
 python3 -I tools/stages/forest.py --stands > src/physics/real/standData.ts
 ```
 
+To inspect stand boundaries, set `RALLY_GEO` to the geodata cache and run
+`python3 -I tools/stages/forest.py --audit varmskog back > forest.csv` outside the data generation
+pipeline. Omit the route names for all routes. This mode only reads existing SGD2 tiles. It samples
+every 10 m at signed distances of 10, 20, 30 and 40 m from the road centre (positive on the left).
+Each row compares a native cell with the 3 × 3 mean before quantization and interpolation. Empty
+fields indicate missing values. Zero is retained. A missing tile layout requires populating the cache
+first. Consecutive samples may share a pixel, and parts can overlap. Do not interpret the rows as
+independent trees or as a measurement of visibility at driver height.
+
+
 With the current `route.json`, `elev.json` and the OSM extracts from November 2026 the scripts produce exactly the
 checked-in files. A new OSM extract can give different junctions or a different route.
