@@ -4,7 +4,7 @@ import { attribute, cameraPosition, diffuseColor, instanceColor, mix, normalWorl
 import { rng } from '../physics/rng';
 import { addDistantIndices } from './tiles';
 import { lite } from '../quality';
-import { BIRCH_WOOD, BOUGH, CARD, carded, cardMaterial, cellUv, FAR, grassUv, HERB_ROWS, PLAIN, SPRUCE_PROFILE, SPRAY, WOOD } from './foliage';
+import { BIRCH_WOOD, BOUGH, CARD, CONIFER, carded, cardMaterial, cellUv, FAR, grassUv, HERB_ROWS, PLAIN, SPRUCE_PROFILE, SPRAY, WOOD } from './foliage';
 import { forestDay, sunDirection } from './lighting';
 import { sunlit } from './weather';
 
@@ -295,14 +295,15 @@ export function groundCover(color: number, leafy = false): THREE.BufferGeometry 
  * lowest tier) to 1: the needles in `color` as a card of the bough's drawing folded along its back, and in `top` the snow that lies on the back (TREE_SNOW), if any.
  */
 function boughs(kind: 'spruce' | 'pine', tiers: number, y0: number, y1: number, reach: (k: number) => number, count: (k: number) => number, color: number, top: number, simple = false, irregularStand = false): TreePart[] {
-  const r = rng(91);
+  const pine = kind === 'pine';
+  const r = rng(pine ? 317 : 91);
   const green: number[] = [];
   const uvs: number[] = [];
   const normals: number[] = [];
   // Only snow needs separate colours for the top and the hanging needles.
   const snowy = top === TREE_SNOW;
-  // Unloaded spruce tips sweep sideways too, with less vertical sag.
-  const irregular = snowy || kind === 'spruce';
+  const fan = (u: number, v: number) => pine ? cellUv(CONIFER, u, v * 0.49) : cellUv(BOUGH, u, v);
+  const sideView = (u: number, v: number) => cellUv(CONIFER, u, 0.5 + 0.5 * v);
   const variation = rng(241);
   const hanging: number[] = snowy ? [] : green;
   const farGreen: number[] = [];
@@ -321,27 +322,64 @@ function boughs(kind: 'spruce' | 'pine', tiers: number, y0: number, y1: number, 
       // changing the trunk or the maximum reach towards the road.
       // Adjacent branches catch the same drift. Keep the underlying random
       // sequence independent of season so the bare silhouette stays stable.
-      const weight = irregular ? variation() : 0;
+      const weight = variation();
       const load = snowy ? 0.26 + 0.58 * weight + 0.24 * Math.cos(yaw + k * 4) : weight;
-      const sweep = irregular ? (variation() - 0.5) * 0.46 : 0;
+      const sweep = (variation() - 0.5) * (pine ? 0.68 : 0.46);
       // Group shorter limbs on one side, with open windows between pine fans.
-      const shelter = snowy ? 1 : 1 - (kind === 'pine' ? 0.32 : 0.16) * Math.max(0, Math.sin(yaw + k * 1.7));
+      const shelter = 1 - (pine ? 0.28 : 0.16) * Math.max(0, Math.sin(yaw + k * 1.7));
       const len = shelter * reach(k) * (0.66 + r() * 0.34) * (1 - 0.32 * notch);
       const [c, s] = [Math.cos(yaw), Math.sin(yaw)];
-      const y = Math.min(6, y0 + (y1 - y0 - 0.3) * k + (r() - 0.5) * (irregularStand ? 0.98 - 0.71 * k : 0.55 - 0.35 * k) + (irregular ? (load - 0.5) * (0.56 - 0.35 * k) : 0));
+      const stagger = (r() - 0.5) * (irregularStand ? 0.92 - 0.71 * k : 0.55 - 0.35 * k);
+      const y = Math.max(0.18, Math.min(5.98, y0 + (y1 - y0 - 0.3) * k + stagger + (load - 0.5) * (0.56 - 0.35 * k)));
       // Preserve the two samples once used for a separate snow cap, including on summer trees.
       const spread = 0.78 + 0.49 * r();
       const exposure = 0.25 + 0.48 * r();
-      const half = len * (0.38 + 0.06 * Math.sin(yaw + t)) * (irregular ? spread : 1);
+      const half = len * ((pine ? 0.43 : 0.38) + 0.06 * Math.sin(yaw + t)) * spread;
       /** `out` m from the stem along the bough, `across` m to its side, `up` m above its middle. */
-      const at = (out: number, across: number, up: number) => [c * out - s * across, y + up, s * out + c * across];
+      const socket = simple ? 0 : stemOffset(kind, (y + 0.3) / 6.3);
+      const at = (out: number, across: number, up: number) => [socket + c * out - s * across, y + up, s * out + c * across];
       // The boughs hang by their own weight, the long low ones most.
       const droop = len * (0.21 + 0.09 * Math.sin(yaw * 3 + t)) * (1 - 0.6 * k);
-      const bend = droop * (snowy ? 0.38 + 1.46 * load : irregular ? 0.56 + 0.55 * load : 1);
+      const bend = droop * (snowy ? 0.38 + 1.46 * load : 0.56 + 0.55 * load);
       const end = len * Math.sqrt(1 - sweep * sweep);
-      const tipY = (irregular ? -0.16 - bend : -0.06 - bend * 0.54 + 0.13 * Math.sin(3 * yaw + k)) + (snowy ? 0.18 * (1 - load) : 0);
-      const [root, back, tip] = [at(0, 0, 0.3), at(len * 0.6, -sweep * len * 0.3, 0.08 - bend * 0.45 + (snowy ? load * 0.13 : 0)), at(end, len * sweep, tipY)];
-      const wing = (side: number) => at(len * (0.55 + side * sweep * 0.52), half * side, -0.14 - bend * 0.6 + side * sweep * 0.5);
+      if (pine) {
+        // Pine fans have broad ends. Cross two planes along the limb axis
+        // and let the ragged needle clusters define the outline in both.
+        const lift = Math.min(6.32 - y, 0.3 + len * (0.09 + 0.19 * k) - 0.48 * bend);
+        const limb = (side: boolean, fork: number) => {
+          const points = side ? hanging : green;
+          const tex = side ? hangingUvs : uvs;
+          const ns = side ? hangingNormals : normals;
+          const start = points.length / 3;
+          const yawOffset = len * (sweep + fork * 0.36);
+          const height = Math.min(0.23 * len, Math.max(0.08, 6.54 - y - lift));
+          for (const [v, sign] of [[0, -1], [1, -1], [1, 1], [0, -1], [1, 1], [0, 1]] as const) {
+            const out = fork ? 0.3 + 0.49 * v : v;
+            const width = sign * (fork ? 0.56 : 1) * (v ? 0.95 : 0.6);
+            const across = out * yawOffset + width * (side ? half * 0.15 : half);
+            const up = 0.3 + (lift - 0.3) * out + width * (side ? height : 0.09 * len * sweep) - (fork ? 0.08 : 0);
+            const scale = Math.min(1, 2.13 / Math.hypot(end * out, across));
+            points.push(...at(end * out * scale, across * scale, up));
+            tex.push(...fan(sign < 0 ? 0 : 1, v));
+            ns.push(c * exposure, side ? 0.64 : 0.9, s * exposure);
+          }
+          if (!simple && !fork) {
+            const far = side ? farHanging : farGreen;
+            for (let i = 0; i < 6; i++) far.push(start + i);
+          }
+        };
+        limb(false, 0);
+        limb(true, 0);
+        if (!simple && k < 0.85) limb(false, b % 2 ? 1 : -1);
+        continue;
+      }
+      const tipY = 0.12 * k - 0.05 - bend + 0.08 * Math.cos(yaw * 3);
+      const ridge = 0.09 - 0.68 * bend;
+      const root = at(0, 0, 0.3);
+      const back = at(len * 0.6, -sweep * len * 0.3, ridge);
+      const tip = at(end, len * sweep, tipY);
+      const wing = (side: number) => at(len * (0.55 + side * sweep * 0.42), half * side,
+        ridge - 0.17 + side * sweep * 0.5);
       const [left, right] = [wing(1), wing(-1)];
       // Behind the first rows use a single flat diamond plus the hanging spray. The silhouette stays ragged.
       // Keep the entire bottom whorl. Higher up, join the same four
@@ -355,26 +393,27 @@ function boughs(kind: 'spruce' | 'pine', tiers: number, y0: number, y1: number, 
       else green.push(...root, ...left, ...back, ...root, ...back, ...right, ...left, ...tip, ...back, ...back, ...tip, ...right);
       // The same folded blade as a card of the bough's drawing, and a second card hanging from its back with the
       // twigs of one side, so the bough has needles to show from the side too. All of it is lit as facing out and up.
-      const u = { root: cellUv(BOUGH, 0.5, 0), left: cellUv(BOUGH, 0, 0.55), right: cellUv(BOUGH, 1, 0.55), back: cellUv(BOUGH, 0.5, 0.6), tip: cellUv(BOUGH, 0.5, 1), rootEdge: cellUv(BOUGH, 0.04, 0), tipEdge: cellUv(BOUGH, 0.04, 1) };
+      const u = { root: fan(0.5, 0), left: fan(0, 0.55), right: fan(1, 0.55), back: fan(0.5, 0.6), tip: fan(0.5, 1) };
       if (simple) uvs.push(...u.root, ...u.left, ...u.right, ...u.left, ...u.tip, ...u.right);
       else uvs.push(...u.root, ...u.left, ...u.back, ...u.root, ...u.back, ...u.right, ...u.left, ...u.tip, ...u.back, ...u.back, ...u.tip, ...u.right);
-      const hang = len * (0.25 + 0.09 * Math.cos(yaw * 4 + t));
-      const [rootDown, tipDown] = [at(0, 0, 0.3 - hang * 0.5), at(end, len * sweep, tipY - hang)];
-      // At distance only the outer half breaks the silhouette.
-      const short = simple && irregular;
+      const hang = len * (0.27 + 0.09 * Math.cos(yaw * 4 + t));
+      const rootDown = at(0, 0, 0.3 - hang * 0.65);
+      const inset = 0.67 + 0.11 * load;
+      const tipDown = at(end * inset, len * sweep * inset, tipY - hang);
+      const topIn = sideView(0, 1);
+      const topOut = sideView(1, 1);
+      const lowIn = sideView(0, 0);
+      const lowOut = sideView(1, 0);
       if (!simple) {
         const start = hanging.length / 3;
         for (let i = t === 0 ? 0 : 3; i < 6; i++) farHanging.push(start + i);
-      }
-      if (!short) {
         hanging.push(...root, ...rootDown, ...tipDown);
-        hangingUvs.push(...u.root, ...u.rootEdge, ...u.tipEdge);
+        hangingUvs.push(...topIn, ...lowIn, ...lowOut);
       }
       hanging.push(...root, ...tipDown, ...tip);
-      hangingUvs.push(...u.root, ...u.tipEdge, ...u.tip);
-      const outward = irregular ? exposure : 0.5;
-      for (let i = 0; i < (simple ? 6 : 12); i++) normals.push(c * outward, 0.85, s * outward);
-      for (let i = 0; i < (short ? 3 : 6); i++) hangingNormals.push(c * 0.5, 0.85, s * 0.5);
+      hangingUvs.push(...topIn, ...lowOut, ...topOut);
+      for (let i = 0; i < (simple ? 6 : 12); i++) normals.push(c * exposure, 0.85, s * exposure);
+      for (let i = 0; i < (simple ? 3 : 6); i++) hangingNormals.push(c * 0.79, 0.6, s * 0.79);
     }
   }
   // Each bough is dark at the stem, where the ones above shade it, and light at its tip; the low ones are darker throughout.
@@ -461,7 +500,8 @@ function spruceCore(base: number, color: number): TreePart {
 export function spruce(fine: boolean, winter: boolean, mature = false, irregularStand = false): THREE.BufferGeometry {
   const c = conifers(winter);
   const base = mature ? (winter ? 1.95 : irregularStand ? 2.85 : 2.45) : 0.5;
-  const reach = (k: number) => (SPRUCE_REACH - 0.2) * (1 - k) ** 0.75 + 0.2;
+  // The longest green boughs sit above an incomplete bottom whorl.
+  const reach = (k: number) => 0.16 + (SPRUCE_REACH - 0.16) * (1 - k) ** 0.69 * (1 - 0.25 * Math.exp(-k * 18));
   return treeGeometry([
     // Up to the top shoot, or the uppermost boughs hang in the air.
     { geo: trunk('spruce', fine, winter), color: irregularStand ? 0x968579 : c.bark, shade: trunkShade },
@@ -477,19 +517,22 @@ export function spruce(fine: boolean, winter: boolean, mature = false, irregular
 }
 
 /** A pine in the tree's scale: dead boughs up a tall stem, and a ragged crown of needles at the top. */
-export function pine(fine: boolean, winter: boolean, irregularStand = false): THREE.BufferGeometry {
+export function pine(fine: boolean, winter: boolean, irregularStand = false, young = false): THREE.BufferGeometry {
   const c = conifers(winter);
   const full = fine && !lite;
   const r = rng(97);
-  const dead: TreePart[] = Array.from({ length: full ? 14 : 3 }, (_, i) => {
-    const y = 1.5 + 2.8 * (i / (full ? 13 : 2));
-    const geo = stick(new THREE.Vector3(fine ? stemOffset('pine', y / 6.3) : 0, y, 0), towards(i * 2.4 + r() * 0.5, 1.45 + r() * 0.2), winter ? 0.28 + r() * 0.98 : irregularStand ? 0.16 + r() * 0.58 : 0.9 + r() * 0.8, winter || irregularStand ? 0.023 : 0.035);
+  const count = young ? 0 : full ? 10 : 2;
+  const dead: TreePart[] = Array.from({ length: count }, (_, i) => {
+    const y = 1.1 + 2.6 * (i + r() * 0.5) / count;
+    const geo = stick(new THREE.Vector3(fine ? stemOffset('pine', y / 6.3) : 0, y, 0), towards(i * 2.4 + r() * 0.5, 1.45 + r() * 0.2), 0.14 + r() * 0.54, 0.023);
     return { geo, distant: distantStick(geo), color: c.bark, snowy: winter };
   });
   return treeGeometry([
-    { geo: trunk('pine', fine, winter), color: irregularStand ? 0xab8d79 : c.pineBark, shade: winter ? pineShade : trunkShade },
+    { geo: trunk('pine', fine, winter), color: young ? c.bark : winter ? c.pineBark : 0xb0805a, shade: young ? trunkShade : pineShade },
     ...dead,
-    ...boughs('pine', full ? 5 : 3, winter ? 3.95 : 4.3, 6.1, (k) => 1.7 * Math.sqrt(1 - (winter ? 0.52 : 0.8) * k), () => (full ? 7 : 4), c.pine, c.pineTop, !full, irregularStand),
+    ...boughs('pine', full ? 6 : 4, young ? 0.85 : 3.55, 6.15,
+      (k) => young ? 0.38 + 1.79 * (1 - k) ** 0.7 : 1.37 + 0.84 * Math.sin(3.9 * k + 0.24),
+      (k) => full ? 8 - 3 * k : 4 - 2 * k, young && !winter ? 0x58754a : c.pine, c.pineTop, !full, irregularStand),
   ]);
 }
 

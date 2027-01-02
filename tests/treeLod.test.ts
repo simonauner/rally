@@ -1,13 +1,33 @@
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';
 import { bareCrown, CROWN_STRETCHES, forestPlant, leafyCrown, pine, spruce, treeGeometry } from '../src/render/trees';
+import { CARD } from '../src/render/foliage';
 import { TILE_NAME, tileCuller } from '../src/render/tiles';
 
 const models = [
   ...CROWN_STRETCHES.map((stretch) => treeGeometry(leafyCrown(stretch))),
   ...[false, true].flatMap((winter) => [spruce(true, winter), spruce(true, winter, true), pine(true, winter), pine(false, winter)]),
+  ...[false, true].flatMap(winter => [pine(true, winter, !winter, true), spruce(true, winter, true, !winter)]),
   ...[false, true].map((fine) => treeGeometry(bareCrown(fine))),
 ];
+
+// The lower live branches must survive winter and the simpler model.
+for (const winter of [false, true]) for (const fine of [false, true]) {
+  const base = (young: boolean) => {
+    const tree = pine(fine, winter, !winter, young);
+    const pos = tree.getAttribute('position');
+    const card = tree.getAttribute('card');
+    let lowest = Infinity;
+    for (let i = 0; i < pos.count; i++) {
+      if (card.getX(i) !== CARD) continue;
+      assert.ok(Math.hypot(pos.getX(i), pos.getZ(i)) <= 2.2, 'pine exceeds its roadside clearance');
+      lowest = Math.min(lowest, pos.getY(i));
+    }
+    assert.ok(tree.index!.count / 3 <= (fine ? 358 : 84));
+    return lowest;
+  };
+  assert.ok(base(true) + 1.5 < base(false));
+}
 
 for (const full of models) {
   const mesh = new THREE.InstancedMesh(full, new THREE.MeshBasicMaterial(), 2);

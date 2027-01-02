@@ -10,11 +10,12 @@ import { crownLighting, herbLighting, lowLighting } from './lighting';
  */
 const CELL_W = 512;
 const CELL_H = 1024;
-/** The cells: a bough from above, leaves and grass sharing a cell, and a spruce in profile. */
+/** The cells: a bough from above, leaves and grass sharing a cell, a spruce in profile, and conifer sprays. */
 export const BOUGH = 0;
 export const SPRAY = 1;
 export const SPRUCE_PROFILE = 2;
-const CELLS = 3;
+export const CONIFER = 3;
+const CELLS = 4;
 
 /** Where (u, v) of cell `cell` lies in the whole picture; v = 0 is the foot of a drawing. */
 export const cellUv = (cell: number, u: number, v: number): [number, number] => [(cell + u) / CELLS, v];
@@ -85,6 +86,83 @@ function drawBough(ctx: CanvasRenderingContext2D, x0: number) {
     }
   }
   needles(cx, 0, 0, 1, CELL_H * 0.97, 1.1);
+}
+
+/** One extra atlas column. The lower square is a forked pine limb seen from
+ * above. The upper square is a spruce's hanging side shoots, seen in profile. */
+function drawConiferSprays(ctx: CanvasRenderingContext2D) {
+  const r = rng(337);
+  ctx.save();
+  ctx.translate(CELL_W * CONIFER, 0);
+  ctx.beginPath();
+  ctx.rect(2, 1, CELL_W - 4, CELL_H - 2);
+  ctx.clip();
+  ctx.lineCap = 'round';
+  function stroke(x: number, y: number, u: number, v: number, width: number, value: number) {
+    ctx.beginPath();
+    ctx.strokeStyle = grey(value);
+    ctx.lineWidth = width;
+    ctx.moveTo(x, y);
+    ctx.lineTo(u, v);
+    ctx.stroke();
+  }
+  // Light new needles cluster around the ends of bare, woody forks.
+  const shoot = (x: number, y: number, angle: number, length: number, light: number) => {
+    const dx = Math.sin(angle), dy = Math.cos(angle);
+    stroke(x, y, x + dx * length, y + dy * length, 4, light * 0.53);
+    for (let i = 0; i < length; i += 2.4) {
+      const t = i / length;
+      const span = (7 + 11 * Math.sin(t * Math.PI)) * (0.62 + 0.52 * r());
+      for (const sign of [-1, 1]) {
+        const a = angle + sign * (0.4 + r() * 0.88);
+        const u = x + dx * i, v = y + dy * i;
+        stroke(u, v, u + span * Math.sin(a), v + span * Math.cos(a), 2 + r() * 2.6, light * (0.52 + 0.4 * r() + 0.22 * t));
+      }
+    }
+  };
+  stroke(256, 3, 256, 456, 8, 0.48);
+  for (let tier = 0; tier < 7; tier++) {
+    for (const sign of [-1, 1]) {
+      const y = 52 + tier * 50 + r() * 16;
+      const reach = 184 * (1 - Math.abs(tier - 2) * 0.19) * (0.8 + r() * 0.2);
+      const x = 256 + sign * reach, tip = y + 94 + r() * 35;
+      stroke(256, y, x, tip, 6, 0.4);
+      for (let i = 0; i < 6; i++) {
+        const t = 0.28 + i * 0.137;
+        const u = 256 + sign * t * reach, v = y + t * (tip - y);
+        const a = sign * (i % 2 ? 1.17 : 0.24);
+        shoot(u, v, a, 34 + r() * 32, 0.68 + 0.34 * t);
+        shoot(u, v, a - sign * 0.48, 28 + r() * 24, 0.75 + 0.26 * r());
+      }
+    }
+  }
+  // Upright terminal tufts thicken the centre in profile. The outer
+  // forks still let light between the tips.
+  for (let i = 0; i < 10; i++) {
+    for (const sign of [-1, 1]) {
+      const y = 116 + 34 * i;
+      const end = 256 + sign * (16 + 46 * r());
+      stroke(256, y, end, y + 22, 6, 0.53);
+      shoot(end, y + 22, sign * r() * 0.74, 39 + 14 * r(), 0.82 + 0.18 * r());
+    }
+  }
+  shoot(256, 434, 0, 60, 1);
+  // Long, uneven curtains of twigs. Leave breaks between groups.
+  ctx.translate(0, CELL_W);
+  stroke(5, 499, 504, 499, 10, 0.57);
+  for (let i = 0; i < 42; i++) {
+    const x = 10 + i * 11.6, t = x / CELL_W;
+    if (r() < 0.24) continue;
+    const length = (42 + 326 * Math.sin(t * Math.PI)) * (0.38 + 0.74 * r());
+    const arc = Math.min(471 - x, 12 + 45 * r());
+    for (let j = 0; j < length; j += 23) {
+      const u = x + arc * Math.sin(1.7 * j / length);
+      const v = 497 - j;
+      stroke(u, v, x + arc * Math.sin(1.7 * (j + 23) / length), v - 23, 5, 0.45);
+      shoot(u, v, Math.PI - (0.18 + r() * 0.62), 25 + r() * 27, 0.48 + 0.38 * r() + t * 0.12);
+    }
+  }
+  ctx.restore();
 }
 
 /** A spray of leaves on thin twigs, round and ragged at the edge, in the lower half of the cell at `x0`: dark leaves behind and light ones in front. */
@@ -294,6 +372,7 @@ function foliageTexture(): THREE.DataTexture {
     drawSpray(ctx, CELL_W * SPRAY);
     for (let type = 0; type < 4; type++) drawPatch(ctx, type);
     drawSpruceProfile(ctx, CELL_W * SPRUCE_PROFILE);
+    drawConiferSprays(ctx);
   });
   foliage = new THREE.DataTexture(data, CELL_W * CELLS, CELL_H, THREE.RGBAFormat);
   foliage.colorSpace = THREE.SRGBColorSpace;

@@ -328,6 +328,21 @@ estimates growth through the 2026 growing season. It keeps short gaps in the fir
 groups the canopy farther away. The forest and collision code share the same stem positions.
 [Data and growth assumptions](../tools/stages/README.md#roadside-crown-patches).
 
+## 39. Pine crowns and hanging spruce shoots, 2 Jan 2027
+
+![Sora on Grinsbol with the new conifer branches](iterations/39-conifers.jpg)
+
+Look past the car at the gaps between branches. Mature pines carry forked fans of needles
+above a copper-coloured upper stem. Young pines keep live branches close to the ground.
+Height and competition in the surrounding stand help choose between the two shapes.
+Spruce branches bend under their own weight and carry uneven rows of hanging shoots.
+The stem positions and collision shapes are unchanged.
+
+Both species share an extra 512 × 1024 column in the foliage atlas (about 2.7 MiB with
+mipmaps). Young pines use a separate instance batch. The detailed pine went from 358
+triangles to 324 for a mature tree and 244 for a young one. Distant trees drop the
+secondary forks while keeping the main branches visible from below.
+
 ## How the pictures were taken
 
 Pictures 1–16 each show a checkout of the commit named above, run on the dev server and photographed in headless Chrome with

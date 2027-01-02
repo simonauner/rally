@@ -478,8 +478,15 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
     if (some.length) group.add(buildBroadleaf(some, leafColors(stage), winter, !behind));
   });
   const pines = all.filter((_, i) => species[i] === 'pine');
+  // Keep the low live crown on saplings. Short suppressed trees inside a
+  // taller stand lose the lowest limbs sooner than open-grown ones.
+  const juvenile = (t: typeof all[number]) =>
+    (t.tall ?? t.scale) * TREE_TOP < 7 + 4 * (t.stand?.young ?? 0) - 2 * (t.stand?.competition ?? 0);
   split(pines).forEach((some, behind) => {
-    if (some.length) group.add(buildPines(some, pine(!behind, winter, !winter), !behind, winter, !winter));
+    for (const young of [false, true]) {
+      const batch = some.filter(t => juvenile(t) === young);
+      if (batch.length) group.add(buildPines(batch, pine(!behind, winter, !winter, young), !behind, winter, !winter));
+    }
   });
   profile?.lap('trees', group);
   // Low plants disappear into the ground colour at distance and in the car's blurred reflections.
@@ -1186,7 +1193,7 @@ function fellable(meshes: THREE.InstancedMesh[], trees: { fall: number }[]): THR
 }
 
 /** Pines in the shape `geo`, as tall as the spruces around them. */
-function buildPines(trees: Tree[], geo: THREE.BufferGeometry, fine: boolean, winter: boolean, local: boolean): THREE.Group {
+function buildPines(trees: (Tree & { room: number })[], geo: THREE.BufferGeometry, fine: boolean, winter: boolean, local: boolean): THREE.Group {
   const group = new THREE.Group();
   const pines = new THREE.InstancedMesh(geo, treeMaterial(winter && fine, local), trees.length);
   const mat = new THREE.Matrix4();
@@ -1194,12 +1201,14 @@ function buildPines(trees: Tree[], geo: THREE.BufferGeometry, fine: boolean, win
   const q = new THREE.Quaternion();
   const pos = new THREE.Vector3();
   const up = new THREE.Vector3(0, 1, 0);
-  const r = rng(83);
   trees.forEach((t, i) => {
-    // A little narrower in the crown than the spruces.
-    const width = t.scale * (winter ? 0.95 : 0.83 + 0.09 * Math.sin(t.x * 2.7 + t.z));
-    scale.set(width, t.stand && t.tall ? t.tall : (t.tall ?? t.scale) * (0.95 + r() * 0.15), width);
-    q.setFromAxisAngle(up, r() * Math.PI * 2);
+    // Keep variation tied to the stem when another tree changes age class.
+    const phase = cellNoise(Math.floor(t.x * 13), Math.floor(t.z * 13));
+    const spread = 0.96 - 0.18 * (t.stand?.competition ?? 0);
+    const width = Math.min(t.scale * spread, (t.room - 0.25) / 2.2);
+    const height = t.tall ?? t.scale;
+    scale.set(width, t.stand ? height : height * (0.95 + phase * 0.15), width * (0.83 + 0.17 * phase));
+    q.setFromAxisAngle(up, phase * Math.PI * 2);
     pines.setMatrixAt(i, mat.compose(pos.set(t.x, t.y - 0.2, t.z), q, scale));
   });
   pines.castShadow = true;
