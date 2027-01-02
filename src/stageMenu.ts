@@ -313,6 +313,12 @@ export function stageTitle(def: StageDef, rally = rallyOf(def), leg = -1): strin
 export const browsedTitle = (name: string, several: boolean, leg: number, of: number) =>
   `${several ? `<span class="leg-nav">${stepArrow('data-leg', -1)}${tn(name)}${stepArrow('data-leg', 1)}</span>` : tn(name)}${leg >= 0 ? `<span class="chip">${t('Etapp', 'Stage')} ${leg + 1}/${of}</span>` : ''}`;
 
+/** Shared heading for the championship stage browser and pre-stage setup. */
+export function championshipStageTitle(rally: ChampionshipDef, leg: number, browse = false) {
+  const stage = browsedTitle(rally.legs[leg]!, browse && rally.legs.length > 1, leg, rally.legs.length);
+  return `<span class="rally-name">${tn(rally.name)}</span><span class="rally-leg">${stage}</span>`;
+}
+
 /** A fact as a tile of `.facts`: a small label over a large value. */
 export const factTile = (label: string, value: string) => `<div><small>${label}</small><b>${value}</b></div>`;
 

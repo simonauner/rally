@@ -186,6 +186,11 @@ export function fitMaps(el: HTMLElement) {
 function fitBeside(el: HTMLElement) {
   for (const map of el.querySelectorAll<SVGElement>('.body > .stagemap > .map')) {
     map.style.maxHeight = '';
+    // The championship's horizontal facts and weather notes can wrap. Fit the route below them.
+    const body = map.closest<HTMLElement>('.body')!;
+    if (body.parentElement?.querySelector('h1 .rally-name')) {
+      map.style.setProperty('--route-top', `${body.getBoundingClientRect().bottom / uiZoom() + 16}px`);
+    }
     // Behind the whole page or half of it, not in the card.
     if (['fixed', 'absolute'].includes(getComputedStyle(map).position)) continue;
     const credit = map.nextElementSibling as HTMLElement | null;

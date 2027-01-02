@@ -10,7 +10,7 @@ import type { CarModel, LightBarMode } from './physics/params';
 import { adjustUpgrade, fittedLevels, levelOf, settingOf, upgradesFor, type Levels, type Upgrade } from './career/career';
 import { loadCareer, loadChampionship, saveCareer } from './career/store';
 import { syncNow } from './account/sync';
-import { showStagePage, stageLook, stagePreviewHtml, stageTitle } from './stageMenu';
+import { championshipStageTitle, showStagePage, stageLook, stagePreviewHtml, stageTitle } from './stageMenu';
 import type { ChampionshipDef, ChampionshipProgress } from './career/championship';
 import { legBrief, nextService } from './career/eventRules';
 import { formatTime } from './hud';
@@ -98,7 +98,8 @@ async function tyreMenu(stage: StageDef, weather: Weather, model: CarModel, care
     const target = duel?.id === 'rival' && duel.state === 'accepted' && duel.event === rally?.id && duel.leg === leg &&
       (entry ?? loadChampionship())?.spec?.tier === duel.tier
       ? `<div class="note-line"><span class="chip">${t('Revansch', 'Rematch')}</span> ${rivalName(duel.rival)} · ${t('Kör under', 'Beat')} ${formatTime(duel.target)}</div>` : '';
-    const head = { title: stageTitle(stage, rally ?? undefined, rally ? leg : -1), card: stagePreviewHtml(stage, true, weather) + target + note + (brief ? `<div class="note-line">${brief}</div>` : '') };
+    const title = career && rally ? championshipStageTitle(rally, leg) : stageTitle(stage, rally ?? undefined, rally ? leg : -1);
+    const head = { title, card: stagePreviewHtml(stage, true, weather) + target + note + (brief ? `<div class="note-line">${brief}</div>` : '') };
     const field = entry?.rivals?.length ? entryList(entry, career.rivalHistory) : null;
     const pick: Choice | null = await showStagePage<Choice | null>(stage, {
       // In a championship the stage's card, whose chip says which leg it is.

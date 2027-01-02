@@ -13,7 +13,7 @@ import { flyMap } from "../mapFlight";
 import { CARS, type CarModel, type Sponsor } from "../physics/params";
 import { drawLogo } from "../render/logos";
 import { stageByName, type StageDef } from "../physics/stage";
-import { browsedTitle, factTile, pickStage, showStagePage, stagePreviewHtml, warmStage, warmWhenIdle, stageTitle, unlockedStageCount } from "../stageMenu";
+import { championshipStageTitle, factTile, pickStage, showStagePage, stagePreviewHtml, warmStage, warmWhenIdle, unlockedStageCount } from "../stageMenu";
 import { calendarEntries, goals, winPreview, type CalendarEntry, type CalendarFilter } from "./calendar";
 import { championshipPreview, rallyMark } from "./championshipPreview";
 import { stageBoardMenu } from "../boardMenu";
@@ -1897,7 +1897,7 @@ async function browseLegs(def: ChampionshipDef) {
   const n = def.legs.length;
   let leg = 0;
   // Arrows as in the car picker; no <button> since showMenu turns every button in the menu into a menu item.
-  const titleHtml = () => browsedTitle(def.legs[leg]!, n > 1, leg, n);
+  const titleHtml = () => championshipStageTitle(def, leg, true);
   const bodyHtml = () => {
     const stage = stageByName(def.legs[leg]!);
     return stage ? stagePreviewHtml(stage) : "";
@@ -1927,7 +1927,6 @@ async function browseLegs(def: ChampionshipDef) {
   menu.addEventListener("click", click);
   const left = showMenu({
     title: titleHtml(),
-    path: [t("Karriär", "Career"), t("Mästerskap", "Championships"), tn(def.name)],
     side: true,
     hero: true,
     // The choices (here only Back) at the right of the stage's panel, as on the other pages about a stage.
@@ -2526,7 +2525,7 @@ async function beforeLeg(
     const quotes = repairQuotes(loadCareer().career, damage, car);
     const cost = Object.values(quotes).reduce((sum, q) => sum + q.price, 0);
     if (!atService) {
-      const page = { title: nextStage ? stageTitle(nextStage, def, leg) : tn(nextName), stageName: nextName, room, weather };
+      const page = { title: championshipStageTitle(def, leg), stageName: nextName, room, weather };
       const c = await showStagePage<"service" | "go" | "later" | "abort">(nextStage, {
         ...page,
         itemsIntro: battle + briefing(),
