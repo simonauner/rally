@@ -613,7 +613,8 @@
       /* The results in a championship's card scroll with the card: a pixel of overflow gave them a scrollbar of their own. */
       #menu.side.hero .section > .body { overflow: visible; }
       /* Service's damage beside the car rather than over it. */
-      #menu.side.hero .body:has(.damage) { max-width: min(480px, calc(40 * var(--uvw))); }
+      #menu.side.hero .body:has(.damage) { max-width: min(760px, calc(50 * var(--uvw))); }
+      #menu.carview .panel > h1:has(.rally-name) ~ .body:has(.damage) > .facts.damage { padding: 0; border: 0; background: none; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); }
       /* The car picker's card beside the car, its star in it rather than on its own in the corner the tabs take. */
       #menu .panel:has(.car-card) { touch-action: none; }
       /* The car picker's heading: title, wallet, then the name between the arrows. */

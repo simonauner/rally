@@ -2824,9 +2824,9 @@ async function beforeLeg(
       (k) => parts[k] > 0,
     );
     const menu = showMenu<RepairPart | "all" | "go" | "back">({
-      title: `<small class="rally">${t("Nästa", "Next")}: ${tn(nextName)}</small>Service`,
+      title: championshipStageTitle(def, leg),
       initial: chosen,
-      subtitle: cash(formatMoney(countFrom)),
+      subtitle: `<span class="chip">Service</span> ${cash(formatMoney(countFrom))}`,
       side: true,
       // Over the tent and the car, the choices in a column like the garage's upgrades.
       hero: true,
