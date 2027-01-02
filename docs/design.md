@@ -44,7 +44,7 @@ In Career, pair a playable recommendation with the trophy cabinet. The shortcut 
 event and class directly. Keep the calendar available for browsing other options.
 
 In the showroom, keep the model name and class above the car, with the budget and price together.
-Keep comparison bars and actions on the right. Garage actions open the corresponding workshop tab.
+Keep comparison bars and actions on the right. Use one Workshop action in the garage. Keep Performance, Appearance and Saved builds as tabs inside the workshop.
 At the finish, keep the stage or championship name prominent. Show times and awards immediately
 and let the player choose whether to review detailed statistics before the financial summary.
 

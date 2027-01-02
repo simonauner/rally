@@ -47,8 +47,8 @@ function fillCard(html: string) {
 const swatch = (color: number) => `<i class="swatch" style="background:#${color.toString(16).padStart(6, '0')}"></i>`;
 const num = (x: number, digits = 0) => x.toLocaleString(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits });
 
-/** The car's page and everything under it, or just the page with its paints, for a car just bought. True when the car was sold. */
-export async function workshop(owned: CarModel, room: Showroom, start: Tab | 'paint' = 'performance'): Promise<boolean | void> {
+/** The car's page and everything under it, or `only` the page with its paints, for a car just bought. True when the car was sold. */
+export async function workshop(owned: CarModel, room: Showroom, only?: 'paint'): Promise<boolean | void> {
   const car = nameOf(owned);
   const factory = CARS.find((m) => nameOf(m) === car)!;
   const works = isWorks(car);
@@ -59,7 +59,7 @@ export async function workshop(owned: CarModel, room: Showroom, start: Tab | 'pa
     room.show(look ? { ...m, ...look } : m);
   };
 
-  let tab: Tab = start === 'paint' ? 'looks' : start;
+  let tab: Tab = 'performance';
   /** Where each page was left, by its name. */
   const left = new Map<string, { row?: string; scroll: { top: number } }>();
   const placeIn = (page: string) => left.get(page) ?? left.set(page, { scroll: { top: 0 } }).get(page)!;
@@ -77,7 +77,7 @@ export async function workshop(owned: CarModel, room: Showroom, start: Tab | 'pa
     return true;
   };
 
-  if (start === 'paint') {
+  if (only) {
     await choose(LOOKS[0]!.place(car), []);
     return;
   }

@@ -163,7 +163,6 @@ import {
 } from "./store";
 import { byLine, cash, commit, countUp, line, list, modelIn, nameOf, nextReward, ownedModels, percent, raceModel, poor, priceHtml } from "./menuParts";
 import { showLogbook } from "./logbookMenu";
-import { TABS } from "./garageTexts";
 import { workshop } from "./garageMenu";
 import { carClass, builtTiers, entryTiers, raceSpec } from "./carClass";
 import { classOf, classMove } from "./classChoice";
@@ -1899,11 +1898,7 @@ async function garage(pick: Pick, show?: string) {
     compare: cars,
     subtitle: () => cash(formatMoney(loadCareer().career.money)),
     history: (m) => showLogbook(loadCareer().career, nameOf(m)),
-    shortcuts: [
-      { label: TABS.builds, run: (m, room) => workshop(m, room, "builds") },
-      { label: TABS.looks, run: (m, room) => workshop(m, room, "looks") },
-    ],
-    action: { label: TABS.performance, run: (m, room) => workshop(m, room) },
+    action: { label: t("Verkstad", "Workshop"), run: (m, room) => workshop(m, room) },
     stock: (m) => CARS.find((c) => nameOf(c) === nameOf(m))!,
     detail: (m) => {
       const car = nameOf(m);
