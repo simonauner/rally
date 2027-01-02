@@ -486,7 +486,7 @@ async function main() {
       scenery();
       // A new player on a party link comes here without the main menu, so gets the welcome questions here.
       if (settings.firstVisit) await showWelcome();
-      party = await partyMenu(careerPick, query.get('party'));
+      party = await partyMenu(garagePhotos(renderer), query.get('party'));
       if (party) {
         ({ model, stage: stageDef, weather } = party);
         // Everyone is waiting on the start line, so there is no going back from the tyres.

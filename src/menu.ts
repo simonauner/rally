@@ -123,7 +123,7 @@ export interface MenuOptions<T> {
   /** A hero menu's picture for a page whose choices have none, e.g. the achievements with only Tillbaka. */
   heroImage?: string;
   /** Event list (true) or setup for a championship (entry) or single stage (stage). */
-  calendar?: true | 'entry' | 'stage';
+  calendar?: true | 'list' | 'entry' | 'stage';
   /** What ← → do on a hero page instead of browsing its tabs (then ↑ ↓ browse), e.g. change the stage shown; on a row showing ‹ and › they change its value instead (MenuItem.step). */
   stepper?: { label: string; step: (d: 1 | -1) => void };
   /** Pages side by side under the heading, one of them this one: ← and →, or a click, give the value of another. For pages whose choices stand in a column (`carView`). */
@@ -491,7 +491,9 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
     const panel = el.querySelector('.panel')!;
     panel.classList.add('calendar');
     const items = panel.querySelector('.items')!;
-    if (opts.calendar !== true) {
+    if (opts.calendar === 'list') {
+      items.classList.add('menu-list');
+    } else if (opts.calendar !== true) {
       panel.classList.add('entering');
       const body = panel.querySelector('.body')!;
       body.replaceWith(body.firstElementChild!);
@@ -499,6 +501,8 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
       items.querySelector('.fleet-card')?.closest('.shelf-row')?.classList.add('garage-fleet');
       if (opts.calendar === 'stage') {
         items.classList.add('single-setup');
+        const field = panel.querySelector(':scope > input');
+        if (field) items.prepend(field);
         items.append(...items.querySelectorAll('.tabs > button:not(.fleet-card)'));
       } else items.querySelector('.shelf-row')!.classList.add('menu-selector');
       const footer = panel.querySelector('.footer');
@@ -843,7 +847,7 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
       if (buttons.length < 2) return void scroller()?.scrollBy({ top: d * 80 });
       if (opts.hero && rows) {
         // A calendar lists events vertically, each on its own line below the class and filter rows.
-        const row = opts.calendar === true ? '.title-row, .shelf-row.menu-selector, .menu-filters, .menu-list button' : '.shelf-row, .title-row, .single-setup > button';
+        const row = opts.calendar === true || opts.calendar === 'list' ? '.title-row, .shelf-row.menu-selector, .menu-filters, .menu-list button' : '.shelf-row, .title-row, .single-setup > button';
         const here = buttons[sel]!.closest(row);
         const lines = [...(incoming ?? el).querySelectorAll(row)];
         const to = lines[lines.indexOf(here!) + d];

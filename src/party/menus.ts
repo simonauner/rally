@@ -4,17 +4,18 @@
  * reload (the game reloads between stages) and the shared link both lead back here.
  */
 
-import type { PickOptions } from '../carSelect';
+import { carCardHtml, type Photos } from '../career/eventCards';
+import { tierOf } from '../career/career';
 import { CHAMPIONSHIPS, regularChampionshipById as championshipById, championshipKm, legWeather, newProgress, openTiers, type ChampionshipDef } from '../career/championship';
 import { loadCareer } from '../career/store';
 import { decimal, t, tn } from '../i18n';
-import { CHAMPIONSHIP_IMAGES } from '../images';
-import { backItem, showMenu, stepValue } from '../menu';
+import { CHAMPIONSHIP_IMAGES, stageBackdrop } from '../images';
+import { backItem, showMenu } from '../menu';
 import { CARS, type CarModel } from '../physics/params';
 import { rng } from '../physics/rng';
 import { stageByName, STAGES, type StageDef } from '../physics/stage';
 import { rollWeather, type Weather } from '../physics/weather';
-import { pickStage } from '../stageMenu';
+import { factTile, pickStage } from '../stageMenu';
 import { askName } from '../weeklyMenu';
 import { PartyClient } from './client';
 import { isRoomCode, MAX_PLAYERS, newRoomCode, type JoinError, type RoomConfig, type RoomView } from './protocol';
@@ -68,9 +69,12 @@ function lobbyHtml(room: RoomView, you: number) {
         `<tr class="${[p.id === you && 'you', !p.connected && 'gone'].filter(Boolean).join(' ')}"><th><span class="place">${i + 1}</span>${p.name}${p.id === you ? ` <span class="badge">${t('du', 'you')}</span>` : ''}${p.host ? ` <span class="badge">${t('värd', 'host')}</span>` : ''}${p.connected ? '' : ` <small>${t('frånkopplad', 'disconnected')}</small>`}</th></tr>`,
     )
     .join('');
-  return `<div class="facts"><div class="room-code"><small>${t('Rumskod', 'Room code')}</small><b>${room.code}</b></div><div><small>${def ? t('Mästerskap', 'Championship') : t('Etapp', 'Stage')}</small><b>${what}</b>${def ? `<span>${c!.stages.length} ${t('etapper', 'stages')}</span>` : ''}</div><div><small>${t('Bil', 'Car')}</small><b>${c?.car ?? '–'}</b></div></div>
+  return `<strong>${def ? t('Mästerskap', 'Championship') : t('Etapp', 'Stage')}${def ? ' · ' + def.legs.length + ' ' + t('etapper', 'stages') : ''}</strong>
+    <h2>${what}</h2><div class="route-facts"><div class="facts">
+      <div class="room-code"><small>${t('Rumskod', 'Room code')}</small><b>${room.code}</b></div>
+      <div><small>${t('Bil', 'Car')}</small><b>${c?.car ?? '–'}</b></div></div>
     <div class="note-line">${t('Dela koden eller länken med dem som ska köra.', 'Share the code or the link with those who are going to drive.')}</div>
-    <div class="section"><h2>${t('Förare', 'Drivers')}<span class="chip">${room.players.length}/${MAX_PLAYERS}</span></h2><table class="specs standings">${players}</table></div>`;
+    <div class="section"><h2>${t('Förare', 'Drivers')}<span class="chip">${room.players.length}/${MAX_PLAYERS}</span></h2><table class="specs standings">${players}</table></div></div>`;
 }
 
 /** What to drive now that the room has left the lobby. */
@@ -87,15 +91,21 @@ function launchOf(client: PartyClient): PartyLaunch | null {
   return { client, model, stage, weather, championship, leg: room.leg };
 }
 
-async function pickChampionship(): Promise<ChampionshipDef | null> {
+async function pickChampionship(current: ChampionshipDef): Promise<ChampionshipDef | null> {
   const career = loadCareer().career;
   const id = await showMenu<string>({
     title: t('Mästerskap', 'Championship'),
-    side: true,
+    side: true, hero: true, calendar: 'list', initial: current.id,
     items: [
       ...CHAMPIONSHIPS.map((c) => ({
-        label: tn(c.name),
-        note: `<span>${c.legs.length} ${t('etapper', 'stages')}, ${decimal(championshipKm(c))} km</span>`,
+        heading: c === CHAMPIONSHIPS[0] ? t('Mästerskap', 'Championships') : undefined,
+        label: `<img src="${CHAMPIONSHIP_IMAGES[c.id]}" alt=""><b>${tn(c.name)}</b>`,
+        title: '',
+        note: `<div class="rally-preview"><strong>Party</strong><h2>${tn(c.name)}</h2>
+          <div class="route-facts"><div class="facts">
+            ${factTile(t('Etapper', 'Stages'), String(c.legs.length))}
+            ${factTile(t('Distans', 'Distance'), decimal(championshipKm(c)) + ' km')}
+          </div><p>${c.legs.map(tn).join(' → ')}</p></div></div>`,
         image: CHAMPIONSHIP_IMAGES[c.id],
         value: c.id,
         // The host's career decides what can be picked, as in free driving.
@@ -109,8 +119,9 @@ async function pickChampionship(): Promise<ChampionshipDef | null> {
 }
 
 /** The lobby until the room starts (the launch) or the player leaves (null). */
-async function lobby(client: PartyClient, pick: (models: CarModel[], opts?: PickOptions) => Promise<CarModel | null>): Promise<PartyLaunch | null | string> {
+async function lobby(client: PartyClient, photos: Photos): Promise<PartyLaunch | null | string> {
   setAddress(client.code);
+  let focus: string | undefined;
   for (;;) {
     const room = client.room!;
     // Back from the final standings: the room opens its lobby again, for another round with those still here.
@@ -135,25 +146,34 @@ async function lobby(client: PartyClient, pick: (models: CarModel[], opts?: Pick
     });
     const c = room.config;
     const def = c?.championship ? championshipById(c.championship) : null;
-    const choice = await showMenu<'mode' | 'what' | 'car' | 'copy' | 'start' | 'leave' | 'redraw' | 'error'>({
-      title: 'Party',
-      side: true,
-      body: `<div id="party-lobby">${lobbyHtml(room, client.you)}</div>`,
+    const edit = host && c;
+    const menu: Promise<string> = showMenu<string>({
+      title: 'Party', side: true, hero: true, calendar: edit ? 'entry' : 'stage', backWithItems: true,
+      heroImage: def ? CHAMPIONSHIP_IMAGES[def.id] : c ? stageBackdrop(c.stages[0]!) : undefined,
+      body: `<div class="rally-preview" id="party-lobby">${lobbyHtml(room, client.you)}</div>`,
       items: [
-        ...(host && c
-          ? [
-              { label: t('Läge', 'Mode'), detail: stepValue(def ? t('Mästerskap', 'Championship') : t('Enskild etapp', 'Single stage')), step: () => {}, value: 'mode' as const },
-              { label: def ? t('Välj mästerskap', 'Choose championship') : t('Välj etapp', 'Choose stage'), detail: tn(def?.name ?? c.stages[0]!), value: 'what' as const },
-              { label: t('Välj bil', 'Choose car'), detail: c.car, value: 'car' as const },
-            ]
-          : []),
+        ...(edit ? [
+          { heading: t('Läge', 'Mode'), label: t('Mästerskap', 'Championship'), chosen: !!def, value: 'champ' },
+          { label: t('Enskild etapp', 'Single stage'), chosen: !def, value: 'stage' },
+          { heading: tn(def?.name ?? c.stages[0]!), label: def ? t('Välj mästerskap', 'Choose championship') : t('Välj etapp', 'Choose stage'), value: 'what' },
+          ...CARS.map((m, i) => {
+            const name = carName(m);
+            return { heading: i ? undefined : t('Välj bil', 'Choose car'), label: carCardHtml(name, t('Klass', 'Class') + ' ' + tierOf(name)),
+              garageCar: name, chosen: c.car === name, value: name };
+          }),
+        ] : []),
+        ...(host ? [{ heading: t('Rum', 'Room'), label: t('Starta →', 'Start →'), value: 'start', denied: () => !c }] : []),
         { label: t('Kopiera länken', 'Copy the link'), value: 'copy' },
-        ...(host ? [{ label: t('Starta', 'Start'), detail: `${room.players.length} ${t('förare', room.players.length === 1 ? 'driver' : 'drivers')}`, value: 'start' as const, denied: () => !c }] : []),
         { label: t('Lämna rummet', 'Leave the room'), value: 'leave' },
       ],
-      cancel: 'leave',
-      until: left,
+      initial: edit ? focus ?? (def ? 'champ' : 'stage') : 'copy',
+      cancel: 'leave', until: left,
     });
+    const fleet = document.querySelector<HTMLElement>('#menu .garage-fleet');
+    if (fleet) photos(fleet, new Map(CARS.map(m => [carName(m), m])));
+    const choice = await menu;
+    if (choice === 'redraw') continue;
+    focus = choice;
     if (choice === 'error') return t('Anslutningen till rummet bröts.', 'The connection to the room was lost.');
     if (choice === 'leave') {
       client.leave();
@@ -163,18 +183,18 @@ async function lobby(client: PartyClient, pick: (models: CarModel[], opts?: Pick
     if (choice === 'copy') await navigator.clipboard?.writeText(partyLink(client.code)).catch(() => {});
     if (choice === 'start') client.send({ t: 'start' });
     if (!c) continue;
-    if (choice === 'mode') client.send({ t: 'config', config: def ? configFor(null, stageByName(c.stages[0]!) ?? STAGES[0]!, c.car) : configFor(CHAMPIONSHIPS[0]!, null, c.car) });
+    if ((choice === 'stage' && def) || (choice === 'champ' && !def)) client.send({ t: 'config', config: def ? configFor(null, stageByName(c.stages[0]!) ?? STAGES[0]!, c.car) : configFor(CHAMPIONSHIPS[0]!, null, c.car) });
     if (choice === 'what' && def) {
-      const picked = await pickChampionship();
+      const picked = await pickChampionship(def);
       if (picked) client.send({ t: 'config', config: configFor(picked, null, c.car) });
     }
     if (choice === 'what' && !def) {
       const picked = await pickStage(t('Välj etapp', 'Choose stage'));
       if (picked) client.send({ t: 'config', config: configFor(null, picked, c.car) });
     }
-    if (choice === 'car') {
-      const picked = await pick(CARS, { pickLabel: t('Spara', 'Save') });
-      if (picked) client.send({ t: 'config', config: { ...c, car: carName(picked) } });
+    if (CARS.some(m => carName(m) === choice)) {
+      focus = 'start';
+      if (choice !== c.car) client.send({ t: 'config', config: { ...c, car: choice } });
     }
   }
 }
@@ -183,7 +203,7 @@ async function lobby(client: PartyClient, pick: (models: CarModel[], opts?: Pick
  * Party from the main menu, or straight into a room with `code` (from ?party=). Returns what to drive once
  * the room starts, or null for Tillbaka.
  */
-export async function partyMenu(pick: (models: CarModel[], opts?: PickOptions) => Promise<CarModel | null>, code: string | null): Promise<PartyLaunch | null> {
+export async function partyMenu(photos: Photos, code: string | null): Promise<PartyLaunch | null> {
   const name = loadCareer().career.driver ?? (await askName());
   if (!name) return null;
   let problem = '';
@@ -195,8 +215,11 @@ export async function partyMenu(pick: (models: CarModel[], opts?: PickOptions) =
       let typed = '';
       const c = await showMenu<'create' | 'join' | 'back'>({
         title: 'Party',
-        side: true,
-        body: `<div class="facts party-start"><div><small>${t('Förare', 'Drivers')}</small><b>${t(`upp till ${MAX_PLAYERS}`, `up to ${MAX_PLAYERS}`)}</b><span>${t('i samma rum', 'in one room')}</span></div><div><small>${t('Etapp och bil', 'Stage and car')}</small><b>${t('samma', 'the same')}</b><span>${t('värden väljer', 'the host picks')}</span></div><div><small>${t('De andra', 'The others')}</small><b>${t('spökbilar', 'ghost cars')}</b><span>${t('på vägen bredvid dig', 'on the road beside you')}</span></div></div><div class="note-line">${t('Kör samma etapp eller mästerskap samtidigt som dina kompisar.', 'Drive the same stage or championship at the same time as your friends.')}</div>${problem ? `<div class="behind">${problem}</div>` : ''}`,
+        side: true, hero: true, calendar: 'stage', heroImage: CHAMPIONSHIP_IMAGES[CHAMPIONSHIPS[0]!.id],
+        body: `<div class="rally-preview"><strong>${t('Flerspelarläge', 'Multiplayer')}</strong>
+          <h2>${t('Kör med vänner', 'Race friends')}</h2>
+          <div class="route-facts"><div class="facts party-start"><div><small>${t('Förare', 'Drivers')}</small><b>${t(`upp till ${MAX_PLAYERS}`, `up to ${MAX_PLAYERS}`)}</b><span>${t('i samma rum', 'in one room')}</span></div><div><small>${t('Etapp och bil', 'Stage and car')}</small><b>${t('samma', 'the same')}</b><span>${t('värden väljer', 'the host picks')}</span></div><div><small>${t('De andra', 'The others')}</small><b>${t('spökbilar', 'ghost cars')}</b><span>${t('på vägen bredvid dig', 'on the road beside you')}</span></div></div><div class="note-line">${t('Kör samma etapp eller mästerskap samtidigt som dina kompisar.', 'Drive the same stage or championship at the same time as your friends.')}</div></div></div>`,
+        itemsIntro: problem ? `<div role="alert" class="behind">${problem}</div>` : undefined,
         input: { placeholder: t('Kod att gå med i', 'Code to join'), onDone: (v) => (typed = v.trim().toUpperCase()) },
         items: [
           { label: t('Gå med', 'Join'), note: t('skriv koden ovan', 'type the code above'), value: 'join' },
@@ -235,7 +258,7 @@ export async function partyMenu(pick: (models: CarModel[], opts?: PickOptions) =
       setAddress(null);
       continue;
     }
-    const result = await lobby(client, pick);
+    const result = await lobby(client, photos);
     if (result === null) {
       problem = '';
       continue;
