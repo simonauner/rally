@@ -167,6 +167,7 @@ export interface PickOptions {
    * If run returns true the selector closes and the car is returned. `room` shows other models meanwhile, e.g. a new paint.
    * `present`, called with the submenu up, shows the car off: the camera goes down to its front corner, and its name stands over it as its maker writes it.
    */
+  shortcuts?: { label: string; run: (m: CarModel, room: Showroom) => Promise<boolean | void> }[];
   action?: { label: string; denied?: (m: CarModel) => boolean | string; confirm?: (m: CarModel) => string; run: (m: CarModel, room: Showroom, present: () => void) => Promise<boolean | void> };
   /** Small text next to the car name, e.g. the price. */
   detail?: (m: CarModel) => string;
@@ -1276,7 +1277,7 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
   const bodyHtml = (m: CarModel) => {
     // Power, weight and drivetrain; the text last: it differs in length, and above them it would move the rows from car to car.
     // .more folds away on small screens so the car shows above the panel.
-    return `<div class="car-card${dealer ? ' dealer-card' : ''}">${opts.plaque?.(m) ?? ''}<div class="more">${scores(m)}<table class="specs car-specs">${[0, 2, 4].map((i) => rowHtml(m, i)).join('')}</table><div class="blurb">${m.blurb[lang]}</div></div>${DETAILS}</div>`;
+    return `<div class="car-card${dealer ? ' dealer-card' : ''}">${opts.plaque?.(m) ?? ''}<div class="more">${scores(m)}<table class="specs car-specs">${[0, 2, 4].map((i) => rowHtml(m, i)).join('')}</table>${opts.shortcuts ? '' : `<div class="blurb">${m.blurb[lang]}</div>`}</div>${DETAILS}</div>`;
   };
   /** The page's heading as in a stage's: the picker's title (and its subtitle, e.g. the wallet) small, over the car's name with arrows. */
   const headingHtml = (m: CarModel) => {
@@ -1286,7 +1287,7 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
     const offer = opts.offer?.(m);
     const price = offer ? `<span class="cash"><small>${t('Pris', 'Price')}</small><b>${offer.price}</b></span>` : '';
     const sub = (opts.subtitle?.() ?? '') + price;
-    return `<small class="rally">${opts.title ?? t('Välj bil', 'Choose car')}</small>${sub ? `<span class="car-cash">${sub}</span>` : ''}<span class="car-title leg-nav${dealer ? ' showroom-title' : ''}">${cars.length > 1 ? arrow(-1) : ''}${name}${cars.length > 1 ? arrow(1) : ''}</span>`;
+    return `<small class="rally">${opts.title ?? t('Välj bil', 'Choose car')}</small>${sub ? `<span class="car-cash">${sub}</span>` : ''}<span class="car-title leg-nav${dealer || opts.shortcuts ? ' showroom-title' : ''}">${cars.length > 1 ? arrow(-1) : ''}${name}${cars.length > 1 ? arrow(1) : ''}</span>`;
   };
   const headingNodes = (m: CarModel) => [...new DOMParser().parseFromString(headingHtml(m), 'text/html').body.childNodes];
   /** Changes the panel (its text, or folding the details) with a smooth transition to the new height. */
@@ -1401,7 +1402,7 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
   };
   menu.addEventListener('click', click);
 
-  let pick: 'pick' | 'compare' | 'back' | 'specs' | 'history' | 'drive';
+  let pick: 'pick' | 'compare' | 'back' | 'specs' | 'history' | 'drive' | number;
   let focus: typeof pick = drive?.resume ? 'drive' : 'pick';
   /** Which way the Jämför row goes: on with Enter, either way with ← → and its arrows. */
   let compareStep: 1 | -1 = 1;
@@ -1420,6 +1421,7 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
         { label: specifications, value: 'specs' },
         ...(opts.history ? [{ label: t('Bilens historia', 'Car history'), value: 'history' as const }] : []),
         ...(drive ? [{ label: driveLabel, detail: driveDetail(cars[current]!), value: 'drive' as const, locked: locked(cars[current]!), denied: () => locked(cars[current]!) ? pickLabel(cars[current]!) : waiting() }] : []),
+        ...(opts.shortcuts ?? []).map(({ label }, value) => ({ label, value })),
         { label: actionLabel(cars[current]!), value: 'pick', locked: locked(cars[current]!), denied: () => (locked(cars[current]!) ? pickLabel(cars[current]!) : waiting()) || (opts.action?.denied?.(cars[current]!) ?? false), confirm: opts.action?.confirm && (() => opts.action!.confirm!(cars[current]!)) },
         backItem('back'),
       ],
@@ -1444,7 +1446,7 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
     browsing = true;
     pick = await page;
     browsing = false;
-    focus = pick === 'history' || pick === 'specs' || pick === 'compare' ? pick : 'pick';
+    focus = typeof pick === 'number' || pick === 'history' || pick === 'specs' || pick === 'compare' ? pick : 'pick';
     if (pick === 'history') {
       await opts.history!(cars[current]!);
       continue;
@@ -1479,7 +1481,8 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
     // The car you browsed to, not the one shown when the menu opened.
     const m = cars[current]!;
     room.hold(true);
-    const close = await opts.action.run(m, room, () => {
+    const action = typeof pick === 'number' ? opts.shortcuts![pick]! : opts.action;
+    const close = await action.run(m, room, () => {
       room.closeUp();
       // Goes with the menu it is in.
       const plate = nameplate(team(m.body), m.make().name);
