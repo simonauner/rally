@@ -112,7 +112,7 @@ export async function specialMenu(getOffers: typeof invitations, photos: Photos,
     if (!cup || cup === 'factory' || cup === 'challenge') return cup;
     selected = cup;
     if (cup === 'masters') {
-      const next = await mastersMenu();
+      const next = await mastersMenu(photos);
       if (next) return next;
       continue;
     }

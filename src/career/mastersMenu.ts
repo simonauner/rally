@@ -1,14 +1,16 @@
+import { carCardHtml, difficultyItems, fillCards, type Photos } from './eventCards';
+import { factTile } from '../stageMenu';
 import type { CareerState } from '../account/protocol';
 import { formatTime } from '../hud';
 import { decimal, ordinal, t, tn } from '../i18n';
 import { stageBackdrop } from '../images';
 import { backItem, showMenu } from '../menu';
 import { weatherName } from '../physics/weather';
-import { DIFFICULTY_LABEL, settings } from '../settings';
+import { settings } from '../settings';
 import { pickTyre } from '../tyreMenu';
 import { fittedLevels, formatMoney } from './career';
 import { carClass } from './carClass';
-import { championshipKm, STANDARD_DIFFICULTIES, eventWeather, type Difficulty } from './championship';
+import { championshipKm, eventWeather, type Difficulty } from './championship';
 import { championshipPreview } from './championshipPreview';
 import { eventStage, nextService } from './eventRules';
 import { MASTERS_PODIUM, MASTERS_TROPHY, mastersEntry, qualification } from './masters';
@@ -77,11 +79,11 @@ function terms(c: CareerState) {
     'First victory earns the Masters Trophy. Replay to improve. Retiring earns no prize.')}`;
 }
 
-export async function mastersMenu(): Promise<Launch | null> {
+export async function mastersMenu(photos: Photos): Promise<Launch | null> {
   const seed = Math.floor(Math.random() * 2 ** 31);
   let car: string | undefined;
   let difficulty: Difficulty = settings.difficulty === 'elite' ? 'hard' : settings.difficulty;
-  let focus: 'start' | 'car' | 'difficulty' | undefined;
+  let focus: string | undefined;
   const route = routeCard();
   while (!loadChampionship()) {
     const c = loadCareer().career;
@@ -93,31 +95,42 @@ export async function mastersMenu(): Promise<Launch | null> {
       return `${t('Klass', 'Class')} ${cls.tier} · ${cls.hp} ${t('hk', 'hp')}`;
     };
     const open = qualification(c).qualified;
-    const choice = await showMenu<'start' | 'car' | 'difficulty' | null>({
-      title: tn(MASTERS.name), side: true, initial: focus,
-      subtitle: `${distance()} · ${rules()}`,
-      body: `<div class="masters-route">${open ? terms(c) : requirements(c)}<div>${t('Grus och asfalt, sedan snö från etapp 7. Fritt däckval inför varje start.',
-        'Gravel and tarmac, then snow from stage 7. Choose tyres at each start.')}</div>${route}</div>`,
+    const menu: Promise<string> = showMenu<string>({
+      title: t('Karriärfinal', 'Career final'), side: true, hero: true, calendar: open ? 'entry' : 'stage',
+      heroImage: stageBackdrop(MASTERS.legs[0]!), still: !!focus,
+      body: `<div class="rally-preview">
+        <strong>${open ? t('Kvalificerad', 'Qualified') : t('Kvalkrav', 'Qualification')}</strong>
+        <h2>${tn(MASTERS.name)}</h2>
+        <div class="route-facts"><div class="facts">
+          ${factTile(t('Etapper', 'Stages'), String(MASTERS.legs.length))}
+          ${factTile(t('Distans', 'Distance'), distance())}
+          ${factTile(t('Service efter', 'Service after'), '2, 4, 6, 8')}
+        </div><p>${t('Grus och asfalt, sedan snö från etapp 7. Fritt däckval inför varje start.',
+          'Gravel and tarmac, then snow from stage 7. Choose tyres at each start.')}</p>
+        ${open ? `<div class="masters-route">${route}</div>` : requirements(c)}</div></div>`,
+      itemsIntro: open ? undefined : `<div class="entry-results masters-route">${route}</div>`,
       items: [...(open ? [
-        { label: t('Starta', 'Start'), value: 'start' as const, detail: t('Fast bygge · Reparationer kostar', 'Fixed build · Paid repairs') },
-        { label: t('Bil', 'Car'), detail: car + ' · ' + detail(car), value: 'car' as const },
-        { label: t('Svårighet', 'Difficulty'), detail: DIFFICULTY_LABEL[difficulty], value: 'difficulty' as const },
-      ] : []), backItem(null)],
-      cancel: null,
+        ...difficultyItems(difficulty),
+        ...cars.map((name, i) => ({
+          heading: i ? undefined : t('Välj bil', 'Choose car'), value: name, chosen: car === name,
+          garageCar: name, label: carCardHtml(name, detail(name)),
+        })),
+        { heading: t('Fast bygge · Reparationer kostar', 'Fixed build · Paid repairs'), label: t('Starta →', 'Start →'), value: 'start' },
+      ] : []), backItem('back')],
+      footer: open ? `<div class="entry-results"><div>${terms(c)}${record(c)}</div></div>` : undefined,
+      initial: open ? focus ?? car : 'back', cancel: 'back',
     });
-    if (!choice) return null;
-    focus = choice;
-    if (choice === 'car') {
-      car = await showMenu<string>({
-        title: t('Välj bil', 'Choose a car'), side: true, initial: car,
-        items: cars.map(name => ({ label: name, detail: detail(name), value: name })), cancel: car,
-      });
-    } else if (choice === 'difficulty') {
-      difficulty = await showMenu<Difficulty>({
-        title: t('Svårighet', 'Difficulty'), side: true, initial: difficulty,
-        items: STANDARD_DIFFICULTIES.map(value => ({ label: DIFFICULTY_LABEL[value], value })), cancel: difficulty,
-      });
+    if (open) fillCards(photos, c);
+    const choice = await menu;
+    if (!open || choice === 'back') return null;
+    if (choice === 'easy' || choice === 'medium' || choice === 'hard') {
+      difficulty = choice;
+      focus = car;
+    } else if (choice !== 'start') {
+      car = choice;
+      focus = 'start';
     } else {
+      focus = 'start';
       const now = Date.now();
       const p = mastersEntry(c, car, difficulty, seed, now);
       const model = p?.spec && raceModel(p.spec);
