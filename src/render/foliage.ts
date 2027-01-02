@@ -112,27 +112,33 @@ function drawConiferSprays(ctx: CanvasRenderingContext2D) {
     stroke(x, y, x + dx * length, y + dy * length, 4, light * 0.53);
     for (let i = 0; i < length; i += 2.4) {
       const t = i / length;
-      const span = (7 + 11 * Math.sin(t * Math.PI)) * (0.62 + 0.52 * r());
+      const span = (5 + 9 * Math.sin(t * Math.PI)) * (0.62 + 0.52 * r());
       for (const sign of [-1, 1]) {
         const a = angle + sign * (0.4 + r() * 0.88);
         const u = x + dx * i, v = y + dy * i;
-        stroke(u, v, u + span * Math.sin(a), v + span * Math.cos(a), 2 + r() * 2.6, light * (0.52 + 0.4 * r() + 0.22 * t));
+        stroke(u, v, u + span * Math.sin(a), v + span * Math.cos(a), 1.75 + r() * 2.3, light * (0.52 + 0.4 * r() + 0.22 * t));
       }
     }
   };
-  stroke(256, 3, 256, 456, 8, 0.48);
-  for (let tier = 0; tier < 7; tier++) {
+  // Keep the woody base visible after mip filtering, even across a sky gap.
+  stroke(256, 1, 256, 94, 32, 0.41);
+  stroke(256, 84, 256, 222, 19, 0.44);
+  stroke(256, 210, 256, 456, 10, 0.48);
+  for (let tier = 0; tier < 6; tier++) {
     for (const sign of [-1, 1]) {
-      const y = 52 + tier * 50 + r() * 16;
+      const y = 55 + tier * 58 + r() * 25;
       const reach = 184 * (1 - Math.abs(tier - 2) * 0.19) * (0.8 + r() * 0.2);
       const x = 256 + sign * reach, tip = y + 94 + r() * 35;
-      stroke(256, y, x, tip, 6, 0.4);
+      stroke(256, y, x, tip, 9, 0.4);
+      // Leave a gap between the inner and terminal tufts on each fork.
+      const gap = 1 + Math.floor(r() * 3);
       for (let i = 0; i < 6; i++) {
-        const t = 0.28 + i * 0.137;
+        if (i === gap) continue;
+        const t = 0.23 + i * 0.151;
         const u = 256 + sign * t * reach, v = y + t * (tip - y);
         const a = sign * (i % 2 ? 1.17 : 0.24);
         shoot(u, v, a, 34 + r() * 32, 0.68 + 0.34 * t);
-        shoot(u, v, a - sign * 0.48, 28 + r() * 24, 0.75 + 0.26 * r());
+        if (i >= 4 || r() < 0.55) shoot(u, v, a - sign * 0.48, 28 + r() * 24, 0.75 + 0.26 * r());
       }
     }
   }
@@ -140,8 +146,8 @@ function drawConiferSprays(ctx: CanvasRenderingContext2D) {
   // forks still let light between the tips.
   for (let i = 0; i < 10; i++) {
     for (const sign of [-1, 1]) {
-      const y = 116 + 34 * i;
-      const end = 256 + sign * (16 + 46 * r());
+      const y = 108 + 35 * i;
+      const end = 256 + sign * (11 + 36 * r());
       stroke(256, y, end, y + 22, 6, 0.53);
       shoot(end, y + 22, sign * r() * 0.74, 39 + 14 * r(), 0.82 + 0.18 * r());
     }

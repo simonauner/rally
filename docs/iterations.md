@@ -343,6 +343,19 @@ mipmaps). Young pines use a separate instance batch. The detailed pine went from
 triangles to 324 for a mature tree and 244 for a young one. Distant trees drop the
 secondary forks while keeping the main branches visible from below.
 
+## 40. Light between the needles, 2 Jan 2027
+
+![Sora on Grinsbol with more open conifer crowns](iterations/40-crowns.jpg)
+
+The difference is easiest to see against the sky at 1,670 m. Pine shoots leave gaps
+between the inner and outer tufts. The woody base stays thick enough to survive texture
+filtering. Shorter needles also break up the hanging sprays on spruce branches.
+
+On nearby conifers the vertex shader uses the stem position to shorten branches on
+one side and vary the angle of the tips. The same shape follows the tree through
+shadows and motion vectors. The trunk stays in place and the crown stays within its
+original horizontal reach. This reuses the existing instance batches and texture atlas.
+
 ## How the pictures were taken
 
 Pictures 1–16 each show a checkout of the commit named above, run on the dev server and photographed in headless Chrome with

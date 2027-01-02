@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { cameraPosition, float, Fn, positionGeometry, positionLocal, positionPrevious, referenceAttribute, renderGroup, sin, smoothstep, uniform, vec2, vec3 } from 'three/tsl';
+import { cameraPosition, float, Fn, fract, positionGeometry, positionLocal, positionPrevious, referenceAttribute, renderGroup, sin, smoothstep, uniform, vec2, vec3 } from 'three/tsl';
 import { sceneTime, previousSceneTime } from './sceneTime';
 import { SWAY_MARGIN } from './tiles';
 import { outsideCar } from './plantMask';
@@ -28,10 +28,10 @@ function rooted(mesh: THREE.InstancedMesh) {
   if (mesh.boundingSphere) mesh.boundingSphere.radius += SWAY_MARGIN;
 }
 
-export type Sway = { height?: number; tremble?: number; flexibility?: number; fade?: number };
+export type Sway = { height?: number; tremble?: number; flexibility?: number; fade?: number; conifer?: boolean };
 
 // Stiff boughs follow the trunk without the rapid flutter of leaves.
-export const CONIFER_SWAY: Sway = { flexibility: 0.1, tremble: 0 };
+export const CONIFER_SWAY: Sway = { flexibility: 0.1, tremble: 0, conifer: true };
 
 /**
  * Bends what `material` draws with the wind: a point `height` m over the root by the full lean, one near the root by the
@@ -39,9 +39,25 @@ export const CONIFER_SWAY: Sway = { flexibility: 0.1, tremble: 0 };
  * wind at its root, with gusts that travel over the forest. `tremble`: how much of the lean a point 1 m out from the stem
  * goes up and down by. Its meshes must be `rooted`.
  */
-function swaying(material: THREE.NodeMaterial, { height = 12, tremble = 0.12, flexibility = 1, fade }: Sway) {
+function swaying(material: THREE.NodeMaterial, { height = 12, tremble = 0.12, flexibility = 1, fade, conifer }: Sway) {
+  const root = referenceAttribute('userData.root', 'vec4') as unknown as THREE.Node<'vec4'>;
+  // Shape the crown from the stem position. Retract the sheltered side and vary
+  // the pitch by tier. The root stays fixed and no branch reaches farther
+  // towards the road. Use the same offset for shadows and motion vectors.
+  const crown = conifer ? Fn(() => {
+    const seed = fract(root.xz.mul(vec2(0.713, 0.429))).sub(0.5).toVar();
+    const limb = positionGeometry.xz;
+    const side = limb.dot(seed).toVar();
+    const tier = positionGeometry.y.sub(3.2).mul(seed.x).toVar();
+    const loss = side.mul(0.24).add(tier.mul(0.18)).add(0.055).clamp(0, 0.42);
+    const reach = limb.dot(limb).sub(0.06).clamp(0, 1);
+    const offset = positionLocal.xz.sub(root.xz).mul(loss.negate());
+    const pitch = side.mul(0.12).add(seed.y.mul(0.15)).mul(positionLocal.y.sub(root.y).max(0)).mul(0.29)
+      .mul(float(6.4).sub(positionGeometry.y).clamp(0, 1));
+    return vec3(offset.x, pitch, offset.y).mul(reach);
+  })() : undefined;
+
   material.positionNode = Fn((_: unknown, builder: THREE.NodeBuilder) => {
-    const root = referenceAttribute('userData.root', 'vec4') as unknown as THREE.Node<'vec4'>;
     const at = root.xyz.toVar();
     const up = positionLocal.y.sub(at.y).max(0).toVar();
     const [x, z] = [at.xz.dot(ALONG).toVar(), at.xz.dot(ACROSS).toVar()];
@@ -68,11 +84,12 @@ function swaying(material: THREE.NodeMaterial, { height = 12, tremble = 0.12, fl
       const sink = fade ? smoothstep(fade * 0.6, fade, at.distance(cameraPosition)).mul(up.add(0.08)) : 0;
       return vec3(push.x, flutter.sub(sink), push.y);
     };
-    if ((builder as unknown as { needsPreviousData(): boolean }).needsPreviousData()) positionPrevious.addAssign(moved(previousSceneTime));
-    return positionLocal.add(moved(sceneTime));
+    const displacement = (time: THREE.Node<'float'>) => crown ? moved(time).add(crown) : moved(time);
+    if ((builder as unknown as { needsPreviousData(): boolean }).needsPreviousData()) positionPrevious.addAssign(displacement(previousSceneTime));
+    return positionLocal.add(displacement(sceneTime));
   })();
   // The far cascades are drawn every second and fourth frame: a moving shadow would step.
-  material.castShadowPositionNode = positionLocal;
+  material.castShadowPositionNode = crown ? positionLocal.add(crown) : positionLocal;
 }
 
 /** The plants of `meshes`, which share a material, sway as `swaying` says. */
