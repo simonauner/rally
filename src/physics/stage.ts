@@ -1,5 +1,6 @@
 import { distributionLines, type DistributionLine } from './real/distribution';
 import { guardrails, type Guardrail } from './real/guardrails';
+import { forestStand } from './forestStand';
 import { GRAVEL_PLATFORMS } from './real/gravelWidths';
 import { applyRoadProfile } from './roadProfile';
 import { ROAD_PROFILES } from './real/profiles';
@@ -1253,15 +1254,17 @@ export class Stage extends World {
       const x = (Math.floor(cell / W) - W / 2 + 0.15 + r() * 0.7) * spacing;
       const z = ((cell % W) - W / 2 + 0.15 + r() * 0.7) * spacing;
       const centre = this.project(x, z, STAGE_CORRIDOR);
+      const roadEdge = centre.d - centre.width / 2;
       const centreDistance = centre.d; // withWays changes the hit in place.
       const draw = r();
       // Beyond the dense strip even full cover cannot accept this candidate.
       if (centreDistance >= 24 && draw > base) continue;
       const { d, width, s, side } = this.withWays(centre, x, z);
-      if (d < width / 2 + treeEdge || d > STAGE_CORRIDOR - 2 || !this.wooded(s, side, d - width / 2) || this.clearAt(x, z) > 0) continue;
+      if (d < width / 2 + treeEdge || d > STAGE_CORRIDOR - 2 || !this.wooded(s, side, roadEdge) || this.clearAt(x, z) > 0) continue;
       // Forest rows are measured from the stage, even where a side road
       // lies closer to the tree (the road by the lake, for example).
-      let cover = this.forestAt(x, z, s, centreDistance);
+      const stand = forestStand(this, x, z, s);
+      const cover = stand?.cover ?? this.forestAt(x, z, s, centreDistance);
       const near = surveyed ? smooth(24, 11, centreDistance) : 0;
       // Preserve the original expected number per hectare at distance.
       // Let dense stands fill the finer grid, leaving sparse forest open.
@@ -1269,17 +1272,24 @@ export class Stage extends World {
       const patch = density ? Math.sin(x * 0.53 + z * 0.23) * Math.cos(z * 0.45) : 0;
       // Group stems without filling every gap. Limit extra stems even
       // under closed canopy, where overlapping crowns cost the most.
-      cover *= base + density * (0.18 + 0.25 * patch);
-      if (draw > cover) continue;
+      let chance = cover * (base + density * (0.18 + 0.25 * patch));
+      if (stand && near) {
+        // Short crowns need more stems for the same cover. Keep the same
+        // candidate grid and never fill a cell with zero measured cover.
+        chance *= 1 + near * (stand.young * (0.75 + 0.35 * patch) - 0.28 * stand.maturePine);
+      }
+      if (draw > chance) continue;
       const thick = 0.7 + r() * 0.9;
       // Where the laser data gives the height of the tallest trees, most trees are a little lower; young
       // forest is slim too, but old forest grows taller, not wider.
-      const h = this.treeHeightAt(x, z, s);
+      const h = stand?.height ?? this.treeHeightAt(x, z, s);
       const tall = h === null ? thick : Math.max(0.4, (h / TREE_TOP) * (0.7 + r() * 0.35));
-      const scale = Math.min(thick, tall) * (1 - 0.17 * density);
+      const scale = Math.min(thick, tall) * (1 - 0.17 * density) * (1 - 0.32 * (stand?.young ?? 0));
       if (this.inStream(x, z) || this.waterAt(x, z) !== null) continue;
-      // Only the height as drawn: the trunk is as thick, and stands where it stood.
-      this.trunks.push({ x, z, y: this.heightAt(x, z), r: 0.33 * scale, scale, tall: tall * standHeight(x, z) });
+      // The sampled P95 already captures most of the variation between stands.
+      const variation = standHeight(x, z);
+      const factor = variation + (stand?.local ?? 0) * (1 - variation);
+      this.trunks.push({ x, z, y: this.heightAt(x, z), r: 0.33 * scale, scale, tall: tall * factor });
     }
   }
 
@@ -1390,13 +1400,20 @@ export class Stage extends World {
   wooded(s: number, side: number, edge: number, d = 0): boolean {
     const area = this.areaAt(s, side);
     if (area && area.lm.kind !== 'lake' && d <= (area.lm.depth ?? Infinity)) {
-      // A bog may have a forested margin. Require measured cover on this
-      // side before allowing the usual tree and understorey sampling.
-      if (area.lm.kind !== 'bog' || !this.def.forest) return false;
-      const i = Math.max(0, Math.min(this.xs.length - 2, Math.round(s)));
-      const x = this.xs[i]! + side * (this.zs[i + 1]! - this.zs[i]!);
-      const z = this.zs[i]! - side * (this.xs[i + 1]! - this.xs[i]!);
-      if (this.forestAt(x, z, s, edge + this.widths[i]! / 2) < 0.2) return false;
+      // Require measured cover before allowing a wooded bog or field margin.
+      const margin = area.lm.kind === 'field' && edge < FENCE_OFFSET - 0.75;
+      if ((!margin && area.lm.kind !== 'bog') || !this.def.forest) return false;
+      if (margin) {
+        // Only between the road and the fence, never in the field itself.
+        const p = this.beside(s, side * 10);
+        const stand = forestStand(this, p.x, p.z, s);
+        if (!stand || stand.cover < 0.2 || stand.height < 3) return false;
+      } else {
+        const i = Math.max(0, Math.min(this.xs.length - 2, Math.round(s)));
+        const x = this.xs[i]! + side * (this.zs[i + 1]! - this.zs[i]!);
+        const z = this.zs[i]! - side * (this.xs[i + 1]! - this.xs[i]!);
+        if (this.forestAt(x, z, s, edge + this.widths[i]! / 2) < 0.2) return false;
+      }
     }
     for (const lm of this.landmarks) {
       const ds = Math.abs(s - lm.from);
@@ -3012,13 +3029,14 @@ for (const def of [...STAGES, ...FULL_STAGES]) {
   // Apply once after assembling full stages and creating reversed versions.
   if (def.winter) ploughWinterRoad(def);
   else def.gravelShoulder ??= GRAVEL_SHOULDER;
-  // Angle-based closures, road profiles and the new collision positions of surveyed trees.
+  if (def.forest) def.forestParts ??= [{ part: def.name, from: 0 }];
+  // Two forest revisions affect collisions: the finer grid and local stand sampling.
   // Keep recordsSince unchanged so existing times still count.
   const [major, minor] = def.version.split('.');
   const updatedRoadOrPoles = def.landmarks?.some(lm => lm.kind === 'power');
   const updatedBank = def.landmarks?.some(lm => lm.kind === 'culvert') || def.guardrails?.some(g => g.masonry === 'retaining');
   const addedRails = def.ground?.some(g => ['Norenberg', 'Ytterkolksele', 'Pengfors', 'Brännfors'].includes(g.part));
-  def.version = `${major}.${Number(minor) + (addedRails ? 1 : 0) + (updatedBank ? 1 : 0) + (updatedRoadOrPoles ? 3 : 2) + (def.forest ? 1 : 0) + (def.winter ? 1 : 0) + (def.guardrails?.length ? 1 : 0) + (def.distributionLines?.length ? 1 : 0)}.0`;
+  def.version = `${major}.${Number(minor) + (addedRails ? 1 : 0) + (updatedBank ? 1 : 0) + (updatedRoadOrPoles ? 3 : 2) + (def.forest ? 2 : 0) + (def.winter ? 1 : 0) + (def.guardrails?.length ? 1 : 0) + (def.distributionLines?.length ? 1 : 0)}.0`;
   const profile = ROAD_PROFILES[def.name];
   if (profile) def.profile = profile;
 }

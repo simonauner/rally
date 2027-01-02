@@ -293,6 +293,22 @@ soil and lichen break up the boundaries between them. The plants bend in the win
 through from behind. They lose shoots at distance and sink into the ground colour before their tile
 disappears. [Grinsbol measurements and material credits](rendering/09-forest-floor.md).
 
+## 36. Local forest stands, 2 Jan 2027
+
+![Sora on Grinsbol with tree heights and spacing from the roadside strips](iterations/36-local-stands.jpg)
+
+The same 20 m samples now guide both trunk placement and drawing. Where the laser returns show
+short trees, more slender stems can share the same crown cover. Tall pine stands leave more room
+between trunks and fewer clumps of ground plants. A surveyed strip of trees can stand between a
+field fence and the road. These are estimates of stand structure. The samples do not locate individual
+trees. The [forest data notes](../tools/stages/README.md) describe the two grids.
+
+With the [Grinsbol daytime drive](rendering/09-forest-floor.md) and GPU timing enabled, both
+versions held 60 fps with a 16.8 ms p99 callback interval. The average rose from 587.53 to 587.74
+draws and from 3,340,002 to 3,340,973 triangles. CPU p95 went from 10.7 to 7.1 ms and the mean of
+236 GPU samples per drive from 15.72 to 13.61 ms. The previous version had also averaged 13.61 ms
+in an earlier drive. One pair of drives does not establish a speedup.
+
 ## How the pictures were taken
 
 Pictures 1–16 each show a checkout of the commit named above, run on the dev server and photographed in headless Chrome with

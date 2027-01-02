@@ -1,5 +1,5 @@
 import { BufferAttribute, BufferGeometry } from 'three/webgpu';
-import { hasStands } from './forestStand';
+import { hasStands } from '../physics/forestStand';
 import type { StageDef } from '../physics/stage';
 
 // Bump when the grid, its colours or the stored attributes change independently of stage versions.
@@ -8,7 +8,7 @@ const LIMIT = 200 * 1024 * 1024;
 const MAX_AGE = 14 * 86_400_000;
 // Snowbank and forest floor colours are baked into separate seasonal grids.
 const SNOW_BANK = 'snow-2';
-export const groundKey = (def: StageDef) => JSON.stringify([FORMAT, def.name, def.version, def.winter ? SNOW_BANK : 'floor-3', !!def.autumn, ...(hasStands(def) ? ['stands-1'] : [])]);
+export const groundKey = (def: StageDef) => JSON.stringify([FORMAT, def.name, def.version, def.winter ? SNOW_BANK : 'floor-3', !!def.autumn, ...(hasStands(def) ? ['stands-2'] : [])]);
 
 interface Entry {
   key: string;

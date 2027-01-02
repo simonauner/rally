@@ -4,7 +4,7 @@ import { abs, attribute, BRDF_Lambert, cameraPosition, cameraViewMatrix, color, 
 import { sceneTime } from './sceneTime';
 import { DECK_EDGE, FENCE_OFFSET, isMeadow, RING_SINK, STAGE_CORRIDOR, standHeight, START_S, STREAM_STRAIGHT, type Landmark, type Stage, type Stream } from '../physics/stage';
 import { bankExposure, type BankExposure } from './bankExposure';
-import { forestStand } from './forestStand';
+import { forestStand } from '../physics/forestStand';
 import type { Landscape, RingData } from './groundCache';
 import type { StageProfile } from './stageProfile';
 import { lite } from '../quality';
@@ -416,8 +416,7 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
     if (t.hidden) return [];
     const hit = stage.roadAt(t.x, t.z);
     const stand = forestStand(stage, t.x, t.z, hit.s);
-    const tall = stand ? Math.max(0.4, (t.tall ?? t.scale) * stand.heightScale) : t.tall;
-    return [{ ...t, stand, tall, side: hit.side, s: hit.s, room: hit.d - hit.width / 2, fall: snapSpeed(t) < Infinity ? i : -1 }];
+    return [{ ...t, stand, side: hit.side, s: hit.s, room: hit.d - hit.width / 2, fall: snapSpeed(t) < Infinity ? i : -1 }];
   }).filter((t) => !parts || keep(t.s));
   // Every tree that hides the sky, for the light under them (SkyLight.shadeBy).
   group.userData.trees = [...all.map((t): SkyTree => ({ x: t.x, y: t.y, z: t.z, scale: t.scale, height: (t.tall ?? t.scale) * TREE_TOP })), ...(ring.userData.trees as SkyTree[])];
@@ -804,7 +803,7 @@ function floorAt(stage: Stage, x: number, z: number, s: number) {
   // The same two noise samples as floorDetail. A dry patch shows litter
   // through the gaps in the shrubs, even after the ground plants fade out.
   const dry = roadNoise(x * 0.07 + 13.1, z * 0.07 + 13.1) * 0.4 + roadNoise(x * 0.33 + 4.7, z * 0.33 + 4.7) * 0.6;
-  return { birch, pine, spruce: 1 - birch - pine, clump: smooth(0.13, -0.21, dry), open: smooth(0.02, 0.31, dry) };
+  return { birch, pine, spruce: 1 - birch - pine, clump: smooth(0.13, -0.21, dry) * (1 - 0.4 * (stand?.maturePine ?? 0)), open: smooth(0.02, 0.31, dry) };
 }
 
 const floorTones = [new THREE.Color(), new THREE.Color()];
@@ -1133,7 +1132,7 @@ function treeKind(stage: Stage, x: number, z: number, s: number, u: number, stan
 }
 
 /** A tree along the road as drawn, and `fall`: its index in stage.trunks if it is a young one that can snap, else -1. */
-type Tree = { x: number; y: number; z: number; scale: number; tall?: number; fall: number };
+type Tree = { x: number; y: number; z: number; scale: number; tall?: number; stand?: ReturnType<typeof forestStand>; fall: number };
 
 /** Only index the strip that can shelter a candidate, including the trees of other species. */
 function exposedSpruces<T extends Tree & { room: number }>(all: T[], candidates: T[]) {
@@ -1198,7 +1197,7 @@ function buildPines(trees: Tree[], geo: THREE.BufferGeometry, fine: boolean, win
   trees.forEach((t, i) => {
     // A little narrower in the crown than the spruces.
     const width = t.scale * (winter ? 0.95 : 0.83 + 0.09 * Math.sin(t.x * 2.7 + t.z));
-    scale.set(width, (t.tall ?? t.scale) * (0.95 + r() * 0.15), width);
+    scale.set(width, t.stand && t.tall ? t.tall : (t.tall ?? t.scale) * (0.95 + r() * 0.15), width);
     q.setFromAxisAngle(up, r() * Math.PI * 2);
     pines.setMatrixAt(i, mat.compose(pos.set(t.x, t.y - 0.2, t.z), q, scale));
   });
@@ -1241,7 +1240,7 @@ function buildBroadleaf(trees: Tree[], colors: number[], bare: boolean, fine: bo
   const r = rng(61);
   trees.forEach((t, i) => {
     // Birches are slimmer and taller than the spruces they stand among.
-    scale.set(t.scale * 0.9, (t.tall ?? t.scale) * (0.95 + r() * 0.3), t.scale * 0.9);
+    scale.set(t.scale * 0.9, t.stand && t.tall ? t.tall : (t.tall ?? t.scale) * (0.95 + r() * 0.3), t.scale * 0.9);
     q.setFromAxisAngle(up, r() * Math.PI * 2);
     pos.set(t.x, t.y - 0.2, t.z);
     mat.compose(pos, q, scale);
@@ -1583,9 +1582,10 @@ function makeRing(stage: Stage, x0: number, z0: number, nx: number, nz: number, 
           const dk = Math.hypot(stage.xs[near[u]!]! - x, stage.zs[near[u]!]! - z);
           if (dk < d) [d, k] = [dk, near[u]!];
         }
-        const keep = stage.forestAt(x, z, k, d) * (1 - 0.6 * smooth(150, EDGE_FOREST, d));
-        if (d < STAGE_CORRIDOR + 0.5 || r() > keep || stage.clearAt(x, z) || roadEdge(x, z) < 2.5) continue;
+        if (d < STAGE_CORRIDOR + 0.5) continue;
         const stand = forestStand(stage, x, z, k);
+        const keep = (stand?.cover ?? stage.forestAt(x, z, k, d)) * (1 - 0.6 * smooth(150, EDGE_FOREST, d));
+        if (r() > keep || stage.clearAt(x, z) || roadEdge(x, z) < 2.5) continue;
         const kind = treeKind(stage, x, z, k, r(), stand);
         const colors = kind === 'birch' && !winter ? leaves : winter ? TONES.slice(0, 3) : TONES;
         const color = colors[Math.floor(r() * colors.length)]!;
@@ -1594,8 +1594,8 @@ function makeRing(stage: Stage, x0: number, z0: number, nx: number, nz: number, 
         if (!tile) tiles.set(key, (tile = []));
         // As tall as the laser data's tallest trees where there is data, most a little lower, as along the road.
         const thick = 0.8 + r() * 0.8;
-        const h = stage.treeHeightAt(x, z, k);
-        const tall = h === null ? thick : Math.max(0.4, (h / EDGE_TOP) * (stand?.heightScale ?? 1) * (0.7 + r() * 0.35));
+        const h = stand?.height ?? stage.treeHeightAt(x, z, k);
+        const tall = h === null ? thick : Math.max(0.4, (h / EDGE_TOP) * (0.7 + r() * 0.35));
         const ground = heightOut(x, z, k, d);
         // Not out on a lake: inside a map lake's shoreline, or under the water of one along the road (render/landmarks.ts).
         if (stage.lakes ? stage.lakeAt(x, z) && ground.y < stage.lakeAt(x, z)!.y : ground.a?.lm.kind === 'lake' && ground.y < stage.lakeSurface.get(ground.a.lm)! + 0.3) continue;
