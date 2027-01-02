@@ -31,7 +31,7 @@ import { prepareLaunch } from './prepareLaunch';
 import { loadGround } from './physics/loadGround';
 import { crowdNear, crowdSpots } from './physics/crowdSpots';
 import { bestTyre, FULL_STAGES, START_S, Stage, STAGE_GRINSBOL, STAGES, TEST_TRACK, type StageDef } from './physics/stage';
-import { pickStage, showStagePage, stagePreviewHtml, stageTitle, unlockedStageCount, WREATH } from './stageMenu';
+import { showStagePage, stagePreviewHtml, stageTitle, unlockedStageCount, WREATH } from './stageMenu';
 import { showToast } from './toast';
 import { carImage, stageBackdrop } from './images';
 import { RUN_RESULT_PENDING, showRunResult, weeklyMenu } from './weeklyMenu';
@@ -67,7 +67,7 @@ import { MASTERS } from './career/mastersDef';
 import { isCup } from './career/cupDefs';
 import { targetText, testResult, testResultMenu, testTitle } from './career/invitationMenu';
 import { rememberDealer, takeDealerReturn } from './career/testDrive';
-import { awardPrize, careerMenu, championshipLegDone, confirmAbort, holdNotices, ongoingLeg, placingHtml, posBadge, recordOutside, releaseNotices, resumeChampionship, standingsHtml } from './career/menus';
+import { awardPrize, careerMenu, singleStageMenu, championshipLegDone, confirmAbort, holdNotices, ongoingLeg, placingHtml, posBadge, recordOutside, releaseNotices, resumeChampionship, standingsHtml } from './career/menus';
 import { ownedModels } from './career/menuParts';
 import { standings } from './career/rivals';
 import { clearForSplit, splitCue, splitTargets } from './career/splitCue';
@@ -392,8 +392,7 @@ async function main() {
   };
   const freeDriveDetail = () => {
     const stages = unlockedStageCount(loadCareer().career);
-    const cars = freeCars().length;
-    return t(`${stages} etapper och ${cars === 1 ? '1 bil' : `${cars} bilar`} upplåsta`, `${stages} stages and ${cars === 1 ? '1 car' : `${cars} cars`} unlocked`);
+    return t(`${stages} etapper · ${CARS.length} bilar`, `${stages} stages · ${CARS.length} cars`);
   };
   // The menus show a still picture (#menu-picture, index.html) and draw nothing; the 3D scene only behind a car and on the stage.
   const hideScenery = () => document.body.classList.add('scene');
@@ -533,7 +532,17 @@ async function main() {
       const choose = (c: ChampionshipDef | undefined, stages: StageDef[], start?: StageDef) => stageBoardMenu(c, stages, tiers, freeChosen, start, [t('Fri körning', 'Free drive')]);
       // A player's own stage has the same page, on its own.
       const own = leftStage?.id ? leftStage : namedStage?.id && photoAt === null && !autopilotOn ? namedStage : undefined;
-      const picked = own ? await choose(undefined, [own], leftStage) : namedStage ?? (await pickStage(t('Fri körning', 'Free drive'), undefined, choose, leftStage, t('Utanför karriären: kör för tiden, utan prispengar.', 'Outside the career: drive for the time, with no prize money.')));
+      if (!own && !namedStage) {
+        const launch = await singleStageMenu(null, garagePhotos(renderer));
+        if (!launch) {
+          choice = 'controls';
+          continue;
+        }
+        ({ model, spec: entered, stage: stageDef, weather, tyre } = launch);
+        hideScenery();
+        break;
+      }
+      const picked = own ? await choose(undefined, [own], leftStage) : namedStage;
       // A game stage named in the address has no page to go back to.
       leftStage = namedStage && !own ? undefined : (picked ?? undefined);
       namedStage = undefined;
@@ -552,7 +561,7 @@ async function main() {
     // The test track keeps no times, so the player's own cars come with their parts, to try them out.
     const owned = choice === 'test' ? ownedModels(loadCareer().career) : [];
     const cars = CARS.map((m) => owned.find((o) => o.make().name === m.make().name) ?? m);
-    while ((picked = carRoom ? await pickCar(renderer, cars, { locked: (m) => !freeCars().includes(m.make().name), room: carRoom }) : model)) {
+    while ((picked = carRoom ? await pickCar(renderer, cars, { locked: (m) => choice === 'test' && !freeCars().includes(m.make().name), room: carRoom }) : model)) {
       model = picked;
       if (choice === 'test') break;
       if (photoAt !== null) {

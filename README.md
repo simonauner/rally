@@ -258,7 +258,7 @@ the same in every light. The reversing lamps light up in reverse gear. The tail 
 braking; where the beams light the road they also cast a red glow on the ground behind the car (much stronger
 under braking), and the lit snow throws a faint light back onto the body. On a dry winter night grains of snow
 glitter in the beams and become streaks with speed (`glitter` in `src/render/weather.ts`). In the dark the lamps' lenses
-bloom (only emissive surfaces, through an MRT pass; `bloom` in `LIGHTS`, none by day). In Fri körning you first choose a championship and then a stage, with arrows to browse the stages (see Stage leaderboards).
+bloom (only emissive surfaces, through an MRT pass; `bloom` in `LIGHTS`, none by day). Fri körning shares the Enstaka lopp stage list and setup map. Filter by surface, length and light, then choose any factory car in the selected class.
 The long championships' stages are whole special stages with all the parts in one run (`FULL_STAGES` in
 `src/physics/stage.ts`, named after the first and last part, e.g. Åsjön–Trollberget, 25.6 km); Fri körning and
 Enstaka lopp list them under their long championship, not under the ordinary ones that drive their parts. The parts overlap by 100 m, so they are joined where the next part's
@@ -711,7 +711,7 @@ Karriär in the main menu has a wallet that is synced with the account. Money co
   The server works it out from the parts sent with the run, and trusts no class from the game.
   The player picks a driver name on the leaderboard (the same as the weekly challenge's and Party's). During setup they choose
   which ghost to race (Ghost: their own best, the run just faster than theirs on the leaderboard, the fastest, or
-  none), kept in this browser, and the weather (random, or one the stage can have). Fri körning uses a separate stage picker without the leaderboards and the driver name. A leaderboard ghost is fetched while the stage loads, drawn in the shape of its own car, and
+  none), kept in this browser, and the weather (random, or one the stage can have). Fri körning shows personal bests without leaderboards, prizes or a driver name. A leaderboard ghost is fetched while the stage loads, drawn in the shape of its own car, and
   the splits are compared with its; after a run that beats it, Kör igen fetches the next one up.
   Every finished run in the career counts (single stages, championship stages, the weekly challenge and Party), but
   never free drive, whose tuning panel changes the car. A run is sent with its ghost (`checkBoardRun`: the name, a car

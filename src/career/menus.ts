@@ -12,7 +12,7 @@ import { CHAMPIONSHIP_IMAGES, carImage, classImage, stageBackdrop } from "../ima
 import { flyMap } from "../mapFlight";
 import { CARS, type CarModel, type Sponsor } from "../physics/params";
 import { drawLogo } from "../render/logos";
-import { stageByName, type StageDef } from "../physics/stage";
+import { surfaceShares, stageByName, type StageDef } from "../physics/stage";
 import { championshipStageTitle, factTile, stageGroups, stagesOpen, stageMapHtml, WREATH, showStagePage, stagePreviewHtml, warmStage, warmWhenIdle, unlockedStageCount } from "../stageMenu";
 import { calendarEntries, goals, winPreview, type CalendarEntry, type CalendarFilter } from "./calendar";
 import { championshipPreview, rallyMark } from "./championshipPreview";
@@ -45,6 +45,7 @@ import {
   FINISH_PRIZE,
   MEDALS,
   currentCarName,
+  levelsOf,
   fittedLevels,
   prizeFor,
   stageTargets,
@@ -162,7 +163,7 @@ import {
 import { byLine, cash, commit, countUp, line, list, modelIn, nameOf, nextReward, ownedModels, percent, raceModel, poor, priceHtml } from "./menuParts";
 import { showLogbook } from "./logbookMenu";
 import { workshop } from "./garageMenu";
-import { builtTiers, entryTiers, raceSpec } from "./carClass";
+import { carClass, builtTiers, entryTiers, raceSpec } from "./carClass";
 import { classOf, classMove } from "./classChoice";
 import { suggestClass, tellMoved } from "./classMenu";
 import type { RaceSpec } from "./garage";
@@ -791,10 +792,17 @@ export async function careerMenu(
 
 /** What a single stage is, on its tab in the career menu and over its list of rallies. */
 let lastSingleTier: Tier | undefined;
-const singleTitle = () => t("Enstaka lopp", "Single stage");
+const singleTitle = (free: boolean) => free ? t("Fri körning", "Free drive") : t("Enstaka lopp", "Single stage");
 
-function stageResult(stage: StageDef, tier: Tier) {
+function stageResult(stage: StageDef, tier: Tier, free: boolean) {
   const best = loadRecord(stage, tier);
+  if (free) {
+    const status = best ? formatTime(best.time) : t("Okörd", "Unplayed");
+    const html = `<div class="entry-results"><div><h3>${t("Personbästa", "Personal best")}</h3>
+      <div class="stage-best">${status}</div>${escapeHtml(best?.car ?? "")}</div>
+      <div><h3>${t("Fri körning", "Free drive")}</h3>${t("Kör mot klockan utan prispengar.", "Race the clock without prize money.")}</div></div>`;
+    return { status, html, played: !!best, gold: false, timed: false };
+  }
   const targets = stageTargets(stage.name, tier);
   const medal = best && targets ? targets.findIndex(limit => best.time <= limit) : -1;
   const status = best ? [medal >= 0 ? tn(MEDALS[medal]!.name) : "", formatTime(best.time)].filter(Boolean).join(" · ") : t("Okörd", "Unplayed");
@@ -815,34 +823,66 @@ function singlePreview(stage: StageDef, champ: ChampionshipDef, tier: Tier, extr
     <h2>${tn(stage.name)}</h2><div class="route-facts">${stagePreviewHtml(stage, false)}</div>${extra}</div>`;
 }
 
-async function singleStageMenu(showCar: ShowCar, photos: Photos): Promise<Launch | null> {
+// Factory builds use the same class calculation as the record saved after the run.
+const stockClass = (name: string) => carClass(name, levelsOf(name, { fitted: {} }));
+const stockCars = (tier: Tier) => CARS.map(nameOf).filter(name => stockClass(name).tier === tier);
+
+function drivingFilters() {
+  const groups = [
+    { key: "surface", label: t("Underlag", "Surface"), options: [
+      [tn("Grus"), (s: StageDef) => !!surfaceShares(s).gravel],
+      [tn("Asfalt"), (s: StageDef) => !!surfaceShares(s).asphalt],
+      [tn("Snö"), (s: StageDef) => !!surfaceShares(s).snow],
+    ] },
+    { key: "length", label: t("Längd", "Length"), options: [
+      ["< 5 km", (s: StageDef) => STAGE_LENGTHS[s.name]! < 5000],
+      ["5–10 km", (s: StageDef) => STAGE_LENGTHS[s.name]! >= 5000 && STAGE_LENGTHS[s.name]! < 10000],
+      ["10+ km", (s: StageDef) => STAGE_LENGTHS[s.name]! >= 10000],
+    ] },
+    { key: "light", label: t("Ljus", "Light"), options: [
+      [t("Dag", "Day"), (s: StageDef) => !s.light || s.light === "day"],
+      [t("Gryning", "Dawn"), (s: StageDef) => s.light === "dawn"],
+      [t("Skymning", "Dusk"), (s: StageDef) => s.light === "dusk"],
+      [t("Natt", "Night"), (s: StageDef) => s.light === "night"],
+    ] },
+  ] as const;
+  return groups.map(g => ({ ...g, index: -1 }));
+}
+
+/** Free drive shares the calendar and car cards, with factory cars and no career transactions. */
+export async function singleStageMenu(showCar: ShowCar | null, photos: Photos): Promise<Launch | null> {
+  const free = !showCar;
+  const conditions = drivingFilters();
+  let emptyFocus = "all";
   const filters = ["all", "new", "gold", "best"] as const;
   const labels = { all: t("Alla", "All"), new: t("Okörda", "Unplayed"), gold: t("Saknar guld", "Missing gold"), best: t("Personbästa", "Personal bests") };
   let filter: typeof filters[number] = "all";
   const scroll = { top: 0 };
   let last: string | undefined;
-  void flushPending();
+  if (!free) void flushPending();
   const owned = builtTiers(loadCareer().career);
   const preferred = lastSingleTier ?? lastTier;
-  let tier = owned.has(preferred) ? preferred : TIERS.find(k => owned.has(k)) ?? 1;
+  let tier: Tier = free ? 1 : owned.has(preferred) ? preferred : TIERS.find(k => owned.has(k)) ?? 1;
   const groups = stageGroups();
   for (;;) {
     const { career } = loadCareer();
-    const built = builtTiers(career);
+    const built = free ? new Set(TIERS.filter(k => stockCars(k).length)) : builtTiers(career);
     const needsCar = t("Du behöver en bil i denna klass.", "You need a car in this class.");
     const led = leads();
     const entries = groups.flatMap(({ c, legs }) => legs.map(name => {
       const stage = stageByName(name)!;
-      return { stage, c, open: stagesOpen(career, c), ...stageResult(stage, tier) };
+      return { stage, c, open: stagesOpen(career, c), ...stageResult(stage, tier, free) };
     }));
     const matches = (row: typeof entries[number], key: typeof filter) => key === "all" ||
       row.open && (key === "new" ? !row.played : key === "gold" ? row.timed && !row.gold : row.played);
-    const shown = entries.filter(row => matches(row, filter));
+    const shown = entries.filter(row => free
+      ? conditions.every(g => g.index < 0 || g.options[g.index]![1](row.stage))
+      : matches(row, filter));
     const action = (id: string, label: string) => `<button data-keys="action" data-stage="${id}"><span>${label}</span></button>`;
     let choose!: (id: string) => void;
     const until = new Promise<string>(resolve => { choose = resolve; });
     const menu: Promise<string | Tier> = showMenu<string | Tier>({
-      title: singleTitle(), side: true, hero: true, calendar: true, scroll, until,
+      title: singleTitle(free), side: true, hero: true, calendar: true, scroll, until,
       heroImage: shown.length ? undefined : classImage(tier),
       onSelect: id => warmWhenIdle(shown.find(row => row.open && row.stage.name === id)?.stage),
       items: [
@@ -851,16 +891,24 @@ async function singleStageMenu(showCar: ShowCar, photos: Photos): Promise<Launch
           title: tierLabel(k), value: k, chosen: k === tier, locked: !built.has(k) && !tierUnlocked(career, k),
           note: built.has(k) ? tierInfo(k) : tierUnlocked(career, k) ? needsCar : tierHint(career, k),
         })),
-        ...filters.map((key, i) => {
+        ...(free ? [
+          { heading: t("Filter", "Filter"), label: t("Alla", "All"), value: "all", chosen: conditions.every(g => g.index < 0),
+            note: t("Visa alla etapper.", "Show all stages.") },
+          ...conditions.map(g => ({
+            label: (g.options[g.index]?.[0] ?? g.label) + " ›", value: g.key, chosen: g.index >= 0,
+            title: g.label, note: t("Tryck för att växla. Alla nollställer filtren.", "Press to cycle. All clears the filters.") +
+              (shown.length ? "" : `<p>${t("Inga träffar.", "No matches.")} ${action("all", t("Visa alla", "Show all"))}</p>`),
+          })),
+        ] : filters.map((key, i) => {
           const count = entries.filter(row => matches(row, key)).length;
           return {
             heading: i ? undefined : t("Filter", "Filter"),
             label: labels[key] + (i ? ` <small>${count}</small>` : ""), value: key, chosen: key === filter,
             title: labels[key], note: count ? singleStageAbout() : `${t("Inga träffar.", "No matches.")} ${action("all", t("Visa alla", "Show all"))}`,
           };
-        }),
+        })),
         ...shown.map(({ stage, c, open, status, html }, i) => {
-          const key = boardKey(stage, tier);
+          const key = free ? null : boardKey(stage, tier);
           const image = stageBackdrop(stage.name);
           const buttons = (built.has(tier) ? action(stage.name, t("Välj bil →", "Choose car →")) : needsCar) +
             (syncAvailable && key ? action("board:" + stage.name, t("Topplista", "Leaderboard")) : "");
@@ -873,7 +921,7 @@ async function singleStageMenu(showCar: ShowCar, photos: Photos): Promise<Launch
         }),
         backItem(""),
       ],
-      initial: last ?? shown.find(row => row.open)?.stage.name ?? filter, cancel: "",
+      initial: last ?? shown.find(row => row.open)?.stage.name ?? (free ? shown[0]?.stage.name ?? emptyFocus : filter), cancel: "",
     });
     document.querySelector("#menu .calendar .hero-info")!.addEventListener("click", event => {
       const id = (event.target as Element).closest("button")?.dataset.stage;
@@ -881,12 +929,23 @@ async function singleStageMenu(showCar: ShowCar, photos: Photos): Promise<Launch
     });
     const id = await menu;
     if (!id) return null;
+    const group = free && conditions.find(g => g.key === id);
+    if (group) {
+      group.index = group.index + 1 === group.options.length ? -1 : group.index + 1;
+      last = undefined;
+      emptyFocus = group.key;
+      scroll.top = 0;
+      continue;
+    }
     const key = filters.find(f => f === id);
     if (typeof id === "number" || key) {
       if (typeof id === "number") {
         tier = id;
-        lastSingleTier = id;
-      } else if (key) filter = key;
+        if (!free) lastSingleTier = id;
+      } else if (key) {
+        filter = key;
+        if (free) conditions.forEach(g => { g.index = -1; });
+      }
       last = undefined;
       scroll.top = 0;
       continue;
@@ -903,7 +962,8 @@ async function singleStageMenu(showCar: ShowCar, photos: Photos): Promise<Launch
   }
 }
 
-async function singleSetup(stage: StageDef, champ: ChampionshipDef, tier: Tier, showCar: ShowCar, photos: Photos): Promise<Launch | null> {
+async function singleSetup(stage: StageDef, champ: ChampionshipDef, tier: Tier, showCar: ShowCar | null, photos: Photos): Promise<Launch | null> {
+  const free = !showCar;
   const forced = forcedWeather();
   let choice: Weather | undefined = forced;
   let weather = choice ?? rollWeather(stage, Math.random());
@@ -912,19 +972,19 @@ async function singleSetup(stage: StageDef, champ: ChampionshipDef, tier: Tier, 
   warmStage(stage);
   for (;;) {
     const { career } = loadCareer();
-    const cars = carsIn(career, tier);
+    const cars = free ? stockCars(tier) : carsIn(career, tier);
     if (!cars.length) return null;
     if (!car || !cars.includes(car)) car = cars[0]!;
     let dir = 1;
     const turn = (d: -1 | 1) => { dir = d; };
     const next = <V>(values: readonly V[], value: V) => values[(values.indexOf(value) + dir + values.length) % values.length]!;
     const menu = showMenu<string>({
-      title: singleTitle(), side: true, hero: true, still: !!focus, calendar: "stage", heroImage: stageBackdrop(stage.name),
+      title: singleTitle(free), side: true, hero: true, still: !!focus, calendar: "stage", heroImage: stageBackdrop(stage.name),
       body: singlePreview(stage, champ, tier, stageMapHtml(stage, weather)),
       items: [
         ...cars.map((name, i) => ({
           heading: i ? undefined : cars.length === 1 ? t("Din bil", "Your car") : t("Välj bil", "Choose car"),
-          label: carCardHtml(name, `${classOf(career, name).points} ${t("poäng", "points")}`),
+          label: carCardHtml(name, `${(free ? stockClass(name) : classOf(career, name)).points} ${t("poäng", "points")}`),
           garageCar: name, chosen: name === car, value: name,
         })),
         { label: t("Väder", "Weather"), detail: stepValue((choice ? "" : t("Slumpat · ", "Random · ")) + weatherLabel(stage, weather)), value: "weather", step: turn },
@@ -934,7 +994,8 @@ async function singleSetup(stage: StageDef, champ: ChampionshipDef, tier: Tier, 
       ],
       initial: focus ?? (cars.length > 1 ? car : "setup"), cancel: "back",
     });
-    fillCards(photos, career);
+    if (free) photos(document.querySelector("#menu .garage-fleet")!, new Map(CARS.map(m => [nameOf(m), m])));
+    else fillCards(photos, career);
     const id = await menu;
     if (!id || id === "back") return null;
     focus = id;
@@ -947,6 +1008,12 @@ async function singleSetup(stage: StageDef, champ: ChampionshipDef, tier: Tier, 
     } else if (id === "ghost") setGhostChoice(next(GHOST_CHOICES, ghostChoice()));
     else if (id === "setup") {
       const name = car;
+      if (!showCar) {
+        const model = CARS.find(m => nameOf(m) === name)!;
+        const tyre = await pickTyre(stage, weather, model);
+        if (!tyre) continue;
+        return { model, spec: raceSpec(name, levelsOf(name, { fitted: {} })), stage, championship: null, weather, tyre };
+      }
       if (classMove(career, name)) {
         await inGarage(showCar, name, (room, show) => tellMoved(name, room, show));
         if (!carsIn(loadCareer().career, tier).includes(name)) return null;
