@@ -29,14 +29,24 @@ class. Selecting an event moves that same preview to the left and replaces the l
 on the right. Keep the event name large and italic, the same size throughout, with a context chip above
 and a horizontal row of fact tiles below. Let long names wrap. Stack the two areas on narrow screens.
 
-Separate event choices from car setup. In Single stage, choose the car, weather and ghost together.
+Separate event choices from car setup. In Single stage and Free drive, choose the car, weather and ghost together.
 Car setup opens the same stage map as in Championships. Keep Start visible while settings scroll.
-Use `pickTyre` for tyres, auxiliary lights and adjustable parts in both modes. Show the effect under each choice, including grip
+Use `pickTyre` for tyres, auxiliary lights and adjustable parts in every mode. Show the effect under each choice, including grip
 and the tyre recommendation. Change values with Left and Right or a press. Show locked settings
 on the entered car. Focus Start on the map. Give a separate page to a task that needs its own space, such as comparing
 leaderboard times or fitting parts. Return to the same
 event, class, filter and scroll position. Reuse the calendar transition and controls for Championships
-and Single stage. Respect reduced motion and provide equivalent keyboard, gamepad and pointer paths.
+and Single stage as well as Free drive. Respect reduced motion and provide equivalent keyboard, gamepad and pointer paths.
+
+On desktop, keep the main menu on the left so the car stays visible. Use list rows for driving
+modes and compact actions for utilities. Right moves to unread news and Left returns to the menu.
+In Career, pair a playable recommendation with the trophy cabinet. The shortcut opens the selected
+event and class directly. Keep the calendar available for browsing other options.
+
+In the showroom, keep the model name and class above the car, with the budget and price together.
+Keep comparison bars and actions on the right. Garage actions open the corresponding workshop tab.
+At the finish, keep the stage or championship name prominent. Show times and awards immediately
+and let the player choose whether to review detailed statistics before the financial summary.
 
 ## Menu controls
 

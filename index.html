@@ -1201,7 +1201,19 @@
       #menu button.selected .pos:not(.p1, .p2, .p3) { color: var(--text); background: #111; }
       #menu .hint { margin-top: 8px; opacity: 0.6; font-size: var(--fs-xs); }
       /* The main menu's latest news (news.ts), in the bottom left corner, clear of the road in the menus' pictures. */
-      #menu > .news { position: fixed; left: max(16px, calc(4 * var(--uvw))); bottom: 24px; width: 320px; box-sizing: border-box; padding: 12px 16px 14px; font-size: var(--fs-s); line-height: 1.5; color: var(--text); background: var(--card); }
+      /* Keep the sunset car visible beside the main menu. */
+      @media (min-width: 900px) {
+        #menu.side .panels:has(.wordmark) { justify-content: flex-start; margin-inline: 2vw; }
+        #menu.side .panel:has(.wordmark) { width: clamp(440px, 38vw, 680px); }
+        #menu.side .wordmark { width: 76%; margin-bottom: 12px; }
+        #menu.side .panel:has(.wordmark) .items { gap: 5px; }
+        #menu.side .panel:has(.wordmark) button:not(.minor) { align-items: center; min-height: clamp(42px, 7vh, 76px); padding: 8px 18px; }
+        #menu.side .panel:has(.wordmark) button:not(.minor) > span { font-size: var(--fs-l); font-style: italic; letter-spacing: -.025em; }
+        #menu.side .panel:has(.wordmark) button:not(.minor, .selected) { background: var(--menu-surface); }
+        #menu.side .panel:has(.wordmark) button.minor:not(.selected) { background: linear-gradient(90deg, #000c, #0000); }
+        #menu.side .panel:has(.wordmark) button.minor { width: 62%; }
+      }
+      #menu > .news { position: fixed; right: max(16px, calc(4 * var(--uvw))); bottom: 24px; width: 320px; box-sizing: border-box; padding: 12px 16px 14px; font-size: var(--fs-s); line-height: 1.5; color: var(--text); background: var(--card); }
       #menu > .news .story { overflow: hidden; }
       #menu > .news:not(.open) p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
       #menu > .news.open p { max-height: calc(calc(100 * var(--uvh)) - 280px); overflow-y: auto; }

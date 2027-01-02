@@ -115,7 +115,7 @@ const storyHtml = () => itemHtml(unreadNews()[0]!, `${t('Nyhet', 'News')} · `);
 const doneLabel = () => (unreadNews().length > 1 ? t('Markera alla som lästa', 'Mark all as read') : t('Ok, då vet jag', 'Got it'));
 
 /**
- * The card with the latest unread news in the main menu: its text (MenuOptions.left) and its choices, or null without news.
+ * The card with the latest unread news in the main menu: its text (MenuOptions.news) and its choices, or null without news.
  * Läs mer unfolds it, and it then goes on to the next one or away; `home` is the choice highlighted once it has gone.
  */
 export function newsCard<H extends string>(home: H) {
@@ -155,7 +155,7 @@ export function newsCard<H extends string>(home: H) {
     busy = true;
     f(select);
   };
-  const choice = <V extends Choice>(value: V, label: string, hidden: boolean, run?: (select: (v: Choice) => void) => void) => ({ value, label, hidden, minor: true, left: true, act: run && act(run) });
+  const choice = <V extends Choice>(value: V, label: string, hidden: boolean, run?: (select: (v: Choice) => void) => void) => ({ value, label, hidden, minor: true, news: true, act: run && act(run) });
   return {
     html: `<div class="story" aria-live="polite">${storyHtml()}</div>`,
     items: [
@@ -180,7 +180,7 @@ export function newsCard<H extends string>(home: H) {
         markRead(unreadNews());
         card.inert = true;
         select(home);
-        card.animate({ opacity: [1, 0], transform: ['none', 'translateX(-40px)'] }, motion(220)).onfinish = () => (card.hidden = true);
+        card.animate({ opacity: [1, 0], transform: ['none', 'translateX(40px)'] }, motion(220)).onfinish = () => (card.hidden = true);
       }),
       choice('news', t('Visa alla nyheter', 'Show all news'), true),
     ],

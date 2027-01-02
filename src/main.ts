@@ -454,7 +454,7 @@ async function main() {
           ...(news?.items ?? []),
         ],
         initial: lastMain,
-        left: news?.html,
+        news: news?.html,
         onSelect: (v) => {
           // The card's own buttons may be gone the next time; the page of all news has its place in the menu.
           if (v === 'news' || !v.startsWith('news')) lastMain = v;

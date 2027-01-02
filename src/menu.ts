@@ -48,8 +48,8 @@ interface MenuItem<T> {
   alternatives?: { labels: [string, string]; current: 0 | 1 };
   /** A tool beside the menu's real choices, e.g. Settings in the main menu: a lower, quieter row, set apart from the ones before it. */
   minor?: boolean;
-  /** Stands in the panel at the left edge (MenuOptions.left) instead of among the others; after them all, skipped by the keys while it is hidden. */
-  left?: boolean;
+  /** Stands in the news panel (MenuOptions.news) instead of among the others; after them all, skipped by the keys while it is hidden. */
+  news?: boolean;
   /** Not shown from the start: another choice's `act` brings its button out. */
   hidden?: boolean;
   /** Does this in place of closing the menu; `select` moves the highlight. */
@@ -103,8 +103,8 @@ export interface MenuOptions<T> {
   heading?: string;
   /** Small text under the choices, e.g. the version. */
   footer?: string;
-  /** The main menu's news in the bottom left corner (HTML), with the choices marked `left` under it. */
-  left?: string;
+  /** The main menu's news in the bottom right corner (HTML), with the choices marked `news` under it. */
+  news?: string;
   /**
    * The choices as slim tabs along the bottom over a picture of the highlighted one (its `image`) on the whole screen,
    * with its label (as a heading) and note under the text and its detail in the bottom right, as a film's title card, e.g. the
@@ -456,7 +456,7 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
   // Each row's heading stands still beside its tabs, which scroll on their own.
   const shelfHead = (it: MenuItem<T>) => `<div class="shelf-row">${it.heading ? `<h3 class="shelf">${it.heading}</h3>` : ''}<div class="tabs">`;
   // Beside the way back, up by the heading, go the choices marked `up`.
-  const inRow = (it: MenuItem<T>, i: number) => !it.left && !(backUp && (i === last || it.up));
+  const inRow = (it: MenuItem<T>, i: number) => !it.news && !(backUp && (i === last || it.up));
   const firstRow = opts.items.findIndex(inRow);
   const items = `<div class="items">${opts.itemsIntro ?? ''}${shelves ? shelfHead(opts.items[firstRow]!) : ''}${opts.items
     .map((it, i) => (!inRow(it, i) ? '' : (shelves && i !== firstRow && it.heading ? `</div></div>${shelfHead(it)}` : '') + row(it, i, !shelves)))
@@ -484,7 +484,7 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
     ? `<div class="hero-pics">${opts.heroImage ? `<i class="on" style="--img: url('${opts.heroImage}')"></i>` : ''}${opts.items.map((it, i) => (it.image ? `<i data-i="${i}"></i>` : '')).join('')}</div><div class="hero-detail"></div>`
     : '';
   el.innerHTML = `${hero}${opts.side && !opts.solid ? `<div class="panels">${panels}</div>` : panels}
-    ${opts.left ? `<div class="news">${opts.left}${opts.items.map((it, i) => (it.left ? row(it, i) : '')).join('')}</div>` : ''}`;
+    ${opts.news ? `<div class="news">${opts.news}${opts.items.map((it, i) => (it.news ? row(it, i) : '')).join('')}</div>` : ''}`;
   // The page's name for a screen reader, read as the focus comes into it.
   el.ariaLabel = [el.querySelector('h1')?.textContent, ...(opts.crumbs ?? [])].filter(Boolean).join(', ') || null;
   if (opts.calendar) {
@@ -570,7 +570,7 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
     const hint = el.querySelector('.keyhint');
     if (!hint) return;
     const tabRow = opts.hero && !opts.stepper && itemsEl && getComputedStyle(itemsEl).flexDirection === 'row';
-    const browse = buttons.length + ownStops().length < 2 ? null : shelves || leftChoice() >= 0 || (tabRow && ownStops().length) ? ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'] : tabRow ? ['ArrowLeft', 'ArrowRight'] : ['ArrowUp', 'ArrowDown'];
+    const browse = buttons.length + ownStops().length < 2 ? null : shelves || newsChoice() >= 0 || (tabRow && ownStops().length) ? ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'] : tabRow ? ['ArrowLeft', 'ArrowRight'] : ['ArrowUp', 'ArrowDown'];
     const onlyBack = !browse && opts.cancel !== undefined && opts.items[0]?.value === opts.cancel;
     const caps = (codes: string[]) => kbdHtml(menuKeys(codes));
     hint.innerHTML = [
@@ -591,11 +591,11 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
   queueMicrotask(drawHint);
   const stopHint = onDeviceChanged(drawHint);
   let sel = 0;
-  /** False for a choice in the panel at the left edge that is hidden, by itself, a narrow window or the panel on its way out. */
-  const reachable = (i: number) => !opts.items[i]!.left || (buttons[i]!.getClientRects().length > 0 && !buttons[i]!.closest('[inert]'));
+  /** False for a choice in the news panel that is hidden, by itself, a narrow window or the panel on its way out. */
+  const reachable = (i: number) => !opts.items[i]!.news || (buttons[i]!.getClientRects().length > 0 && !buttons[i]!.closest('[inert]'));
   /** The first choice in that panel: ← goes there, and → back to the choice it was reached from. */
-  const leftChoice = () => opts.items.findIndex((it, i) => it.left && reachable(i));
-  let beforeLeft = 0;
+  const newsChoice = () => opts.items.findIndex((it, i) => it.news && reachable(i));
+  let beforeNews = 0;
   // The flipped row (index), which of its two answers is highlighted and which one flips it back; alongside it sits the row's usual content.
   let flipped: { i: number; on: number; back: number; html: string } | null = null;
   // The row showing why it was denied, and its usual content.
@@ -643,7 +643,7 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
     b.scrollIntoView({ block: 'nearest' });
   };
   const select = (i: number, scroll = true) => {
-    if (!opts.items[sel]!.left) beforeLeft = sel;
+    if (!opts.items[sel]!.news) beforeNews = sel;
     if ((i + buttons.length) % buttons.length !== sel) {
       click(3000);
       unflip();
@@ -914,8 +914,8 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
         opts.stepper.step(e.code === 'ArrowLeft' || e.code === 'KeyA' ? -1 : 1);
         drawHint();
       }
-      else if (leftChoice() >= 0 && !sideways() && (e.code === 'ArrowLeft' || e.code === 'KeyA')) select(leftChoice());
-      else if (opts.items[sel]!.left && (e.code === 'ArrowRight' || e.code === 'KeyD')) select(beforeLeft);
+      else if (newsChoice() >= 0 && !sideways() && (e.code === 'ArrowRight' || e.code === 'KeyD')) select(newsChoice());
+      else if (opts.items[sel]!.news && (e.code === 'ArrowLeft' || e.code === 'KeyA')) select(beforeNews);
       else if (inward && (e.code === 'ArrowLeft' || e.code === 'KeyA')) done(opts.cancel!);
       // Not onto the way back, which is out.
       else if (inward && (e.code === 'ArrowRight' || e.code === 'KeyD')) opts.items[sel]!.value !== opts.cancel && done(opts.items[sel]!.value, opts.items[sel]);
