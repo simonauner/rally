@@ -320,6 +320,42 @@ fields indicate missing values. Zero is retained. A missing tile layout requires
 first. Consecutive samples may share a pixel, and parts can overlap. Do not interpret the rows as
 independent trees or as a measurement of visibility at driver height.
 
+### Roadside crown patches
+
+Use [Skogsstyrelsen's distribution service](https://www.skogsstyrelsen.se/e-tjanster-och-kartor/karttjanster/geodatatjanster/ftp/)
+for the 1 m Laserdata skog tree-height raster. Keep the second survey's metadata in
+`$RALLY_GEO/tradhojd/TradhojdMetadata_Omdrev2.gpkg` and the MRF, IDX and LRC files together under
+`$RALLY_GEO/tradhojd/<year>/<grid>/`. The loader checks the grid bounds and block ID. The flight
+date in the metadata takes precedence over the year in the filename. The generator needs the
+route map caches, the existing species strips, Node 24 and the offline LERC decoder (4.3.2).
+Install the decoder outside the game and expose its node_modules through NODE_PATH.
+
+```sh
+node tools/stages/canopy.test.cjs
+node tools/stages/canopy.cjs > canopy.tmp && mv canopy.tmp src/physics/real/canopy.ts
+```
+
+The Python step projects the route into SWEREF 99 TM, retaining game distances, and bounds
+the mapped roofs. The compiler reads only the needed full-resolution pages. It takes 3 × 3
+neighbourhoods every 2 m at offsets of 6, 8, 10, 12 and 14 m on either side. The outer strip
+uses 5 × 5 neighbourhoods every 5 m at 17.5 through 37.5 m. The road clearance and other
+exclusion zones still apply. The model estimates crown patches, not the coordinates of surveyed trunks.
+
+Zero can indicate a missing return. With too few positive returns the game uses the older
+10 m survey. With enough returns but no group at least 1.2 m above ground, the cell stays open.
+For groups, the upper sample quantile gives the crown height. The growth estimate counts
+seasons through 2026, interpolating the flight season from May through August. The assumed
+peak annual increments are 0.32 m for spruce, 0.36 m for pine and 0.45 m for broadleaves,
+mixed by local volume share. They taper for very young or tall trees. Total growth is capped
+at 4 m. These are visual approximations. The model cannot infer later felling or planting.
+
+Each strip row contains five cells left and five right. `!` means insufficient data and `$`
+means a gap. Subtract 40 from any other character code. The quotient by 21 gives the cover
+class and the remainder indexes the height in metres (2–12 in unit steps, then 14–32 in
+steps of two). The transition back to the 10 m survey spans 35–40 m. Only these compact
+strings ship in the game. Update stage versions and the ground cache key when regenerating them.
+
+
 
 With the current `route.json`, `elev.json` and the OSM extracts from November 2026 the scripts produce exactly the
 checked-in files. A new OSM extract can give different junctions or a different route.

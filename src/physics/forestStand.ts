@@ -1,11 +1,35 @@
 import type { Stage, StageDef } from './stage';
 import { smooth } from './world';
+import { canopy } from './real/canopy';
 import { roadside } from './real/forestRoadside';
 import { stands } from './real/standData';
 
 export function hasStands(def: StageDef) {
   if (def.id || !def.forest) return false;
   return def.forestParts?.some(({ part }) => Object.hasOwn(stands, part)) ?? Object.hasOwn(stands, def.name);
+}
+
+// Offline crown support and upper heights from 1 m first returns. Each
+// strip row has five cells left and five right. Keep the centre of a
+// measured gap empty even next to tall trees. Missing evidence falls
+// through to the independent 10 m inventory.
+export function crownAt(part: string, along: number, left: boolean, d: number) {
+  if (d >= 40) return;
+  const strips = canopy[part];
+  if (!strips) return;
+  const near = d < 15;
+  const data = strips[near ? 0 : 1];
+  const row = Math.max(0, Math.min(data.length / 10 - 1, Math.round(along / (near ? 2 : 5))));
+  const col = near ? Math.max(0, Math.floor((d - 5) / 2)) : Math.floor((d - 15) / 5);
+  const code = data.charCodeAt(10 * row + (left ? 0 : 5) + col);
+  if (code === 33) return; // !
+  if (code === 36) return { cover: 0, height: 0 }; // $
+  const value = code - 40;
+  const level = value % 21;
+  // Even a full set of first returns can come from one wide crown.
+  const height = level <= 10 ? level + 2 : level * 2 - 8;
+  const density = 0.2 - 0.02 * smooth(6, 14, height);
+  return { cover: (1 + Math.floor(value / 21)) * density, height };
 }
 
 // The same side convention as Stage.forestRows. Each 20 m row holds four cells
@@ -54,7 +78,8 @@ export function forestStand(stage: Stage, x: number, z: number, s: number) {
   let local = weight * smooth(90, 70, d);
   const blend = (base: number, value: number) => base + local * (value - base);
   const fine = d < 50 ? roadside[part] : undefined;
-  if (!weight && !fine) return;
+  const crown = crownAt(part, along, side === 0, d);
+  if (!weight && !fine && !crown) return;
   const leaf = local === 1 ? birch * unit : blend(stage.broadleafAt(x, z, s)!, birch * unit);
   const conifer = local === 1 ? pine * unit : blend(stage.pineAt(x, z, s)!, pine * unit);
   const pineShare = Math.min(1 - leaf, conifer);
@@ -63,7 +88,7 @@ export function forestStand(stage: Stage, x: number, z: number, s: number) {
 
   // The unaveraged laser samples have their own validity, independent of the
   // species map. Each row has four cover/P95 pairs per side at 10 m intervals.
-  if (fine) {
+  if (fine && (!crown || d > 35)) {
     const y = Math.min(fine.length / 16 - 1, Math.max(0, along / 10));
     const xCell = Math.min(3, Math.max(0, d / 10 - 1));
     const iy = Math.floor(y), ix = Math.floor(xCell);
@@ -86,6 +111,12 @@ export function forestStand(stage: Stage, x: number, z: number, s: number) {
     closure += fade * (crowns - valid * closure);
     if (crowns > 0) metres += fade * valid * (tops / crowns - metres);
     local = Math.max(local, fade * valid);
+  }
+  if (crown) {
+    const influence = smooth(40, 35, d);
+    closure += influence * (crown.cover - closure);
+    if (crown.cover || influence === 1) metres += influence * (crown.height - metres);
+    local = Math.max(local, influence);
   }
   if (!local) return;
   return {

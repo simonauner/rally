@@ -575,8 +575,9 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
           if (!stage.wooded(road.s, road.side, edge) || stage.clearAt(x, z)) continue;
           const growth = vergeGrowth(x, z);
           // A road can run through open land without a mapped clearing.
-          const forest = stage.forestAt(x, z, road.s, road.d);
-          if (forest < 0.15 || growth + 0.44 * forest < 0.55) continue;
+          const stand = forestStand(stage, x, z, road.s);
+          const forest = stand?.cover ?? stage.forestAt(x, z, road.s, road.d);
+          if (forest < 0.15 || growth + 0.44 * forest + 0.2 * (stand?.young ?? 0) < 0.55) continue;
           scale.y *= 0.75 + growth * 0.65;
         }
         if (k.twigs && !winter) {

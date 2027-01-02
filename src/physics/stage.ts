@@ -1260,7 +1260,7 @@ export class Stage extends World {
       // Beyond the dense strip even full cover cannot accept this candidate.
       if (centreDistance >= 24 && draw > base) continue;
       const { d, width, s, side } = this.withWays(centre, x, z);
-      if (d < width / 2 + treeEdge || d > STAGE_CORRIDOR - 2 || !this.wooded(s, side, roadEdge) || this.clearAt(x, z) > 0) continue;
+      if (d < width / 2 + treeEdge || d > STAGE_CORRIDOR - 2 || !this.wooded(s, side, roadEdge, 0, centreDistance) || this.clearAt(x, z) > 0) continue;
       // Forest rows are measured from the stage, even where a side road
       // lies closer to the tree (the road by the lake, for example).
       const stand = forestStand(this, x, z, s);
@@ -1397,7 +1397,7 @@ export class Stage extends World {
   }
 
   /** Does forest grow here? `edge` is the distance from the road edge. */
-  wooded(s: number, side: number, edge: number, d = 0): boolean {
+  wooded(s: number, side: number, edge: number, d = 0, sampleDistance = 10): boolean {
     const area = this.areaAt(s, side);
     if (area && area.lm.kind !== 'lake' && d <= (area.lm.depth ?? Infinity)) {
       // Require measured cover before allowing a wooded bog or field margin.
@@ -1405,7 +1405,7 @@ export class Stage extends World {
       if ((!margin && area.lm.kind !== 'bog') || !this.def.forest) return false;
       if (margin) {
         // Only between the road and the fence, never in the field itself.
-        const p = this.beside(s, side * 10);
+        const p = this.beside(s, side * sampleDistance);
         const stand = forestStand(this, p.x, p.z, s);
         if (!stand || stand.cover < 0.2 || stand.height < 3) return false;
       } else {
@@ -3030,13 +3030,13 @@ for (const def of [...STAGES, ...FULL_STAGES]) {
   if (def.winter) ploughWinterRoad(def);
   else def.gravelShoulder ??= GRAVEL_SHOULDER;
   if (def.forest) def.forestParts ??= [{ part: def.name, from: 0 }];
-  // Forest collision revisions: finer grid, local stands and native roadside samples.
+  // Forest collision revisions: finer grid, local stands, native roadside samples and crown patches.
   // Keep recordsSince unchanged so existing times still count.
   const [major, minor] = def.version.split('.');
   const updatedRoadOrPoles = def.landmarks?.some(lm => lm.kind === 'power');
   const updatedBank = def.landmarks?.some(lm => lm.kind === 'culvert') || def.guardrails?.some(g => g.masonry === 'retaining');
   const addedRails = def.ground?.some(g => ['Norenberg', 'Ytterkolksele', 'Pengfors', 'Brännfors'].includes(g.part));
-  def.version = `${major}.${Number(minor) + (addedRails ? 1 : 0) + (updatedBank ? 1 : 0) + (updatedRoadOrPoles ? 3 : 2) + (def.forest ? 3 : 0) + (def.winter ? 1 : 0) + (def.guardrails?.length ? 1 : 0) + (def.distributionLines?.length ? 1 : 0)}.0`;
+  def.version = `${major}.${Number(minor) + (addedRails ? 1 : 0) + (updatedBank ? 1 : 0) + (updatedRoadOrPoles ? 3 : 2) + (def.forest ? 4 : 0) + (def.winter ? 1 : 0) + (def.guardrails?.length ? 1 : 0) + (def.distributionLines?.length ? 1 : 0)}.0`;
   const profile = ROAD_PROFILES[def.name];
   if (profile) def.profile = profile;
 }

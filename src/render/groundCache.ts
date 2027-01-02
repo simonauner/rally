@@ -8,7 +8,7 @@ const LIMIT = 200 * 1024 * 1024;
 const MAX_AGE = 14 * 86_400_000;
 // Snowbank and forest floor colours are baked into separate seasonal grids.
 const SNOW_BANK = 'snow-2';
-export const groundKey = (def: StageDef) => JSON.stringify([FORMAT, def.name, def.version, def.winter ? SNOW_BANK : 'floor-3', !!def.autumn, ...(hasStands(def) ? ['stands-3'] : [])]);
+export const groundKey = (def: StageDef) => JSON.stringify([FORMAT, def.name, def.version, def.winter ? SNOW_BANK : 'floor-3', !!def.autumn, ...(hasStands(def) ? ['stands-4'] : [])]);
 
 interface Entry {
   key: string;

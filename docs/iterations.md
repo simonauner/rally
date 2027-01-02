@@ -318,6 +318,16 @@ opens up and shows more of the distant trees. A neighbouring patch of bare groun
 of a tree without shortening the crowns at the edge. Height and cover revert to the broader stand
 samples between 40 and 50 m. The tree species still come from the coarser inventory.
 
+## 38. Crown patches and growth, 2 Jan 2027
+
+![Sora on Grinsbol with the stand on the left following individual gaps in the scan](iterations/38-canopy.jpg)
+
+Behind the car on the left, the 1 m height raster puts a patch of tall trees in front of the
+distant canopy. The compiler excludes mapped roofs, looks for groups of laser returns and
+estimates growth through the 2026 growing season. It keeps short gaps in the first 15 m and
+groups the canopy farther away. The forest and collision code share the same stem positions.
+[Data and growth assumptions](../tools/stages/README.md#roadside-crown-patches).
+
 ## How the pictures were taken
 
 Pictures 1–16 each show a checkout of the commit named above, run on the dev server and photographed in headless Chrome with
