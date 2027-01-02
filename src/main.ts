@@ -67,8 +67,7 @@ import { MASTERS } from './career/mastersDef';
 import { isCup } from './career/cupDefs';
 import { targetText, testResult, testResultMenu, testTitle } from './career/invitationMenu';
 import { rememberDealer, takeDealerReturn } from './career/testDrive';
-import { awardPrize, careerMenu, singleStageMenu, championshipLegDone, confirmAbort, holdNotices, ongoingLeg, placingHtml, posBadge, recordOutside, releaseNotices, resumeChampionship, standingsHtml } from './career/menus';
-import { ownedModels } from './career/menuParts';
+import { awardPrize, careerMenu, singleStageMenu, testTrackMenu, championshipLegDone, confirmAbort, holdNotices, ongoingLeg, placingHtml, posBadge, recordOutside, releaseNotices, resumeChampionship, standingsHtml } from './career/menus';
 import { standings } from './career/rivals';
 import { clearForSplit, splitCue, splitTargets } from './career/splitCue';
 import { loadCareer, loadChampionship } from './career/store';
@@ -554,16 +553,22 @@ async function main() {
       stageDef = picked;
       weather = forcedWeather() ?? freeChosen.weather ?? rollWeather(stageDef, Math.random());
     }
-    // The car selector before every start and the tyres after it; Tillbaka goes to the stage's page (the main menu without one) and the car selector respectively.
-    let picked: CarModel | null;
     if (photoAt !== null || autopilotOn) model = CARS.find((m) => m.make().name.includes(query.get('car') ?? model.make().name)) ?? model;
-    carRoom = query.has('testbana') || photoAt !== null || autopilotOn ? null : garage();
-    // The test track keeps no times, so the player's own cars come with their parts, to try them out.
-    const owned = choice === 'test' ? ownedModels(loadCareer().career) : [];
-    const cars = CARS.map((m) => owned.find((o) => o.make().name === m.make().name) ?? m);
-    while ((picked = carRoom ? await pickCar(renderer, cars, { locked: (m) => choice === 'test' && !freeCars().includes(m.make().name), room: carRoom }) : model)) {
+    if (choice === 'test') {
+      if (query.has('testbana') || photoAt !== null || autopilotOn) break;
+      const selected = await testTrackMenu(garagePhotos(renderer));
+      if (!selected) {
+        choice = 'controls';
+        continue;
+      }
+      model = selected;
+      break;
+    }
+    // Direct links and player-made stages still use the standalone picker.
+    let picked: CarModel | null;
+    carRoom = photoAt !== null || autopilotOn ? null : garage();
+    while ((picked = carRoom ? await pickCar(renderer, CARS, { room: carRoom }) : model)) {
       model = picked;
-      if (choice === 'test') break;
       if (photoAt !== null) {
         tyre = bestTyre(stageDef, weather);
         break;

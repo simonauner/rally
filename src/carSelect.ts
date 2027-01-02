@@ -7,7 +7,7 @@ import { isShortcut } from './keybinds';
 import { backItem, LOCK_ICON, moveClick, showMenu, stepArrow, stepValue } from './menu';
 import { Car, LAMP_BROKEN } from './physics/car';
 import type { CarModel, CarParams, LightBarMode } from './physics/params';
-import { basicSpecs, carSpecSteps, FlatWorld, HARD_STOPS_MAX, score, type CarSpecs } from './physics/specs';
+import { basicSpecs, carSpecs, carSpecSteps, FlatWorld, HARD_STOPS_MAX, score, type CarSpecs } from './physics/specs';
 import { TYRE_NAMES } from './physics/surfaces';
 import { CarMesh, carModelKey, carModelReady, loadCarModel } from './render/carMesh';
 import { contactShadowed, updateContactShadow } from './render/contactShadow';
@@ -105,6 +105,14 @@ function delta(a: Row, b: Row): string {
   if (!cls) return '';
   const d = a.v! - b.v!;
   return ` <span class="delta ${cls}">${d > 0 ? '+' : '−'}${num(Math.abs(d), a.digits)} ${a.unit}</span>`;
+}
+
+/** On the test track the driver can read the same specifications without opening a showroom. */
+export function testCarSpecs(model: CarModel) {
+  const params = model.make();
+  const specs = carSpecs(params);
+  const rows = specRows(params, specs).map(r => `<tr><th>${r.k}</th><td>${r.full}</td></tr>`).join('');
+  return `<div class="blurb">${model.blurb[lang]}</div>${starHtml(specs)}<table class="specs car-specs">${rows}</table>`;
 }
 
 /** The star plot's axes, clockwise from the top: what the car has in the engine on the right, how it handles on the left. */

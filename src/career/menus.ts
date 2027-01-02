@@ -3,13 +3,14 @@
 import type { CareerState, HistoryEntry } from "../account/protocol";
 import { caughtUp, syncAvailable } from "../account/sync";
 import { devUnlock } from "../dev";
-import type { PickOptions, Showroom } from "../carSelect";
+import { testCarSpecs, type PickOptions, type Showroom } from "../carSelect";
 import { decimal, locale, ordinal, t, tn } from "../i18n";
 import { applause, backItem, coins, stepValue, LOCK_ICON, fitMaps, moveClick, setHeroImage, showMenu, type MenuOptions } from "../menu";
 import { showToast } from "../toast";
 import { confetti } from "../confetti";
 import { CHAMPIONSHIP_IMAGES, carImage, classImage, stageBackdrop } from "../images";
 import { flyMap } from "../mapFlight";
+import { basicSpecs } from "../physics/specs";
 import { CARS, type CarModel, type Sponsor } from "../physics/params";
 import { drawLogo } from "../render/logos";
 import { surfaceShares, stageByName, type StageDef } from "../physics/stage";
@@ -961,6 +962,66 @@ export async function singleStageMenu(showCar: ShowCar | null, photos: Photos): 
     else {
       const launch = await singleSetup(row.stage, row.c, tier, showCar, photos);
       if (launch) return launch;
+    }
+  }
+}
+
+/** Only the player's builds, or the stock starter car before the first purchase. */
+export async function testTrackMenu(photos: Photos): Promise<CarModel | null> {
+  const { career } = loadCareer();
+  const owned = ownedModels(career);
+  const models = new Map((owned.length ? owned : [CARS[0]!]).map(m => [nameOf(m), m]));
+  const cars = [...models.keys()].map(name => ({
+    name, ...(owned.length ? classOf(career, name) : stockClass(name)),
+  }));
+  let selected = cars[0]!;
+  let focus = cars.length === 1 ? "drive" : selected.name;
+  const title = tn("Testbana");
+  const specs = t("Specifikationer", "Specifications");
+  for (;;) {
+    const model = models.get(selected.name)!;
+    const params = model.make();
+    const hp = Math.round(basicSpecs(params).powerKw * 1.36);
+    const layout = {
+      title, side: true, hero: true, calendar: "stage" as const, heroImage: carImage(selected.name),
+      body: `<div class="rally-preview" data-event="${selected.name}">
+        <strong>${classLabel(selected.tier)} · ${selected.points} ${t("poäng", "points")}</strong><h2>${selected.name}</h2>
+        <div class="route-facts"><div class="facts">
+          ${factTile(t("Motoreffekt", "Power"), `${hp} ${t("hk", "hp")}`)}
+          ${factTile(t("Vikt", "Weight"), `${Math.round(params.mass).toLocaleString(locale)} kg`)}
+          ${factTile(t("Drivning", "Drivetrain"), params.frontShare === 0 ? "RWD" : params.frontShare === 1 ? "FWD" : "4WD")}
+        </div></div>
+        <p>${t("← Raksträcka med gupp och hopp", "← Straight with bumps and jumps")}<br>
+        ${t("Slinga med alla underlag →", "Loop with every surface →")}</p></div>`,
+    };
+    const menu = showMenu<string>({
+      ...layout, still: focus === "specs" || (cars.length > 1 && focus === "drive"),
+      items: [
+        ...cars.map(({ name, points }, i) => ({
+          heading: i ? undefined : owned.length ? t("Välj bil", "Choose car") : t("Lånebil", "Loan car"),
+          label: carCardHtml(name, `${points} ${t("poäng", "points")}`),
+          garageCar: name, chosen: name === selected.name, value: name,
+        })),
+        { label: t("Kör →", "Drive →"), value: "drive" },
+        { label: specs, value: "specs" },
+        backItem("back"),
+      ],
+      initial: focus, cancel: "back",
+    });
+    photos(document.querySelector("#menu .garage-fleet")!, models);
+    const choice = await menu;
+    if (choice === "back") return null;
+    if (choice === "drive") return model;
+    if (choice === "specs") {
+      await showMenu({
+        ...layout, still: true,
+        itemsIntro: `<div class="track-specs"><h3>${specs}</h3>${testCarSpecs(model)}</div>`,
+        items: [backItem(false)], cancel: false,
+      });
+      focus = "specs";
+    } else {
+      selected = cars.find(c => c.name === choice)!;
+      focus = "drive";
     }
   }
 }
