@@ -10,10 +10,9 @@ import { showToast } from "../toast";
 import { confetti } from "../confetti";
 import { CHAMPIONSHIP_IMAGES, carImage, classImage, stageBackdrop } from "../images";
 import { flyMap } from "../mapFlight";
-import { basicSpecs } from "../physics/specs";
 import { CARS, type CarModel, type Sponsor } from "../physics/params";
 import { drawLogo } from "../render/logos";
-import { surfaceShares, stageByName, type StageDef } from "../physics/stage";
+import { TEST_TRACK, surfaceShares, stageByName, type StageDef } from "../physics/stage";
 import { championshipStageTitle, factTile, stageGroups, stagesOpen, stageMapHtml, WREATH, showStagePage, stagePreviewHtml, warmStage, warmWhenIdle, unlockedStageCount } from "../stageMenu";
 import { calendarEntries, goals, winPreview, type CalendarEntry, type CalendarFilter } from "./calendar";
 import { championshipPreview, rallyMark } from "./championshipPreview";
@@ -978,21 +977,19 @@ export async function testTrackMenu(photos: Photos): Promise<CarModel | null> {
   let focus = cars.length === 1 ? "drive" : selected.name;
   const title = tn("Testbana");
   const specs = t("Specifikationer", "Specifications");
+  const body = `<div class="rally-preview">
+    <h2>${t("Banöversikt", "Track layout")}</h2>
+    <div class="route-facts">
+      ${stageMapHtml(TEST_TRACK)}
+      <div class="facts">
+        ${factTile(t("← Raksträcka", "← Straight"), t("Gupp och hopp", "Bumps and jumps"))}
+        ${factTile(t("Slinga →", "Loop →"), t("Alla underlag", "Every surface"))}
+      </div>
+    </div></div>`;
   for (;;) {
     const model = models.get(selected.name)!;
-    const params = model.make();
-    const hp = Math.round(basicSpecs(params).powerKw * 1.36);
     const layout = {
-      title, side: true, hero: true, calendar: "stage" as const, heroImage: carImage(selected.name),
-      body: `<div class="rally-preview" data-event="${selected.name}">
-        <strong>${classLabel(selected.tier)} · ${selected.points} ${t("poäng", "points")}</strong><h2>${selected.name}</h2>
-        <div class="route-facts"><div class="facts">
-          ${factTile(t("Motoreffekt", "Power"), `${hp} ${t("hk", "hp")}`)}
-          ${factTile(t("Vikt", "Weight"), `${Math.round(params.mass).toLocaleString(locale)} kg`)}
-          ${factTile(t("Drivning", "Drivetrain"), params.frontShare === 0 ? "RWD" : params.frontShare === 1 ? "FWD" : "4WD")}
-        </div></div>
-        <p>${t("← Raksträcka med gupp och hopp", "← Straight with bumps and jumps")}<br>
-        ${t("Slinga med alla underlag →", "Loop with every surface →")}</p></div>`,
+      title, side: true, hero: true, calendar: "stage" as const, heroImage: carImage(selected.name), body,
     };
     const menu = showMenu<string>({
       ...layout, still: focus === "specs" || (cars.length > 1 && focus === "drive"),
@@ -1015,7 +1012,7 @@ export async function testTrackMenu(photos: Photos): Promise<CarModel | null> {
     if (choice === "specs") {
       await showMenu({
         ...layout, still: true,
-        itemsIntro: `<div class="track-specs"><h3>${specs}</h3>${testCarSpecs(model)}</div>`,
+        itemsIntro: `<div class="track-specs"><h3>${selected.name} · ${classLabel(selected.tier)}</h3>${testCarSpecs(model)}</div>`,
         items: [backItem(false)], cancel: false,
       });
       focus = "specs";
