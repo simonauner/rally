@@ -17,6 +17,24 @@ for (const def of routes) {
   assert.deepEqual(stage.zs, old.zs);
   assert.deepEqual(stage.widths, old.widths);
   assert.deepEqual(stage.surfaces, old.surfaces);
+  if (def.name === 'Öknaby–Solberga') {
+    // The farm loop joins the side road at both ends, with just one closure on D 680.
+    assert.equal(stage.barriers.filter(b => Math.abs(b.s - 312) < 10).length, 1);
+    assert.ok(stage.props.some(p => p.id === 429748055 && p.kind === 'barn'));
+    for (const s of [302, 550, 2100, 3500]) assert.equal(stage.widths[s], 4);
+  }
+  if (def.name === 'Botten' || def.name === 'Botten–Rannsjön') {
+    const entrance = stage.barriers.find(b => Math.abs(b.s - 168) < 5);
+    assert.ok(entrance);
+    assert.equal(stage.ways[entrance.way]!.width, 3);
+    const boards = stage.props.filter(p => p.boardSpan);
+    assert.equal(boards.length, 5);
+    for (const p of boards) {
+      const h = stage.project(p.x, p.z);
+      assert.ok(p.trunk && h.side === -1 && h.d > h.width / 2 && h.s < entrance.s - 3);
+    }
+    assert.equal(stage.props.filter(p => p.id === 900000001152).length, 1);
+  }
   if (def.name === 'Tollesrud' || def.name === 'Grinsbol–Åsterud') {
     const rails = stage.props.filter(p => p.beam);
     assert.equal(rails.filter(p => p.beam!.last).length, 3);

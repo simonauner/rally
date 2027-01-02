@@ -6,7 +6,7 @@ import { POLE_OFFSET, Stage, STAGES, stageByName } from '../src/physics/stage';
 import { roadUnder, roadNoise, TRACK_DRIFT, TRACK_MID, unpavedLaneMiddle } from '../src/render/roadShape';
 
 // Check actual road hits, so a wider OSM way cannot silently undo the scan.
-for (const [name, s, expected] of [['Ämten', 3010, 4.5], ['Ämten', 432, 5.7], ['Ytterkolksele', 3622, 5.18]] as const) {
+for (const [name, s, expected] of [['Ämten', 3010, 4.5], ['Ämten', 432, 5.7], ['Ytterkolksele', 3622, 5.18], ['Öknaby–Solberga', 302, 4]] as const) {
   const route = new Stage(stageByName(name)!);
   const p = route.poseAt(s);
   const hit = route.roadAt(p.x, p.z);

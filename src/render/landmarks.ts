@@ -617,12 +617,20 @@ export function buildLandmarks(stage: Stage, keep: (s: number) => boolean, profi
         add('wall', part(p, 0, 0.15, -(hz + 0.05), w - 0.4, Math.min(3.1, wall - 0.7), 0.08));
       } else add('door', part(p, 0, 0, -(hz + 0.02), Math.min(0.9, hx), 1.8, 0.06));
     } else if (p.kind === 'fence') {
-      // Two strands follow the slope between posts spaced 2.5 m apart.
-      add('fencePost', part(p, 0, 0, 0, FENCE_POST.w, FENCE_POST.h, FENCE_POST.w), propIndex);
-      const ahead = stage.heightAt(p.x + Math.sin(p.yaw) * 1.25, p.z + Math.cos(p.yaw) * 1.25);
-      const behind = stage.heightAt(p.x - Math.sin(p.yaw) * 1.25, p.z - Math.cos(p.yaw) * 1.25);
-      const length = Math.hypot(2.5, behind - ahead) + 0.05;
-      for (const h of [0.48, 0.93]) add('fenceSlat', part(p, 0, h, 0, 0.015, 0.015, length, tilt(Math.atan2(behind - ahead, 2.5))), propIndex);
+      const span = p.boardSpan ?? 2.5;
+      const dx = Math.sin(p.yaw) * span / 2, dz = Math.cos(p.yaw) * span / 2;
+      const ahead = stage.heightAt(p.x + dx, p.z + dz);
+      const behind = stage.heightAt(p.x - dx, p.z - dz);
+      const length = Math.hypot(span, behind - ahead) + 0.05;
+      const slope = tilt(Math.atan2(behind - ahead, span));
+      if (p.boardSpan) {
+        add('whitePost', part(p, 0, 0, 0, 0.1, 1, 0.1), propIndex);
+        const base = (ahead + behind) / 2 - p.y;
+        for (const h of [0.38, 0.76]) add('whiteBoard', part(p, 0, base + h, 0, 0.045, 0.12, length, slope), propIndex);
+      } else {
+        add('fencePost', part(p, 0, 0, 0, FENCE_POST.w, FENCE_POST.h, FENCE_POST.w), propIndex);
+        for (const h of [0.48, 0.93]) add('fenceSlat', part(p, 0, h, 0, 0.015, 0.015, length, slope), propIndex);
+      }
     } else if (p.kind === 'bale') {
       add(p.drawn ? 'hazardBale' : 'bale', part(p, 0, BALE_RADIUS, 0, 1, 1, 1, lying), propIndex);
     } else if (p.kind === 'pylon') {
@@ -816,6 +824,8 @@ export function buildLandmarks(stage: Stage, keep: (s: number) => boolean, profi
     trim: [box, WHITE],
     pane: [box, 0xffc77a],
     door: [box, 0x5a4636],
+    whitePost: [box, 0xdedbc9],
+    whiteBoard: [box, 0xe9e5d6],
     fencePost: [box, 0x857a68],
     fenceSlat: [box, 0x9a8f7a],
     bale: HAZARD_LOOK.bale,
@@ -855,8 +865,9 @@ export function buildLandmarks(stage: Stage, keep: (s: number) => boolean, profi
     if (key === 'bale' || key === 'hazardBale') (mesh.material as THREE.MeshToonMaterial).map = film;
     // The obstacle editor (src/hazardEditor.ts) hides these and draws the ones it is editing.
     if (key === 'rock' || key === 'hazardStump' || key === 'hazardBale') mesh.userData.hazard = true;
-    if (key === 'fencePost' || key === 'fenceSlat' || key === 'bale' || key === 'hazardBale') {
-      mesh.userData.fallKind = key === 'hazardBale' ? 'bale' : key;
+    const kind = key === 'whitePost' ? 'fencePost' : key === 'whiteBoard' ? 'fenceSlat' : key;
+    if (kind === 'fencePost' || kind === 'fenceSlat' || kind === 'bale' || kind === 'hazardBale') {
+      mesh.userData.fallKind = key === 'hazardBale' ? 'bale' : kind;
       mesh.userData.fallIds = propIds[key];
       if (key === 'fenceSlat') mesh.userData.wire = true;
     }

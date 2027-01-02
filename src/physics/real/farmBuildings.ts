@@ -3,6 +3,10 @@ import type { House } from '../stage';
 /** Additional footprints in each map part's frame, in metres west and north
  * of its origin. Keep the same building IDs when assembling longer routes. */
 export const farmBuildings: Partial<Record<string, readonly (House & { id: number })[]>> = {
+  Botten: [
+    // Approximate cabin behind the white board fence, gable facing the road.
+    { x: -110.8, z: -112, yaw: -1.51, hl: 4.3, hd: 2.8, kind: 'house', id: 900000001152 },
+  ],
   Grinsbol: [
     // OSM 431765874 is L-shaped. Fit its wings separately beside the smoothed bend,
     // keeping the nearest corner clear of the shoulder. The second id is local.

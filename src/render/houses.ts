@@ -72,6 +72,7 @@ export function houseLook(p: Prop): HouseLook | null {
   const dwelling = p.kind === 'house' && (home || area >= DWELLING);
   let facade: HouseLook['facade'] = 'falu';
   if (p.id === LUSTHUS) facade = 'lusthus';
+  else if (p.id === 900000001152) facade = 'falu'; // Cabin by the board fence at Botten.
   else if (seenFacade) facade = p.kind === 'barn' ? 'timber' : seenFacade;
   else if (p.kind === 'barn') {
     const hall = !use && area >= HALL_AREA && p.hd >= HALL_DEPTH;

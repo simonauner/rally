@@ -4,6 +4,7 @@
 type Point = [x: number, z: number];
 export interface Guardrail {
   points: Point[];
+  boardFence?: boolean;
   masonry?: 'retaining' | 'dry';
   /** First and last vertex of the raised section above the water. */
   deck?: [number, number];
@@ -76,6 +77,11 @@ const vasterback: Guardrail[] = [
 ];
 
 export const guardrails: Record<string, Guardrail[]> = {
+  Botten: [
+    // Leave the footpath open and stop short of the service road.
+    { boardFence: true, points: [[-102.5, -104.3], [-105, -104.6]] },
+    { boardFence: true, points: [[-107, -104.8], [-117, -105.1]] },
+  ],
   Hösjöälven: [
     {
       deck: [6, 10],

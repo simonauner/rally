@@ -122,6 +122,7 @@ export interface Prop {
   drawn?: boolean;
   /** Rotation about y (rad). Made-up houses stand at 0 or 90° in an axis-aligned collision box; real ones at any angle. */
   yaw: number;
+  boardSpan?: number;
   wall?: { length: number; rise: number; dry: boolean };
   /** Midpoint of a mapped steel beam. Post offsets run along its horizontal projection. */
   beam?: { length: number; rise: number; post: boolean; last: boolean; raised: boolean; deckEnd: boolean };
@@ -161,6 +162,8 @@ export interface Way {
   surface: SurfaceId;
   /** The road's class (roadside.ts): at a junction the higher one runs through. */
   rank: number;
+  /** Both ends join a side road. Do not extend the drive onto the stage. */
+  offStage?: boolean;
 }
 
 /**
@@ -783,7 +786,7 @@ export class Stage extends World {
     for (const way of def.ways ?? []) {
       const n = this.ways.length;
       // A road the map ends within WAY_REACH m of the stage's road meets it: it is carried on to the stage's centre line.
-      const reach = [way.points[0]!, way.points[way.points.length - 1]!].map((p) => {
+      const reach = way.offStage ? [] : [way.points[0]!, way.points[way.points.length - 1]!].map((p) => {
         const h = this.project(p.x, p.z);
         return h.d > h.width / 2 && h.d <= h.width / 2 + WAY_REACH ? centre(h.s) : null;
       });
@@ -797,7 +800,7 @@ export class Stage extends World {
       pts.forEach((p, i) => {
         const h = this.project(p.x, p.z);
         [near[i], halfWidth[i]] = [h.d, h.width / 2];
-        if (h.d > h.width / 2 + WAY_BESIDE) return;
+        if (way.offStage || h.d > h.width / 2 + WAY_BESIDE) return;
         const a = pts[Math.max(0, i - 1)]!;
         const b = pts[Math.min(pts.length - 1, i + 1)]!;
         const s = h.s;
@@ -883,7 +886,7 @@ export class Stage extends World {
       // that ends near the stage, where the stage rounds the map's junction, meets it at the stage's centre line.
       // It runs on through the stage there unless the stage's road holds no more of it than a road ending there would.
       let through = false;
-      for (let i = 0; i < pts.length; i++) {
+      for (let i = 0; !way.offStage && i < pts.length; i++) {
         if (state[i]) continue;
         let j = i;
         while (j + 1 < pts.length && !state[j + 1]) j++;
@@ -1451,8 +1454,19 @@ export class Stage extends World {
         return { kind: 'pylon', x, z, y: this.sceneryHeightAt(x, z), yaw: Math.atan2(az - bz, bx - ax) };
       }));
     }
-    for (const { points, deck, masonry } of this.def.guardrails ?? []) for (let k = 1; k < points.length; k++) {
+    for (const { points, deck, masonry, boardFence } of this.def.guardrails ?? []) for (let k = 1; k < points.length; k++) {
       const [x, z] = points[k - 1]!, [ex, ez] = points[k]!;
+      if (boardFence) {
+        const length = Math.hypot(ex - x, ez - z);
+        const count = Math.max(1, Math.round(length / 2.5));
+        const yaw = Math.atan2(ex - x, ez - z);
+        for (let i = 0; i < count; i++) {
+          const t = (i + 0.5) / count, px = x + (ex - x) * t, pz = z + (ez - z) * t;
+          this.props.push({ kind: 'fence', x: px, z: pz, y: this.heightAt(px, pz), yaw,
+            boardSpan: length / count, trunk: hidden(px, pz, 0.12, yaw) });
+        }
+        continue;
+      }
       if (masonry) {
         const length = Math.hypot(ex - x, ez - z);
         const yaw = Math.atan2(ex - x, ez - z);
@@ -2332,9 +2346,13 @@ const GRAVEL_SHOULDER = 0.25;
 
 function summerPart(part: RealStagePart): RealStagePart {
   const scan = GRAVEL_PLATFORMS[part.name];
+  // D 680 (OSM 1193385509) is a single 4 m lane up to the turn off it.
+  // The terrain scan includes flat driveways and the shoulders there.
+  const turn = part.name === 'Öknaby' ? part.road.findIndex(([x, z]) => x === 2641.1 && z === -1010.4) : -1;
   const road: Road = part.road.map(([x, z, y, width = 6], i) => {
     const paved = part.surfaces?.[i] === 'a';
     if (paved) return [x, z, y, width];
+    if (i < turn) return [x, z, y, 4];
     const sample = scan?.length === part.road.length ? scan[i] : undefined;
     const lane = sample && sample !== '-' ? 5 + (sample.charCodeAt(0) - 65) / 4 - 2 * GRAVEL_SHOULDER : nominalGravel(width);
     return [x, z, y, lane];
@@ -2346,7 +2364,18 @@ const partWays = (part: RealStagePart, surface: 'snow' | 'gravel', ox = 0, oz = 
   (ROADSIDE[part.name]?.ways ?? []).map(w => {
     const material = surface === 'gravel' && w.surface === 'a' ? 'asphalt' : surface;
     const width = material === 'gravel' ? nominalGravel(w.width) : w.width;
-    return { points: roads([w.points], ox, oz)[0]!, width, surface: material, rank: w.rank };
+    // Match in the map frame before joining routes. Side-road widths are estimates.
+    const [x, z] = w.points;
+    const points = roads([w.points], ox, oz)[0]!;
+    if (part.name === 'Botten' && x === -121.3 && z === -100.1)
+      return { points, width: 3, surface: material, rank: w.rank };
+    if (part.name === 'Öknaby') {
+      // Drive 1055073079 loops back to 1055072910, with one shared entrance.
+      if (x === 161 && z === -259.1) return { points, width: 2.8, surface: material, rank: w.rank, offStage: true };
+      if (x === 169.9 && z === -440.1) return { points, width: 4, surface: material, rank: w.rank };
+      if (x === 2604.1 && z === -1309.3) return { points, width: 4, surface: material, rank: w.rank };
+    }
+    return { points, width, surface: material, rank: w.rank };
   });
 
 /**
@@ -3035,8 +3064,8 @@ for (const def of [...STAGES, ...FULL_STAGES]) {
   const [major, minor] = def.version.split('.');
   const updatedRoadOrPoles = def.landmarks?.some(lm => lm.kind === 'power');
   const updatedBank = def.landmarks?.some(lm => lm.kind === 'culvert') || def.guardrails?.some(g => g.masonry === 'retaining');
-  const addedRails = def.ground?.some(g => ['Norenberg', 'Ytterkolksele', 'Pengfors', 'Brännfors'].includes(g.part));
-  def.version = `${major}.${Number(minor) + (addedRails ? 1 : 0) + (updatedBank ? 1 : 0) + (updatedRoadOrPoles ? 3 : 2) + (def.forest ? 4 : 0) + (def.winter ? 1 : 0) + (def.guardrails?.length ? 1 : 0) + (def.distributionLines?.length ? 1 : 0)}.0`;
+  const revisedRoadside = def.ground?.some(g => ['Norenberg', 'Ytterkolksele', 'Pengfors', 'Brännfors', 'Öknaby'].includes(g.part));
+  def.version = `${major}.${Number(minor) + (revisedRoadside ? 1 : 0) + (updatedBank ? 1 : 0) + (updatedRoadOrPoles ? 3 : 2) + (def.forest ? 4 : 0) + (def.winter ? 1 : 0) + (def.guardrails?.length ? 1 : 0) + (def.distributionLines?.length ? 1 : 0)}.0`;
   const profile = ROAD_PROFILES[def.name];
   if (profile) def.profile = profile;
 }
