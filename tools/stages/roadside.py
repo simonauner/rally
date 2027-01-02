@@ -309,7 +309,7 @@ def fit_parts(name, parts_by_name):
         def report(what, name=name, pn=pn, G=G, roadN=roadN, err=err, scale=scale, src=src):
             after = max(roadN(*G((LAT0 + q[1] / KY, LON0 + q[0] / KX)), 40)[0] for q in src)
             print(name, pn, f'fit {err:.1f} m, {after:.1f} m locally, scale {scale:.4f}', what, file=sys.stderr)
-        yield dict(pn=pn, road=road, G=G, A=lambda ll, T=T: apply(T, m(ll)), back=back, roadN=roadN, stageN=stageN, route=route, report=report)
+        yield dict(pn=pn, road=road, route_s=S, sample_s=[a + d for d in along], G=G, A=lambda ll, T=T: apply(T, m(ll)), back=back, roadN=roadN, stageN=stageN, route=route, report=report)
 
 
 def near_box(road):

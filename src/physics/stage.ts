@@ -1,6 +1,7 @@
 import { distributionLines, type DistributionLine } from './real/distribution';
 import { guardrails, type Guardrail } from './real/guardrails';
 import { forestStand } from './forestStand';
+import { MAPPED_WIDTHS } from './real/mappedWidths';
 import { GRAVEL_PLATFORMS } from './real/gravelWidths';
 import { applyRoadProfile } from './roadProfile';
 import { ROAD_PROFILES } from './real/profiles';
@@ -907,7 +908,18 @@ export class Stage extends World {
         }
         i = j;
       }
-      if (through && way.surface === 'asphalt') overReach = Math.max(overReach, way.width / 2);
+      // A paved way is also drawn as a separate ribbon. Where the route
+      // follows a narrow mapped road, let the stage supply its wider sections.
+      let width = way.width;
+      if (def.gravelShoulder && way.surface === 'asphalt') {
+        for (const [a, b] of along) {
+          if (b - a < 40) continue;
+          for (let i = Math.ceil(a / SAMPLE_STEP); i <= Math.floor(b / SAMPLE_STEP); i++) {
+            if (this.surfaces[i] === 'asphalt' && this.widths[i]! <= 5) width = Math.min(width, this.widths[i]!);
+          }
+        }
+      }
+      if (through && way.surface === 'asphalt') overReach = Math.max(overReach, width / 2);
       // The segments not along the stage, near it: beyond the corridor's wall a car can't reach them.
       for (let i = 0; i + 1 < pts.length; i++) {
         if ((state[i] === 1 && state[i + 1] === 1) || Math.min(near[i]!, near[i + 1]!) > STAGE_CORRIDOR + 10) continue;
@@ -918,7 +930,7 @@ export class Stage extends World {
         segList[3]!.push(pts[i + 1]!.z - pts[i]!.z);
         segList[4]!.push(n);
         segList[5]!.push(i);
-        const r = way.width / 2;
+        const r = width / 2;
         for (let cx = Math.floor((Math.min(pts[i]!.x, pts[i + 1]!.x) - r) / CELL); cx <= Math.floor((Math.max(pts[i]!.x, pts[i + 1]!.x) + r) / CELL); cx++)
           for (let cz = Math.floor((Math.min(pts[i]!.z, pts[i + 1]!.z) - r) / CELL); cz <= Math.floor((Math.max(pts[i]!.z, pts[i + 1]!.z) + r) / CELL); cz++) {
             const key = this.key(cx, cz);
@@ -927,7 +939,7 @@ export class Stage extends World {
             else this.segGrid.set(key, [k]);
           }
       }
-      this.ways.push({ ...way, points: pts });
+      this.ways.push({ ...way, width, points: pts });
       this.wayState.push(state);
       this.wayAlong.push(along);
       this.wayThrough.push(through);
@@ -2346,13 +2358,14 @@ const GRAVEL_SHOULDER = 0.25;
 
 function summerPart(part: RealStagePart): RealStagePart {
   const scan = GRAVEL_PLATFORMS[part.name];
-  // D 680 (OSM 1193385509) is a single 4 m lane up to the turn off it.
-  // The terrain scan includes flat driveways and the shoulders there.
-  const turn = part.name === 'Öknaby' ? part.road.findIndex(([x, z]) => x === 2641.1 && z === -1010.4) : -1;
+  const mapped = MAPPED_WIDTHS[part.name];
+  const spans = mapped?.[0] === part.road.length ? mapped[1] : [];
   const road: Road = part.road.map(([x, z, y, width = 6], i) => {
+    // The scan includes flat verges. Prefer the carriageway on mapped single-lane roads.
+    const span = spans.find(([start, end]) => i >= start && i < end);
+    if (span) return [x, z, y, span[2]];
     const paved = part.surfaces?.[i] === 'a';
     if (paved) return [x, z, y, width];
-    if (i < turn) return [x, z, y, 4];
     const sample = scan?.length === part.road.length ? scan[i] : undefined;
     const lane = sample && sample !== '-' ? 5 + (sample.charCodeAt(0) - 65) / 4 - 2 * GRAVEL_SHOULDER : nominalGravel(width);
     return [x, z, y, lane];
@@ -3065,7 +3078,8 @@ for (const def of [...STAGES, ...FULL_STAGES]) {
   const updatedRoadOrPoles = def.landmarks?.some(lm => lm.kind === 'power');
   const updatedBank = def.landmarks?.some(lm => lm.kind === 'culvert') || def.guardrails?.some(g => g.masonry === 'retaining');
   const revisedRoadside = def.ground?.some(g => ['Norenberg', 'Ytterkolksele', 'Pengfors', 'Brännfors', 'Öknaby'].includes(g.part));
-  def.version = `${major}.${Number(minor) + (revisedRoadside ? 1 : 0) + (updatedBank ? 1 : 0) + (updatedRoadOrPoles ? 3 : 2) + (def.forest ? 4 : 0) + (def.winter ? 1 : 0) + (def.guardrails?.length ? 1 : 0) + (def.distributionLines?.length ? 1 : 0)}.0`;
+  const mappedWidth = !def.winter && def.ground?.some(g => MAPPED_WIDTHS[g.part]);
+  def.version = `${major}.${Number(minor) + (mappedWidth ? 1 : 0) + (revisedRoadside ? 1 : 0) + (updatedBank ? 1 : 0) + (updatedRoadOrPoles ? 3 : 2) + (def.forest ? 4 : 0) + (def.winter ? 1 : 0) + (def.guardrails?.length ? 1 : 0) + (def.distributionLines?.length ? 1 : 0)}.0`;
   const profile = ROAD_PROFILES[def.name];
   if (profile) def.profile = profile;
 }

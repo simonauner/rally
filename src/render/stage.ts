@@ -2065,6 +2065,8 @@ function buildFineEdge(stage: Stage, keep: (s: number) => boolean, exposureAt: B
           // Reuse lane.w for the approach on gravel. Keep snow crossings and asphalt markings independent.
           const definition = paths ? 1 - 0.68 * paths.crossing
             : hit.surface === 'gravel' && hit.way < 0 ? 1 - braking
+            // Single-lane asphalt carries the distance to its dashed edge, encoded above 1.
+            : hit.surface === 'asphalt' && hit.way < 0 && row.hw <= 2.5 && stage.ways[stage.wayOwning(row.s)]?.surface === 'asphalt' ? 1 + row.hw - 0.2
             : hit.surface === 'asphalt' && linedByWay(stage, x, z) ? 0 : 1;
           asphalt ||= tracks < 0;
           lanes.push(across - (paths?.middle ?? 0), row.s, tracks, definition);
@@ -2252,6 +2254,8 @@ function buildPavedWays(stage: Stage, ringY: (x: number, z: number) => number | 
     const hw = sp.width / 2;
     const across = Math.max(2, Math.ceil(sp.width / 1.5));
     const edges = hw >= LANE + 0.3;
+    // The stage ribbon already follows the varying single-lane width here.
+    const shared = stage.wayState[n]!;
     const ys = stage.wayProfile(n);
     let walked = 0, prev = -1, prevA = -1;
     const p = sp.points;
@@ -2287,6 +2291,10 @@ function buildPavedWays(stage: Stage, ringY: (x: number, z: number) => number | 
         const [x, z] = [p[i]!.x + dx * t, p[i]!.z + dz * t];
         const hit = stage.project(x, z);
         const s = walked + t;
+        if (sp.width <= 5 && shared[i] === 1 && shared[i + 1] === 1 && hit.surface === 'asphalt') {
+          prev = prevA = -1;
+          continue;
+        }
         if (!keep(hit.s) || (hit.d >= STAGE_CORRIDOR && ringY(x, z) === null)) {
           prev = prevA = -1;
           continue;
@@ -3038,12 +3046,12 @@ class GroundLighting extends THREE.LightingModel {
  * The lines of a paved road, 1 where one lies: a dashed centre line and dashed edge lines a lane out from it, each as far
  * as `centre` and `edge` (0 or 1) let it. `across`: m left of the road's middle, `along`: m along the road.
  */
-function roadLines(across: THREE.Node<'float'>, along: THREE.Node<'float'>, centre: THREE.Node<'float'>, edge: THREE.Node<'float'>): THREE.Node<'float'> {
+function roadLines(across: THREE.Node<'float'>, along: THREE.Node<'float'>, centre: THREE.Node<'float'>, edge: THREE.Node<'float'>, edgeAt: THREE.Node<'float'> = float(LANE)): THREE.Node<'float'> {
   const x = abs(across);
   const aa = x.fwidth().mul(0.7).max(0.004);
   const stroke = (from: THREE.Node<'float'>, width: number) => smoothstep(aa.add(width / 2), aa.negate().add(width / 2), abs(x.sub(from)));
   const dashed = ([dash, gap]: readonly [number, number]) => step(along.div(dash + gap).fract(), dash / (dash + gap));
-  return max(stroke(float(0), LINE_WIDTH[0]).mul(dashed(CENTRE_DASH)).mul(centre), stroke(float(LANE), LINE_WIDTH[1]).mul(dashed(EDGE_DASH)).mul(edge));
+  return max(stroke(float(0), LINE_WIDTH[0]).mul(dashed(CENTRE_DASH)).mul(centre), stroke(edgeAt, LINE_WIDTH[1]).mul(dashed(EDGE_DASH)).mul(edge));
 }
 
 /** `base` with the paint of `lines` (roadLines) on it, worn and dirty, the road's own grains showing through. */
@@ -3507,16 +3515,20 @@ class FineEdgeMaterial extends WetMaterial {
     // Lines on asphalt wide enough for a shoulder, as on a paved road (PavedMaterial), except where a paved road draws its
     // own (lane.w). Half the road's width is twice the lane tracks' distance from the middle.
     const lined = (asphalt: THREE.Node<'float'>) => {
-      const wide = step(LANE + 0.3, lane.z.negate().sub(1).max(0).mul(2)).mul(lane.w);
+      const narrow = step(2, lane.w);
+      const wide = step(LANE + 0.3, lane.z.negate().sub(1).max(0).mul(2)).mul(lane.w.min(1));
+      const edgeAt = mix(float(LANE), lane.w.sub(1), narrow);
       const binder = asphaltTone(p);
       const aged = base.mul(mix(vec3(1), this.fineGravel ? binder.mul(vec3(1.02, 1.12, 1.25)) : binder, asphalt));
-      return paintLines(aged, p, roadLines(lane.x, lane.y, wide, wide).mul(asphalt));
+      return paintLines(aged, p, roadLines(lane.x, lane.y, wide, max(wide, narrow), edgeAt).mul(asphalt));
     };
     const road = asphalt ? lined(asphalt) : base;
     // Fans of grit break up the tarmac boundary. On gravel the same strip is darker, loose earth.
     const gritHeight = shot ? shot.strewn.height : coarse.r;
     const bank = edge.add(fray.mul(1.6)).add(gritHeight.sub(0.5).mul(0.5));
-    const dust = smoothstep(-0.74, 0.12, bank).mul(packed.oneMinus());
+    const shoulderDust = smoothstep(-0.74, 0.12, bank).mul(packed.oneMinus());
+    // Keep loose grit outside the painted edge on narrow paved roads.
+    const dust = asphalt ? shoulderDust.mul(step(2, lane.w).mul(asphalt).mul(smoothstep(-0.2, 0, edge).oneMinus()).oneMinus()) : shoulderDust;
     const soil = road.mul(vec3(0.78, 0.69, 0.6));
     const grit = asphalt ? mix(soil, earth, asphalt.mul(0.68)) : soil;
     const margin = mix(road, grit, dust.mul(tracked));

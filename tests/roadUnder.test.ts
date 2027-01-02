@@ -14,6 +14,15 @@ for (const [name, s, expected] of [['Ämten', 3010, 4.5], ['Ämten', 432, 5.7], 
   assert.ok(Math.abs(hit.width - expected) < 0.1, name + ' at ' + s + ' m: ' + hit.width);
 }
 
+// U 662 varies through the village, changes surface and crosses a part join.
+const bockhammar = new Stage(stageByName('Bockhammar–Rönningen')!);
+for (const [s, expected] of [[129, 3.8], [1012, 3.5], [1414, 5], [1909, 3.5], [2358, 3.3], [4684, 3.3], [7455, 3.3]] as const) {
+  const { x, z } = bockhammar.poseAt(s);
+  const hit = bockhammar.roadAt(x, z);
+  assert.equal(hit.surface, s < 1950 ? 'asphalt' : 'gravel');
+  assert.ok(Math.abs(hit.width - expected) < 0.05, 'U 662 at ' + s + ' m: ' + hit.width);
+}
+
 const def = STAGES.find((s) => s.name.startsWith('Grinsbol'))!;
 const stage = new Stage(def);
 // Both layouts follow the same surveyed gravel platform, including the
