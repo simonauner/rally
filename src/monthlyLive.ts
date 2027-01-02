@@ -6,8 +6,9 @@ import { monthCalendar } from './career/monthly';
 import { weeklyChallenge } from './career/weekly';
 import { formatTime } from './hud';
 import { locale, ordinal, t, tn } from './i18n';
-import { showLoading, showMenu } from './menu';
-import { day, month, monthlyRules, monthlyTable } from './monthlyView';
+import { stageBackdrop } from './images';
+import { backItem, showLoading, showMenu } from './menu';
+import { day, month, scoringHtml, monthlyTable } from './monthlyView';
 
 const CACHE = 'rally.monthly.v1';
 const title = () => t('Månadscup', 'Monthly cup');
@@ -80,15 +81,23 @@ function schedule(id: string, board?: MonthlyResponse) {
     const finish = board?.you?.rounds[i];
     const points = finish && `${finish.points} p`;
     const status = finish ? `${ordinal(finish.place)} · ${formatTime(finish.time)} · ${board?.you?.dropped === i ? `<s>${points}</s> ${t('stryks', 'dropped')}` : points}`
-      : start > now ? t('Preliminär lottning', 'Provisional draw') : !board ? '–' : end <= now ? t('Missad', 'Missed') : t('Ingen tid än', 'No time yet');
-    const live = start <= now && now < end ? t(' · Pågår', ' · Open') : '';
-    return `<div class="section"><h2>${i + 1} · ${day(start)} – ${day(end - 1)}${live}</h2>
-      <div>${tn(stage.name)} · ${model.make().name}</div><b>${status}</b></div>`;
+      : start > now ? t('Preliminär lottning', 'Provisional draw') : !board ? '' : end <= now ? t('Missad', 'Missed') : t('Ingen tid än', 'No time yet');
+    const live = start <= now && now < end;
+    return `<div class="cup-round${live ? ' open' : ''}">
+      <img alt="" src="${stageBackdrop(stage.name)}">
+      <div><small>${i + 1} · ${day(start)} – ${day(end - 1)}${live ? t(' · Pågår', ' · Open') : ''}</small>
+      <b>${tn(stage.name)}</b>${model.make().name}</div>
+      <span>${status}</span></div>`;
   }).join('');
   const start = rounds.find(r => r.start > now)?.start ?? next;
   const nextAt = start > now ? `<b>${t('Nästa start', 'Next start')} · ${day(start)} 00:00 UTC</b>` : '';
   const extra = weeklyOnly ? `<div>${day(weeklyOnly)} · ${t('Bara veckopris', 'Weekly prize only')}</div>` : '';
-  return `<h1>${t('Dina deltävlingar', 'Your rounds')}</h1><div class="body">${nextAt}${extra}${events}</div>`;
+  const featured = rounds.find(r => r.start <= now && now < r.end) ?? rounds[0]!;
+  return {
+    heroImage: stageBackdrop(weeklyChallenge(featured.week).stage.name),
+    body: `<div class="rally-preview cup-month"><strong>${t('Tre bästa av fyra', 'Best three of four')}</strong>
+      <h2>${month(monthStart(id))}</h2>${events}<div class="cup-next">${nextAt}${extra}</div></div>`,
+  };
 }
 
 /** One month per request. Older trophies are read from their season, even after switching devices. */
@@ -104,22 +113,34 @@ export async function liveMonthlyMenu() {
     const stamp = board && new Date(board.at).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' });
     const status = !board ? t('Resultat saknas', 'Results unavailable') : offline
       ? t(`Sparad vy · ${stamp}`, `Saved view · ${stamp}`) : t(`Uppdaterad · ${stamp}`, `Updated · ${stamp}`);
-    const choice: Choice = await showMenu<Choice>({
-      heading: `<h1>${title()}</h1><div class="subtitle">${status}</div>`,
-      title: month(start), side: true, aside: schedule(id, board),
-      body: board ? standings(board) : `<div class="monthly-table">${t('Kunde inte hämta ställningen. Försök igen när du är ansluten till synkservern.', 'Could not load the standings. Retry when connected to the sync server.')}</div>`,
-      items: [
-        { label: t('Uppdatera', 'Refresh'), value: 'refresh' },
-        ...(id > FIRST_MONTH ? [{ label: t('Föregående månad', 'Previous month'), value: 'previous' as const }] : []),
-        ...(id < current ? [{ label: t('Nästa månad', 'Next month'), value: 'next' as const }] : []),
-        { label: t('Poängregler', 'Scoring rules'), value: 'rules' },
-        { label: '← ' + tn('Veckans utmaning'), value: 'weekly' },
-      ],
-      initial: focus, cancel: 'weekly',
-    });
-    if (choice === 'weekly') return;
-    focus = choice;
-    if (choice === 'rules') await monthlyRules();
+    const preview = schedule(id, board);
+    const layout = { ...preview, title: title(), side: true, hero: true, calendar: 'stage' as const };
+    // Scoring rules share the current snapshot, even when the server is offline.
+    let choice: Choice;
+    for (;;) {
+      choice = await showMenu<Choice>({
+        ...layout,
+        itemsIntro: `<div class="cup-panel"><h3>${t('Ställning', 'Standings')}</h3>
+          <div class="cup-status">${status}</div>
+          ${board ? standings(board) : t('Anslut till synkservern och välj Uppdatera för att se resultaten.', 'Connect to the sync server and select Refresh to see the results.')}</div>`,
+        items: [
+          { label: t('Uppdatera', 'Refresh'), value: 'refresh' },
+          ...(id > FIRST_MONTH ? [{ label: t('Föregående månad', 'Previous month'), value: 'previous' as const }] : []),
+          ...(id < current ? [{ label: t('Nästa månad', 'Next month'), value: 'next' as const }] : []),
+          { label: t('Poängregler', 'Scoring rules'), value: 'rules' },
+          backItem('weekly'),
+        ],
+        initial: focus, cancel: 'weekly',
+      });
+      if (choice === 'weekly') return;
+      focus = choice;
+      if (choice !== 'rules') break;
+      await showMenu({
+        ...layout, still: true,
+        itemsIntro: `<div class="cup-panel"><h3>${t('Poängregler', 'Scoring rules')}</h3>${scoringHtml()}</div>`,
+        items: [backItem(false)], cancel: false,
+      });
+    }
     if (choice === 'previous') requested = monthId(start - 1);
     if (choice === 'next') {
       const date = new Date(start);
