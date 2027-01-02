@@ -23,6 +23,7 @@ import { outsideCabin, outsideCar } from './plantMask';
 import { CONIFER_SWAY, swayed, type Sway } from './wind';
 import { bumped, lowLighting, mirroredRoundCar, schlick, skyTone } from './lighting';
 import { stone, stoned } from './stones';
+import { ContactShade } from './contactShade';
 import { trunkShade, woodland } from './forestFloor';
 import { forestGrain, photographed, photoSurfaces, takingTurns } from './photoSurfaces';
 import { ASPHALT_LUMPS, ASPHALT_POND_LEVEL, ASPHALT_RUT, GRAVEL_RIDGE, GRAVEL_RUT, LOOSE_BODY, LOOSE_RIDGE, LUMPS, PACKED_HALF, POND_LEVEL, RIDGE_HALF, SWELLS, TRACK_DRIFT, TRACK_MID, TWO_LANES, roadNoise, unpavedLaneMiddle } from './roadShape';
@@ -194,6 +195,7 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
   const road = new THREE.Color();
   const side = new THREE.Color();
   const forest = stage.def.winter ? WINTER_FOREST : stage.def.autumn ? AUTUMN_FOREST : FOREST;
+  const contacts = !stage.def.winter && !lite ? new ContactShade() : undefined;
   const shade = stage.def.winter ? null : trunkShade(stage);
   const floor = (x: number, z: number, s: number, out: THREE.Color) =>
     shade ? floorColor(stage, floorAt(stage, x, z, s), out).multiplyScalar(shade(x, z)) : out.setHex(forest);
@@ -336,7 +338,8 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
 
   yield GROUND;
   profile?.start(group);
-  for (const m of buildFineEdge(stage, keep, exposureAt, floor, areaColors, stage.def.winter ? COLORS.snowbank! : stage.def.autumn ? AUTUMN_VERGE : VERGE, trackReach)) group.add(m);
+  const edges = buildFineEdge(stage, keep, exposureAt, floor, areaColors, stage.def.winter ? COLORS.snowbank! : stage.def.autumn ? AUTUMN_VERGE : VERGE, trackReach);
+  for (const m of edges) group.add(m);
   profile?.lap('fineEdge', group);
   for (const m of buildTracks(stage, keep)) group.add(m);
   profile?.lap('tracks', group);
@@ -490,18 +493,29 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
   });
   profile?.lap('trees', group);
   // Low plants disappear into the ground colour at distance and in the car's blurred reflections.
+  const plantsToShade: THREE.InstancedMesh[] = [];
   const groundDetail = (m: THREE.InstancedMesh) => {
+    if (contacts && m.instanceColor) plantsToShade.push(m);
     m.userData.groundDetail = true;
     group.add(m);
   };
   if (!winter) {
+    if (contacts) {
+      // Only fixed objects can leave a permanent mark in the contact map.
+      for (const t of all) if (t.fall < 0 && t.room < 17 && t.room > 0.3) {
+        contacts.add(t.x, t.z, Math.min(t.room, 0.82 * t.scale), 0.72);
+      }
+      for (const p of stage.props) if ((p.kind === 'rock' || p.kind === 'stump') && p.trunk) {
+        contacts.add(p.x, p.z, 1.75 * p.trunk.r, 0.78);
+      }
+    }
     for (const m of buildMeadows(stage, keep)) groundDetail(m);
     profile?.lap('meadows', group);
     for (const m of buildUnderbrush(stage, keep, exposureAt)) groundDetail(m);
     profile?.lap('underbrush', group);
-    if (!lite) for (const m of woodland(stage, all)) groundDetail(m);
+    if (!lite) for (const m of woodland(stage, all, contacts)) groundDetail(m);
     profile?.lap('woodland', group);
-    for (const m of buildBushes(stage, keep, exposureAt)) group.add(m);
+    for (const m of buildBushes(stage, keep, exposureAt, contacts)) group.add(m);
     profile?.lap('bushes', group);
   }
 
@@ -682,6 +696,7 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
           m[1] = slope * (p.lx * m[0] + p.lz * m[2]);
           m[9] = slope * (p.lx * m[8] + p.lz * m[10]);
         }
+        if (k.mossy) contacts?.add(x, z, scale.x * 0.7, 0.76);
         inst.setMatrixAt(ki++, mat);
       }
     }
@@ -697,6 +712,26 @@ export function* stageSteps(stage: Stage, parts?: [number, number][], trackReach
       if (k.color === SNOW_LUMP) m.userData.snowLumps = true; // for SnowDents
       if (k.tufts || k.twigs || k.clods || k.youngSpruce) groundDetail(m);
       else group.add(m);
+    }
+  }
+  const contact = contacts?.bake();
+  if (contact) {
+    // Share one map across the fine ditch and the cached landscape without
+    // modifying the cached geometry or adding a draw call.
+    groundMat.contact = contact.shade;
+    groundMat.aoNode = contact.shade.mul(0.76).oneMinus();
+    for (const m of edges) if (m.material instanceof FineEdgeMaterial) m.material.contact = contact.shade;
+    groundMat.addEventListener('dispose', () => {
+      contact.lookup.dispose();
+      contact.atlas.dispose();
+    });
+    for (const m of plantsToShade) {
+      const matrices = m.instanceMatrix.array, colors = m.instanceColor!.array;
+      for (let i = 0; i < m.count; i++) {
+        const shade = contact.at(matrices[16 * i + 12]!, matrices[16 * i + 14]!);
+        if (!shade) continue;
+        for (let k = 0; k < 3; k++) colors[i * 3 + k]! *= 1 - 0.54 * shade;
+      }
     }
   }
   profile?.lap('roadsideDetails', group);
@@ -935,7 +970,7 @@ const BUSH_FAR = 15;
  * The bushes under the trees (graphics only): low leafy bushes, saplings a couple of metres tall and
  * young spruces, thickest where the forest floor's own clumps are.
  */
-function buildBushes(stage: Stage, keep: (s: number) => boolean, exposureAt: BankExposure): THREE.InstancedMesh[] {
+function buildBushes(stage: Stage, keep: (s: number) => boolean, exposureAt: BankExposure, contacts?: ContactShade): THREE.InstancedMesh[] {
   const r = rng(89);
   const up = new THREE.Vector3(0, 1, 0);
   const wood = 0x7d7468;
@@ -1053,6 +1088,12 @@ function buildBushes(stage: Stage, keep: (s: number) => boolean, exposureAt: Ban
     list.forEach((t, i) => {
       inst.setMatrixAt(i, t.m);
       if (kind < 2) inst.setColorAt(i, t.c);
+      if (contacts && kind === 0) {
+        const e = t.m.elements;
+        const radius = Math.hypot(e[0], e[2]);
+        contacts.add(e[12], e[14], 1.23 * radius, 0.52);
+        contacts.add(e[12] + 0.45 * e[0] + 0.2 * e[8], e[14] + 0.45 * e[2] + 0.2 * e[10], 0.74 * radius, 0.41);
+      }
     });
     inst.castShadow = inst.receiveShadow = true;
     const tiles = swayed(tiled(inst), kinds[kind]!.sway);
@@ -2618,6 +2659,8 @@ function paintGateLines(base: THREE.Node<'vec3'>): THREE.Node<'vec3'> {
  * angles and pools with hard edges where the `wet` attribute plus a noise passes a threshold.
  */
 class WetMaterial extends THREE.MeshToonNodeMaterial {
+  contact?: THREE.Node<'float'>;
+
   constructor() {
     super({ vertexColors: true });
   }
@@ -2651,6 +2694,9 @@ class WetMaterial extends THREE.MeshToonNodeMaterial {
     super.setupDiffuseColor(builder);
     const ground = this.ground();
     diffuseColor.rgb.assign(paintGateLines(ground ?? diffuseColor.rgb));
+    if (this.contact) {
+      diffuseColor.rgb.mulAssign(this.contact.mul(0.55).oneMinus());
+    }
     // The whole road is soaked; only the standing water differs between the tracks and the rest.
     // Wet snow stays lighter than wet gravel; the slush gathers in the wheel tracks.
     diffuseColor.rgb.mulAssign(mix(1, mix(WET_DARK, SLUSH_DARK, slush), this.water().div(ROAD_WATER).min(1)));
@@ -3266,7 +3312,8 @@ class FineEdgeMaterial extends WetMaterial {
     // Less of the sky reaches down into the tracks and hollows: their light from the sky (the only light in rain, and
     // in the trees' shade) is darker, under the water's mirror, which setupOutput lays on top. Wet, at the pools' depth.
     const shade = (height: THREE.Node<'float'>) => height.mul(2).add(1).clamp(0.65, 1);
-    this.aoNode = mix(shade(this.heightNode), shade(surface.max(water).mul(onRoad)), wetness);
+    const ao = mix(shade(this.heightNode), shade(surface.max(water).mul(onRoad)), wetness);
+    this.aoNode = this.contact ? ao.mul(this.contact.mul(0.76).oneMinus()) : ao;
   }
 
   protected override ground(): THREE.Node<'vec3'> {

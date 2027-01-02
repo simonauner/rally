@@ -9,6 +9,7 @@ import { stone, stoned } from './stones';
 import { tiled } from './tiles';
 import { outsideCar } from './plantMask';
 import { lowLighting } from './lighting';
+import type { ContactShade } from './contactShade';
 import { roadNoise } from './roadShape';
 
 /** Bake the loss of skylight around trunks into the terrain colours. Index
@@ -44,7 +45,8 @@ type Point = [number, number, number];
 
 /** Local vertex shading keeps the underside of bark and the foot of the
  * moss dark even without a shadow pass. One indexed mesh per cluster. */
-function patch(kind: 'roots' | 'moss' | 'wood' | 'stump') {
+type Contact = [x: number, z: number, radius: number, strength: number];
+function patch(kind: 'roots' | 'moss' | 'wood' | 'stump', feet: Contact[]) {
   const parts: THREE.BufferGeometry[] = [];
   const random = rng(942);
   function paint(g: THREE.BufferGeometry, base: number, cap: number) {
@@ -59,6 +61,14 @@ function patch(kind: 'roots' | 'moss' | 'wood' | 'stump') {
     parts.push(g.setAttribute('color', new THREE.BufferAttribute(colors, 3)));
   }
   function limb(a: Point, b: Point, foot: number, end: number, cap = 0x775f42) {
+    // Sample the lower part of each woody limb along its actual centreline.
+    const steps = Math.ceil(Math.hypot(b[0] - a[0], b[2] - a[2]) / 0.14);
+    for (let i = 0; i <= steps; i++) {
+      const t = i / Math.max(steps, 1);
+      if (THREE.MathUtils.lerp(a[1], b[1], t) > 0.16) continue;
+      feet.push([THREE.MathUtils.lerp(a[0], b[0], t), THREE.MathUtils.lerp(a[2], b[2], t),
+        0.14 + 2.4 * THREE.MathUtils.lerp(foot, end, t), 0.58]);
+    }
     const from = new THREE.Vector3(...a), dir = new THREE.Vector3(...b).sub(from);
     const g = new THREE.CylinderGeometry(end, foot, dir.length(), 5);
     const coords = g.getAttribute('uv');
@@ -68,6 +78,7 @@ function patch(kind: 'roots' | 'moss' | 'wood' | 'stump') {
     paint(g, 0x594432, cap);
   }
   function cushion(x: number, z: number, size: number, rock = false) {
+    feet.push([x, z, size * 1.65, rock ? 0.74 : 0.55]);
     const g = stone(size, 87 + parts.length, rock ? 1 : 0);
     g.scale(1, rock ? 0.83 : 0.52, 0.84).translate(x, -0.015, z);
     paint(g, rock ? 0x79746a : 0x596333, rock ? 0x969978 : 0x94a74c);
@@ -121,7 +132,7 @@ type Foot = { x: number; y: number; z: number; room: number; scale: number; fall
 
 /** Cluster fallen wood and moss round the actual trees. Local seeds keep
  * each patch fixed when a partial stage is built or a stand changes. */
-export function woodland(stage: Stage, trees: Foot[]) {
+export function woodland(stage: Stage, trees: Foot[], contacts?: ContactShade) {
   const roots: THREE.Matrix4[] = [], moss: THREE.Matrix4[] = [], wood: THREE.Matrix4[] = [], stumps: THREE.Matrix4[] = [];
   const q = new THREE.Quaternion(), size = new THREE.Vector3(), pos = new THREE.Vector3();
   for (const t of trees) {
@@ -162,8 +173,17 @@ export function woodland(stage: Stage, trees: Foot[]) {
   return (['roots', 'moss', 'wood', 'stump'] as const).flatMap((kind, i) => {
     const list = [roots, moss, wood, stumps][i]!;
     if (!list.length) return [];
-    const inst = new THREE.InstancedMesh(patch(kind), kind === 'moss' ? mineral : bark, list.length);
-    list.forEach((m, j) => inst.setMatrixAt(j, m));
+    const feet: Contact[] = [];
+    const inst = new THREE.InstancedMesh(patch(kind, feet), kind === 'moss' ? mineral : bark, list.length);
+    list.forEach((m, j) => {
+      inst.setMatrixAt(j, m);
+      if (!contacts) return;
+      const e = m.elements;
+      const k = Math.hypot(e[0], e[2]);
+      for (const [x, z, radius, strength] of feet) {
+        contacts.add(e[12] + x * e[0] + z * e[8], e[14] + x * e[2] + z * e[10], k * radius, strength);
+      }
+    });
     inst.receiveShadow = true;
     const tiles = tiled(inst, 48);
     for (const m of tiles) m.userData.detailRange = kind === 'wood' ? 32 : 46;

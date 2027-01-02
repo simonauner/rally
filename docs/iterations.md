@@ -384,6 +384,21 @@ shadow maps for transmission, so a branch in shade keeps only a soft rim. These
 changes apply in clear and clearing daylight outside winter. The distant solid
 tree line keeps its simpler shading.
 
+## 43. Contact shadows on the forest floor, 2 Jan 2027
+
+![Sora on Grinsbol with contact shadows beneath the roadside plants](iterations/43-contacts.jpg)
+
+Look under the shrubs beside the car. For a closer view of the stones and fallen
+wood at 2,950 m, use `cam=4.4,2.1,5.4,7.2,0.35,6.6,46`. The stage builder traces
+roots and fallen branches along their segments and places soft footprints under
+fixed trunks, rocks, moss and bushes. Overlaps take the strongest shade.
+Low plants pick up some of that shade in their existing instance colours.
+
+The terrain and ditch share a single-channel map of occupied 12 m squares with
+a small page table. The map fades out between 23 and 45 m. It adds no geometry
+or shadow pass. Grinsbol used 15.4 MiB of texture data in this comparison.
+Winter and the lightweight renderer skip the map.
+
 ## How the pictures were taken
 
 Pictures 1–16 each show a checkout of the commit named above, run on the dev server and photographed in headless Chrome with
