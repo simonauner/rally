@@ -7,6 +7,7 @@ import re
 from bisect import bisect_left
 from itertools import groupby
 
+from widths import surface_letter
 from roadside import HERE, STAGES, WIDTH, fit_parts, game_parts, map_data
 
 
@@ -19,8 +20,13 @@ def profile(folder, parts):
     for tags, points in map_data(folder, route):
         if tags.get('highway') not in WIDTH or tags.get('area') == 'yes':
             continue
-        # Limit the override to numbered roads or an explicit single lane.
-        if tags.get('lanes') != '1' and ('lanes' in tags or not tags.get('ref')):
+        # A width on an unnumbered gravel road describes the whole
+        # carriageway, even where traffic in both directions shares it.
+        kind = tags['highway']
+        if surface_letter(tags, kind) == 'g':
+            if tags.get('lanes', '1') not in ('1', '2'):
+                continue
+        elif tags.get('lanes') != '1' and ('lanes' in tags or not tags.get('ref')):
             continue
         match = re.fullmatch(r'(\d+(?:\.\d+)?)\s*m?', tags.get('width', '').strip())
         if not match:

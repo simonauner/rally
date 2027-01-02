@@ -525,6 +525,7 @@ function mean(a: Float32Array, r: number): Float32Array {
 
 /** A map road near a point: how far off its middle is (m), and where along it, as StageHit.wayAt. */
 interface NearWay {
+  leg: number;
   way: number;
   d: number;
   at: number;
@@ -616,8 +617,11 @@ export class Stage extends World {
   private readonly owner: Int32Array;
   /** The ways' segments that withWays looks at (those not along the stage, near it): start, direction, way; and by cell. */
   private readonly segs: { ax: Float64Array; az: Float64Array; ex: Float64Array; ez: Float64Array; way: Int32Array; at: Int32Array };
+  /** Indices where a way doubles back at a junction. */
+  private readonly wayFolds: number[][] = [];
   /** Each way's road height at its points (wayProfile), worked out when first needed. */
   private readonly wayYs: Float32Array[] = [];
+  private readonly railShoulders?: Float32Array[];
   private profiling = false;
   private readonly segGrid = new Map<number, number[]>();
   /** What project and roadsAt need to look at in each square, filled in as they ask (squareAt). */
@@ -939,6 +943,20 @@ export class Stage extends World {
             else this.segGrid.set(key, [k]);
           }
       }
+      // A snapped road end can double back in less than WAY_LOOP.
+      // Split at the tightest turn so both legs contribute to the bed.
+      const folds: number[] = [];
+      let lowest = 0;
+      for (let i = 1; i < pts.length - 1; i++) {
+        const a = pts[Math.max(0, i - 3)]!, b = pts[i]!, c = pts[Math.min(pts.length - 1, i + 3)]!;
+        const dot = (b.x - a.x) * (c.x - b.x) + (b.z - a.z) * (c.z - b.z);
+        if (dot < lowest) {
+          if (lowest < 0) folds.pop();
+          folds.push(i);
+          lowest = dot;
+        } else if (dot >= 0) lowest = 0;
+      }
+      this.wayFolds.push(folds);
       this.ways.push({ ...way, width, points: pts });
       this.wayState.push(state);
       this.wayAlong.push(along);
@@ -961,23 +979,44 @@ export class Stage extends World {
     own.forEach((n, i) => {
       if (n < 0) return;
       this.surfaces[i] = this.ways[n]!.surface;
-      // A nominal way width must not overwrite the scanned gravel profile.
-      if (def.gravelShoulder && this.surfaces[i] === 'gravel') return;
+      // A nominal way width must not overwrite the gravel or plough profile.
+      if (def.winter || (def.gravelShoulder && this.surfaces[i] === 'gravel')) return;
       if (this.wayAlong[n]!.some(([a, b]) => i * SAMPLE_STEP >= a && i * SAMPLE_STEP <= b)) this.widths[i] = Math.max(this.widths[i]!, this.ways[n]!.width);
     });
-    // Nominal way widths can widen the ploughed road. Taper the snow
-    // corridor before each fixed rail, leaving the beam outside the lane.
-    if (def.winter) for (const { points } of def.guardrails ?? []) for (let k = 1; k < points.length; k++) {
-      const [x, z] = points[k - 1]!, [ex, ez] = points[k]!;
-      const length = Math.hypot(ex - x, ez - z);
-      const c = (ex - x) / length, sn = (ez - z) / length;
+    // A scan can pick up the channel below a bridge. Fit the driving
+    // corridor to the nearer fixed beam, then taper back over 20 m.
+    if (def.guardrails?.length) {
+      if (!def.winter) this.railShoulders = [new Float32Array(xs.length), new Float32Array(xs.length)];
+      const railWidth = new Float32Array(xs.length).fill(Infinity);
+      const influence = new Float32Array(xs.length);
+      for (const { points, deck, masonry, boardFence } of def.guardrails) for (let k = 1; k < points.length; k++) {
+        if (masonry || boardFence) continue;
+        const [x, z] = points[k - 1]!, [ex, ez] = points[k]!;
+        const length = Math.hypot(ex - x, ez - z);
+        const c = (ex - x) / length, sn = (ez - z) / length;
+        for (let i = 0; i < xs.length; i++) {
+          const dx = xs[i]! - x, dz = zs[i]! - z;
+          const along = dx * c + dz * sn;
+          const taper = Math.max(0, -along, along - length);
+          if (taper > 20) continue;
+          const d = Math.abs(dx * sn - dz * c);
+          if (d <= 2.5 || d > 5) continue;
+          // Away from bridges the verge supports the beam. Extend only
+          // that shoulder, keeping the mapped driving width unchanged.
+          if (!deck && this.railShoulders) {
+            const j = Math.min(i + 1, xs.length - 1);
+            const left = dz * (xs[j]! - xs[i]!) - dx * (zs[j]! - zs[i]!) > 0;
+            const strip = this.railShoulders[left ? 1 : 0]!;
+            strip[i] = Math.max(strip[i]!, d + 0.1 - this.widths[i]! / 2 - taper * 0.15);
+            continue;
+          }
+          railWidth[i] = Math.min(railWidth[i]!, 2 * (d - 0.35) + taper * 0.1);
+          if (deck) influence[i] = Math.max(influence[i]!, 1 - smooth(0, 20, taper));
+        }
+      }
       for (let i = 0; i < xs.length; i++) {
-        const dx = xs[i]! - x, dz = zs[i]! - z;
-        const along = dx * c + dz * sn;
-        const taper = Math.max(0, -along, along - length);
-        if (taper > 20) continue;
-        const d = Math.abs(dx * sn - dz * c);
-        if (d > 2.5) this.widths[i] = Math.min(this.widths[i]!, 2 * (d - 0.35) + taper * 0.1);
+        const w = railWidth[i]!;
+        if (Number.isFinite(w)) this.widths[i] = Math.min(w, this.widths[i]! + (w - this.widths[i]!) * influence[i]!);
       }
     }
     this.segs = { ax: Float64Array.from(segList[0]!), az: Float64Array.from(segList[1]!), ex: Float64Array.from(segList[2]!), ez: Float64Array.from(segList[3]!), way: Int32Array.from(segList[4]!), at: Int32Array.from(segList[5]!) };
@@ -1886,7 +1925,13 @@ export class Stage extends World {
     // How far outside the nearest road's edge, and not how far from its middle and how wide it is: those two jump where
     // the nearest road changes, and the ground would step with them.
     const roads = this.roadsAt(x, z, stageD - stageHw);
-    const shoulder = stage.surface === 'gravel' ? this.def.gravelShoulder ?? 0 : 0;
+    let shoulder = stage.surface === 'gravel' ? this.def.gravelShoulder ?? 0 : 0;
+    if (shoulder && this.railShoulders) {
+      const strip = this.railShoulders[stageSide > 0 ? 1 : 0]!;
+      const u = Math.max(0, Math.min(strip.length - 1, stageS / SAMPLE_STEP));
+      const i = Math.min(Math.floor(u), strip.length - 2);
+      shoulder = Math.max(shoulder, strip[i]! + (strip[i + 1]! - strip[i]!) * (u - i));
+    }
     const out = Math.min(stageD - stageHw - shoulder, roads.out);
     // Beyond the stage's road edge the terrain follows an average of the surrounding road, not just the nearest
     // point: otherwise there is a ridge on the inside of tight corners and hairpins, where the nearest
@@ -1925,7 +1970,7 @@ export class Stage extends World {
       const lifted = y + at(this.fineLift!) * near;
       // Ease across a wider strip on scanned gravel roads. The narrower road
       // can bring the join between terrain resolutions onto a steep bank.
-      const transition = shoulder ? smooth(5.25, 8.75, stageD - stageHw) : smooth(5.5, 8.5, stageD - stageHw);
+      const transition = shoulder ? smooth(5.15, 9.15, stageD - stageHw) : smooth(5.5, 8.5, stageD - stageHw);
       let ground = Number.isNaN(y) ? real! : lifted + (real! - lifted) * transition;
       // On the stage's road the tilted plane; a crossing road leaves it for the real ground, which its sides then meet,
       // over FINE_EDGE m from the stage's edge and either side of where the crossing road is the nearer.
@@ -2035,8 +2080,11 @@ export class Stage extends World {
       out = Math.min(out, edge);
       if (edge >= WAY_BED_EDGE) continue;
       // A road that loops back on itself counts once per stretch.
-      const same = near.find((o) => o.way === w && Math.abs(o.at - at[k]! - t) * WAY_STEP < WAY_LOOP);
-      if (!same) near.push({ way: w, d, at: at[k]! + t });
+      let leg = 0;
+      const folds = this.wayFolds[w]!;
+      while (leg < folds.length && at[k]! >= folds[leg]!) leg++;
+      const same = near.find((o) => o.way === w && o.leg === leg && Math.abs(o.at - at[k]! - t) * WAY_STEP < WAY_LOOP);
+      if (!same) near.push({ way: w, leg, d, at: at[k]! + t });
       else if (d < same.d) [same.d, same.at] = [d, at[k]! + t];
     }
     return out;
@@ -2350,29 +2398,38 @@ function runOnto(road: Road, path: Road): Road | null {
   return extra.length === RUNOUT_EXTRA / 20 ? [...road, ...extra] : null;
 }
 
-/** A part's roads from the map (roadside.ts), moved by (ox, oz); under snow snow. */
 // The original 6/7/8 m classes distinguish tracks, minor and larger roads.
 // Use them only where the terrain scan cannot resolve the road edges.
 const nominalGravel = (width: number) => 2 + width / 2;
 const GRAVEL_SHOULDER = 0.25;
 
-function summerPart(part: RealStagePart): RealStagePart {
+const nominalPlough = (width: number) => width >= 8 ? width - 1.5 : Math.max(4.6, width - 2);
+
+// Use the original map frame for both seasons, before joins and reversals.
+function profiledPart(part: RealStagePart, winter: boolean): RealStagePart {
   const scan = GRAVEL_PLATFORMS[part.name];
   const mapped = MAPPED_WIDTHS[part.name];
   const spans = mapped?.[0] === part.road.length ? mapped[1] : [];
   const road: Road = part.road.map(([x, z, y, width = 6], i) => {
-    // The scan includes flat verges. Prefer the carriageway on mapped single-lane roads.
-    const span = spans.find(([start, end]) => i >= start && i < end);
-    if (span) return [x, z, y, span[2]];
-    const paved = part.surfaces?.[i] === 'a';
-    if (paved) return [x, z, y, width];
+    const mappedWidth = spans.find(([start, end]) => i >= start && i < end)?.[2];
     const sample = scan?.length === part.road.length ? scan[i] : undefined;
-    const lane = sample && sample !== '-' ? 5 + (sample.charCodeAt(0) - 65) / 4 - 2 * GRAVEL_SHOULDER : nominalGravel(width);
+    const platform = sample && sample !== '-' ? 3.5 + (sample.charCodeAt(0) - 65) / 4 : undefined;
+    if (winter) {
+      // The scan includes shoulders. Allow 25 cm in total for the banks,
+      // with room for a plough on a narrow platform. An explicit width
+      // takes precedence, including on tracks narrower than the scan.
+      const nominal = nominalPlough(width) + 0.25;
+      const ploughed = platform === undefined ? nominal : Math.min(nominal, Math.max(4.2, platform - 0.25));
+      return [x, z, y, mappedWidth ?? ploughed];
+    }
+    const lane = mappedWidth ?? (part.surfaces?.[i] === 'a' ? width :
+      platform === undefined ? nominalGravel(width) : platform - 2 * GRAVEL_SHOULDER);
     return [x, z, y, lane];
   });
   return { ...part, road };
 }
 
+/** Map roads moved into the stage frame, covered by snow in winter. */
 const partWays = (part: RealStagePart, surface: 'snow' | 'gravel', ox = 0, oz = 0): Way[] =>
   (ROADSIDE[part.name]?.ways ?? []).map(w => {
     const material = surface === 'gravel' && w.surface === 'a' ? 'asphalt' : surface;
@@ -2463,7 +2520,7 @@ function realStages(
   recordsSince = version,
 ): StageDef[] {
   const surface = season === 'winter' ? ('snow' as const) : ('gravel' as const);
-  if (season !== 'winter') parts = parts.map(summerPart);
+  parts = parts.map(part => profiledPart(part, season === 'winter'));
   return parts.map((part, i) => {
     // Past the finish the road goes on as the next part's, with its ground, where there is a next part.
     const a = part.road;
@@ -2550,29 +2607,6 @@ STAGE_NAS.version = '1.9.0';
 STAGE_NAS.landings = NAS_LANDINGS;
 STAGE_RICKLEAN.version = '1.9.0';
 STAGE_RICKLEAN.landings = RICKLEAN_LANDINGS;
-
-/** Keep the mapped centre line and wider junctions. Narrow the matching OSM ways too,
- * since they otherwise set a lower bound on the width of the road. */
-function ploughWinterRoad(def: StageDef) {
-  const width = (w: number) => w >= 8 ? w - 1.5 : Math.max(4.6, w - 2.0);
-  // The same bend should be equally wide in either direction. A reverse run
-  // ends at the original start, followed by a separate braking runout.
-  const reverse = def.forestParts?.[0]?.reverseEnd !== undefined;
-  const step = (a: StagePoint, b: StagePoint) => Math.hypot(a.x - b.x, a.z - b.z);
-  let distance = 0;
-  if (reverse) {
-    for (let i = 1; i < def.points.length - RUNOUT_EXTRA / 20; i++) distance += step(def.points[i - 1]!, def.points[i]!);
-  }
-  const points = def.points.map((p, i, road) => {
-    const prev = road[i - 1];
-    if (prev) distance += (reverse ? -1 : 1) * step(prev, p);
-    const drift = 0.32 * Math.sin(distance / 61) + 0.18 * Math.sin(distance / 23);
-    return { ...p, width: width(p.width) + 0.25 + drift };
-  });
-  const ways = def.ways?.map(w => ({ ...w, width: Math.min(w.width, width(w.width) - 0.25) }));
-  def.points = points;
-  def.ways = ways;
-}
 
 const ROYAL = 'i Royal Rally of Scandinavia';
 
@@ -2754,7 +2788,7 @@ const STAGE_VINSATTER_BACK = reversed(STAGE_VINSATTER);
  * (tools/stages/footprints.py) and no fence in a house; the records are kept.
  */
 function fullStage(source: string, parts: RealStagePart[], winter: boolean, version = '1.1.0', recordsSince = version): StageDef {
-  if (!winter) parts = parts.map(summerPart);
+  parts = parts.map(part => profiledPart(part, winter));
   const surface = winter ? ('snow' as const) : ('gravel' as const);
   const road: RealStagePart['road'] = [];
   // Asphalt under snow is snow too.
@@ -3069,7 +3103,8 @@ export const STAGES: StageDef[] = [
 // Profiles are measured along the actual driven line, including reversed runs and joins.
 for (const def of [...STAGES, ...FULL_STAGES]) {
   // Apply once after assembling full stages and creating reversed versions.
-  if (def.winter) ploughWinterRoad(def);
+  // Branches retain their own road class at junctions.
+  if (def.winter) def.ways = def.ways?.map(w => ({ ...w, width: Math.min(w.width, nominalPlough(w.width) - 0.25) }));
   else def.gravelShoulder ??= GRAVEL_SHOULDER;
   if (def.forest) def.forestParts ??= [{ part: def.name, from: 0 }];
   // Forest collision revisions: finer grid, local stands, native roadside samples and crown patches.
@@ -3079,7 +3114,7 @@ for (const def of [...STAGES, ...FULL_STAGES]) {
   const updatedBank = def.landmarks?.some(lm => lm.kind === 'culvert') || def.guardrails?.some(g => g.masonry === 'retaining');
   const revisedRoadside = def.ground?.some(g => ['Norenberg', 'Ytterkolksele', 'Pengfors', 'Brännfors', 'Öknaby'].includes(g.part));
   const mappedWidth = !def.winter && def.ground?.some(g => MAPPED_WIDTHS[g.part]);
-  def.version = `${major}.${Number(minor) + (mappedWidth ? 1 : 0) + (revisedRoadside ? 1 : 0) + (updatedBank ? 1 : 0) + (updatedRoadOrPoles ? 3 : 2) + (def.forest ? 4 : 0) + (def.winter ? 1 : 0) + (def.guardrails?.length ? 1 : 0) + (def.distributionLines?.length ? 1 : 0)}.0`;
+  def.version = `${major}.${Number(minor) + 1 + (mappedWidth ? 1 : 0) + (revisedRoadside ? 1 : 0) + (updatedBank ? 1 : 0) + (updatedRoadOrPoles ? 3 : 2) + (def.forest ? 4 : 0) + (def.winter ? 1 : 0) + (def.guardrails?.length ? 1 : 0) + (def.distributionLines?.length ? 1 : 0)}.0`;
   const profile = ROAD_PROFILES[def.name];
   if (profile) def.profile = profile;
 }

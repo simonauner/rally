@@ -1844,8 +1844,8 @@ for (const arrow of [0, 1] as const) {
   };
   const trollberget = jumpCall('Trollberget baklänges', 590, 105);
   const grinsbolJump = jumpCall('Grinsbol', 2055, 130);
-  check('pacenotes: follow the right at Trollberget and the left at Grinsbol after landing',
-    trollberget === 'hopp, håll höger' && grinsbolJump === 'hopp, håll vänster', `${trollberget}, ${grinsbolJump}`);
+  check('pacenotes: follow the right at Trollberget and stay central on narrow Grinsbol',
+    trollberget === 'hopp, håll höger' && grinsbolJump === 'hopp, håll mitten', `${trollberget}, ${grinsbolJump}`);
   check('pacenotes: prepare for a later left bend on the right, stay central on narrow roads',
     callLine(35, true, 1, 130).label.sv === 'hopp · håll höger · 50' &&
     callLine(35, true, 1, 130, 3.5).label.sv === 'hopp · håll mitten · 50', 'after landing');
@@ -2067,7 +2067,7 @@ for (const arrow of [0, 1] as const) {
     `${skim} / ${middle} / ${deep} / ${core} km/h`);
   const widths = trial.widths.slice(START_S, trial.finish).sort();
   const median = widths[Math.floor(widths.length / 2)]!;
-  check('Näs ploughed width', Math.abs(median - 5.2) < 0.05, String(median));
+  check('Näs ploughed width on the 5 m platform', Math.abs(median - 4.75) < 0.05, String(median));
   const car = makeCar(trial, 'studded');
   const p = pose;
   car.reset(p.x, p.z, p.heading + 0.06, 22);
@@ -2114,9 +2114,16 @@ for (const arrow of [0, 1] as const) {
     car.reset(p.x + lx * o, p.z + lz * o, p.heading - 0.4, 25);
     car.vel.set(Math.sin(p.heading) * 25 + lx * 8, car.vel.y, Math.cos(p.heading) * 25 + lz * 8);
     car.angVel.set(0, -1.5, 0);
-    run(car, 2, () => idle);
+    // On a narrow road the car can reach the opposite bank within two
+    // seconds. Check the return from the first impact before that happens.
+    let entered = false, returned = false;
+    run(car, 2, () => idle, () => {
+      const h = stage.project(car.pos.x, car.pos.z);
+      if (h.side === 1 && h.d > h.width / 2) entered = true;
+      if (entered && h.d < h.width / 2 - 1) returned = true;
+    });
     const at = stage.project(car.pos.x, car.pos.z);
-    return { v0: 25, out: car.speed, dmg: Object.values(car.damage).reduce((a, b) => a + b, 0), rolled: false, off: at.d - at.width / 2 };
+    return { returned, v0: 25, out: car.speed, dmg: Object.values(car.damage).reduce((a, b) => a + b, 0), rolled: false, off: at.d - at.width / 2 };
   })();
   // Standing still facing out from the road, front wheels in the hard half, in neutral.
   const parked = (() => {
@@ -2140,7 +2147,7 @@ for (const arrow of [0, 1] as const) {
     hard.off > 3 &&
     hard.out < hard.v0 * 0.6 &&
     straight.off > 3 &&
-    tail.off < 0 &&
+    tail.returned &&
     tail.dmg > 0.03 &&
     tail.dmg < 0.25 &&
     parked < 0.5;

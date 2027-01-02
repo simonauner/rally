@@ -6,12 +6,28 @@ import { POLE_OFFSET, Stage, STAGES, stageByName } from '../src/physics/stage';
 import { roadUnder, roadNoise, TRACK_DRIFT, TRACK_MID, unpavedLaneMiddle } from '../src/render/roadShape';
 
 // Check actual road hits, so a wider OSM way cannot silently undo the scan.
-for (const [name, s, expected] of [['Ämten', 3010, 4.5], ['Ämten', 432, 5.7], ['Ytterkolksele', 3622, 5.18], ['Öknaby–Solberga', 302, 4]] as const) {
+for (const [name, s, expected] of [['Ämten', 3010, 4.2], ['Ämten', 432, 4.2], ['Ytterkolksele', 3622, 4.5],
+  ['Stor-Jangen', 1425, 3.5], ['Tollesrud', 625, 3.5], ['Nya Larsbo', 1925, 3], ['Öknaby–Solberga', 302, 4]] as const) {
   const route = new Stage(stageByName(name)!);
   const p = route.poseAt(s);
   const hit = route.roadAt(p.x, p.z);
   assert.equal(hit.surface, 'gravel');
   assert.ok(Math.abs(hit.width - expected) < 0.1, name + ' at ' + s + ' m: ' + hit.width);
+}
+
+// The same ploughed edges follow the physical road across layouts.
+for (const name of ['Åsjön', 'Åsjön–Trollberget']) {
+  const route = new Stage(stageByName(name)!);
+  for (const [s, expected] of [[1425, 5.75], [2425, 4.75], [3225, 4.2]] as const) {
+    const { x, z } = route.poseAt(s);
+    assert.ok(Math.abs(route.roadAt(x, z).width - expected) < 0.05, name + ' at ' + s);
+  }
+}
+const forward = new Stage(stageByName('Valsfäboda')!);
+const reverse = new Stage(stageByName('Valsfäboda baklänges')!);
+for (let s = 100; s < forward.finish - 100; s += 25) {
+  const { x, z } = forward.poseAt(s);
+  assert.ok(Math.abs(forward.project(x, z).width - reverse.project(x, z).width) < 0.05, 'Valsfäboda at ' + s);
 }
 
 // U 662 varies through the village, changes surface and crosses a part join.
@@ -25,12 +41,12 @@ for (const [s, expected] of [[129, 3.8], [1012, 3.5], [1414, 5], [1909, 3.5], [2
 
 const def = STAGES.find((s) => s.name.startsWith('Grinsbol'))!;
 const stage = new Stage(def);
-// Both layouts follow the same surveyed gravel platform, including the
+// Both layouts follow the same mapped gravel carriageway, including the
 // transition to loose ground outside each edge of the driving surface.
 const full = new Stage(stageByName('Grinsbol–Åsterud')!);
 for (const route of [stage, full]) {
   assert.equal(route.def.gravelShoulder, 0.25);
-  for (const [s, expected] of [[310, 6], [410, 5.9], [1100, 5.2], [1670, 5.2], [2950, 5.5], [3560, 5.46], [4500, 5.39]] as const) {
+  for (const [s, expected] of [[310, 3.5], [410, 3.5], [1100, 3.5], [1670, 3.5], [2950, 3.5], [3560, 3.5], [3800, 4.5], [4500, 3.5]] as const) {
     const { x, z, heading } = route.poseAt(s);
     const width = route.project(x, z).width;
     assert.ok(Math.abs(width - expected) < 0.05, route.def.name + ' at ' + s + ' m: ' + width);
