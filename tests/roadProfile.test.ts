@@ -81,6 +81,7 @@ console.log('Checked road profiles on', routes.length, 'routes');
   const winter = FULL_STAGES.find(d => d.name === 'Pengfors–Mjösjö')!;
   const reverse = { ...forward, points: [...forward.points].reverse(), profile: undefined };
   let reference: number[][] | undefined;
+  const sides: number[] = [];
   for (const def of [forward, reverse, winter]) {
     await loadGround(def.ground);
     const stage = new Stage(def);
@@ -89,10 +90,17 @@ console.log('Checked road profiles on', routes.length, 'routes');
     if (reference) assert.deepEqual(coords, reference);
     else reference = coords;
     const contacts = stage.trunks.filter(t => t.hidden && t.line !== undefined);
-    if (def !== reverse) assert.ok(beams.some(p => Math.abs(stage.project(p.x, p.z).s - 3622) < 1));
-    for (const p of beams) {
+    if (def !== reverse) {
+      const hits = beams.map(p => stage.project(p.x, p.z));
+      for (const [at, side] of [[1055, 1], [1180, 1], [1180, -1], [3255, -1], [3310, -1], [3622, -1], [4635, -1]] as const) {
+        assert.ok(hits.some(h => Math.abs(h.s - at) < 2 && h.side === side), def.name + ' at ' + at);
+      }
+      assert.ok(!hits.some(h => Math.abs(h.s - 3292) < 3));
+    }
+    for (const [i, p] of beams.entries()) {
       const h = stage.project(p.x, p.z);
-      assert.equal(h.side, def === reverse ? 1 : -1);
+      if (def === forward) sides.push(h.side);
+      assert.equal(h.side, def === reverse ? -sides[i]! : sides[i]);
       assert.ok(h.d > h.width / 2 + 0.3);
       assert.ok(contacts.some(t => t.x === p.x && t.z === p.z && t.line === p.yaw));
     }
@@ -123,8 +131,15 @@ for (const pair of [
       assert.ok(Math.abs(h.roadY - p.y) < 0.6 && Math.abs(p.beam!.rise) < 0.4, name);
       assert.ok(contacts.some(t => t.x === p.x && t.z === p.z && t.line === p.yaw), name);
     }
-    assert.equal(beams.filter(p => p.beam!.last).length, 2);
+    assert.equal(beams.filter(p => p.beam!.last).length, name === 'Norenberg–Sten' ? 4 : 2);
     if (name === 'Norenberg–Sten') {
+      for (const side of [-1, 1]) {
+        const onBank = beams.filter(p => stage.project(p.x, p.z).side === side);
+        const deck = onBank.filter(p => p.beam!.raised).map(p => stage.project(p.x, p.z).s);
+        assert.ok(Math.min(...deck) < 3775 && Math.max(...deck) > 3783);
+        assert.ok(deck.every(s => s >= 3773 && s <= 3785));
+        assert.equal(onBank.some(p => Math.abs(stage.project(p.x, p.z).s - 3820) < 2), side === 1);
+      }
       for (const [s, side] of [[3265, 1], [16555, -1]] as const) {
         const near = beams.map(p => stage.project(p.x, p.z)).filter(h => Math.abs(h.s - s) < 5);
         assert.ok(near.length > 4 && near.every(h => h.side === side));

@@ -3017,7 +3017,8 @@ for (const def of [...STAGES, ...FULL_STAGES]) {
   const [major, minor] = def.version.split('.');
   const updatedRoadOrPoles = def.landmarks?.some(lm => lm.kind === 'power');
   const updatedBank = def.landmarks?.some(lm => lm.kind === 'culvert') || def.guardrails?.some(g => g.masonry === 'retaining');
-  def.version = `${major}.${Number(minor) + (updatedBank ? 1 : 0) + (updatedRoadOrPoles ? 3 : 2) + (def.forest ? 1 : 0) + (def.winter ? 1 : 0) + (def.guardrails?.length ? 1 : 0) + (def.distributionLines?.length ? 1 : 0)}.0`;
+  const addedRails = def.ground?.some(g => ['Norenberg', 'Ytterkolksele', 'Pengfors'].includes(g.part));
+  def.version = `${major}.${Number(minor) + (addedRails ? 1 : 0) + (updatedBank ? 1 : 0) + (updatedRoadOrPoles ? 3 : 2) + (def.forest ? 1 : 0) + (def.winter ? 1 : 0) + (def.guardrails?.length ? 1 : 0) + (def.distributionLines?.length ? 1 : 0)}.0`;
   const profile = ROAD_PROFILES[def.name];
   if (profile) def.profile = profile;
 }
