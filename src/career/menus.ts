@@ -1937,6 +1937,7 @@ async function dealer(pick: Pick, show: string[] = [], origin: DealerOrigin = { 
     const bought = await pick(forSale, {
       title: t("Bilhandlare", "Car dealer"),
       dealer: true,
+      compare: ownedModels(career),
       initial: forSale.find((m) => resume ? nameOf(m) === resume.car : show.includes(nameOf(m))),
       watchOffer: (refresh) => watchCareer(() => {
         career = loadCareer().career;

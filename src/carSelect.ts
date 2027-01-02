@@ -1283,8 +1283,10 @@ export async function pickCar(renderer: THREE.WebGPURenderer, cars: CarModel[], 
     const badge = opts.badge?.(m);
     const arrow = (d: -1 | 1) => stepArrow('data-step', d);
     const name = `${m.make().name}${locked(m) ? LOCK_ICON : ''}${badge ? `<i class="badge">${badge}</i>` : ''}`;
-    const sub = opts.subtitle?.();
-    return `<small class="rally">${opts.title ?? t('Välj bil', 'Choose car')}</small>${sub ? `<span class="car-cash">${sub}</span>` : ''}<span class="car-title leg-nav">${cars.length > 1 ? arrow(-1) : ''}${name}${cars.length > 1 ? arrow(1) : ''}</span>`;
+    const offer = opts.offer?.(m);
+    const price = offer ? `<span class="cash"><small>${t('Pris', 'Price')}</small><b>${offer.price}</b></span>` : '';
+    const sub = (opts.subtitle?.() ?? '') + price;
+    return `<small class="rally">${opts.title ?? t('Välj bil', 'Choose car')}</small>${sub ? `<span class="car-cash">${sub}</span>` : ''}<span class="car-title leg-nav${dealer ? ' showroom-title' : ''}">${cars.length > 1 ? arrow(-1) : ''}${name}${cars.length > 1 ? arrow(1) : ''}</span>`;
   };
   const headingNodes = (m: CarModel) => [...new DOMParser().parseFromString(headingHtml(m), 'text/html').body.childNodes];
   /** Changes the panel (its text, or folding the details) with a smooth transition to the new height. */

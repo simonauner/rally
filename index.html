@@ -418,7 +418,7 @@
       #menu.side.hero .calendar .hero-info { grid-area: preview; align-self: end; margin: 0 0 6%; max-width: none; min-width: 0; max-height: 94%; overflow: auto; padding: 0 8px; }
       #menu.side.hero .calendar .hero-info .note { font-size: var(--fs-m); font-weight: 600; line-height: 1.5; -webkit-text-stroke: 0; text-shadow: 0 2px 6px #000; }
       #menu.side.hero .rally-preview strong { display: inline-block; padding: 5px 12px; transform: var(--skew); background: var(--pick); color: var(--on-pick); font-size: var(--fs-xs); letter-spacing: .1em; text-transform: uppercase; text-shadow: none; }
-      #menu.side.hero .calendar .rally-preview h2, #menu h1 .rally-name { font-size: clamp(30px, calc(4.5 * var(--uvw)), 88px); font-weight: 900; font-style: italic; letter-spacing: -.04em; line-height: 1.1; margin: 12px 0; text-shadow: 0 2px 4px #000a; overflow-wrap: anywhere; -webkit-text-stroke: 0; }
+      #menu.side.hero .calendar .rally-preview h2, #menu h1 .rally-name, #menu.side.hero h1 .showroom-title { font-size: clamp(30px, calc(4.5 * var(--uvw)), 88px); font-weight: 900; font-style: italic; letter-spacing: -.04em; line-height: 1.1; margin: 12px 0; text-shadow: 0 2px 4px #000a; overflow-wrap: anywhere; -webkit-text-stroke: 0; }
       #menu.side.hero .rally-preview .route-facts, #menu.carview .panel > h1:has(.rally-name) ~ .body > .facts { padding: 12px 16px; background: #000b; border-top: 3px solid var(--pick); text-shadow: none; }
       /* The event moves into the list's column. Both views use exactly the same title and route card. */
       #menu.side.hero .calendar-out { pointer-events: none; }
@@ -490,7 +490,7 @@
         #menu.side.hero .calendar .title-row h1 { font-size: var(--fs-l); }
         #menu.side.hero .calendar .menu-filters button { font-size: var(--fs-xs); padding: 6px 0; }
         #menu.side.hero .calendar .hero-info .note, #menu.side.hero .calendar .hero-info button { font-size: var(--fs-s); }
-        #menu.side.hero .calendar .rally-preview h2, #menu h1 .rally-name { font-size: var(--fs-l); margin: 4px 0; }
+        #menu.side.hero .calendar .rally-preview h2, #menu h1 .rally-name, #menu.side.hero h1 .showroom-title { font-size: var(--fs-l); margin: 4px 0; }
         #menu.side.hero .calendar .entry-options { margin-top: 0; max-height: 100%; padding: 8px; gap: 8px; }
         #menu.side.hero .entry-options :is(.menu-selector, .garage-fleet) > .shelf { font-size: var(--fs-l); }
         #menu .difficulty-win { width: .85em; height: .85em; margin-right: .18em; }
@@ -743,6 +743,10 @@
       #menu.side.hero .body .car-card .star text:not(.score) { font-size: var(--fs-s); }
       #menu.side.hero .panel:not(.aside) > .body:has(.car-card) { border-top: 3px solid var(--pick); }
       @media (min-width: 900px) and (aspect-ratio > 4/3) {
+        #menu.side.hero .panel:has(.car-card):has(.showroom-title) { grid-template-columns: minmax(0, 1fr) calc(33 * var(--uvw)); }
+        #menu.side.hero .title-row:has(.showroom-title) { grid-template-columns: max-content minmax(0, 1fr); margin-right: 20px; }
+        #menu.side.hero h1 .showroom-title { max-width: 100%; margin: 6px 0; text-shadow: 0 2px 6px #000b, 0 0 20px #0006; }
+        #menu.side.hero .panel:has(.showroom-title) > .subtitle { justify-self: start; padding: 5px 12px; transform: var(--skew); background: var(--pick); color: var(--on-pick); text-shadow: none; -webkit-text-stroke: 0; }
         #menu.side.hero .panel:has(.car-card) { display: grid; grid-template-columns: 1fr calc(33 * var(--uvw)); grid-template-rows: auto auto 1fr auto; align-items: start; }
         #menu.side.hero .panel:has(.car-card) > .hero-info { display: none; }
         #menu.side.hero .panel:has(.car-card) > .items { grid-area: 4 / 2; box-sizing: border-box; width: 100%; align-items: stretch; margin: 14px 0 24px; padding-inline: 5px; } /* The slanted corners stay within the card above. */
