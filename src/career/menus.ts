@@ -70,7 +70,6 @@ import {
   TIER_WINS,
   tierHint,
   wonTiers,
-  bestPlace,
   hasWon,
   REPEAT_PRIZE,
   tierUnlocked,
@@ -98,6 +97,7 @@ import {
   type RepairPart,
   type CarDamage,
   type ChampionshipDef,
+  type Difficulty,
   type ChampionshipProgress,
   type Unlocks,
 } from "./championship";
@@ -148,6 +148,8 @@ import {
   loadCareer,
   watchCareer,
   loadChampionship,
+  loadCalendarTier,
+  saveCalendarTier,
   loadNew,
   saveNew,
   saveChampionship,
@@ -459,7 +461,7 @@ export async function careerMenu(
     const next = await dealer(pick, cars, back?.origin, back);
     if (next && "loan" in next) return next;
     if (next && "champ" in next) {
-      const launch = await pickClass(next.champ, pick, showCar, photos, next.tier);
+      const launch = await championshipMenu(loadCareer().career, pick, showCar, photos, next.champ, next.tier);
       if (launch) return launch;
     } else if (next) await garage(pick, next.garage);
     if (first && !awaitsFirstCar(loadCareer().career)) last = "champ";
@@ -477,9 +479,9 @@ export async function careerMenu(
       const def = championshipById(origin.id);
       const current = loadCareer().career;
       if (def && !loadChampionship() && entryTiers(current, def).includes(origin.tier)) {
-        lastTier = origin.tier;
+        rememberTier(origin.tier);
         const tier = carsIn(current, origin.tier).length ? origin.tier : undefined;
-        const launch = await pickClass(def, pick, showCar, photos, tier);
+        const launch = await championshipMenu(current, pick, showCar, photos, def, tier);
         if (launch) return launch;
       }
     }
@@ -695,6 +697,7 @@ export async function careerMenu(
     // The tab's contents are replaced on hover. Listen on the panel that stays in place.
     let selectedCar: string | undefined;
     let selectedChamp: ChampionshipDef | null = null;
+    let selectedTier: Tier | undefined;
     document.querySelector("#menu .hero-info")?.addEventListener("click", (event) => {
       const car = (event.target as Element).closest<HTMLElement>("[data-garage-car]")?.dataset.garageCar;
       if (car && career.garage[car]) {
@@ -704,8 +707,8 @@ export async function careerMenu(
       const compartment = (event.target as Element).closest<HTMLElement>("[data-trophy]");
       if (compartment) {
         selectedChamp = championshipById(compartment.dataset.trophy!);
-        // The class page opens on the shelf's class.
-        lastTier = Number(compartment.dataset.tier) as Tier;
+        // Open the calendar in the trophy shelf’s class.
+        selectedTier = Number(compartment.dataset.tier) as Tier;
         leave("champ");
       }
     });
@@ -747,7 +750,7 @@ export async function careerMenu(
           const v = next.terms;
           const eligible = entryTiers(now, next.event).find(k =>
             (v.id !== "rival" || k === v.tier) && carsIn(now, k).some(car => !("car" in v) || car === v.car));
-          const launch = await pickClass(next.event, pick, showCar, photos, eligible);
+          const launch = await championshipMenu(now, pick, showCar, photos, next.event, eligible);
           if (launch) return launch;
         } else if (next && "dealer" in next) {
           const launch = await visitDealer([next.dealer]);
@@ -805,12 +808,9 @@ export async function careerMenu(
       }
     }
     if (c === "champ" || via?.champ) {
-      if (selectedChamp && !ongoing) saveNew("championships", loadNew("championships").filter((id) => id !== selectedChamp!.id));
       const launch = ongoing
         ? await ongoingMenu(showCar)
-        : selectedChamp
-          ? await pickClass(selectedChamp, pick, showCar, photos)
-          : await championshipMenu(career, pick, showCar, photos, via?.champ);
+        : await championshipMenu(career, pick, showCar, photos, selectedChamp ?? via?.champ, selectedTier);
       if (launch) return launch;
     }
     if (c === "history") await history(career);
@@ -1122,8 +1122,12 @@ async function mainCompany(c: Company, showCar: ShowCar) {
   }
 }
 
-/** The class last picked for a championship, highlighted first in the class picker. */
-let lastTier: Tier = 1;
+/** Automatic fallbacks for locked events should not replace the player's choice. */
+let lastTier = loadCalendarTier();
+function rememberTier(tier: Tier) {
+  lastTier = tier;
+  saveCalendarTier(tier);
+}
 
 /** What a championship is and how championships and classes unlock, over the championship list. */
 const unlockRules = () =>
@@ -1140,10 +1144,60 @@ function calendarStatus(row: CalendarEntry) {
   return t("Ej kört", "Unplayed");
 }
 
-function calendarDetail(career: CareerState, tier: Tier, row: CalendarEntry, entries: CalendarEntry[], suggested: boolean) {
+type CalendarStep = "difficulty" | "start";
+
+/** The second position of the calendar. The event stays put while the driver picks a level and confirms. */
+function calendarSetup(career: CareerState, tier: Tier, row: CalendarEntry, preview: string, step: CalendarStep, focus: Difficulty, photos: Photos, selectedCar?: string) {
+  const { def } = row;
+  const cars = carsIn(career, tier);
+  const ready = step === "start";
+  const extra = t("Snabbt och jämnt tempo som inte anpassas efter dig.", "Fast, consistent pace unaffected by your times.")
+    + (career.eliteWins?.length ? "" : " " + t("Första segern ger elitvioletta fälgar.", "First win unlocks Elite violet rims."));
+  const hint = `<span class="elite-hint">${eliteTrophy()}${extra}</span>`;
+  const challenge = currentChallenge(career);
+  const preferred = challenge?.state === "accepted" && "car" in challenge && challenge.event === def.id ? challenge.car : undefined;
+  const car = cars.find(c => c === selectedCar) ?? cars.find(c => c === preferred) ?? cars[0]!;
+  const carHeading = cars.length === 1 ? t("Din bil", "Your car") : t("Välj bil", "Choose car");
+  const winIcon = `<svg class="difficulty-win" viewBox="0 0 24 24" role="img" aria-label="${t("Vunnen", "Won")}">
+    <path d="M6 5H2a6 7 0 0 0 6 7M18 5h4a6 7 0 0 1-6 7" fill="none" stroke="currentColor" stroke-width="2"/>
+    <path fill="currentColor" d="M6 2h12v6a6 6 0 0 1-5 6v4h4v3H7v-3h4v-4a6 6 0 0 1-5-6Z"/></svg>`;
+  const cards = ready ? cars.map((name, i) => ({
+    heading: i === 0 ? carHeading : undefined,
+    label: carCardHtml(name, `${classOf(career, name).points} ${t("poäng", "points")}`),
+    garageCar: name,
+    value: { car: name },
+    chosen: name === car,
+  })) : [];
+  const initial = cards.length > 1 && !selectedCar ? cards.find(card => card.chosen)!.value : "start";
+  const menu = showMenu<Difficulty | { car: string } | "start" | "legs" | "back">({
+    title: t("Mästerskap", "Championships"),
+    side: true,
+    hero: true,
+    calendar: "entry",
+    heroImage: CHAMPIONSHIP_IMAGES[def.id],
+    body: preview,
+    items: [
+      ...DIFFICULTIES.map((d, i) => ({
+        heading: i === 0 ? t("Välj svårighet", "Choose difficulty") : undefined,
+        label: (hasWon(career, def, tier, d) ? winIcon : "") + DIFFICULTY_LABEL[d].replace(/^./, c => c.toUpperCase()),
+        value: d,
+        chosen: ready && d === settings.difficulty,
+      })),
+      ...cards,
+      ...(ready ? [{ heading: hint, label: t("Starta →", "Start →"), value: "start" as const }] : []),
+      { heading: ready ? undefined : hint, label: t("Se etapper", "See stages"), value: "legs" },
+      backItem("back" as const),
+    ],
+    footer: ready ? `<div class="entry-results">${championshipPrizesHtml(career, def, tier)}${resultsSection(career, def, tier)}</div>` : undefined,
+    initial: ready ? initial : focus,
+    cancel: "back",
+  });
+  if (ready) fillCards(photos, career);
+  return { menu, car };
+}
+
+function calendarDetail(career: CareerState, tier: Tier, row: CalendarEntry, entries: CalendarEntry[], suggested: boolean, entering = false) {
   const { def, open, highest, next, place } = row;
-  const { legs, surface, light } = championshipPreview(def);
-  const facts = [t(`${legs.length} etapper`, `${legs.length} stages`), `${decimal(championshipKm(def))} km`, surface, light];
   const lines: string[] = [];
   if (!open) lines.push(unlockHint(career, def, tier));
   else if (highest) {
@@ -1163,12 +1217,13 @@ function calendarDetail(career: CareerState, tier: Tier, row: CalendarEntry, ent
       lines.push(t(`En seger öppnar ${name}.`, `A win unlocks ${name}.`));
     }
   }
-  return `<div class="rally-preview">
+  return `<div class="rally-preview" data-event="${def.id}">
     <strong>${suggested ? t(`Nästa förslag / Klass ${tier}`, `Up next / Class ${tier}`) : tierLabel(tier)}</strong>
-    <h2>${tn(def.name)}</h2><div class="route-facts">${facts.join(" · ")}</div>
+    <h2>${tn(def.name)}</h2>
+    <div class="route-facts">${championshipFacts(def)}</div>
     <p>${lines.join("<br>")}</p>
-    <div class="rally-actions">${open ? `<button data-enter="${def.id}">${t("Välj svårighet", "Choose difficulty")} →</button>` : ""}
-    <button data-legs="${def.id}">${t("Se etapper", "See stages")}</button></div></div>`;
+    ${entering ? "" : `<div class="rally-actions">${open ? `<button data-keys="action" data-enter="${def.id}"><span>${t("Välj svårighet", "Choose difficulty")} →</span></button>` : ""}
+    <button data-keys="action" data-legs="${def.id}"><span>${t("Se etapper", "See stages")}</span></button></div>`}</div>`;
 }
 
 /** Keep the calendar in unlock order even when the highlighted suggestion is further down. */
@@ -1178,18 +1233,27 @@ async function championshipMenu(
   showCar: ShowCar,
   photos: Photos,
   show?: ChampionshipDef,
+  startTier?: Tier,
 ): Promise<Launch | TestDrive | null> {
   const unseen = new Set(loadNew("championships"));
   let last = show?.id;
+  let step: CalendarStep | undefined;
+  let selectedCar: string | undefined;
+  let focus: Difficulty = settings.difficulty;
+  const scroll = { top: 0 };
   let filter: CalendarFilter = "all";
+  let tier = lastTier;
   if (show) {
     const open = entryTiers(career, show);
-    if (!open.includes(lastTier)) lastTier = open[0] ?? lastTier;
+    if (startTier && open.includes(startTier)) {
+      tier = startTier;
+      rememberTier(tier);
+      if (carsIn(career, startTier).length) step = "difficulty";
+    } else if (!open.includes(tier)) tier = open[0] ?? tier;
   }
   for (;;) {
     const available = entryTiers(career, CHAMPIONSHIPS[0]!);
-    if (!available.includes(lastTier)) lastTier = available[0]!;
-    const tier = lastTier;
+    if (!available.includes(tier)) tier = available[0]!;
     const entries = calendarEntries(career, tier);
     const filters = ["all", ...goals] as const;
     const labels = { all: t("Alla", "All"), unplayed: t("Ej körda", "Unplayed"), rematch: t("Revansch", "Rematch"), higher: t("Högre nivå", "Level up") };
@@ -1203,6 +1267,31 @@ async function championshipMenu(
     const defs = shown.map(row => row.def);
     const suggested = goals.map(goal => shown.find(row => row.goal === goal)).find(Boolean);
     const initial = shown.find(row => row.def.id === last) ?? suggested ?? shown.find(row => row.open);
+    if (step && initial) {
+      if (startTier) {
+        focus = initial.next ?? settings.difficulty;
+        startTier = undefined;
+      }
+      if (unseen.delete(initial.def.id)) saveNew("championships", [...unseen]);
+      warmWhenIdle(stageByName(initial.def.legs[0]!));
+      const preview = calendarDetail(career, tier, initial, entries, initial === suggested, true);
+      const { menu, car } = calendarSetup(career, tier, initial, preview, step, focus, photos, selectedCar);
+      const choice = await menu;
+      if (choice === "back") step = step === "start" ? "difficulty" : undefined;
+      else if (typeof choice === "object") selectedCar = choice.car;
+      else if (choice === "legs") await browseLegs(initial.def);
+      else if (choice === "start") {
+        selectedCar = car;
+        const launch = await launchChampionship(initial.def, tier, car, showCar);
+        if (launch) return launch;
+        career = loadCareer().career;
+      } else {
+        settings.difficulty = focus = choice;
+        step = "start";
+      }
+      continue;
+    }
+    selectedCar = undefined;
     let choose!: (value: string) => void;
     const until = new Promise<string>(resolve => { choose = resolve; });
     const menu: Promise<string | Tier> = showMenu<string | Tier>({
@@ -1210,6 +1299,7 @@ async function championshipMenu(
       side: true,
       hero: true,
       calendar: true,
+      scroll,
       until,
       heroImage: shown.length ? undefined : classImage(tier),
       items: [
@@ -1230,7 +1320,7 @@ async function championshipMenu(
             heading: i === 0 ? t("Filter", "Filter") : undefined,
             label: labels[key] + (key === "all" ? "" : ` <small>${count}</small>`),
             title: labels[key],
-            note: hints[key] + (empty ? `<p>${t(`Inga träffar i klass ${tier}.`, `No matches in class ${tier}.`)} <button data-enter="all">${t("Visa alla", "Show all")}</button></p>` : ""),
+            note: hints[key] + (empty ? `<p>${t(`Inga träffar i klass ${tier}.`, `No matches in class ${tier}.`)} <button data-keys="action" data-enter="all"><span>${t("Visa alla", "Show all")}</span></button></p>` : ""),
             chosen: key === filter,
             value: key,
           };
@@ -1251,37 +1341,43 @@ async function championshipMenu(
       initial: initial?.def.id ?? filter,
       cancel: "",
     });
-    document.querySelector("#menu .hero-info")?.addEventListener("click", event => {
+    const preview = document.querySelector<HTMLElement>("#menu .calendar .hero-info")!;
+    preview.addEventListener("click", event => {
       const action = (event.target as Element).closest("button")?.dataset;
       if (action?.enter) choose(action.enter);
       if (action?.legs) choose("legs:" + action.legs);
     });
     const id = await menu;
-    if (typeof id === "number") {
-      lastTier = id;
-      last = undefined;
+    if (!id) return null;
+    if (typeof id === "string" && id.startsWith("legs:")) {
+      const def = shown.find(item => item.def.id === id.slice(5))?.def;
+      if (def) {
+        last = def.id;
+        await browseLegs(def);
+      }
       continue;
     }
+    step = undefined;
     const selected = filters.find(key => key === id);
-    if (selected) {
-      filter = selected;
+    if (typeof id === "number" || selected) {
+      if (typeof id === "number") {
+        tier = id;
+        rememberTier(tier);
+      } else if (selected) filter = selected;
       last = undefined;
+      scroll.top = 0;
       continue;
     }
-    const legs = id.startsWith("legs:");
-    const row = shown.find(item => item.def.id === (legs ? id.slice(5) : id));
-    if (!row) return null;
-    const { def } = row;
-    last = def.id;
-    if (legs) {
-      await browseLegs(def);
-      continue;
-    }
-    if (!row.open) continue;
-    if (unseen.delete(id)) saveNew("championships", [...unseen]);
-    const launch = await pickClass(def, pick, showCar, photos, { fixed: tier, suggested: row.next });
-    if (launch) return launch;
+    const row = shown.find(item => item.def.id === id);
+    if (!row?.open) continue;
+    last = row.def.id;
+    const drive = await prepareClass(row.def, tier, pick, showCar);
+    if (drive) return drive;
     career = loadCareer().career;
+    if (carsIn(career, tier).length && entryTiers(career, row.def).includes(tier)) {
+      focus = row.next ?? settings.difficulty;
+      step = "difficulty";
+    }
   }
 }
 
@@ -1289,26 +1385,21 @@ async function championshipMenu(
 const WRENCH_ICON =
   '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>';
 
-/** What a championship is, on the list and on the class page: only the class page has room for its `stages` one by one. */
-function championshipFacts(def: ChampionshipDef, stages = false) {
+/** The route summary stays in view while the player chooses a difficulty. */
+function championshipFacts(def: ChampionshipDef) {
   const { legs, intro, surface, light } = championshipPreview(def);
   const mark = rallyMark(def.id);
   const badge = mark ? `<svg aria-hidden="true" viewBox="0 0 24 24"><path fill="${mark.ink}" d="${mark.path}"/></svg>` : "";
   const service = legs[0]!.service ? `<div class="class-chips"><span class="class-chip">${WRENCH_ICON}${t("Service mellan etapperna", "Service between stages")}</span></div>` : "";
   return `<div class="facts">${factTile(t(`${legs.length} etapper`, `${legs.length} stages`), `${decimal(championshipKm(def))} km`)}${factTile(t("Underlag", "Surface"), surface)}${factTile(t("Ljus", "Light"), light)}</div>
     <div class="rally-route">${intro ? `<div class="rally-intro">${badge}${intro}</div>` : ""}
-    ${service}
-    ${stages ? `<ol class="leg-list">${legs.map(l => `<li>${tn(l.name)} <small>${decimal(l.km)}&nbsp;km</small></li>`).join("")}</ol>` : ""}</div>`;
+    ${service}</div>`;
 }
 
 function rallyTrophy(def: ChampionshipDef) {
   const mark = rallyMark(def.id);
   return mark ? `<svg class="trophy" viewBox="0 0 24 30" role="img" aria-label="${t("Vinst", "Win")}"><path fill="#ffce55" d="${mark.path}"/><path fill="#e69f3b" d="M6 24H18L21 29H3Z"/></svg>` : trophy(1);
 }
-
-/** The championship's card under its heading on the class page: with a class also its prize money and your results. */
-const championshipCard = (career: CareerState, def: ChampionshipDef, tier?: Tier) =>
-  `<div class="body">${championshipFacts(def, true)}${tier ? `<div class="rewards">${championshipPrizesHtml(career, def, tier)}${resultsSection(career, def, tier)}</div>` : ""}</div>`;
 
 /** A history row as [what, details]. */
 function describe(e: HistoryEntry): [string, string] {
@@ -1363,17 +1454,24 @@ function difficultyTrophies(career: CareerState, def: ChampionshipDef, tier: Tie
   return standard + (on.includes("elite") ? `<span class="won" title="${tn(def.name)} · ${DIFFICULTY_LABEL.elite}">${eliteTrophy()}<span class="stars" style="color:#e1caff">◆</span></span>` : "");
 }
 
-/** The player's results in a championship in a class: the difficulties won, and the best place and total time with its car. */
-function resultsHtml(career: CareerState, def: ChampionshipDef, tier: Tier) {
-  const place = bestPlace(career, def, tier);
-  const { best, car } = finishedCount(career, def, tier);
-  const facts = [place && ordinal(place), best !== undefined && formatTime(best), car].filter(Boolean).join(" · ");
-  return `<h1>${t("Dina resultat", "Your results")}</h1><div class="body"><div class="won-row">${difficultyTrophies(career, def, tier, true)}${facts ? `<span>${facts}</span>` : ""}</div></div>`;
-}
+const entryChip = (tier: Tier) =>
+  `<span class="chip">${t("Klass", "Class")} ${tier} · ${DIFFICULTY_LABEL[settings.difficulty]}</span>`;
 
-/** The player's results as a section of the championship's card, like the page's "Your results" panel. */
+/** Keep the place, time and car together. Class-wide records mix difficulties. */
 function resultsSection(career: CareerState, def: ChampionshipDef, tier: Tier) {
-  return `<div class="section">${resultsHtml(career, def, tier).replace("<h1>", "<h2>").replace("</h1>", "</h2>")}</div>`;
+  const difficulty = settings.difficulty;
+  // Older history can lack the difficulty even when several levels were available.
+  const best = (career.history ?? [])
+    .filter(e => e.kind === "championship" && e.name === def.name && e.place && e.car
+      && (e.tier ?? tierOf(e.car)) === tier && (e.elite ? "elite" : e.difficulty) === difficulty)
+    .sort((a, b) => a.place! - b.place! || (a.time ?? Infinity) - (b.time ?? Infinity))[0];
+  // Wins survive after the detailed entry drops out of the history.
+  const place = hasWon(career, def, tier, difficulty) ? 1 : best?.place;
+  const run = best?.place === place ? best : undefined;
+  const facts = place
+    ? [ordinal(place), run?.time !== undefined && formatTime(run.time), run?.car].filter(Boolean).join(" · ")
+    : t("Inga sparade resultat", "No recorded results");
+  return `<div class="section"><h3>${t("Dina resultat", "Your results")} ${entryChip(tier)}</h3><div class="won-row">${facts}</div></div>`;
 }
 
 /** A championship's prize money in a class on the current difficulty, for its page beside the stage facts. */
@@ -1384,7 +1482,7 @@ function championshipPrizesHtml(career: CareerState, def: ChampionshipDef, tier:
   const main = mainSponsor(career);
   const extra = main ? `<div class="note-line">${t(`${main.sponsor.name} lägger på ${Math.round(main.rate * 100)} % om bilen bär livrén`, `${main.sponsor.name} adds ${Math.round(main.rate * 100)}% if the car wears the livery`)}</div>` : "";
   const card = prizeCard(prizes, -1, "", (won ? `<div class="note-line">${t(`Redan vunnet: ${REPEAT_PRIZE * 100} %`, `Already won: ${REPEAT_PRIZE * 100}%`)}</div>` : "") + extra);
-  return `<div class="section"><h2>${t("Prispengar", "Prize money")} <span class="chip">${t("Klass", "Class")} ${tier} · ${DIFFICULTY_LABEL[settings.difficulty]}</span></h2><div class="prize-cards">${card}</div></div>`;
+  return `<div class="section"><h3>${t("Prispengar", "Prize money")} ${entryChip(tier)}</h3><div class="prize-cards">${card}</div></div>`;
 }
 
 /**
@@ -1490,21 +1588,6 @@ function fillCards(photos: Photos, career: CareerState) {
 /** What is on a car's card: its picture, which fillCards replaces with a photo, its name and a tag. */
 const carCardHtml = (car: string, tag: string, detail = "") =>
   `<img loading="lazy" src="${carImage(car, false)}" alt=""><b>${car}${detail && `<span>${detail}</span>`}</b><small>${tag}</small>`;
-
-/** The player's cars for a class: those in it, then those built past it, which can't enter as they are. */
-function classCards(career: CareerState, tier: Tier) {
-  const card = (car: string) => {
-    const now = classOf(career, car);
-    const wrong = now.tier !== tier;
-    return `<div class="fleet-card${wrong ? " wrong" : ""}" data-garage-car="${car}">${carCardHtml(
-      car,
-      wrong ? `⚠ ${t(`För stark: klass ${now.tier}`, `Too strong: class ${now.tier}`)}` : `${now.points} ${t("poäng", "points")}`,
-      wrong ? t(`Måste byggas ner till klass ${tier}`, `Must be built down to class ${tier}`) : `${now.hp} ${t("hk", "hp")}`,
-    )}</div>`;
-  };
-  const cars = [...carsIn(career, tier), ...tooHigh(career, tier)];
-  return cars.length ? `<div class="garage-fleet"><section><div>${cars.map(card).join("")}</div></section></div>` : "";
-}
 
 /** Same sales classes and order as Classes, with only the player's cars. */
 function garageCards(career: CareerState) {
@@ -1861,130 +1944,6 @@ async function browseLegs(def: ChampionshipDef) {
   menu.removeEventListener("click", click);
 }
 
-/**
- * The class and difficulty to drive the championship in, step by step on one page over the championship's picture, with the player's cars for the class:
- * the classes first; once one is picked the difficulties appear under them, and once one is picked the prize money, the results
- * and Start. Until Start, any class or difficulty can be picked again and the page follows. A class without a car of the
- * player's goes to the dealer's cars of the class first. Null = back.
- */
-async function pickClass(def: ChampionshipDef, pick: Pick, showCar: ShowCar, photos: Photos, start?: Tier | { fixed: Tier; suggested?: (typeof DIFFICULTIES)[number] }): Promise<Launch | TestDrive | null> {
-  // The list handles class selection itself. Other shortcuts can preselect a class and still let the player change it here.
-  const fixed = typeof start === "object" ? start.fixed : undefined;
-  let tier = typeof start === "number" ? start : fixed;
-  if (fixed) {
-    const drive = await prepareClass(def, fixed, pick, showCar);
-    if (drive) return drive;
-    if (!carsIn(loadCareer().career, fixed).length) return null;
-  }
-  let difficultyPicked = false;
-  // The row that has just come into the page, for it to slide in (see .fresh in index.html).
-  let fresh: "difficulty" | "go" | undefined;
-  type Choice = Tier | 0 | (typeof DIFFICULTIES)[number] | "go" | "legs";
-  let focus: Choice | undefined = typeof start === "object" ? start.suggested ?? settings.difficulty : tier ? settings.difficulty : undefined;
-  warmWhenIdle(stageByName(def.legs[0]!));
-  for (;;) {
-    const career = loadCareer().career;
-    // By how the cars are built now, not by the class they are sold in.
-    const owned = (k: Tier) => carsIn(loadCareer().career, k).length;
-    const open = (k: Tier) => entryTiers(career, def).includes(k);
-    const eligible = tier ? ownedModels(career).filter((m) => classOf(career, nameOf(m)).tier === tier) : [];
-    // Only the championship's card under the heading: the prize money and the results once both are picked.
-    const ready = tier !== undefined && difficultyPicked;
-    const card = championshipCard(career, def, ready ? tier : undefined);
-    // Why a class can't be driven yet, and how near it is to opening (the wins in the class below): under the card
-    // while the highlight is on the class, so the tabs stay short enough for all four to fit.
-    const whyNot = (k: Tier) => {
-      const down = tooHigh(career, k).length;
-      const why = !open(k)
-        ? `${unlockHint(career, def, k)}${tierUnlocked(career, k) ? "" : ` ${t(`eller bygg en bil till klass ${k}`, `or build a car up to class ${k}`)}`}`
-        : owned(k)
-          ? ""
-          : down
-            ? t("Ingen bil byggd för klassen: se förslag för en du har", "No car built for the class: see a suggestion for one you have")
-            : t("Ingen bil i klassen: köp en först", "No car in the class: buy one first");
-      const near = tierUnlocked(career, k) ? "" : `<i class="bar"><b style="width: ${Math.round(Math.min(1, tierWins(career, (k - 1) as Tier) / TIER_WINS) * 100)}%"></b></i>`;
-      return why ? `<div class="stat">${why}${near}</div>` : "";
-    };
-    // On a class there are its cars in place of the prize money, which is for the class picked.
-    const about = (k: Tier) => championshipCard(career, def) + whyNot(k) + (open(k) ? classCards(career, k) : "");
-    // The other rows keep the cars of the class picked, or last driven, until the prize money needs the room.
-    const shown = tier ?? (open(lastTier) ? lastTier : TIERS.find(open)!);
-    const eliteNote = `<div class="note-line">${eliteTrophy()}${t("Snabbt och jämnt tempo som inte anpassas efter dig.", "Fast, consistent pace unaffected by your times.")}${career.eliteWins?.length ? "" : " " + t("Första segern ger elitvioletta fälgar.", "First win unlocks Elite violet rims.")}</div>`;
-    const row = (value: Choice, label: string, detail?: string) => ({
-      label, detail, title: "", value,
-      note: (value === "elite" || (value === "go" && settings.difficulty === "elite") ? eliteNote : "") + (ready ? card : about(shown)),
-    });
-    const k: Choice = await showMenu<Choice>({
-      title: tn(def.name),
-      path: [t("Karriär", "Career"), t("Mästerskap", "Championships"), ...(fixed ? [tierLabel(fixed)] : [])],
-      side: true,
-      hero: true,
-      heroImage: CHAMPIONSHIP_IMAGES[def.id],
-      onSelect: () => fillCards(photos, career),
-      items: [
-        { ...row("legs", t("Se etapper", "See the stages")), up: true },
-        ...(fixed ? [] : TIERS.map((k, i) => ({
-          heading: i === 0 ? `<span class="call">${t("Välj klass", "Choose a class")}</span>` : undefined,
-          label: tierLabel(k),
-          title: "",
-          note: about(k),
-          value: k,
-          chosen: k === tier,
-          locked: !open(k),
-        }))),
-        ...(tier
-          ? DIFFICULTIES.map((d, i) => ({
-              // A choice has a capital, as the classes above; the same word as a value elsewhere has none.
-              ...row(d, DIFFICULTY_LABEL[d].replace(/^./, (c) => c.toUpperCase())),
-              heading: i === 0 ? `<span class="call${fresh === "difficulty" ? " fresh" : ""}">${t("Välj svårighet", "Choose difficulty")}</span>` : undefined,
-              chosen: difficultyPicked && d === settings.difficulty,
-            }))
-          : []),
-        ...(ready
-          ? [
-              { ...row("go", eligible.length === 1 ? t("Starta", "Start") : t("Välj bil och starta", "Choose a car and start"), eligible.length === 1 ? `${nameOf(eligible[0]!)} · ${classDetail(nameOf(eligible[0]!))}` : `${t("Klass", "Class")} ${tier}`), heading: `<span class="call go${fresh === "go" ? " fresh" : ""}">&nbsp;</span>` },
-            ]
-          : []),
-        backItem(0 as const),
-      ],
-      initial: focus ?? shown,
-      cancel: 0,
-    });
-    fresh = undefined;
-    if (!k) {
-      // Back takes one step at a time: from Start to the difficulties, from them to the classes, then out.
-      if (difficultyPicked) {
-        difficultyPicked = false;
-        focus = settings.difficulty;
-      } else if (!fixed && tier !== undefined) {
-        focus = tier;
-        tier = undefined;
-      } else return null;
-      continue;
-    }
-    if (k === "legs") {
-      await browseLegs(def);
-      focus = "legs";
-    } else if (k === "go") {
-      const launch = await launchChampionship(def, tier!, pick, showCar);
-      if (launch) return launch;
-      focus = "go";
-    } else if (typeof k === "string") {
-      settings.difficulty = k;
-      fresh = difficultyPicked ? undefined : "go";
-      difficultyPicked = true;
-      focus = ready ? k : "go";
-    } else {
-      const drive = await prepareClass(def, k, pick, showCar);
-      if (drive) return drive;
-      if (!owned(k)) continue;
-      fresh = tier === undefined ? "difficulty" : undefined;
-      lastTier = tier = k;
-      focus = ready ? k : settings.difficulty;
-    }
-  }
-}
-
 /** Explain class changes before entry and offer a way to get a suitable car. */
 async function prepareClass(def: ChampionshipDef, tier: Tier, pick: Pick, showCar: ShowCar) {
   for (const car of Object.keys(loadCareer().career.garage)) {
@@ -2045,36 +2004,15 @@ async function carFor(def: ChampionshipDef, tier: Tier, pick: Pick, showCar: Sho
 }
 
 /** From Start: the car (picked in the garage if there are several in the class), the tyres and the first stage. */
-async function launchChampionship(def: ChampionshipDef, tier: Tier, pick: Pick, showCar: ShowCar): Promise<Launch | null> {
+async function launchChampionship(def: ChampionshipDef, tier: Tier, car: string, showCar: ShowCar): Promise<Launch | null> {
   const career = loadCareer().career;
-  const inClass = (m: CarModel) => classOf(loadCareer().career, nameOf(m)).tier === tier;
-  const cars = ownedModels(career);
-  const eligible = cars.filter(inClass);
+  const model = ownedModels(career).find(m => nameOf(m) === car);
   const stage = stageByName(def.legs[0]!);
-  if (!stage || !eligible.length) return null;
-  const v = currentChallenge(career);
-  const preferred = v?.state === "accepted" && "car" in v && v.event === def.id ? v.car : undefined;
-  const initial = eligible.find(m => nameOf(m) === preferred) ?? eligible[0]!;
-  const garage = showCar(initial, null);
-  const model =
-    eligible.length === 1
-      ? eligible[0]!
-      : await pick(cars, {
-          initial,
-          locked: (m) => !inClass(m),
-          lockedLabel: t(`Bara bilar i klass ${tier}`, `Only class ${tier} cars`),
-          detail: (m) => classDetail(nameOf(m)),
-          room: garage,
-        });
-  if (!model) {
-    garage.close();
-    return null;
-  }
-  const car = nameOf(model);
+  if (!stage || !model || classOf(career, car).tier !== tier) return null;
+  const garage = showCar(model, null);
   const seed = Math.floor(Math.random() * 2 ** 31);
   // Freeze the advertised field, but take the car's final settings when leaving the setup page.
-  const now = loadCareer().career;
-  const entry = newProgress(def, car, seed, settings.difficulty, raceSpec(car, fittedLevels(now, car)), now.rivalHistory);
+  const entry = newProgress(def, car, seed, settings.difficulty, raceSpec(car, fittedLevels(career, car)), career.rivalHistory);
   const weather = legWeather(entry, 0);
   // The same preview as between stages, with an intact car; it closes the garage on every way out.
   const left = await beforeLeg(def, car, 0, WHOLE, () => garage, weather, false, entry);
@@ -2570,7 +2508,7 @@ async function beforeLeg(
     room?.close();
     return { damage, later: false as const, weather, tyre };
   };
-  // A new entry: Start on the class page goes straight to the tyres, and Back from them returns to it.
+  // A new entry: Start in the calendar goes straight to the tyres, and Back from them returns to it.
   if (entry) {
     const s = await start();
     if (!s) room?.close();

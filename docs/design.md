@@ -33,7 +33,20 @@ Set the item's `chosen` flag for a persistent choice. A button can have both cla
 | Filter tabs | Narrow the current list | Transparent | Gradient and white underline | Gold label and underline, keeping the gradient on focus |
 | List row | Preview an event and open it | Dark blue | Gold with dark text | None |
 
-Use the default menu button for actions. In a hero menu, put `.menu-selector` or `.menu-filters` on the corresponding
+Use the default menu button for actions. For actions inside the calendar preview, use
+`<button data-keys="action"><span>…</span></button>` with the page's click handler. From a championship row,
+Right moves through the available actions and Left returns to the row. Up and Down browse championships.
+Tab cycles through the row and its actions. Enter or Space activates the focused button.
+When choosing difficulty, the list, filters and class row slide out. The same `.rally-preview`
+moves left at full title size. The difficulty row uses `.menu-selector` in the right column,
+above the car cards, start action and results. Reuse the Garage tab's `.garage-fleet` and
+`.fleet-card` with the player's photos. Show the current class points on each eligible car.
+Gold and a check mark identify the chosen car while a white outline follows focus.
+A single eligible car takes focus straight to Start. Narrow screens stack the controls below the preview.
+Skip the slide when the player prefers reduced motion.
+Escape steps back from Start to the difficulty options and then to the event preview.
+
+In a hero menu, put `.menu-selector` or `.menu-filters` on the corresponding
 `.shelf-row` and `.menu-list` on the list container. See the championship calendar in `src/menu.ts` and the shared
 styles in `index.html`. Keep grid placement and responsive sizing on the page. A list label groups an image,
 a bold name and a `small` status in the regular UI face at weight 500. Keep a lock icon on unavailable choices.

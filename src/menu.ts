@@ -11,6 +11,8 @@ import { mapWeather } from './mapWeather';
 interface MenuItem<T> {
   /** A row above this choice that looks like one but can't be picked (HTML), e.g. a step in the car ladder. */
   heading?: string;
+  /** Render the label as a garage photo card for this car. */
+  garageCar?: string;
   label: string;
   /** Small text on the right, e.g. best time. */
   detail?: string;
@@ -104,7 +106,7 @@ export interface MenuOptions<T> {
   /**
    * The choices as slim tabs along the bottom over a picture of the highlighted one (its `image`) on the whole screen,
    * with its label (as a heading) and note under the text and its detail in the bottom right, as a film's title card, e.g. the
-   * championships and the class picker. Browsed sideways; the tabs scroll in one row, with the headings
+   * rally picker. Tabs scroll sideways in rows, with the headings
    * (MenuItem.heading) as small labels among them. With `side`.
    */
   hero?: boolean;
@@ -119,7 +121,7 @@ export interface MenuOptions<T> {
   /** A hero menu's picture for a page whose choices have none, e.g. the achievements with only Tillbaka. */
   heroImage?: string;
   /** Class and filter rows above a scrolling list of championships, with the preview beside it. */
-  calendar?: boolean;
+  calendar?: true | 'entry';
   /** What ← → do on a hero page instead of browsing its tabs (then ↑ ↓ browse), e.g. change the stage shown; on a row showing ‹ and › they change its value instead (MenuItem.step). */
   stepper?: { label: string; step: (d: 1 | -1) => void };
   /** Pages side by side under the heading, one of them this one: ← and →, or a click, give the value of another. For pages whose choices stand in a column (`carView`). */
@@ -134,7 +136,7 @@ export interface MenuOptions<T> {
   onUnflip?: () => void;
   /** Kept by the caller between two showings of a page whose choices scroll: where they were scrolled to. */
   scroll?: { top: number };
-  /** A heading of its own between the text and the choices (HTML), e.g. the championships' class picker. */
+  /** A heading of its own between the text and the choices (HTML), e.g. the rally picker. */
   subheading?: string;
   /** A text field below the text, with `value` filled in; onDone gets what was typed when the menu closes. */
   input?: { placeholder: string; value?: string; onDone: (value: string) => void };
@@ -361,6 +363,36 @@ export function setHeroImage(image: string | undefined) {
   if (image) root().querySelector<HTMLElement>('.hero-pics > i.on')?.style.setProperty('--img', `url('${image}')`);
 }
 
+/** Slide the same rally across the calendar. Only the list and the controls fade, never the title. */
+function shiftCalendar(previous: HTMLElement, incoming: HTMLElement) {
+  const current = incoming.querySelector<HTMLElement>('.calendar')!;
+  const entering = current.classList.contains('entering');
+  if (entering === previous.classList.contains('entering') || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const from = previous.querySelector<HTMLElement>('.rally-preview');
+  const to = current.querySelector<HTMLElement>('.rally-preview');
+  if (!from || !to || from.dataset.event !== to.dataset.event) return;
+
+  const old = previous.parentElement!;
+  old.inert = true;
+  old.classList.add('calendar-out');
+  incoming.after(old);
+  // Reattaching the outgoing list resets its scroll position.
+  const list = previous.querySelector<HTMLElement>('.menu-list');
+  if (list) list.scrollTop = Number(old.dataset.listTop ?? 0);
+  const a = from.querySelector('h2')!.getBoundingClientRect();
+  const b = to.querySelector('h2')!.getBoundingClientRect();
+  const zoom = uiZoom();
+  const direction = entering ? -1 : 1;
+  const easing = 'cubic-bezier(.22,.74,.24,1)';
+  const moving = entering ? to : current.querySelector<HTMLElement>('.hero-info')!;
+  moving.animate({ translate: [`${(a.left - b.left) / zoom}px ${(a.top - b.top) / zoom}px`, '0 0'] }, { duration: 380, easing });
+  const fade = old.animate({ opacity: [1, 0], translate: ['0 0', `${direction * 20}% 0`] }, { duration: 190, easing });
+  fade.onfinish = () => old.remove();
+  for (const part of current.querySelectorAll(':scope > .items, :scope > .shelf-row, .rally-actions')) {
+    part.animate({ opacity: [0, 1], translate: [`${-direction * 18}% 0`, '0 0'] }, { duration: 240, delay: 150, easing, fill: 'backwards' });
+  }
+}
+
 /**
  * Shows a menu and waits for a choice. Controlled with arrow keys/W/S and Enter, or the mouse.
  * The menu captures key presses so the game doesn't see them; key releases pass through,
@@ -384,6 +416,7 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
     // A hero menu's tabs show the label (and badge) only: the rest is beside the picture.
     const tab = opts.hero && !(backUp && i === last);
     const cls = [tab ? 'tab' : it.image && 'pic', it.locked && 'locked', it.chosen && 'chosen', it.minor && 'minor'].filter(Boolean).join(' ');
+    if (it.garageCar) return `<button data-i="${i}" class="fleet-card${it.chosen ? ' chosen' : ''}" data-garage-car="${it.garageCar}" aria-pressed="${!!it.chosen}">${it.label}</button>`;
     // A tab without a picture is an action on the page, whose detail (e.g. the weather picked) it shows itself.
     if (tab) return `${it.heading && headed ? `<h3 class="shelf">${it.heading}</h3>` : ''}<button data-i="${i}" class="${cls}"><span>${it.label}${it.locked ? LOCK_ICON : ''}</span>${!it.image && it.detail ? `<small>${it.detail}</small>` : ''}${it.badge ? `<b class="badge">${it.badge}</b>` : ''}${opts.carView && it.note ? `<em class="inline-note">${it.note}</em>` : ''}</button>`;
     return `${it.heading ? `<h3 class="step">${it.heading}</h3>` : ''}<button data-i="${i}"${it.hidden ? ' hidden' : ''}${cls ? ` class="${cls}"` : ''}${it.chosen ? ' aria-current="true"' : ''}${it.image ? ` style="--img: url('${it.image}')"` : ''}>${it.image ? `<i class="thumb">${it.badge ? `<b class="badge">${it.badge}</b>` : ''}</i>` : ''}<span>${it.chosen ? CHECK_ICON : ''}${it.label}${it.locked ? LOCK_ICON : ''}${it.note ? `<span class="note">${it.note}</span>` : ''}</span>${it.detail ? `<small>${it.detail}</small>` : ''}</button>`;
@@ -428,14 +461,37 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
     const panel = el.querySelector('.panel')!;
     panel.classList.add('calendar');
     const items = panel.querySelector('.items')!;
-    const [classes, filters] = items.querySelectorAll('.shelf-row');
-    classes!.classList.add('menu-selector');
-    filters!.classList.add('menu-filters');
-    items.classList.add('menu-list');
-    items.before(classes!, filters!);
+    if (opts.calendar === 'entry') {
+      panel.classList.add('entering');
+      const body = panel.querySelector('.body')!;
+      body.replaceWith(body.firstElementChild!);
+      items.classList.add('entry-options');
+      items.querySelector('.fleet-card')?.closest('.shelf-row')?.classList.add('garage-fleet');
+      items.querySelector('.shelf-row')!.classList.add('menu-selector');
+      const footer = panel.querySelector('.footer');
+      if (footer) items.append(footer);
+    } else {
+      const [classes, filters] = items.querySelectorAll('.shelf-row');
+      classes!.classList.add('menu-selector');
+      filters!.classList.add('menu-filters');
+      items.classList.add('menu-list');
+      items.before(classes!, filters!);
+    }
   }
   el.style.display = 'flex';
-  const fit = () => fitMaps(el);
+  const fleet = el.querySelector<HTMLElement>('.entry-options .garage-fleet .tabs');
+  const fit = () => {
+    fitMaps(el);
+    // Keep the car visible when focus moves to Start or the row gets narrower.
+    if (!fleet) return;
+    const card = fleet.querySelector('.selected') ?? fleet.querySelector('.chosen');
+    if (!card) return;
+    const row = fleet.getBoundingClientRect();
+    const box = card.getBoundingClientRect();
+    const gap = 10 * uiZoom();
+    if (box.left < row.left + gap) fleet.scrollLeft -= (row.left + gap - box.left) / uiZoom();
+    else if (box.right > row.right - gap) fleet.scrollLeft += (box.right - row.right + gap) / uiZoom();
+  };
   fit();
   // The headings above the card grow when the display face has loaded.
   void document.fonts.ready.then(fit);
@@ -465,11 +521,13 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
     }
   }
   const came = opts.crumbs && leaving && performance.now() - leaving.at < 1500 && !matchMedia('(prefers-reduced-motion: reduce)').matches ? leaving : null;
+  const previousCalendar = opts.calendar && leaving && performance.now() - leaving.at < 1000
+    ? leaving.panels.querySelector<HTMLElement>('.calendar') : null;
   leaving = null;
   // A page's long text (the achievements, the history) or, in a low window, the whole menu: what the keys scroll.
   const scroller = () => [...el.querySelectorAll<HTMLElement>('.body, .aside, .calendar .items'), el].find((b) => b.scrollHeight > b.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(b).overflowY));
   // The body's own buttons (the controls list's Edit): stops before the choices, for ↑ ↓ and Tab.
-  const ownStops = () => [...el.querySelectorAll<HTMLElement>(':is(.body, .hero-info) [data-keys]:not(:disabled)')];
+  const ownStops = () => [...(incoming ?? el).querySelectorAll<HTMLElement>(':is(.body, .hero-info) [data-keys]:not(:disabled)')];
   // The keys that work here, under the choices, by how the page lies; Esc only where it goes back.
   // After the caller's own turn, which may fill the body (the controls list).
   const inward = !!opts.crumbs?.length;
@@ -590,6 +648,7 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
   if (opts.scroll && itemsEl) itemsEl.scrollTop = opts.scroll.top;
   // Opening on the first row stays at the top, so a long body (e.g. Historik) is read from its start.
   select(first, first > 0);
+  if (previousCalendar && incoming) shiftCalendar(previousCalendar, incoming);
   if (came?.trail && incoming && came.trail.crumbs.join() !== opts.crumbs!.join()) unfold(el, incoming, came.panels, came.trail, opts.crumbs!, buttons);
   const input = el.querySelector('input');
   // Set here rather than in the HTML, so what was typed needs no escaping.
@@ -671,7 +730,8 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
           if (crumbs && chosen) for (const b of buttons) b.classList.toggle('selected', b === chosen);
           const trail = crumbs && { crumbs, places: new Map([...panels.querySelectorAll<HTMLElement>('.crumbs > button'), ...(chosen ? [chosen] : [])].map((b) => [rowText(b), placeOf(b)])) };
           // Its choices and card share its height, so as it fades it keeps that too.
-          if (crumbs) panels.style.height = `${panels.offsetHeight}px`;
+          if (crumbs || opts.calendar) panels.style.height = `${panels.offsetHeight}px`;
+          if (opts.calendar === true && itemsEl) panels.dataset.listTop = String(itemsEl.scrollTop);
           pin(panels, panels.getBoundingClientRect());
           panels.classList.remove('in-fwd', 'in-back', 'in-boot', 'unfold');
           panels.remove();
@@ -702,13 +762,14 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
     // With headings the choices sit in rows of different lengths: up and down go to the first of the next row.
     const rows = opts.items.some((it) => it.heading);
     const sideways = () => opts.hero || rows || columns() > 1;
-    const toStop = (d: 1 | -1) => {
+    const toStop = (d: 1 | -1, wrap = true) => {
       const own = ownStops();
       if (!own.length) return false;
-      // A tab's shortcuts belong to that tab. Up/down cycle through them and back to the tab.
+      // A preview's shortcuts belong to the highlighted item. Tab cycles, horizontal arrows stop at either end.
       const stops = own[0]?.closest('.hero-info') ? [buttons[sel]!, ...own] : [...own, ...buttons];
       // From nowhere (the focused button was redrawn): the first stop, or the last going up.
       const at = Math.max(stops.indexOf(document.activeElement as HTMLElement), d > 0 ? -1 : 0);
+      if (!wrap && !stops[at + d]) return true;
       const to = stops[(at + d + stops.length) % stops.length]!;
       const i = buttons.indexOf(to as HTMLButtonElement);
       if (i < 0) to.focus();
@@ -718,7 +779,7 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
     // The cards on a tab (the garage's cars, the trophy cabinet): ← and → in reading order, ↑ and ↓ to the nearest in the
     // next row, with the tab between the last row and the first.
     const toCard = (d: 1 | -1, across: boolean) => {
-      const cards = [...el.querySelectorAll<HTMLElement>('.hero-info [data-keys]:not(:disabled)')];
+      const cards = [...el.querySelectorAll<HTMLElement>('.hero-info [data-keys]:not(:disabled, [data-keys="action"])')];
       const at = cards.indexOf(document.activeElement as HTMLElement);
       if (!cards.length || (across && at < 0)) return false;
       const go = (card: HTMLElement) => {
@@ -743,19 +804,20 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
       return true;
     };
     const vertical = (d: 1 | -1) => {
-      if (toCard(d, false) || toStop(d)) return;
+      // Up and down browse events even when a preview action has focus.
+      if (toCard(d, false) || (!opts.calendar && toStop(d))) return;
       // Nothing to browse: the keys scroll a long page instead.
       if (buttons.length < 2) return void scroller()?.scrollBy({ top: d * 80 });
       if (opts.hero && rows) {
         // A calendar lists events vertically, each on its own line below the class and filter rows.
-        const row = opts.calendar ? '.title-row, .menu-selector, .menu-filters, .menu-list button' : '.shelf-row, .title-row';
+        const row = opts.calendar === true ? '.title-row, .shelf-row.menu-selector, .menu-filters, .menu-list button' : '.shelf-row, .title-row';
         const here = buttons[sel]!.closest(row);
-        const lines = [...el.querySelectorAll(row)];
+        const lines = [...(incoming ?? el).querySelectorAll(row)];
         const to = lines[lines.indexOf(here!) + d];
         if (!to) return;
         const mid = (b: HTMLElement) => b.getBoundingClientRect().left + b.offsetWidth / 2;
         const x = mid(buttons[sel]!);
-        const near = buttons.filter(b => to.contains(b)).sort((a, b) => Math.abs(mid(a) - x) - Math.abs(mid(b) - x))[0];
+        const near = to.querySelector<HTMLButtonElement>('.fleet-card.chosen') ?? buttons.filter(b => to.contains(b)).sort((a, b) => Math.abs(mid(a) - x) - Math.abs(mid(b) - x))[0];
         if (near) select(buttons.indexOf(near));
         return;
       }
@@ -806,6 +868,9 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
         page?.scrollBy({ top: (e.code === 'PageUp' ? -0.9 : 0.9) * page.clientHeight });
       } else if (e.code === 'Tab') {
         if (!toStop(e.shiftKey ? -1 : 1)) step(e.shiftKey ? -1 : 1);
+      }
+      else if (sidewaysKey && opts.calendar && buttons[sel]!.closest('.menu-list')) {
+        toStop(e.code === 'ArrowLeft' || e.code === 'KeyA' ? -1 : 1, false);
       }
       else if (sidewaysKey && toCard(e.code === 'ArrowLeft' || e.code === 'KeyA' ? -1 : 1, true)) return;
       else if (sidewaysKey && (opts.stepper ? rowSteps() : opts.items[sel]!.step)) {

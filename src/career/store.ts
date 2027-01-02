@@ -5,7 +5,7 @@
 
 import { CAREER_KEY, isCareerState, isOldCareerState, OLD_CAREER_KEY, type CareerState, type OldCareerState } from '../account/protocol';
 import { devProfile } from '../dev';
-import { currentCarName, migrateCareer, newCareer, TIERS } from './career';
+import { currentCarName, migrateCareer, newCareer, TIERS, type Tier } from './career';
 import { settledAttempt } from './logbook';
 import { freezeRace } from './garage';
 import { isProgress, type ChampionshipProgress, type Unlocks } from './championship';
@@ -19,6 +19,26 @@ export function keyFor(key: string, profile: string | null) {
 export const careerStoreKey = `rally.${CAREER_KEY}`;
 const KEY = keyFor(careerStoreKey, devProfile);
 const OLD_KEY = keyFor(`rally.${OLD_CAREER_KEY}`, devProfile);
+
+/** Local calendar preference, independent of the synced career and its timestamp. */
+const CALENDAR_TIER = keyFor('rally.calendarTier', devProfile);
+
+export function loadCalendarTier(): Tier {
+  try {
+    const saved = localStorage.getItem(CALENDAR_TIER);
+    return TIERS.find(tier => String(tier) === saved) ?? 1;
+  } catch {
+    return 1;
+  }
+}
+
+export function saveCalendarTier(tier: Tier) {
+  try {
+    localStorage.setItem(CALENDAR_TIER, String(tier));
+  } catch {
+    // The menu still remembers the class for this session.
+  }
+}
 
 interface Stored {
   career: CareerState;
