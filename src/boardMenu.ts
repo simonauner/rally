@@ -1,10 +1,6 @@
-/**
- * A single stage's screen in the career: a championship's stages one at a time with arrows, as Se etapper, and in a
- * panel beside it the stage's leaderboard in each unlocked car class with the choices under it: drive, which ghost to race
- * and the driver name the leaderboards show.
- */
+/** Free drive stage selection and career leaderboards. */
 
-import { syncAvailable, stageBoard, type BoardResult } from './account/sync';
+import { stageBoard } from './account/sync';
 import { flushPending, GHOST_CHOICES, ghostChoice, noteBoard, setGhostChoice, type GhostChoice, type Submitted } from './board';
 import { boardKey, boardStage } from './career/board';
 import type { Tier } from './career/career';
@@ -22,7 +18,7 @@ import { browsedTitle, stageMapHtml, stagePreviewHtml, warmStage } from './stage
 import { showToast } from './toast';
 import { askName, boardHtml } from './weeklyMenu';
 
-const GHOST_LABELS: Record<GhostChoice, string> = {
+export const GHOST_LABELS: Record<GhostChoice, string> = {
   own: t('din egen bästa', 'your own best'),
   ahead: t('närmast före dig på topplistan', 'the one just ahead of you on the leaderboard'),
   top: t('snabbast på topplistan', 'the fastest on the leaderboard'),
@@ -30,56 +26,54 @@ const GHOST_LABELS: Record<GhostChoice, string> = {
 };
 
 /** The weathers rollWeather can give the stage, in the order it gives them. */
-const weathersOf = (s: StageDef) => [...new Set(Array.from({ length: 100 }, (_, i) => rollWeather(s, i / 100)))];
-const weatherLabel = (s: StageDef, w?: Weather) => (w ? tn(weatherName(w, s.light)) : t('slumpat', 'random'));
+export const weathersOf = (s: StageDef) => [...new Set(Array.from({ length: 100 }, (_, i) => rollWeather(s, i / 100)))];
+export const weatherLabel = (s: StageDef, w?: Weather) => (w ? tn(weatherName(w, s.light)) : t('slumpat', 'random'));
 
 const classLabel = (tier: Tier) => `${t('Klass', 'Class')} ${tier}`;
 const spinner = `<div class="loading"><span class="spinner"></span><span>${t('Hämtar topplistan…', 'Fetching the leaderboard…')}</span></div>`;
 
-/**
- * Picks one of `stages` (a championship's, from pickStage, or a player's own one without a `champ`) to drive as a single stage, starting on the first. `tiers`
- * are the classes the career has unlocked, each with a leaderboard. `extra` adds a line under the
- * stage's facts, e.g. the medal times. The ghost chosen is kept (ghostChoice) for the stage to read, the weather chosen
- * in `choice.weather` (none: the caller rolls one). Without `board` (free drive, whose runs never count) neither the
- * leaderboards nor the driver name show. Null = Tillbaka. `start`: the stage picked here before, to open on again with
- * the weather it was given. `path`: the pages before this one (MenuOptions.path), the championship aside.
- */
+export async function stageLeaderboard(stage: StageDef, tier: Tier) {
+  const key = boardKey(stage, tier);
+  if (!key) return;
+  for (;;) {
+    const menu = showMenu({
+      title: tn(stage.name),
+      subtitle: `${t('Topplista', 'Leaderboard')} · ${classLabel(tier)}`,
+      side: true, hero: true, heroImage: stageBackdrop(stage.name),
+      body: `<div class="board"><div class="board-rows">${spinner}</div></div>`,
+      items: [
+        { label: t('Förarnamn', 'Driver name'), detail: loadCareer().career.driver ?? t('Välj namn', 'Pick a name'), value: 'name' },
+        backItem('back'),
+      ],
+      cancel: 'back',
+      initial: 'back',
+    });
+    const rows = document.querySelector('#menu .board-rows')!;
+    void flushPending().then(() => stageBoard({ key })).then(result => {
+      if ('board' in result) noteBoard(key, result.board);
+      if (rows.isConnected) rows.innerHTML = boardHtml('board' in result ? result.board : null, t('Ingen har kört etappen än. Bli först!', 'Nobody has driven the stage yet. Be the first!'), 5);
+    });
+    if (await menu === 'back') return;
+    await askName();
+  }
+}
+
+/** Browse a rally or a custom stage in free drive. */
 export async function stageBoardMenu(
   champ: ChampionshipDef | undefined,
   stages: StageDef[],
   tiers: Tier[],
   choice: { weather?: Weather },
-  extra?: (s: StageDef) => string,
-  board = true,
   start?: StageDef,
   path: string[] = [],
 ): Promise<StageDef | null> {
-  const showBoards = board && syncAvailable;
   const n = stages.length;
   let leg = Math.max(0, stages.indexOf(start!));
   let weather: Weather | undefined = start ? choice.weather : undefined;
-  // Records waiting for a name or the server go first, so the boards include them.
-  const flushed = flushPending();
-  const boards = new Map<string, Promise<BoardResult>>();
-  const boardOf = (key: string) => {
-    if (!boards.has(key))
-      boards.set(
-        key,
-        flushed.then(async () => {
-          const result = await stageBoard({ key });
-          if ('board' in result) noteBoard(key, result.board);
-          return result;
-        }),
-      );
-    return boards.get(key)!;
-  };
   const stage = () => stages[leg]!;
 
   const titleHtml = () => browsedTitle(stage().name, n > 1, champ?.legs.indexOf(stage().name) ?? -1, champ?.legs.length ?? 0);
-  /** The extra, or without one the stage's own best per unlocked class as fact tiles (the career's prize cards show the best themselves). */
   const factsHtml = (s: StageDef) => {
-    const more = extra?.(s);
-    if (more) return more;
     const tiles = tiers.map((k) => {
       const best = loadRecord(s, k);
       const label = `${t('Din bästa', 'Your best')}${tiers.length > 1 ? ` ${t('i klass', 'in class')} ${k}` : ''}`;
@@ -91,23 +85,6 @@ export async function stageBoardMenu(
   const bodyHtml = () => {
     const s = stage();
     return `${stagePreviewHtml(s, false)}<div>${factsHtml(s)}</div>${stageMapHtml(s, weather)}`;
-  };
-  /** The panel at the right: the stage's leaderboard in each unlocked class. */
-  const asideHtml = () => {
-    const lists = tiers.map((k) => `${tiers.length > 1 ? `<div class="chip">${classLabel(k)}</div>` : ''}<div class="board-rows" data-tier="${k}">${spinner}</div>`).join('');
-    return showBoards ? `<h1>${t('Topplista', 'Leaderboard')}</h1><div class="body board">${lists}</div>` : undefined;
-  };
-  /** Fills in the shown stage's leaderboards, top five each, as they come, unless the stage has changed since. */
-  const fillBoard = () => {
-    if (!showBoards) return;
-    for (const k of tiers) {
-      const key = boardKey(stage(), k);
-      if (!key) continue;
-      void boardOf(key).then((result) => {
-        const el = document.querySelector(`#menu .board-rows[data-tier="${k}"]`);
-        if (el && boardKey(stage(), k) === key) el.innerHTML = boardHtml('board' in result ? result.board : null, t('Ingen har kört etappen än. Bli först!', 'Nobody has driven the stage yet. Be the first!'), 5);
-      });
-    }
   };
   /** Fetches the pictures of the stages one step away, so a step shows its picture at once; the rest are not fetched. */
   const warm = () => {
@@ -126,8 +103,6 @@ export async function stageBoardMenu(
     });
     setHeroImage(stageBackdrop(stage().name));
     warm();
-    for (const rows of document.querySelectorAll('#menu .board-rows')) rows.innerHTML = spinner;
-    fillBoard();
   };
   /** The arrows work only while this screen is up, not in the driver name's dialog. */
   let active = false;
@@ -138,11 +113,10 @@ export async function stageBoardMenu(
   };
   const menu = document.getElementById('menu')!;
   menu.addEventListener('click', click);
-  type Choice = 'go' | 'weather' | 'ghost' | 'name' | 'back';
+  type Choice = 'go' | 'weather' | 'ghost' | 'back';
   let c: Choice | undefined;
   try {
     for (;;) {
-      const driver = loadCareer().career.driver;
       // Which way a value row steps: its ‹ gives -1; its ›, Enter and a click on the row go on.
       let dir: -1 | 1 = 1;
       const turn = (d: -1 | 1) => (dir = d);
@@ -160,28 +134,17 @@ export async function stageBoardMenu(
         heroImage: stageBackdrop(stage().name),
         stepper: n > 1 ? { label: t('byter etapp', 'changes stage'), step } : undefined,
         body: bodyHtml(),
-        aside: asideHtml(),
         items: [
           { label: t('Välj bil och kör', 'Choose a car and drive'), value: 'go' },
           // Second, at data-i 1, where step updates its detail.
           { label: t('Väder', 'Weather'), detail: stepValue(weatherLabel(stage(), weather)), value: 'weather', step: turn },
           { label: t('Spökbil', 'Ghost'), detail: stepValue(GHOST_LABELS[ghostChoice()]), value: 'ghost', step: turn },
-          ...(showBoards
-            ? [
-                {
-                  label: t('Förarnamn', 'Driver name'),
-                  detail: driver ?? t('inget: välj ett för att synas på topplistan', 'none: pick one to be on the leaderboard'),
-                  value: 'name' as const,
-                },
-              ]
-            : []),
           backItem('back'),
         ],
         // The highlight stays on the row while cycling it.
         initial: c,
         cancel: 'back',
       });
-      fillBoard();
       active = true;
       warm();
       c = await shown;
@@ -195,11 +158,6 @@ export async function stageBoardMenu(
       }
       if (c === 'weather') weather = next([undefined, ...weathersOf(stage())], weather);
       if (c === 'ghost') setGhostChoice(next(GHOST_CHOICES, ghostChoice()));
-      if (c === 'name' && (await askName())) {
-        // The records sent with the new name show on the boards once read again.
-        boards.clear();
-        await flushPending();
-      }
     }
   } finally {
     menu.removeEventListener('click', click);

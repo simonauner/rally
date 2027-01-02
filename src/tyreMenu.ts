@@ -1,16 +1,15 @@
 import { decimal, t, tn } from './i18n';
-import { backItem, stepValue, showMenu } from './menu';
+import { backItem, stepValue, type MenuOptions } from './menu';
 import { startBeams } from './beams';
 import { settings } from './settings';
-import type { Light } from './physics/stage';
 import { gripOf, WEATHER_NAMES, type Weather } from './physics/weather';
 import { bestTyre, surfaceShares, type StageDef } from './physics/stage';
 import { SURFACES, TYRE_GRIP, TYRE_NAMES, type SurfaceId, type TyreType } from './physics/surfaces';
 import type { CarModel, LightBarMode } from './physics/params';
-import { adjustUpgrade, fittedLevels, levelOf, settingOf, upgradesFor, type Levels, type Upgrade } from './career/career';
+import { adjustUpgrade, fittedLevels, settingOf, upgradesFor, type Levels } from './career/career';
 import { loadCareer, loadChampionship, saveCareer } from './career/store';
 import { syncNow } from './account/sync';
-import { championshipStageTitle, showStagePage, stageLook, stagePreviewHtml, stageTitle } from './stageMenu';
+import { championshipStageTitle, showStagePage, stagePreviewHtml, stageTitle } from './stageMenu';
 import type { ChampionshipDef, ChampionshipProgress } from './career/championship';
 import { legBrief, nextService } from './career/eventRules';
 import { formatTime } from './hud';
@@ -59,83 +58,128 @@ export async function pickTyre(...args: Parameters<typeof tyreMenu>): Promise<Ty
   return tyre;
 }
 
-async function tyreMenu(stage: StageDef, weather: Weather, model: CarModel, career = false, leg = 0, rally?: ChampionshipDef | null, room?: Showroom | null, frozen?: Levels, lostBar = false, entry?: ChampionshipProgress | null): Promise<TyreType | null> {
-  const params = model.make();
-  const car = career ? params.name : undefined;
-  const grip = (t: TyreType, s: SurfaceId) => gripOf(t, s, weather) * params.gripScale;
+function tyreChoices(stage: StageDef, weather: Weather, gripScale: number) {
+  const grip = (t: TyreType, s: SurfaceId) => gripOf(t, s, weather) * gripScale;
   const shares = Object.entries(surfaceShares(stage)) as [SurfaceId, number][];
   shares.sort((a, b) => b[1] - a[1]);
   const best = bestTyre(stage, weather);
   const tyres = (Object.keys(TYRE_GRIP) as TyreType[]).sort((a, b) => (a === best ? -1 : b === best ? 1 : 0));
   const gripText = (type: TyreType) => shares.map(([s]) => `${tn(SURFACES[s].name).toLowerCase()} ${decimal(grip(type, s), 2)}`).join(' · ');
-  const light: Light = stage.light ?? 'day';
-  let tyre = best;
-  const modes: LightBarMode[] = ['off', 'roof', 'front'];
-  const labels = { off: t('Av', 'Off'), roof: t('Tak', 'Roof'), front: t('Front', 'Front') };
+  return { best, tyres, gripText };
+}
+
+type SetupRow = MenuOptions<string | null>['items'][number];
+
+/** Cycle a value in place so the route, focus and scroll position stay put. */
+function settingRow(value: string, label: string, read: () => [string, string], change: (direction: number) => void, locked = false): SetupRow {
+  let direction = 1;
+  const [detail, note] = read();
+  return {
+    value, label, note, detail: locked ? detail : stepValue(detail),
+    ...(locked ? { locked } : {
+      step: (d: -1 | 1) => { direction = d; },
+      act: (select: (value: string | null) => void) => {
+        change(direction);
+        direction = 1;
+        select(value);
+        const row = document.querySelector('#menu .items button.selected')!;
+        const [name, effect] = read();
+        row.querySelector('small')!.innerHTML = stepValue(name);
+        row.querySelector('.inline-note')!.textContent = effect;
+      },
+    }),
+  };
+}
+
+/** Shared setup controls. The car's settings persist, while the tyre belongs to this start only. */
+function preparationRows(stage: StageDef, weather: Weather, model: CarModel, options: {
+  tyre: TyreType;
+  onTyre?: (tyre: TyreType) => void;
+  levels?: Levels;
+  frozen?: boolean;
+  lostBar?: boolean;
+  finalService?: boolean;
+  room?: Showroom | null;
+}): SetupRow[] {
+  const params = model.make();
+  const { levels, lostBar, onTyre } = options;
+  const fitted = levels ? upgradesFor(params.name).filter(u => levels[u.id]) : [];
+  const tyreParts = fitted.filter(u => u.id === 'rallytyres' || u.id === 'gravelslicks').map(u => '+' + tn(u.name));
+  const { best, tyres, gripText } = tyreChoices(stage, weather, params.gripScale);
+  let tyre = options.tyre;
+  const tyreNote = () => [tyre === best ? t('rekommenderas', 'recommended') : '', gripText(tyre), ...tyreParts].filter(Boolean).join(' · ');
+  const rows: SetupRow[] = [onTyre
+    ? settingRow('tyre', tn('Däck'), () => [tn(TYRE_NAMES[tyre]), tyreNote()], d => {
+        tyre = tyres[(tyres.indexOf(tyre) + d + tyres.length) % tyres.length]!;
+        onTyre(tyre);
+      })
+    : { label: tn('Däck'), detail: tn(TYRE_NAMES[tyre]), note: tyreNote(), value: 'tyre' }];
+  const light = stage.light ?? 'day';
   let bar: LightBarMode = lostBar ? 'off' : stageLights(stage);
-  /** The car behind the menu with the lights it will start with. */
-  const showLights = () => room?.lightBar(bar, startBeams(light, weather, params.lightBar ? bar : 'off'));
+  const showLights = () => options.room?.lightBar(bar, startBeams(light, weather, params.lightBar ? bar : 'off'));
   showLights();
-  const barNote = () =>
-    lostBar && rally && nextService(rally, leg).finish ? t('Ingen mer service före mål.', 'No service before the finish.')
+  if (params.lightBar) {
+    const modes: LightBarMode[] = ['off', 'roof', 'front'];
+    const labels = { off: t('Av', 'Off'), roof: t('Tak', 'Roof'), front: t('Front', 'Front') };
+    const effect = () => lostBar && options.finalService ? t('Ingen mer service före mål.', 'No service before the finish.')
       : lostBar ? t('Köp en ny ramp i service.', 'Buy a replacement at service.')
       : bar === 'front' ? t('Sitter fram och kan skadas vid en frontkrock.', 'Mounted at the front. Vulnerable to frontal impacts.')
       : bar === 'roof' ? t('Sitter på taket och kan skadas om bilen välter.', 'Mounted on the roof. Vulnerable in a rollover.')
       : t('Kör utan extraljus.', 'Drive without auxiliary lights.');
-  type Choice = 'start' | 'tyre' | 'lightBar' | 'field' | Upgrade;
-  let initial: Choice = 'start';
+    rows.push(settingRow('lightBar', tn('Extraljus'), () => [lostBar ? t('Saknas', 'Missing') : labels[bar], effect()], d => {
+      bar = modes[(modes.indexOf(bar) + d + modes.length) % modes.length]!;
+      settings.setLightBar(light, bar);
+      showLights();
+    }, lostBar));
+  }
+  for (const u of fitted) {
+    const choices = u.settings;
+    if (!choices) continue;
+    let index = settingOf(u, levels![u.id]!);
+    const row = settingRow('part:' + u.id, tn(u.name), () => [choices[index]!.name, choices[index]!.effect], d => {
+      const next = (index + d + choices.length) % choices.length;
+      const result = adjustUpgrade(loadCareer().career, params.name, u.id, next);
+      if (result === 'unknown') return;
+      saveCareer(result);
+      index = next;
+      void syncNow();
+    }, options.frozen);
+    if (options.frozen) row.denied = frozenText;
+    rows.push(row);
+  }
+  return rows;
+}
+
+async function tyreMenu(stage: StageDef, weather: Weather, model: CarModel, career = false, leg = 0, rally?: ChampionshipDef | null, room?: Showroom | null, frozen?: Levels, lostBar = false, entry?: ChampionshipProgress | null): Promise<TyreType | null> {
+  let tyre = bestTyre(stage, weather);
+  let initial = 'start';
   for (;;) {
-    let direction = 1;
-    const career = loadCareer().career;
-    const levels = frozen ?? (car ? fittedLevels(career, car) : {});
-    const fitted = car ? upgradesFor(car).filter((u) => levels[u.id]) : [];
-    const parts = fitted.filter((u) => u.settings);
-    const tyreParts = fitted.filter((u) => u.id === 'rallytyres' || u.id === 'gravelslicks').map((u) => `+${tn(u.name)}`);
+    const state = loadCareer().career;
+    const levels = frozen ?? (career ? fittedLevels(state, model.make().name) : undefined);
     const note = `${weather === 'clear' || weather === 'overcast' ? '' : `<div class="note-line">${weather === 'fog' || weather === 'snowfall' ? t('Sikten är kort.', 'Visibility is short.') : weather === 'thaw' ? t('Blött slask på snön: dubbarna når inte ner och biter sämre.', 'Wet slush on the snow: the studs cannot reach down and bite less.') : weather !== 'rain' ? t('Vägen är våt efter regnet och lite halare än vanligt.', 'The road is wet after the rain and a little more slippery than usual.') : t('Vägen är halare än vanligt.', 'The road is more slippery than usual.')}</div>`}`;
     // The stage's card stays at the left on the tyre list too, so the page only changes at the right.
     const brief = rally && legBrief(rally, leg, entry?.damage ?? undefined);
-    const duel = career.challenge;
+    const duel = state.challenge;
     const target = duel?.id === 'rival' && duel.state === 'accepted' && duel.event === rally?.id && duel.leg === leg &&
       (entry ?? loadChampionship())?.spec?.tier === duel.tier
       ? `<div class="note-line"><span class="chip">${t('Revansch', 'Rematch')}</span> ${rivalName(duel.rival)} · ${t('Kör under', 'Beat')} ${formatTime(duel.target)}</div>` : '';
     const title = career && rally ? championshipStageTitle(rally, leg) : stageTitle(stage, rally ?? undefined, rally ? leg : -1);
     const head = { title, card: stagePreviewHtml(stage, true, weather) + target + note + (brief ? `<div class="note-line">${brief}</div>` : '') };
-    const field = entry?.rivals?.length ? entryList(entry, career.rivalHistory) : null;
-    const pick: Choice | null = await showStagePage<Choice | null>(stage, {
+    const field = entry?.rivals?.length ? entryList(entry, state.rivalHistory) : null;
+    const pick: string | null = await showStagePage<string | null>(stage, {
       // In a championship the stage's card, whose chip says which leg it is.
       ...head,
       room,
       initial,
       backWithItems: true,
       items: [
-        { label: t('Starta etappen', 'Start the stage'), value: 'start' },
-        { label: tn('Däck'), detail: tn(TYRE_NAMES[tyre]), note: [tyre === best ? t('rekommenderas', 'recommended') : '', gripText(tyre), ...tyreParts].filter(Boolean).join(' · '), value: 'tyre' },
-        ...(field ? [{ label: `<span class="entry-setup">${t('Startlista', 'Start list')}</span>`, note: field.note, value: 'field' as const }] : []),
-        ...parts.map((u) => {
-          const s = u.settings![settingOf(u, levels[u.id]!)]!;
-          return { label: tn(u.name), detail: s.name, note: s.effect, value: u, ...(frozen && { locked: true, denied: () => frozenText() }) };
+        { label: t('Starta etappen', 'Start the stage'), value: 'start', setupStart: true },
+        ...preparationRows(stage, weather, model, {
+          tyre, room, levels, frozen: !!frozen, lostBar,
+          finalService: !!(lostBar && rally && nextService(rally, leg).finish),
+          onTyre: career ? chosen => { tyre = chosen; } : undefined,
         }),
-        ...(params.lightBar
-          ? [{
-              label: tn('Extraljus'),
-              detail: lostBar ? t('Saknas', 'Missing') : stepValue(labels[bar]),
-              note: barNote(),
-              value: 'lightBar' as const,
-              locked: lostBar,
-              step: (d: -1 | 1) => (direction = d),
-              // Changes its own row only: the page drawn again would blink, map and all.
-              act: (select: (value: 'lightBar') => void) => {
-                bar = modes[(modes.indexOf(bar) + direction + modes.length) % modes.length]!;
-                direction = 1;
-                settings.setLightBar(light, bar);
-                showLights();
-                select('lightBar');
-                const row = document.querySelector('#menu .items > button.selected')!;
-                row.querySelector('small')!.innerHTML = stepValue(labels[bar]);
-                row.querySelector('.inline-note')!.textContent = barNote();
-              },
-            }]
-          : []),
+        ...(field ? [{ label: `<span class="entry-setup">${t('Startlista', 'Start list')}</span>`, note: field.note, value: 'field' }] : []),
         backItem(null),
       ],
       cancel: null,
@@ -153,6 +197,7 @@ async function tyreMenu(stage: StageDef, weather: Weather, model: CarModel, care
         cancel: 0,
       });
     } else if (pick === 'tyre') {
+      const { best, tyres, gripText } = tyreChoices(stage, weather, model.make().gripScale);
       const chosen = await showStagePage<TyreType | null>(stage, {
         ...head,
         room,
@@ -174,37 +219,8 @@ async function tyreMenu(stage: StageDef, weather: Weather, model: CarModel, care
         tyre = chosen;
         initial = 'start';
       }
-    } else if (pick !== 'lightBar') await pickSetting(car!, pick, { ...stageLook(stage, room), backWithItems: true });
+    }
   }
-}
-
-
-/**
- * The settings of a fitted adjustable part, free to switch; `look` lays the page out as the screen it is opened from
- * (the tyres' full-screen one). Returns the new setting's name, or null if unchanged.
- */
-export async function pickSetting(car: string, u: Upgrade, look?: { hero: boolean; carView?: boolean; heroImage?: string; backWithItems?: boolean }): Promise<string | null> {
-  const career = loadCareer().career;
-  const current = settingOf(u, levelOf(career, car, u.id));
-  const pick = await showMenu<number>({
-    title: tn(u.name),
-    initial: current,
-    subtitle: car,
-    side: true,
-    ...look,
-    items: [
-      ...u.settings!.map((s, i) => ({ label: s.name, note: s.effect, detail: i === current ? t('vald', 'chosen') : '', value: i, chosen: i === current })),
-      backItem(-1),
-    ],
-    cancel: -1,
-  });
-  if (pick < 0 || pick === current) return null;
-  // Read again: a sync may have brought a newer career while the menu was open.
-  const result = adjustUpgrade(loadCareer().career, car, u.id, pick);
-  if (result === 'unknown') return null;
-  saveCareer(result);
-  void syncNow();
-  return u.settings![pick]!.name;
 }
 
 /** The last mount selected for this time of day. */

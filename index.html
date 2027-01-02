@@ -444,6 +444,27 @@
       #menu.side.hero .entry-options .fleet-card.chosen::after { content: "✓"; position: absolute; right: 0; top: 0; padding: 1px 6px; background: var(--pick); color: var(--on-pick); }
       #menu.side.hero .entry-options .shelf:has(.elite-hint) { display: none; }
       #menu.side.hero .entry-options:has(.menu-selector button:last-child:is(.selected, .chosen)) .shelf:has(.elite-hint) { display: block; }
+      #menu.side.hero .rally-preview .banner { display: none; }
+      #menu.side.hero .rally-preview .stage-best { font: italic 800 var(--fs-xl)/1.4 var(--display); color: var(--pick); }
+      #menu.side.hero .rally-preview .map { height: calc(26 * var(--uvh)); }
+      #menu.side.hero .calendar .single-setup { align-self: center; margin: 0; max-height: 100%; }
+      #menu.carview .items:has(> .setup-start) { scroll-padding-top: 54px; }
+      #menu.carview .items > .setup-start { position: sticky; top: 0; z-index: 1; }
+      #menu.carview .items > .setup-start:not(.selected) { background: var(--card); }
+      #menu.side.hero .single-setup button.tab { display: flex; justify-content: space-between; align-items: center; width: 100%; gap: 8px; padding: 11px 16px; }
+      #menu.side.hero .single-setup button.tab:not(.selected) { background: var(--card); }
+      #menu.side.hero .single-setup button.tab small { white-space: normal; text-align: right; }
+      #menu.side.hero .single-setup .cyc { white-space: normal; align-items: center; }
+      #menu.side.hero .rally-preview .entry-results:has(.stage-best) { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+      @media (max-width: 950px) {
+        #menu.side.hero .rally-preview .entry-results:has(.stage-best) { padding: 6px; gap: 8px; font-size: var(--fs-xs); }
+        #menu.side.hero .rally-preview .entry-results :is(h3, table) { font-size: var(--fs-s); }
+        #menu.side.hero .rally-preview .stage-best { font-size: var(--fs-m); }
+        #menu.side.hero .rally-preview .map { height: calc(14 * var(--uvh)); }
+        #menu.side.hero .rally-preview .stagemap .credit { line-height: 1.2; margin-top: 0; }
+        #menu.side.hero .calendar .single-setup .fleet-card { flex-basis: 136px; }
+        #menu.side.hero .calendar .single-setup button.tab { padding: 7px 10px; }
+      }
       #menu.side.hero .entry-options .footer { margin: 0; padding: 0; }
       #menu.side.hero .entry-results { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr)); gap: 14px; background: #000b; padding: 10px 14px; margin-top: 10px; text-shadow: none; }
       #menu .entry-results .section { margin: 0; }
@@ -1012,6 +1033,7 @@
       @media (min-width: 900px) and (min-aspect-ratio: 4/3) {
         #menu.side.hero.carview .panel > h1:has(.rally-name) ~ .body:has(> .stagemap.real) { width: calc(48 * var(--uvw)); max-width: none; padding: 0; }
         #menu.side.hero.carview .panel > h1:has(.rally-name) ~ .body > .stagemap.real > .map { top: var(--route-top, 270px); left: var(--route-left); width: var(--route-width); height: var(--route-height); }
+        #menu.side.hero.carview.over .panel > h1:has(.rally-name) ~ .body:has(> .stagemap.real) { width: calc(42 * var(--uvw)); }
         /* Where the map fades out on wide screens, continue its colours behind the edges. */
         #menu.side.hero.carview .panel > h1:has(.rally-name) ~ .body > .stagemap.real:not(.misty)::before { inset: -40px; background-image: var(--aerial); filter: var(--weather,) var(--light,) blur(20px) brightness(.72); }
         #menu.carview .panel > h1:has(.rally-name) ~ .body .credit { anchor-name: --route-credit; }

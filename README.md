@@ -258,7 +258,7 @@ the same in every light. The reversing lamps light up in reverse gear. The tail 
 braking; where the beams light the road they also cast a red glow on the ground behind the car (much stronger
 under braking), and the lit snow throws a faint light back onto the body. On a dry winter night grains of snow
 glitter in the beams and become streaks with speed (`glitter` in `src/render/weather.ts`). In the dark the lamps' lenses
-bloom (only emissive surfaces, through an MRT pass; `bloom` in `LIGHTS`, none by day). In Fri körning you first choose a championship and then a stage, on Enstaka lopp's screen (see Stage leaderboards).
+bloom (only emissive surfaces, through an MRT pass; `bloom` in `LIGHTS`, none by day). In Fri körning you first choose a championship and then a stage, with arrows to browse the stages (see Stage leaderboards).
 The long championships' stages are whole special stages with all the parts in one run (`FULL_STAGES` in
 `src/physics/stage.ts`, named after the first and last part, e.g. Åsjön–Trollberget, 25.6 km); Fri körning and
 Enstaka lopp list them under their long championship, not under the ordinary ones that drive their parts. The parts overlap by 100 m, so they are joined where the next part's
@@ -703,16 +703,15 @@ Karriär in the main menu has a wallet that is synced with the account. Money co
 - **Stage leaderboards** (`src/career/board.ts`, `src/board.ts`, `src/boardMenu.ts`): every game stage has a
   leaderboard per car class, under the same key as the stage record (`recordKey`), in the `Board` Durable Object in
   `sync/` (one per key, a row per account with its best time, car, when it was set, splits and ghost). Enstaka lopp
-  picks a championship and then shows its stages one at a time as Se etapper does, with arrows between them, the
-  stage's own bests, medal times and map; in a panel beside the card the top five of each unlocked class (each row
-  with the car and the day the time was set, and the player's own place and time under them when further down), and
-  the menu under it. The
-  class is the car's as it is built, not the stage's: a class 2 car goes on the stage's class 2 board, and races a ghost from it.
+  lists stages by championship in the selected class. Filter by unplayed stages, missing golds or personal
+  bests. The preview shows the medal targets, prizes and personal best. Open the leaderboard for the
+  class or select the stage to choose a car, weather and ghost. Car setup opens the same map as a
+  championship stage to select tyres, adjust fitted parts and start.
+  The car's build determines the class. A class 2 car goes on the stage's class 2 board and races a ghost from it.
   The server works it out from the parts sent with the run, and trusts no class from the game.
-  There the player picks the driver name the leaderboards show (the same as the weekly challenge's and Party's) and
+  The player picks a driver name on the leaderboard (the same as the weekly challenge's and Party's). During setup they choose
   which ghost to race (Ghost: their own best, the run just faster than theirs on the leaderboard, the fastest, or
-  none), kept in this browser, and the weather (random, or one the stage can have). Fri körning picks its stage on the
-  same screen, without the leaderboards and the driver name. A leaderboard ghost is fetched while the stage loads, drawn in the shape of its own car, and
+  none), kept in this browser, and the weather (random, or one the stage can have). Fri körning uses a separate stage picker without the leaderboards and the driver name. A leaderboard ghost is fetched while the stage loads, drawn in the shape of its own car, and
   the splits are compared with its; after a run that beats it, Kör igen fetches the next one up.
   Every finished run in the career counts (single stages, championship stages, the weekly challenge and Party), but
   never free drive, whose tuning panel changes the car. A run is sent with its ghost (`checkBoardRun`: the name, a car
@@ -724,8 +723,7 @@ Karriär in the main menu has a wallet that is synced with the account. Money co
   Who leads each board is kept in one `Leaders` Durable Object, which each `Board` tells when its leader changes (a
   board from before it tells it on its next read), so `/v1/board/leads` gives the boards an account leads in one call.
   The game fetches them while it loads and keeps them in this browser (`rally.board.leads`, also updated whenever a
-  board is read): Enstaka lopp's championship cards show a green laurel wreath with how many of their stages the player
-  leads, in any class, and the first main menu tells of the leads lost since they were last seen here, once.
+  board is read): Enstaka lopp marks stages the player leads in the selected class with a green laurel wreath, and the first main menu tells of the leads lost since they were last seen here, once.
 
 - **Party**: friends drive the same stage or championship at the same time and see each other as
   ghosts. A room is the `Room` Durable Object in `sync/`, one per five-letter code, reached as a WebSocket on

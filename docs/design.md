@@ -21,6 +21,23 @@ The values every menu page, the car dealer and the HUD share. They are CSS custo
 
 A state is never shown by colour alone: a time has its sign, a damaged part its label, a pace note its number and the bend of its arrow.
 
+## Keep the selection in view
+
+Give each screen one decision. While browsing, put the list on the left and preview the focused event
+on the right. Show what matters for the next choice immediately, including progress for the selected
+class. Selecting an event moves that same preview to the left and replaces the list with setup controls
+on the right. Keep the event name large and italic, the same size throughout, with a context chip above
+and a horizontal row of fact tiles below. Let long names wrap. Stack the two areas on narrow screens.
+
+Separate event choices from car setup. In Single stage, choose the car, weather and ghost together.
+Car setup opens the same stage map as in Championships. Keep Start visible while settings scroll.
+Use `pickTyre` for tyres, auxiliary lights and adjustable parts in both modes. Show the effect under each choice, including grip
+and the tyre recommendation. Change values with Left and Right or a press. Show locked settings
+on the entered car. Focus Start on the map. Give a separate page to a task that needs its own space, such as comparing
+leaderboard times or fitting parts. Return to the same
+event, class, filter and scroll position. Reuse the calendar transition and controls for Championships
+and Single stage. Respect reduced motion and provide equivalent keyboard, gamepad and pointer paths.
+
 ## Menu controls
 
 Choose the control by what a press does. In `showMenu`, `.selected` follows the pointer, keyboard or gamepad.
@@ -42,9 +59,9 @@ moves left at full title size. The difficulty row uses `.menu-selector` in the r
 above the car cards, start action and results. Reuse the Garage tab's `.garage-fleet` and
 `.fleet-card` with the player's photos. Show the current class points on each eligible car.
 Gold and a check mark identify the chosen car while a white outline follows focus.
-A single eligible car takes focus straight to Start. Narrow screens stack the controls below the preview.
+With one eligible car, show it selected and focus the next action. Narrow screens stack the controls below the preview.
 Skip the slide when the player prefers reduced motion.
-Escape steps back from Start to the difficulty options and then to the event preview.
+In Championships, Escape returns through difficulty to the event list. In Single stage, Escape from the map restores the car and conditions, then Escape returns to the list.
 
 In a hero menu, put `.menu-selector` or `.menu-filters` on the corresponding
 `.shelf-row` and `.menu-list` on the list container. See the championship calendar in `src/menu.ts` and the shared
@@ -74,7 +91,7 @@ face for labels and figures; everything else is in the page's own.
 
 | Property or rule | Value | Role |
 | --- | --- | --- |
-| `--skew` | `skewX(-10deg)` | Everything that can be picked, and chips and amounts, leans this much |
+| `--skew` | `skewX(-10deg)` | Buttons, chips and amounts lean this much. Photo cards stay upright |
 | `--unskew` | `skewX(10deg)` | On what is inside, so text stands upright |
 | `--outline` | 0.11 em, at least 2 px | Black round white text that lies on the scene |
 | Between rows | 6 px | One group of choices |

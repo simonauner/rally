@@ -42,7 +42,7 @@ const km = (kilometres: number) => `${decimal(kilometres)} km`;
  * The stages per championship: each stage under the first championship it is run in (class 2 lists only its new
  * stages). A long championship is a rally of its own with its whole special stages.
  */
-function stageGroups() {
+export function stageGroups() {
   const listed = new Set<string>();
   return CHAMPIONSHIPS.map((c) => {
     const legs = c.legs.filter((leg) => !listed.has(leg));
@@ -69,7 +69,7 @@ const LAUREL = [1, -1]
 export const WREATH = `<svg class="trophy" viewBox="0 0 24 24" role="img" aria-label="${t('leder', 'leading')}"><g fill="#5fae3f" stroke="#234d18" stroke-width=".45">${LAUREL}</g></svg>`;
 
 /** A championship's stages can be driven alone once it is open in a class. */
-const stagesOpen = (career: CareerState, c: ChampionshipDef) => entryTiers(career, c).length > 0;
+export const stagesOpen = (career: CareerState, c: ChampionshipDef) => entryTiers(career, c).length > 0;
 
 /** How many stages the career can drive as single stages. */
 export const unlockedStageCount = (career: CareerState) => stageGroups().reduce((n, g) => n + (stagesOpen(career, g.c) ? g.legs.length : 0), 0);
@@ -78,7 +78,7 @@ export const unlockedStageCount = (career: CareerState) => stageGroups().reduce(
  * Picks a stage in two steps: first the championship it belongs to, then the stage, with the best time per
  * stage. `extra` adds text after the time; `about` says under the heading what kind of driving this is. Null = Tillbaka from the first step.
  * Stages in championships not yet unlocked in the career are shown locked. `browse`, if given, picks among the championship's stages instead of
- * the list (Enstaka lopp's screen with the leaderboards, stageBoardMenu); its null goes back to the championships.
+ * the list (free drive with stageBoardMenu); its null goes back to the championships.
  * `start`, a stage picked here before, opens on that stage's page again (given to `browse`): where Back from the car or the tyres leads.
  */
 export async function pickStage(
@@ -93,7 +93,7 @@ export async function pickStage(
   // The championship last opened, where the highlight is when its stages are left again.
   let last = groups.find((g) => start && g.legs.includes(start.name))?.c.id;
   for (let resume = last !== undefined; ; resume = false) {
-    // With the leaderboards (Enstaka lopp): a wreath on a championship with stages whose board the account leads, in any class.
+    // A wreath on a championship with stages whose board the account leads, in any class.
     const led = leads();
     const leads1 = (leg: string) => TIERS.some((k) => led.has(boardKey(stageByName(leg)!, k) ?? ''));
     const leading = (legs: string[]) => (browse ? legs.filter(leads1).length : 0);
@@ -301,12 +301,9 @@ function rallyOf(def: StageDef): ChampionshipDef | undefined {
   return CHAMPIONSHIPS.find((c) => c.legs.includes(def.name) || def.legs?.every((l) => c.legs.includes(l)));
 }
 
-/**
- * A stage screen's heading (HTML): the rally, and in a championship which stage of how many (`leg`, 0-based), above the stage's name.
- */
+/** Loading and pause keep the same rally and stage as the preview. Only an event has a stage number. */
 export function stageTitle(def: StageDef, rally = rallyOf(def), leg = -1): string {
-  const line = rally ? `${tn(rally.name)}${leg >= 0 ? `<span class="chip">${t('Etapp', 'Stage')} ${leg + 1}/${rally.legs.length}</span>` : ''}` : '';
-  return `${line ? `<small class="rally">${line}</small>` : ''}${tn(def.name)}`;
+  return rally ? rallyHeading(rally, def.name, leg, false) : tn(def.name);
 }
 
 /** The heading (HTML) where a championship's stages are browsed: the stage between arrows if there are several, and which of how many (`leg`, 0-based, -1 for none). The championship is in the page's path. */
@@ -315,7 +312,11 @@ export const browsedTitle = (name: string, several: boolean, leg: number, of: nu
 
 /** Shared heading for the championship stage browser and pre-stage setup. */
 export function championshipStageTitle(rally: ChampionshipDef, leg: number, browse = false) {
-  const stage = browsedTitle(rally.legs[leg]!, browse && rally.legs.length > 1, leg, rally.legs.length);
+  return rallyHeading(rally, rally.legs[leg]!, leg, browse);
+}
+
+function rallyHeading(rally: ChampionshipDef, name: string, leg: number, browse: boolean) {
+  const stage = browsedTitle(name, browse && rally.legs.length > 1, leg, rally.legs.length);
   return `<span class="rally-name">${tn(rally.name)}</span><span class="rally-leg">${stage}</span>`;
 }
 

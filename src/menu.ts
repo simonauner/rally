@@ -13,6 +13,8 @@ interface MenuItem<T> {
   heading?: string;
   /** Render the label as a garage photo card for this car. */
   garageCar?: string;
+  /** Keep Start visible while scrolling the stage settings. */
+  setupStart?: boolean;
   label: string;
   /** Small text on the right, e.g. best time. */
   detail?: string;
@@ -120,8 +122,8 @@ export interface MenuOptions<T> {
   over?: 'paused' | 'running';
   /** A hero menu's picture for a page whose choices have none, e.g. the achievements with only Tillbaka. */
   heroImage?: string;
-  /** Class and filter rows above a scrolling list of championships, with the preview beside it. */
-  calendar?: true | 'entry';
+  /** Event list (true) or setup for a championship (entry) or single stage (stage). */
+  calendar?: true | 'entry' | 'stage';
   /** What ← → do on a hero page instead of browsing its tabs (then ↑ ↓ browse), e.g. change the stage shown; on a row showing ‹ and › they change its value instead (MenuItem.step). */
   stepper?: { label: string; step: (d: 1 | -1) => void };
   /** Pages side by side under the heading, one of them this one: ← and →, or a click, give the value of another. For pages whose choices stand in a column (`carView`). */
@@ -192,13 +194,17 @@ function fitRallyMap(map: SVGSVGElement, body: HTMLElement) {
   const screen = innerWidth / zoom;
   const height = innerHeight / zoom;
   const top = body.getBoundingClientRect().bottom / zoom + 8;
-  const room = Math.max(100, height - top - 54);
+  const keys = body.parentElement?.querySelector('.keyhint');
+  const bottom = keys?.clientHeight ? keys.getBoundingClientRect().top / zoom - 8 : height - 54;
+  const room = Math.max(100, bottom - top);
   const view = map.viewBox.baseVal;
-  const scale = Math.min(screen * 0.5 / view.width, room / view.height);
+  // Pause keeps the car visible on the right half. Fit the entire route inside the clipped map.
+  const over = !!map.closest('.carview.over');
+  const scale = Math.min(screen * (over ? 0.44 : 0.5) / view.width, room / view.height);
   const width = view.width * scale;
   const box = land.getBBox();
   const centre = screen / 2 + (view.x + view.width / 2 - box.x - box.width / 2) * scale;
-  const left = Math.max(screen * 0.05, Math.min(centre - width / 2, screen * 0.56 - width));
+  const left = over ? (screen / 2 - width) / 2 : Math.max(screen * 0.05, Math.min(centre - width / 2, screen * 0.56 - width));
   map.style.setProperty('--route-left', `${left}px`);
   map.style.setProperty('--route-width', `${width}px`);
   map.style.setProperty('--route-top', `${top}px`);
@@ -439,7 +445,7 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
   const row = (it: MenuItem<T>, i: number, headed = true) => {
     // A hero menu's tabs show the label (and badge) only: the rest is beside the picture.
     const tab = opts.hero && !(backUp && i === last);
-    const cls = [tab ? 'tab' : it.image && 'pic', it.locked && 'locked', it.chosen && 'chosen', it.minor && 'minor'].filter(Boolean).join(' ');
+    const cls = [it.setupStart && 'setup-start', tab ? 'tab' : it.image && 'pic', it.locked && 'locked', it.chosen && 'chosen', it.minor && 'minor'].filter(Boolean).join(' ');
     if (it.garageCar) return `<button data-i="${i}" class="fleet-card${it.chosen ? ' chosen' : ''}" data-garage-car="${it.garageCar}" aria-pressed="${!!it.chosen}">${it.label}</button>`;
     // A tab without a picture is an action on the page, whose detail (e.g. the weather picked) it shows itself.
     if (tab) return `${it.heading && headed ? `<h3 class="shelf">${it.heading}</h3>` : ''}<button data-i="${i}" class="${cls}"><span>${it.label}${it.locked ? LOCK_ICON : ''}</span>${!it.image && it.detail ? `<small>${it.detail}</small>` : ''}${it.badge ? `<b class="badge">${it.badge}</b>` : ''}${opts.carView && it.note ? `<em class="inline-note">${it.note}</em>` : ''}</button>`;
@@ -485,13 +491,16 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
     const panel = el.querySelector('.panel')!;
     panel.classList.add('calendar');
     const items = panel.querySelector('.items')!;
-    if (opts.calendar === 'entry') {
+    if (opts.calendar !== true) {
       panel.classList.add('entering');
       const body = panel.querySelector('.body')!;
       body.replaceWith(body.firstElementChild!);
       items.classList.add('entry-options');
       items.querySelector('.fleet-card')?.closest('.shelf-row')?.classList.add('garage-fleet');
-      items.querySelector('.shelf-row')!.classList.add('menu-selector');
+      if (opts.calendar === 'stage') {
+        items.classList.add('single-setup');
+        items.append(...items.querySelectorAll('.tabs > button:not(.fleet-card)'));
+      } else items.querySelector('.shelf-row')!.classList.add('menu-selector');
       const footer = panel.querySelector('.footer');
       if (footer) items.append(footer);
     } else {
@@ -834,7 +843,7 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
       if (buttons.length < 2) return void scroller()?.scrollBy({ top: d * 80 });
       if (opts.hero && rows) {
         // A calendar lists events vertically, each on its own line below the class and filter rows.
-        const row = opts.calendar === true ? '.title-row, .shelf-row.menu-selector, .menu-filters, .menu-list button' : '.shelf-row, .title-row';
+        const row = opts.calendar === true ? '.title-row, .shelf-row.menu-selector, .menu-filters, .menu-list button' : '.shelf-row, .title-row, .single-setup > button';
         const here = buttons[sel]!.closest(row);
         const lines = [...(incoming ?? el).querySelectorAll(row)];
         const to = lines[lines.indexOf(here!) + d];

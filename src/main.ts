@@ -528,9 +528,9 @@ async function main() {
       continue;
     }
     if (choice === 'stage') {
-      // The same screen as Enstaka lopp's, with the leaderboards, ghost and weather.
+      // Browse free drive stages with arrows, including custom stages.
       const tiers = TIERS.filter((k) => tierUnlocked(loadCareer().career, k));
-      const choose = (c: ChampionshipDef | undefined, stages: StageDef[], start?: StageDef) => stageBoardMenu(c, stages, tiers, freeChosen, undefined, false, start, [t('Fri körning', 'Free drive')]);
+      const choose = (c: ChampionshipDef | undefined, stages: StageDef[], start?: StageDef) => stageBoardMenu(c, stages, tiers, freeChosen, start, [t('Fri körning', 'Free drive')]);
       // A player's own stage has the same page, on its own.
       const own = leftStage?.id ? leftStage : namedStage?.id && photoAt === null && !autopilotOn ? namedStage : undefined;
       const picked = own ? await choose(undefined, [own], leftStage) : namedStage ?? (await pickStage(t('Fri körning', 'Free drive'), undefined, choose, leftStage, t('Utanför karriären: kör för tiden, utan prispengar.', 'Outside the career: drive for the time, with no prize money.')));
@@ -583,7 +583,7 @@ async function main() {
   document.body.classList.add('racing');
   // Removed after the first rendered frame, once the terrain is built and shaders compiled.
   // The stage card stays during loading, with what is being done right now above the progress bar.
-  // The heading of the loading screen and pause menu: the rally, and in a championship or party which stage of how many, above the stage.
+  // The heading of the loading screen and pause menu: the rally above the stage, with progress in a championship or party.
   const stageHeading = stageTitle(stageDef, champ ? championshipById(champ.id)! : party?.championship ?? undefined, champ ? champ.leg : party?.championship ? party.leg : -1);
   const special = !!invitation || (!!champ && (isCup(champ.id) || champ.id === MASTERS.id));
   const rivalChoice = !special && !champ && !weekly && !party ? ghostChoice() : 'own';
