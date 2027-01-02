@@ -309,6 +309,15 @@ draws and from 3,340,002 to 3,340,973 triangles. CPU p95 went from 10.7 to 7.1 m
 236 GPU samples per drive from 15.72 to 13.61 ms. The previous version had also averaged 13.61 ms
 in an earlier drive. One pair of drives does not establish a speedup.
 
+## 37. Clearings at the road edge, 2 Jan 2027
+
+![Sora on Grinsbol with a clearer opening on the left](iterations/37-roadside-forest.jpg)
+
+The first 40 m on either side use individual 10 m cells from the laser survey. The gap on the left
+opens up and shows more of the distant trees. A neighbouring patch of bare ground reduces the chance
+of a tree without shortening the crowns at the edge. Height and cover revert to the broader stand
+samples between 40 and 50 m. The tree species still come from the coarser inventory.
+
 ## How the pictures were taken
 
 Pictures 1–16 each show a checkout of the commit named above, run on the dev server and photographed in headless Chrome with

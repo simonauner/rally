@@ -3030,13 +3030,13 @@ for (const def of [...STAGES, ...FULL_STAGES]) {
   if (def.winter) ploughWinterRoad(def);
   else def.gravelShoulder ??= GRAVEL_SHOULDER;
   if (def.forest) def.forestParts ??= [{ part: def.name, from: 0 }];
-  // Two forest revisions affect collisions: the finer grid and local stand sampling.
+  // Forest collision revisions: finer grid, local stands and native roadside samples.
   // Keep recordsSince unchanged so existing times still count.
   const [major, minor] = def.version.split('.');
   const updatedRoadOrPoles = def.landmarks?.some(lm => lm.kind === 'power');
   const updatedBank = def.landmarks?.some(lm => lm.kind === 'culvert') || def.guardrails?.some(g => g.masonry === 'retaining');
   const addedRails = def.ground?.some(g => ['Norenberg', 'Ytterkolksele', 'Pengfors', 'Brännfors'].includes(g.part));
-  def.version = `${major}.${Number(minor) + (addedRails ? 1 : 0) + (updatedBank ? 1 : 0) + (updatedRoadOrPoles ? 3 : 2) + (def.forest ? 2 : 0) + (def.winter ? 1 : 0) + (def.guardrails?.length ? 1 : 0) + (def.distributionLines?.length ? 1 : 0)}.0`;
+  def.version = `${major}.${Number(minor) + (addedRails ? 1 : 0) + (updatedBank ? 1 : 0) + (updatedRoadOrPoles ? 3 : 2) + (def.forest ? 3 : 0) + (def.winter ? 1 : 0) + (def.guardrails?.length ? 1 : 0) + (def.distributionLines?.length ? 1 : 0)}.0`;
   const profile = ROAD_PROFILES[def.name];
   if (profile) def.profile = profile;
 }

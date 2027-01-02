@@ -298,6 +298,19 @@ individual strips at the same offsets as the road joins. When regenerating, bump
 python3 -I tools/stages/forest.py --stands > src/physics/real/standData.ts
 ```
 
+For the roadside strip, set `RALLY_GEO` to the populated geodata cache. Regenerate with
+
+```sh
+python3 -I tools/stages/forest.py --roadside > src/physics/real/forestRoadside.ts
+```
+
+The 10 m rows sample the native SGD2 cells at 10, 20, 30 and 40 m on each side. Each pair
+encodes Vegkvot in steps of two percentage points and P95 in steps of 0.6 m, capped at 30 m.
+Both characters start at ASCII 40. A missing pair (`!!`) retains the broader stand estimate.
+Zero cover is valid. Weight height by cover to keep tall trees beside openings. Species and the
+50–90 m transition to the outer forest still use the 20 m strip. Bump stage versions and the
+stands cache key together when replacing collision data.
+
 To inspect stand boundaries, set `RALLY_GEO` to the geodata cache and run
 `python3 -I tools/stages/forest.py --audit varmskog back > forest.csv` outside the data generation
 pipeline. Omit the route names for all routes. This mode only reads existing SGD2 tiles. It samples
