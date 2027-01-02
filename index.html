@@ -563,6 +563,8 @@
       #menu .body .prize.test-target { margin-top: 0; }
       #menu .body .test-target b { font-size: var(--fs-display); }
       /* Results sit on the right: the car stops on the left of the finish. */
+      #menu.side.hero .panel:has(.result, .placing) h1 .rally-leg { justify-content: flex-end; }
+      #menu.side.hero .panel:has(.result, .placing) h1 .rally-name, body.final-results #menu h1 .rally-name { text-align: right; margin-bottom: 4px; }
       #menu.side.hero .panel:has(.result, .placing) { align-items: flex-end; }
       #menu.side.hero .panel:has(.result, .placing) > .body { width: min(760px, calc(60 * var(--uvw))); }
       /* A championship's final result and its numbers (career/menus.ts): both on the right, their tables side by side when there is room, so nothing scrolls. */

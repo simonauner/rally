@@ -2580,8 +2580,7 @@ export async function championshipLegDone(
     saveAwards(settled, earned.awards);
     saveChampionship(null);
     await showMenu({
-      title: t(`Etapp ${times.length} av ${def.legs.length}`, `Stage ${times.length} of ${def.legs.length}`),
-      subtitle: tn(def.legs[times.length - 1]!),
+      title: championshipStageTitle(def, times.length - 1),
       side: true,
       hero: true,
       body: `${resultBody}${legResultHtml(table)}`,
@@ -2595,16 +2594,19 @@ export async function championshipLegDone(
     const headline = finishHeadline(story, career.logbooks?.[p.car]?.closest?.value);
     const eliteAward = place === 1 && difficultyOf(p) === "elite"
       ? `<div class="note-line">${eliteTrophy()}${t("Elitseger", "Elite win")}${career.eliteWins?.length ? "" : " · " + tn(ELITE_RIMS.name) + " " + t("upplåsta i garaget", "unlocked in the garage")}</div>` : "";
-    await showMenu({
-      title: tn(def.name),
+    const details = await showMenu({
+      title: `<span class="rally-name">${tn(def.name)}</span>`,
       subtitle: t("Slutresultat", "Final result"),
       side: true,
       hero: true,
       body: `${placingHtml(place, table.length, t("Du kom", "You finished"), headline)}${place !== 1 && headline ? `<b>${headline}</b>` : ""}${eliteAward}${prizeLine(prize)}${bonus ? `<div class="note-line">${mainOn(career, p.car)!.sponsor.name} <span class="ahead">+${formatMoney(bonus)}</span></div>` : ""}${awardLines(earned.awards.filter((a) => a.kind !== "level"))}<div class="section"><h2>${t("Slutställning", "Final standings")}</h2>${standingsHtml(table)}</div><div class="section"><h2>${t("Dina etapper", "Your stages")}</h2><table class="specs standings">${legRows}<tr class="total"><th>${t("Totalt", "Total")}</th><td>${formatTime(total)}</td></tr></table></div>`,
-      items: [{ label: t("Se siffrorna", "See the numbers"), value: 0 }],
+      items: [
+        { label: t("Se ekonomin", "See the finances"), value: false },
+        { label: t("Se siffrorna", "See the numbers"), value: true },
+      ],
     });
-    await showMenu({
-      title: tn(def.name),
+    if (details) await showMenu({
+      title: `<span class="rally-name">${tn(def.name)}</span>`,
       subtitle: t("I siffror", "By the numbers"),
       side: true,
       hero: true,
@@ -2612,7 +2614,7 @@ export async function championshipLegDone(
       items: [{ label: t("Se ekonomin", "See the finances"), value: 0 }],
     });
     await showMenu({
-      title: tn(def.name),
+      title: `<span class="rally-name">${tn(def.name)}</span>`,
       subtitle: t("Ekonomiskt resultat", "Financial result"),
       side: true,
       hero: true,
@@ -2632,20 +2634,19 @@ export async function championshipLegDone(
   const earned = isCup(p.id) || p.id === MASTERS.id ? null : afterRun(loadCareer().career, run);
   if (earned) saveAwards(earned.career, earned.awards);
   await showMenu({
-    title: t(`Etapp ${times.length} av ${def.legs.length}`, `Stage ${times.length} of ${def.legs.length}`),
+    title: championshipStageTitle(def, times.length - 1),
     side: true,
     hero: true,
-    subtitle: tn(def.legs[times.length - 1]!),
     body: `${resultBody}${earned ? awardLines(earned.awards.filter((a) => a.kind !== "level")) : ""}${legResultHtml(table)}`,
     items: [{ label: t("Fortsätt", "Continue"), value: 0 }],
   });
   if (earned) await celebrateLevels(earned.awards);
   // The standings on a screen of their own after the stage result, as the final result follows the last stage.
   await showMenu({
-    title: t("Ställning", "Standings"),
+    title: `<span class="rally-name">${tn(def.name)}</span>`,
     side: true,
     hero: true,
-    subtitle: t(`${tn(def.name)} efter etapp ${times.length} av ${def.legs.length}`, `${tn(def.name)} after stage ${times.length} of ${def.legs.length}`),
+    subtitle: t(`Ställning efter etapp ${times.length} av ${def.legs.length}`, `Standings after stage ${times.length} of ${def.legs.length}`),
     body: `${placingHtml(place, table.length, t("Du ligger", "You're"))}${standingsHtml(table)}`,
     items: [{ label: t("Fortsätt", "Continue"), value: 0 }],
   });

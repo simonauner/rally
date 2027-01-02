@@ -1320,7 +1320,7 @@ async function main() {
       return 'tyre' in next ? goToNextLeg(next.tyre) : goToCareer(next.prize);
     }
     const finishMenu = showMenu<'again' | 'career' | 'menu'>({
-      title: t('Mål', 'Finish'),
+      title: `<span class="rally-name">${tn(stageDef.name)}</span><span class="rally-leg"><span class="chip">${t('Mål', 'Finish')}</span>${model.make().name}</span>`,
       side: true,
       hero: true,
       body: resultHtml(timer, previousBest) + prizeHtml + (weeklyResult ? RUN_RESULT_PENDING : submitted ? BOARD_RESULT_PENDING : ''),
