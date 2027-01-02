@@ -1,5 +1,6 @@
 /** The career menus: overview with daily bonus, garage with upgrades, and car dealer. */
 
+import { carCardHtml, fillCards, type Photos } from "./eventCards";
 import type { CareerState, HistoryEntry } from "../account/protocol";
 import { caughtUp, syncAvailable } from "../account/sync";
 import { devUnlock } from "../dev";
@@ -746,11 +747,11 @@ export async function careerMenu(
       notices = notices.filter((n) => !n.invitation);
       let focus: "factory" | "challenge" | "masters" | undefined = via?.masters ? "masters" : undefined;
       for (;;) {
-        const selected = await specialMenu(invitations, focus);
+        const selected = await specialMenu(invitations, photos, focus);
         if (!selected) break;
         if (typeof selected === "string") focus = selected;
         const next = selected === "factory" ? await invitationMenu()
-          : selected === "challenge" ? await challengeMenu() : selected;
+          : selected === "challenge" ? await challengeMenu(photos) : selected;
         if (next && "event" in next) {
           const now = loadCareer().career;
           const v = next.terms;
@@ -1858,18 +1859,6 @@ async function achievements() {
 
 /** The cars of the class, cheapest first. */
 const carsOf = (tier: Tier) => Object.keys(CAR_PRICES).filter((car) => tierOf(car) === tier).sort((a, b) => CAR_PRICES[a]! - CAR_PRICES[b]!);
-
-type Photos = (cards: HTMLElement, models: Map<string, CarModel>) => void;
-
-/** Puts the photos of the player's cars, as they are built, on the car cards on screen. */
-function fillCards(photos: Photos, career: CareerState) {
-  const cards = document.querySelector<HTMLElement>("#menu .garage-fleet");
-  if (cards) photos(cards, new Map(CARS.filter((m) => career.garage[nameOf(m)]).map((m) => [nameOf(m), modelIn(m, () => career)])));
-}
-
-/** What is on a car's card: its picture, which fillCards replaces with a photo, its name and a tag. */
-const carCardHtml = (car: string, tag: string, detail = "") =>
-  `<img loading="lazy" src="${carImage(car, false)}" alt=""><b>${car}${detail && `<span>${detail}</span>`}</b><small>${tag}</small>`;
 
 /** Same sales classes and order as Classes, with only the player's cars. */
 function garageCards(career: CareerState) {

@@ -1,3 +1,4 @@
+import type { Photos } from './eventCards';
 import type { Challenge } from '../account/challenge';
 import type { CareerState } from '../account/protocol';
 import { formatTime } from '../hud';
@@ -74,7 +75,7 @@ export function invitations(c: CareerState) {
 }
 
 type Destination = Awaited<ReturnType<typeof selectCar>> | { event: ChampionshipDef; terms: Challenge } | void;
-export async function challengeMenu(): Promise<Destination> {
+export async function challengeMenu(photos: Photos): Promise<Destination> {
   const c = loadCareer().career;
   const v = currentChallenge(c);
   if (!v) return;
@@ -114,9 +115,9 @@ export async function challengeMenu(): Promise<Destination> {
   if (loadChampionship()) return;
   if (choice === 'accept') {
     commit(setChallenge(now, id, 'accepted'));
-    return challengeMenu();
+    return challengeMenu(photos);
   }
-  if (choice === 'enter' && cup) return selectCar(cup);
+  if (choice === 'enter' && cup) return selectCar(cup, photos);
   const event = events.find(d => d.id === choice);
   if (event) return { event, terms: v };
 }

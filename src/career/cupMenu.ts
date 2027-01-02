@@ -1,3 +1,5 @@
+import { carCardHtml, difficultyItems, fillCards, type Photos } from './eventCards';
+import { factTile } from '../stageMenu';
 import midnight from '../assets/cup-midnight.webp';
 import { formatTime } from '../hud';
 import { decimal, ordinal, t, tn } from '../i18n';
@@ -5,11 +7,11 @@ import { carImage, stageBackdrop } from '../images';
 import { backItem, showMenu } from '../menu';
 import { CARS } from '../physics/params';
 import type { CupId } from '../account/cupResults';
-import { DIFFICULTY_LABEL, settings } from '../settings';
+import { settings } from '../settings';
 import { pickTyre } from '../tyreMenu';
 import { eventStage, rulesOf, rulesSummary } from './eventRules';
 import { formatMoney } from './career';
-import { carUnlocked, championshipKm, STANDARD_DIFFICULTIES, legWeather, type Difficulty } from './championship';
+import { carUnlocked, championshipKm, legWeather, type Difficulty } from './championship';
 import { cupSpecs, LJUNG, SMALL_MAX_HP, SMALL_MAX_KG, type Cup } from './cupDefs';
 import { CUP_PRIZES } from './cupPrizes';
 import { cupAvailable, cupBuilds, cupEntry, factoryEntries, visibleCups } from './cups';
@@ -71,7 +73,7 @@ const route = (cup: Cup) => cup.legs.map(tn).join(' → ') + ' · ' + decimal(ch
 type Offer = ReturnType<typeof invitations>[number]['value'];
 type SpecialChoice = Cup | 'collection' | 'masters' | Offer;
 
-export async function specialMenu(getOffers: typeof invitations, focus?: Offer | 'masters'): Promise<Launch | { dealer: string } | Offer | null> {
+export async function specialMenu(getOffers: typeof invitations, photos: Photos, focus?: Offer | 'masters'): Promise<Launch | { dealer: string } | Offer | null> {
   let selected: SpecialChoice | undefined = focus;
   for (;;) {
     const c = loadCareer().career;
@@ -127,73 +129,84 @@ export async function specialMenu(getOffers: typeof invitations, focus?: Offer |
       });
       if (!cup) continue;
     }
-    const next = await selectCar(cup);
+    const next = await selectCar(cup, photos);
     if (next) return next;
   }
 }
 
-export async function selectCar(cup: Cup): Promise<Launch | { dealer: string } | null> {
-  let focus: string | undefined;
+export async function selectCar(cup: Cup, photos: Photos): Promise<Launch | { dealer: string } | null> {
+  const seed = Math.floor(Math.random() * 2 ** 31);
+  const stage = eventStage(cup, 0);
+  let difficulty: Difficulty = settings.difficulty === 'elite' ? 'hard' : settings.difficulty;
+  let car: string | undefined;
+  let buildIndex = 0;
+  let focus: string | number | undefined;
   for (;;) {
     const c = loadCareer().career;
     if (!cupAvailable(c, cup) || loadChampionship()) return null;
-    const cars = CARS.map(nameOf).filter(car => c.garage[car]);
-    const options = cars.map(car => {
-      const builds = cupBuilds(c, cup, car);
-      const current = builds[0]!;
-      const locked = !builds.some(b => !b.reason);
-      const note = exclusion(current) + (!locked && current.reason ? ' ' + t('Välj ett annat bygge.', 'Choose another build.') : '');
-      return { label: car, value: car, note, locked, denied: locked ? () => note : undefined };
+    const cars = CARS.map(nameOf).filter(name => c.garage[name]).map(name => {
+      const builds = cupBuilds(c, cup, name);
+      return { name, builds, locked: builds.every(b => b.reason) };
     }).sort((a, b) => Number(a.locked) - Number(b.locked));
-    const missing = factoryEntries(cup).filter(car => !c.garage[car]);
-    const dealer = missing.find(car => carUnlocked(c, car)) ?? missing[0];
-    const car = await showMenu<string>({
-      title: tn(cup.name), path: [specialTitle()], subtitle: route(cup), side: true, initial: focus,
-      body: rules(cup) + '<br>' + rulesSummary(cup) + (rulesOf(cup).service === 'none' ? '' : ' · ' + t('Reparationer kostar pengar', 'Repairs cost money')),
-      items: [...options, ...(dealer ? [{ label: t('Till bilhandlaren', 'To the dealer'), value: 'dealer', detail: dealer }] : []), backItem('')],
-      cancel: '',
-    });
-    if (!car) return null;
-    if (car === 'dealer' && dealer) return { dealer };
-    focus = car;
-    const launch = await selectBuild(cup, car);
-    if (launch) return launch;
-  }
-}
-
-async function selectBuild(cup: Cup, car: string): Promise<Launch | null> {
-  let focus = 0;
-  let difficulty: Difficulty = settings.difficulty === 'elite' ? 'hard' : settings.difficulty;
-  const seed = Math.floor(Math.random() * 2 ** 31);
-  const stage = eventStage(cup, 0);
-  for (;;) {
-    const c = loadCareer().career;
-    const builds = cupBuilds(c, cup, car);
-    if (!builds.length || !cupAvailable(c, cup) || loadChampionship()) return null;
-    const index = await showMenu<number>({
-      title: car, subtitle: tn(cup.name), side: true, initial: focus,
-      body: t('Bygget gäller hela cupen. Bilen i garaget förblir som den är.', 'The build is fixed for the whole cup. Your garage car stays as it is.'),
+    const active = cars.find(o => o.name === car && !o.locked) ?? cars.find(o => !o.locked);
+    const builds = active?.builds ?? [];
+    if (car !== active?.name || !builds[buildIndex] || builds[buildIndex]?.reason) {
+      buildIndex = builds.findIndex(b => !b.reason);
+    }
+    car = active?.name;
+    const selected = builds[buildIndex];
+    const missing = factoryEntries(cup).filter(name => !c.garage[name]);
+    const dealer = missing.find(name => carUnlocked(c, name)) ?? missing[0];
+    const menu: Promise<string | number> = showMenu<string | number>({
+      title: specialTitle(), side: true, hero: true, calendar: 'entry', heroImage: cupImage(cup),
+      still: focus !== undefined,
+      body: `<div class="rally-preview"><strong>${t('Specialtävling', 'Special event')}</strong><h2>${tn(cup.name)}</h2>
+        <div class="route-facts"><div class="facts">
+          ${factTile(t('Etapper', 'Stages'), String(cup.legs.length))}
+          ${factTile(t('Distans', 'Distance'), decimal(championshipKm(cup)) + ' km')}
+        </div><p>${cup.legs.map(tn).join(' → ')}</p>${rules(cup)}<br>${rulesSummary(cup)}
+        ${rulesOf(cup).service === 'none' ? '' : ' · ' + t('Reparationer kostar pengar', 'Repairs cost money')}</div>
+        <p>${t('Bygget gäller hela cupen. Bilen i garaget förblir som den är.', 'The build is fixed for the whole cup. Your garage car stays as it is.')}</p></div>`,
       items: [
-        ...builds.map((build, value) => {
-          const { source, spec, name, reason } = build;
-          const label = source === 'current' ? t('Som i garaget', 'As fitted') : source === 'factory' ? t('Original för cupen', 'Factory setup for this cup') : tn(name!);
-          const note = exclusion(build);
-          return { label, note, detail: t('Klass', 'Class') + ' ' + spec.tier, value, locked: !!reason, denied: reason ? () => note : undefined };
-        }),
-        { label: t('Svårighet', 'Difficulty'), value: -2, detail: DIFFICULTY_LABEL[difficulty] },
-        backItem(-1),
-      ], cancel: -1,
+        ...difficultyItems(difficulty),
+        ...cars.map(({ name, locked, builds }, i) => ({
+          heading: i ? undefined : t('Välj bil', 'Choose car'),
+          label: carCardHtml(name, locked ? t('Låst', 'Locked') : t('Klass', 'Class') + ' ' + (name === car ? selected! : builds.find(b => !b.reason)!).spec.tier),
+          garageCar: name, chosen: name === car, value: name, locked,
+          denied: locked ? () => exclusion(builds[0]!) : undefined,
+        })),
+        ...builds.map((build, value) => ({
+          heading: value ? undefined : t('Välj bygge', 'Choose build'),
+          label: (selected === build ? '✓ ' : '') + (build.source === 'current' ? t('Som i garaget', 'As fitted') : build.source === 'factory' ? t('Original', 'Factory') : tn(build.name!)),
+          detail: build.reason ? exclusion(build) : t('Klass', 'Class') + ' ' + build.spec.tier + ' · ' + exclusion(build),
+          value, chosen: selected === build, locked: !!build.reason,
+        })),
+        ...(selected ? [{ heading: t('Tävling', 'Race'), label: t('Starta →', 'Start →'), value: 'start' }] : []),
+        ...(dealer ? [{ heading: selected ? undefined : t('Ingen tillåten bil', 'No eligible car'), label: t('Till bilhandlaren', 'To the dealer'), value: 'dealer', detail: dealer }] : []),
+        backItem('back'),
+      ], initial: focus ?? car ?? 'dealer', cancel: 'back',
     });
-    if (index === -1) return null;
-    focus = index;
-    if (index === -2) {
-      difficulty = await showMenu<Difficulty>({
-        title: t('Svårighet', 'Difficulty'), side: true, initial: difficulty,
-        items: STANDARD_DIFFICULTIES.map(value => ({ label: DIFFICULTY_LABEL[value], value })), cancel: difficulty,
-      });
+    fillCards(photos, c);
+    const choice = await menu;
+    if (choice === 'back') return null;
+    if (choice === 'dealer' && dealer) return { dealer };
+    if (typeof choice === 'number') {
+      buildIndex = choice;
+      focus = 'start';
       continue;
     }
-    const selected = builds[index]!;
+    if (choice === 'easy' || choice === 'medium' || choice === 'hard') {
+      difficulty = choice;
+      focus = car ?? 'dealer';
+      continue;
+    }
+    if (choice !== 'start' || !selected) {
+      car = choice;
+      focus = cars.find(o => o.name === car)?.builds.findIndex(b => !b.reason);
+      buildIndex = focus ?? 0;
+      continue;
+    }
+    focus = 'start';
     const now = Date.now();
     const p = cupEntry(loadCareer().career, cup, selected, difficulty, seed, now);
     const model = p?.spec && raceModel(p.spec);
