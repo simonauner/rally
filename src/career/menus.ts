@@ -601,6 +601,7 @@ export async function careerMenu(
     const snapshot = career;
     const owned = Object.keys(career.garage).map(tierOf);
     const carTier = owned.length ? (Math.max(...owned) as Tier) : 1;
+    const recommendation = !ongoing && !noCar ? careerSuggestion(career) : undefined;
     const champsWon = CHAMPIONSHIPS.filter((ch) => wonTiers(career, ch).length).length;
     const gotAchievements = ACHIEVEMENTS.filter((a) => career.achievements?.[a.id]).length;
     const dealerTitle = t("Bilhandlare", "Car dealer");
@@ -626,15 +627,16 @@ export async function careerMenu(
         : [
             {
               label: inFinal ? t("Fortsätt finalen", "Continue the final") : inCup ? t("Fortsätt cupen", "Continue the cup") : t("Mästerskap", "Championships"),
-              note: inFinal || inCup ? ongoing.car : `${t(
+              title: recommendation ? "" : undefined,
+              note: recommendation?.html ?? (inFinal || inCup ? ongoing.car : `${t(
                 "Flera etapper i följd där skadorna följer med och lagas för pengar, men prispengarna är större.",
                 "Several stages in a row where the damage carries over and costs money to repair, but the prize money is bigger.",
-              )}${trophyCabinet(career) ?? ""}`,
+              )}${trophyCabinet(career) ?? ""}`),
               detail: ongoing
                 ? `${t("Pågår", "In progress")}: ${ongoingLeg()}`
                 : champsWon ? `${champsWon}/${CHAMPIONSHIPS.length} ${t("vunna", "won")}` : undefined,
               progress: ongoing || !champsWon ? undefined : champsWon / CHAMPIONSHIPS.length,
-              image: inFinal || inCup ? carImage(ongoing.car) : CHAMPIONSHIP_IMAGES[ongoing?.id ?? CHAMPIONSHIPS[0]!.id],
+              image: inFinal || inCup ? carImage(ongoing.car) : CHAMPIONSHIP_IMAGES[ongoing?.id ?? recommendation?.id ?? CHAMPIONSHIPS[0]!.id],
               value: "champ",
             },
             ...specialItems,
@@ -1397,6 +1399,27 @@ function calendarSetup(career: CareerState, tier: Tier, row: CalendarEntry, prev
   return { menu, car };
 }
 
+function nextGoal(entries: CalendarEntry[]) {
+  return goals.map(goal => entries.find(row => row.goal === goal)).find(Boolean);
+}
+
+function careerSuggestion(career: CareerState) {
+  const available = entryTiers(career, CHAMPIONSHIPS[0]!);
+  const built = available.filter(k => carsIn(career, k).length);
+  const tier = built.includes(lastTier) ? lastTier : built[0];
+  if (!tier) return;
+  const entries = calendarEntries(career, tier);
+  const row = nextGoal(entries);
+  if (!row) return;
+  const cabinet = trophyCabinet(career);
+  const id = row.def.id;
+  const html = `<div class="career-next"><div>
+    ${calendarDetail(career, tier, row, entries, true, true)}
+    <div class="rally-actions"><button data-keys="press" data-trophy="${id}" data-tier="${tier}"><span>${t("Välj svårighet", "Choose difficulty")} →</span></button></div>
+    </div>${cabinet ? `<div>${cabinet}</div>` : ""}</div>`;
+  return { id, html };
+}
+
 function calendarDetail(career: CareerState, tier: Tier, row: CalendarEntry, entries: CalendarEntry[], suggested: boolean, entering = false) {
   const { def, open, highest, next, place } = row;
   const lines: string[] = [];
@@ -1466,7 +1489,7 @@ async function championshipMenu(
     };
     const shown = entries.filter(row => filter === "all" || row.goal === filter);
     const defs = shown.map(row => row.def);
-    const suggested = goals.map(goal => shown.find(row => row.goal === goal)).find(Boolean);
+    const suggested = nextGoal(shown);
     const initial = shown.find(row => row.def.id === last) ?? suggested ?? shown.find(row => row.open);
     if (step && initial) {
       if (startTier) {

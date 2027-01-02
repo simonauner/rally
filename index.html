@@ -418,7 +418,7 @@
       #menu.side.hero .calendar .hero-info { grid-area: preview; align-self: end; margin: 0 0 6%; max-width: none; min-width: 0; max-height: 94%; overflow: auto; padding: 0 8px; }
       #menu.side.hero .calendar .hero-info .note { font-size: var(--fs-m); font-weight: 600; line-height: 1.5; -webkit-text-stroke: 0; text-shadow: 0 2px 6px #000; }
       #menu.side.hero .rally-preview strong { display: inline-block; padding: 5px 12px; transform: var(--skew); background: var(--pick); color: var(--on-pick); font-size: var(--fs-xs); letter-spacing: .1em; text-transform: uppercase; text-shadow: none; }
-      #menu.side.hero .calendar .rally-preview h2, #menu h1 .rally-name, #menu.side.hero h1 .showroom-title { font-size: clamp(30px, calc(4.5 * var(--uvw)), 88px); font-weight: 900; font-style: italic; letter-spacing: -.04em; line-height: 1.1; margin: 12px 0; text-shadow: 0 2px 4px #000a; overflow-wrap: anywhere; -webkit-text-stroke: 0; }
+      #menu.side.hero :is(.calendar, .career-next) .rally-preview h2, #menu h1 .rally-name, #menu.side.hero h1 .showroom-title { font-size: clamp(30px, calc(4.5 * var(--uvw)), 88px); font-weight: 900; font-style: italic; letter-spacing: -.04em; line-height: 1.1; margin: 12px 0; text-shadow: 0 2px 4px #000a; overflow-wrap: anywhere; -webkit-text-stroke: 0; }
       #menu.side.hero .rally-preview .route-facts, #menu.carview .panel > h1:has(.rally-name) ~ .body > .facts { padding: 12px 16px; background: #000b; border-top: 3px solid var(--pick); text-shadow: none; }
       /* The event moves into the list's column. Both views use exactly the same title and route card. */
       #menu.side.hero .calendar-out { pointer-events: none; }
@@ -490,7 +490,7 @@
         #menu.side.hero .calendar .title-row h1 { font-size: var(--fs-l); }
         #menu.side.hero .calendar .menu-filters button { font-size: var(--fs-xs); padding: 6px 0; }
         #menu.side.hero .calendar .hero-info .note, #menu.side.hero .calendar .hero-info button { font-size: var(--fs-s); }
-        #menu.side.hero .calendar .rally-preview h2, #menu h1 .rally-name, #menu.side.hero h1 .showroom-title { font-size: var(--fs-l); margin: 4px 0; }
+        #menu.side.hero :is(.calendar, .career-next) .rally-preview h2, #menu h1 .rally-name, #menu.side.hero h1 .showroom-title { font-size: var(--fs-l); margin: 4px 0; }
         #menu.side.hero .calendar .entry-options { margin-top: 0; max-height: 100%; padding: 8px; gap: 8px; }
         #menu.side.hero .entry-options :is(.menu-selector, .garage-fleet) > .shelf { font-size: var(--fs-l); }
         #menu .difficulty-win { width: .85em; height: .85em; margin-right: .18em; }
@@ -515,6 +515,19 @@
       #menu.side.hero .hero-info .note > span { display: block; }
       /* The trophy cabinet under the career's Mästerskap: its heading a step below the tab's name. */
       #menu.side.hero .hero-info h1 { margin-top: 18px; font-size: var(--fs-l); -webkit-text-stroke-width: var(--outline); }
+      #menu.side.hero .hero-info:has(.career-next) { max-width: none; width: 100%; min-height: 0; overflow: auto; }
+      #menu.side.hero .career-next { display: grid; gap: 4vw; padding: 6px 8px; }
+      #menu.side.hero .career-next .rally-preview { font-size: var(--fs-m); -webkit-text-stroke: 0; text-shadow: 0 2px 6px #000; }
+      #menu.side.hero .career-next .rally-preview p { margin: 12px 0; }
+      #menu.side.hero .career-next h1 { margin-top: 0; }
+      @media (min-width: 900px) {
+        #menu.side.hero .career-next .cabinet { gap: 5px; }
+        #menu.side.hero .career-next .cabinet > button { padding: 3px 6px; background: #090f16d9; }
+        #menu.side.hero .career-next .cabinet .trophy { width: 21px; height: 21px; }
+        #menu.side.hero .career-next .trophy-cabinet .chip { margin: 6px 0 4px; }
+        #menu.side.hero .career-next .trophy-cabinet { margin-top: 0; }
+        #menu.side.hero .career-next { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      }
       #menu.side.hero .hero-info .trophy-cabinet { max-width: none; overflow: visible; -webkit-text-stroke: 0; }
       /* As wide as the page, and what still doesn't fit scrolls, so the tabs below stay on the screen. */
       #menu.side.hero .hero-info:has(.trophy-cabinet, .garage-fleet) { max-width: none; min-height: 0; overflow: auto; }
