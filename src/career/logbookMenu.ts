@@ -1,5 +1,7 @@
 import type { CareerState } from '../account/protocol';
 import { decimal, locale, t, tn } from '../i18n';
+import { carImage } from '../images';
+import { factTile } from '../stageMenu';
 import { backItem, showMenu } from '../menu';
 import { DIFFICULTY_LABEL } from '../settings';
 import { formatMoney, isWorks, TIERS } from './career';
@@ -26,11 +28,15 @@ export async function showLogbook(c: CareerState, car: string) {
     return event ? [row(t('Klass', 'Class') + ' ' + tier + ' · ' + DIFFICULTY_LABEL[d], tn(event))] : [];
   }));
   const partial = b.partial ? note(t('Äldre uppgifter är ofullständiga. Endast kända resultat och belopp visas.', 'Earlier records are incomplete. Only known results and amounts are shown.')) : '';
-  const overview = (b.firstCar ? note(t('Din första bil', 'Your first car')) : '') + table([
+  const preview = `<div class="rally-preview">
+    <strong>${t('Nivå', 'Level')} ${carLevel(s, isWorks(car))}${b.firstCar ? ' · ' + t('Din första bil', 'Your first car') : ''}</strong>
+    <h2>${car}</h2><div class="route-facts"><div class="facts">
+      ${factTile(t('Körsträcka', 'Distance'), decimal(s.m / 1000) + ' km')}
+      ${factTile(t('Etapper', 'Stages'), String(s.stages))}
+      ${factTile(t('Segrar', 'Wins'), String(s.wins))}
+    </div></div></div>`;
+  const overview = table([
     row(t('Senaste köp', 'Last purchased'), b.bought === undefined ? '—' : new Date(b.bought).toLocaleDateString(locale)),
-    row(t('Nivå', 'Level'), carLevel(s, isWorks(car))),
-    row(t('Körsträcka', 'Distance'), decimal(s.m / 1000) + ' km'),
-    row(t('Etapper', 'Stages'), s.stages),
     row(t('Guld · silver · brons', 'Gold · silver · bronze'), [s.gold, s.silver, s.bronze].join(' · ')),
     row(t('Högsta effekt', 'Peak power'), Math.max(b.hp, horsepower(c, car)) + t(' hk', ' hp')),
     row(b.partial ? t('Första kända tävling', 'First known event') : t('Första tävling', 'First event'), firstEvent ? tn(firstEvent) : '—'),
@@ -63,9 +69,10 @@ export async function showLogbook(c: CareerState, car: string) {
   let page = 0;
   while (page >= 0) {
     page = await showMenu<number>({
-      title: t('Bilens historia', 'Car history'), subtitle: car,
+      title: t('Bilens historia', 'Car history'), side: true, hero: true, calendar: 'stage', heroImage: carImage(car),
       tabs: labels.map((label, value) => ({ label, value, on: value === page })),
-      body: pages[page]! + partial, items: [backItem(-1)], cancel: -1,
+      body: preview, itemsIntro: `<div class="entry-results"><div>${pages[page]}${partial}</div></div>`,
+      items: [backItem(-1)], cancel: -1,
     });
   }
 }

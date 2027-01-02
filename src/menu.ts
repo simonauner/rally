@@ -501,7 +501,7 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
       items.querySelector('.fleet-card')?.closest('.shelf-row')?.classList.add('garage-fleet');
       if (opts.calendar === 'stage') {
         items.classList.add('single-setup');
-        const field = panel.querySelector(':scope > input');
+        const field = panel.querySelector(':scope > input, :scope > .page-tabs');
         if (field) items.prepend(field);
         items.append(...items.querySelectorAll('.tabs > button:not(.fleet-card)'));
       } else items.querySelector('.shelf-row')!.classList.add('menu-selector');
