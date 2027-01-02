@@ -41,18 +41,6 @@ for (const def of routes) {
     }
   }
   const decks = stage.landmarks.filter((l) => l.kind === 'bridge' || l.kind === 'railway');
-  // Surveyed watercourses stay under the embankment, without a bridge call or automatic rails.
-  const pipes: Record<string, number[]> = {
-    'Norenberg–Sten': [12389], 'Grönlund–Backarna': [4142], 'Stora-Åsa': [5041],
-    'Botvidstorp–Gullarsbo': [4591, 5502, 7723], 'Nya Larsbo': [3428], Niklasdamm: [727],
-  };
-  for (const s of pipes[def.name] ?? []) {
-    assert.ok(stage.landmarks.some(l => l.kind === 'culvert' && Math.abs(l.from - s) < 10), def.name);
-    assert.ok(stage.courses.some(c => c.bed < 1 && c.points.some(p => Math.abs(stage.project(p.x, p.z).s - s) < 30)), def.name);
-    assert.ok(!decks.some(d => Math.abs(d.from - s) < 30), def.name);
-    assert.ok(!stage.props.some(p => p.kind === 'rail' && !p.beam && Math.abs(stage.project(p.x, p.z).s - s) < 30));
-    assert.ok(!generateNotes(stage, START_S, stage.finish).some(n => n.kind === 'bridge' && Math.abs(n.s - s) < 30));
-  }
   if (def.name === 'Kråksten–Olofslund') {
     const bridge = decks.find((l) => Math.abs(l.from - 16718) < 10)!;
     const approach = generateNotes(stage, START_S, stage.finish).filter((n) => n.kind === 'crest' && n.s >= bridge.from - 310 && n.s < bridge.from);
@@ -74,6 +62,33 @@ for (const def of routes) {
   assert.ok(peak > 0 && peak <= 0.450001, def.name);
 }
 console.log('Checked road profiles on', routes.length, 'routes');
+
+{
+  // Surveyed watercourses stay under the embankment, without a bridge call or automatic rails.
+  const pipes: Record<string, number[]> = {
+    'Flarkån': [1366], 'Flarkån baklänges': [3918], 'Storberget–Flarkån': [16705],
+    'Granlundsberget': [1789, 3655], 'Hössjö–Kallhöge': [11203, 13066],
+    'Norenberg–Sten': [12389], 'Grönlund–Backarna': [4142], 'Stora-Åsa': [5041],
+    'Botvidstorp–Gullarsbo': [4591, 5502, 7723], 'Nya Larsbo': [3428], Niklasdamm: [727],
+  };
+  for (const [name, crossings] of Object.entries(pipes)) {
+    const def = [...STAGES, ...FULL_STAGES].find(d => d.name === name)!;
+    await loadGround(def.ground);
+    const stage = new Stage(def);
+    const decks = stage.landmarks.filter(l => l.kind === 'bridge' || l.kind === 'railway');
+    const notes = generateNotes(stage, START_S, stage.finish);
+    if (name === 'Storberget–Flarkån') {
+      assert.ok(decks.some(l => Math.abs(l.from - 8468) < 2), name);
+    }
+    for (const s of crossings) {
+      assert.ok(stage.landmarks.some(l => l.kind === 'culvert' && Math.abs(l.from - s) < 10), def.name);
+      assert.ok(stage.courses.some(c => c.bed < 1 && c.points.some(p => Math.abs(stage.project(p.x, p.z).s - s) < 30)), def.name);
+      assert.ok(!decks.some(d => Math.abs(d.from - s) < 30), def.name);
+      assert.ok(!stage.props.some(p => p.kind === 'rail' && !p.beam && Math.abs(stage.project(p.x, p.z).s - s) < 30));
+      assert.ok(!notes.some(n => n.kind === 'bridge' && Math.abs(n.s - s) < 30));
+    }
+  }
+}
 
 // A mapped barrier stays on its bank when the road is reversed or ploughed.
 {

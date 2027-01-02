@@ -55,6 +55,16 @@ def join_rings(ways):
 _p = lambda *ll: [{'lat': a, 'lon': b} for a, b in ll]
 assert join_rings([_p((0, 0), (0, 1)), _p((1, 1), (0, 1)), _p((1, 1), (0, 0)), _p((5, 5), (6, 6))]) == [_p((1, 1), (0, 0), (0, 1), (1, 1))]
 
+# Reviewed crossings with a continuous road surface. Model the mapped brook
+# under the bank without inferring a bridge from its name. Match the crossing
+# in both directions and on overlapping routes, not the whole waterway.
+BANK_CROSSINGS = [
+    (64.3809330, 20.7730641),  # Flakabäcken
+    (63.8376654, 19.8114629),  # Trinan
+    (63.8493965, 19.8029785),  # Trinan
+]
+
+
 def stage(name):
     D = os.path.join(HERE, name); route = json.load(open(D + '/route.json'))
     parts = json.load(open(D + '/config.json'))['parts']
@@ -65,6 +75,7 @@ def stage(name):
     feat = json.load(open(F))['elements']
     LAT0, LON0 = route[0]['lat'], route[0]['lon']; KX = 111320 * math.cos(math.radians(LAT0)); KY = 110540
     m = lambda g: ((g['lon'] - LON0) * KX, (g['lat'] - LAT0) * KY)  # east, north
+    banks = [m(dict(lat=lat, lon=lon)) for lat, lon in BANK_CROSSINGS]
     P = [m(p) for p in route]; S = [0.0]
     for a, b in zip(P, P[1:]): S.append(S[-1] + math.hypot(b[0]-a[0], b[1]-a[1]))
     # The route every 10 m with the normal pointing left in the direction of travel.
@@ -143,7 +154,13 @@ def stage(name):
             for j in range(len(P) - 1):
                 for c, dd in zip(L, L[1:]):
                     u = cross(P[j], P[j+1], c, dd)
-                    if u is not None: points.append((k, S[j] + u * (S[j+1] - S[j])))
+                    if u is None: continue
+                    kind_at_crossing = k
+                    if k == 'bridge' and t.get('waterway') == 'stream':
+                        x, z = (a + u * (b - a) for a, b in zip(P[j], P[j+1]))
+                        if any(math.hypot(x - bx, z - bz) < 5 for bx, bz in banks):
+                            kind_at_crossing = 'culvert'
+                    points.append((kind_at_crossing, S[j] + u * (S[j+1] - S[j])))
         if t.get('place') and 'Crest' in t.get('name', '') and 'lat' in e:
             x, z = m(e); d = min(R, key=lambda r: math.hypot(r[1]-x, r[2]-z))
             if math.hypot(d[1]-x, d[2]-z) < 40: points.append(('crest', d[0]))
