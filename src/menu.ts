@@ -771,7 +771,7 @@ export function showMenu<T>(opts: MenuOptions<T>): Promise<T> {
           const trail = crumbs && { crumbs, places: new Map([...panels.querySelectorAll<HTMLElement>('.crumbs > button'), ...(chosen ? [chosen] : [])].map((b) => [rowText(b), placeOf(b)])) };
           // Its choices and card share its height, so as it fades it keeps that too.
           if (crumbs || opts.calendar) panels.style.height = `${panels.offsetHeight}px`;
-          if (opts.calendar === true && itemsEl) panels.dataset.listTop = String(itemsEl.scrollTop);
+          if ((opts.calendar === true || opts.calendar === 'list') && itemsEl) panels.dataset.listTop = String(itemsEl.scrollTop);
           pin(panels, panels.getBoundingClientRect());
           panels.classList.remove('in-fwd', 'in-back', 'in-boot', 'unfold');
           panels.remove();

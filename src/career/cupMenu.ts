@@ -68,7 +68,19 @@ function exclusion({ reason, spec }: BuildOption) {
   }
 }
 
-const route = (cup: Cup) => cup.legs.map(tn).join(' → ') + ' · ' + decimal(championshipKm(cup)) + ' km';
+function cupPreview(cup: Cup, detail: string) {
+  return `<div class="rally-preview" data-event="${cup.id}"><strong>${t('Specialtävling', 'Special event')}</strong><h2>${tn(cup.name)}</h2>
+        <div class="route-facts"><div class="facts">
+          ${factTile(t('Etapper', 'Stages'), String(cup.legs.length))}
+          ${factTile(t('Distans', 'Distance'), decimal(championshipKm(cup)) + ' km')}
+        </div><p>${cup.legs.map(tn).join(' → ')}</p>${rules(cup)}<br>${rulesSummary(cup)}
+        ${rulesOf(cup).service === 'none' ? '' : ' · ' + t('Reparationer kostar pengar', 'Repairs cost money')}</div>
+        <p>${detail}</p></div>`;
+}
+
+function eventRow(label: string, image: string | undefined, status?: string) {
+  return `${image ? `<img src="${image}" alt="">` : ''}<b>${label}</b>${status ? `<small>${status}</small>` : ''}`;
+}
 
 type Offer = ReturnType<typeof invitations>[number]['value'];
 type SpecialChoice = Cup | 'collection' | 'masters' | Offer;
@@ -85,26 +97,33 @@ export async function specialMenu(getOffers: typeof invitations, photos: Photos,
     const available = cups.filter(d => d.id !== invited);
     const count = cups.filter(d => c.specialClaims?.includes(d.id)).length;
     const collection = t('Prissamling', 'Prize collection');
+    const final = mastersItem(c);
     let cup: SpecialChoice | null = await showMenu<SpecialChoice | null>({
-      title: specialTitle(), side: true, hero: true,
+      title: specialTitle(), side: true, hero: true, calendar: 'list',
       initial: selected ?? offers.find(o => o.badge)?.value ?? offers[0]?.value
         ?? (qualification(c).qualified ? 'masters' : available[0]),
       items: [...offers.map((offer, i) => ({
-        ...offer, heading: i ? undefined : t('Inbjudningar', 'Invitations'),
-      })), ...(cups.length ? [mastersItem(c)] : []), ...available.map((d, i) => {
+        heading: i ? undefined : t('Inbjudningar', 'Invitations'),
+        label: eventRow(offer.label, offer.image, offer.badge), image: offer.image, value: offer.value, title: '',
+        note: `<div class="rally-preview"><strong>${offer.label}</strong><h2>${offer.title}</h2>
+          <div class="route-facts">${offer.note}<p>${offer.detail}</p></div></div>`,
+      })), ...(cups.length ? [{
+        ...final, label: eventRow(final.label, final.image), title: '', detail: undefined,
+        note: `<div class="rally-preview"><strong>${final.heading}</strong><h2>${final.label}</h2>
+          <div class="route-facts">${final.detail}<p>${final.note}</p></div></div>`,
+      }] : []), ...available.map((d, i) => {
         const result = c.cupResults?.[d.id];
         const bestLabel = rulesOf(d).scoring === 'power' ? t('Bästa justerade tid', 'Best adjusted time') : t('Bästa tid', 'Best time');
         const best = result ? `<br>${t('Bästa placering', 'Best place')} ${ordinal(result.place)} · ${bestLabel} ${formatTime(result.best)} (${result.car})` : '';
         return {
           heading: i ? undefined : t('Cuper', 'Cups'),
-          label: tn(d.name), value: d, badge: result?.place === 1 ? t('Vunnen', 'Won') : undefined,
+          label: eventRow(tn(d.name), cupImage(d), result?.place === 1 ? t('Vunnen', 'Won') : undefined), value: d, title: '',
           image: cupImage(d),
-          note: `${rules(d)}<br>${route(d)}<br>${rulesSummary(d)}${best}`,
-          detail: c.specialClaims?.includes(d.id) ? t('Kör igen för en bättre tid', 'Replay to improve your time') : t('Första segern', 'First win') + ' · ' + cupReward(d.id),
+          note: cupPreview(d, (c.specialClaims?.includes(d.id) ? t('Kör igen för en bättre tid', 'Replay to improve your time') : t('Första segern', 'First win') + ' · ' + cupReward(d.id)) + best),
         };
       }), ...(cups.length ? [{
         heading: t('Priser', 'Prizes'),
-        label: collection, value: 'collection' as const, image: carImage(LJUNG), badge: `${count}/${cups.length}`,
+        label: eventRow(collection, carImage(LJUNG), `${count}/${cups.length}`), title: collection, value: 'collection' as const, image: carImage(LJUNG),
         note: t('Se vunna priser och vilka bilar de passar.', 'See your prizes and which cars can use them.'),
       }] : []), backItem(null)],
       cancel: null,
@@ -118,13 +137,14 @@ export async function specialMenu(getOffers: typeof invitations, photos: Photos,
     }
     if (cup === 'collection') {
       cup = await showMenu<Cup | null>({
-        title: collection, subtitle: `${count}/${cups.length}`, side: true,
-        body: t('Priset delas ut en gång. Kör igen för en bättre placering eller tid.', 'Each prize is awarded once. Replay for a better place or time.'),
-        items: [...cups.map(d => {
+        title: collection, side: true, hero: true, calendar: 'list',
+        items: [...cups.map((d, i) => {
           const prize = CUP_PRIZES[d.id];
           const swatch = 'color' in prize ? `<span style="color:#${prize.color.toString(16).padStart(6, '0')}">●</span> ` : '';
-          return { label: tn(d.name), value: d, note: swatch + cupReward(d.id),
-            detail: c.specialClaims?.includes(d.id) ? t('Vunnet', 'Earned') : t('Första segern', 'First win') };
+          const status = c.specialClaims?.includes(d.id) ? t('Vunnet', 'Earned') : t('Första segern', 'First win');
+          return { heading: i ? undefined : `${collection} · ${count}/${cups.length}`,
+            label: eventRow(tn(d.name), cupImage(d), status), image: cupImage(d), value: d, title: '',
+            note: cupPreview(d, swatch + cupReward(d.id) + '<br>' + t('Priset delas ut en gång. Kör igen för en bättre placering eller tid.', 'Each prize is awarded once. Replay for a better place or time.')) };
         }), backItem(null)], cancel: null,
       });
       if (!cup) continue;
@@ -160,13 +180,7 @@ export async function selectCar(cup: Cup, photos: Photos): Promise<Launch | { de
     const menu: Promise<string | number> = showMenu<string | number>({
       title: specialTitle(), side: true, hero: true, calendar: 'entry', heroImage: cupImage(cup),
       still: focus !== undefined,
-      body: `<div class="rally-preview"><strong>${t('Specialtävling', 'Special event')}</strong><h2>${tn(cup.name)}</h2>
-        <div class="route-facts"><div class="facts">
-          ${factTile(t('Etapper', 'Stages'), String(cup.legs.length))}
-          ${factTile(t('Distans', 'Distance'), decimal(championshipKm(cup)) + ' km')}
-        </div><p>${cup.legs.map(tn).join(' → ')}</p>${rules(cup)}<br>${rulesSummary(cup)}
-        ${rulesOf(cup).service === 'none' ? '' : ' · ' + t('Reparationer kostar pengar', 'Repairs cost money')}</div>
-        <p>${t('Bygget gäller hela cupen. Bilen i garaget förblir som den är.', 'The build is fixed for the whole cup. Your garage car stays as it is.')}</p></div>`,
+      body: cupPreview(cup, t('Bygget gäller hela cupen. Bilen i garaget förblir som den är.', 'The build is fixed for the whole cup. Your garage car stays as it is.')),
       items: [
         ...difficultyItems(difficulty),
         ...cars.map(({ name, locked, builds }, i) => ({
